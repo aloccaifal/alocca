@@ -119,6 +119,7 @@ export function AppHeader() {
           <DropdownMenuTrigger asChild>
             <button
               type="button"
+              aria-label={`Menu da conta de ${usuario.nome}`}
               className="flex h-[42px] items-center gap-2.5 rounded-lg outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring/50"
             >
               <span className="grid size-[34px] shrink-0 place-items-center rounded-full bg-accent text-[13px] font-bold text-sidebar">
