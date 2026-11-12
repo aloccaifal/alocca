@@ -13,6 +13,7 @@ import {
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
+  useSidebar,
 } from "@/components/ui/sidebar"
 
 import { BrandLockup } from "./brand-lockup"
@@ -35,7 +36,16 @@ const ATIVO =
  */
 export function AppSidebar({ groups = navGroups }: { groups?: NavGroup[] }) {
   const pathname = usePathname()
+  const { isMobile, setOpenMobile } = useSidebar()
   const TopIcon = navTop.icon
+
+  /**
+   * Navegar não fecha o drawer: nada no vendored sidebar chama setOpenMobile no
+   * clique de um item, então o menu ficaria cobrindo a página depois do goto.
+   */
+  const fecharDrawer = () => {
+    if (isMobile) setOpenMobile(false)
+  }
 
   return (
     <Sidebar collapsible="offcanvas">
@@ -52,7 +62,7 @@ export function AppSidebar({ groups = navGroups }: { groups?: NavGroup[] }) {
                 isActive={isActiveNav(navTop.href, pathname)}
                 className={ATIVO}
               >
-                <Link href={navTop.href}>
+                <Link href={navTop.href} onClick={fecharDrawer}>
                   <TopIcon />
                   <span>{navTop.label}</span>
                 </Link>
@@ -77,12 +87,12 @@ export function AppSidebar({ groups = navGroups }: { groups?: NavGroup[] }) {
                       isActive={active}
                       className={active ? ATIVO : undefined}
                     >
-                      <Link href={item.href}>
+                      <Link href={item.href} onClick={fecharDrawer}>
                         <Icon />
                         <span>{item.label}</span>
                       </Link>
                     </SidebarMenuButton>
-                    {item.badge ? (
+                    {(item.badge ?? 0) > 0 ? (
                       <SidebarMenuBadge className="bg-destructive text-white">
                         {item.badge}
                       </SidebarMenuBadge>

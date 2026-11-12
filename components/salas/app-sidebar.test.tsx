@@ -67,6 +67,7 @@ describe("AppSidebar", () => {
             items: [
               { label: "Com", href: "/x/com", icon: House, badge: 7 },
               { label: "Sem", href: "/x/sem", icon: House, badge: 0 },
+              { label: "Negativo", href: "/x/neg", icon: House, badge: -3 },
             ],
           },
         ]}
