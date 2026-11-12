@@ -49,7 +49,7 @@ export function LoginForm() {
           id="usuario"
           name="usuario"
           type="text"
-          placeholder="nome.sobrenome"
+          placeholder="User/Email"
           autoComplete="username"
           className="bg-background"
           required
@@ -59,18 +59,13 @@ export function LoginForm() {
       <Field className="gap-1.5">
         <div className="flex items-center justify-between gap-2">
           <FieldLabel htmlFor="senha">Senha</FieldLabel>
-          <Link
-            href="/recuperar-senha"
-            className="text-[13px] text-primary underline-offset-4 hover:underline"
-          >
-            Esqueci minha senha
-          </Link>
         </div>
 
         <InputGroup className="bg-background">
           <InputGroupInput
             id="senha"
             name="senha"
+            placeholder="Senha"
             type={mostrarSenha ? "text" : "password"}
             autoComplete="current-password"
             required
@@ -90,6 +85,12 @@ export function LoginForm() {
             </InputGroupButton>
           </InputGroupAddon>
         </InputGroup>
+        <Link
+            href="/recuperar-senha"
+            className="block w-full text-right  text-[13px] text-primary underline-offset-4 hover:underline"
+          >
+            Esqueci minha senha
+          </Link>
       </Field>
 
       <Button type="submit" className="w-full" disabled={enviando}>
@@ -97,9 +98,7 @@ export function LoginForm() {
         Entrar
       </Button>
 
-      <p className="text-[12.5px] text-muted-foreground">
-        Sem acesso? Fale com o Administrador do sistema (ramal 2130).
-      </p>
+     
     </form>
   )
 }
