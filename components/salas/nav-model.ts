@@ -16,6 +16,8 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
+import { pendenciasTotal } from "./pendencias/pendencias-data"
+
 export type NavItem = {
   label: string
   href: string
@@ -51,6 +53,9 @@ export const navGroups: NavGroup[] = [
         label: "Pendências",
         href: "/alocacao/pendencias",
         icon: TriangleAlert,
+        // O protótipo desenha 15 no menu. A contagem vem do mesmo fixture que
+        // a tela alimenta, então menu e tela não podem discordar.
+        badge: pendenciasTotal,
       },
       { label: "Turmas", href: "/alocacao/turmas", icon: LayoutGrid },
       { label: "Encaixes", href: "/alocacao/encaixes", icon: ArrowLeftRight },
