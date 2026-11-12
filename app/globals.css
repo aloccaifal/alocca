@@ -175,6 +175,7 @@
   --sidebar-accent: oklch(0.275 0.011 216.9);
   --sidebar-accent-foreground: oklch(0.987 0.002 197.1);
   --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-muted: oklch(0.738 0.056 153.9);
   --sidebar-ring: oklch(0.56 0.021 213.5);
 }
 
