@@ -66,6 +66,9 @@
   --color-grid-exception-foreground: var(--grid-exception-foreground);
   --color-grid-fixed: var(--grid-fixed);
   --color-grid-free: var(--grid-free);
+  --color-brand-darkest: var(--brand-darkest);
+  --color-brand-on-dark-soft: var(--brand-on-dark-soft);
+  --color-brand-tile: var(--brand-tile);
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
@@ -134,6 +137,11 @@
   --grid-exception-foreground: oklch(0.411 0.131 347.9);
   --grid-fixed: oklch(0.924 0.005 165);
   --grid-free: oklch(0.98 0.002 165.1);
+
+  /* tela de entrada (marca sobre o painel verde) */
+  --brand-darkest: oklch(0.27 0.054 156);
+  --brand-on-dark-soft: oklch(0.891 0.038 153.9);
+  --brand-tile: oklch(0.798 0.129 148.6);
 }
 
 .dark {
@@ -180,4 +188,23 @@
   html {
     @apply font-sans;
   }
+}
+
+/*
+ * Painel de marca da tela de entrada (Figma 108:2). Duas camadas:
+ * o brilho radial no topo-esquerdo sobre o gradiente linear do painel.
+ * Ângulo e centro vêm dos gradientHandlePositions do nó; 60rem ~ os 975px
+ * do raio no artboard de 754x900, e o centro em % acompanha o painel.
+ * @utility (e não uma classe em @layer) para que variantes como
+ * max-lg:bg-brand-hero existam de fato.
+ */
+@utility bg-brand-hero {
+  background:
+    radial-gradient(60rem circle at 20% 15%, var(--ring) 0%, transparent 45%),
+    linear-gradient(
+      154deg,
+      var(--brand-darkest) 0%,
+      var(--accent-foreground) 60%,
+      var(--primary) 100%
+    );
 }
