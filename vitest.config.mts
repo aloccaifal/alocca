@@ -10,5 +10,6 @@ export default defineConfig({
     globals: true,
     // Playwright owns tests/*.spec.ts; vitest only runs co-located *.test.*
     include: ['**/*.test.ts', '**/*.test.tsx'],
+    setupFiles: ['./vitest.setup.ts'],
   },
 })
