@@ -4,7 +4,7 @@
 
 @custom-variant dark (&:is(.dark *));
 
-@theme inline {
+/* @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-sans);
@@ -46,9 +46,9 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
-}
+} */
 
-:root {
+/* :root {
   --background: oklch(1 0 0);
   --foreground: oklch(0.148 0.004 228.8);
   --card: oklch(1 0 0);
@@ -81,6 +81,138 @@
   --sidebar-accent-foreground: oklch(0.218 0.008 223.9);
   --sidebar-border: oklch(0.925 0.005 214.3);
   --sidebar-ring: oklch(0.723 0.014 214.4);
+} */
+
+@theme inline {
+  --font-sans: var(--font-open-sans);
+  --font-mono: var(--font-jetbrains-mono);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-destructive-bg: var(--destructive-bg);
+  --color-destructive-border: var(--destructive-border);
+  --color-warning: var(--warning);
+  --color-warning-bg: var(--warning-bg);
+  --color-warning-border: var(--warning-border);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-solid: var(--warning-solid);
+  --color-success: var(--success);
+  --color-success-bg: var(--success-bg);
+  --color-success-border: var(--success-border);
+  --color-success-foreground: var(--success-foreground);
+  --color-info: var(--info);
+  --color-info-bg: var(--info-bg);
+  --color-info-border: var(--info-border);
+  --color-info-foreground: var(--info-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-grid-morning: var(--grid-morning);
+  --color-grid-afternoon: var(--grid-afternoon);
+  --color-grid-night: var(--grid-night);
+  --color-grid-outside: var(--grid-outside);
+  --color-grid-outside-foreground: var(--grid-outside-foreground);
+  --color-grid-available: var(--grid-available);
+  --color-grid-available-foreground: var(--grid-available-foreground);
+  --color-grid-reserved: var(--grid-reserved);
+  --color-grid-exception: var(--grid-exception);
+  --color-grid-exception-foreground: var(--grid-exception-foreground);
+  --color-grid-fixed: var(--grid-fixed);
+  --color-grid-free: var(--grid-free);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+:root {
+  --radius: 0.625rem;
+
+  /* shadcn/ui */
+  --background: oklch(0.973 0.004 157.2);
+  --foreground: oklch(0.234 0.022 158.6);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.234 0.022 158.6);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.234 0.022 158.6);
+  --primary: oklch(0.468 0.109 152);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.956 0.007 151.9);
+  --secondary-foreground: oklch(0.234 0.022 158.6);
+  --muted: oklch(0.956 0.007 151.9);
+  --muted-foreground: oklch(0.526 0.024 160.9);
+  --accent: oklch(0.956 0.017 153.6);
+  --accent-foreground: oklch(0.387 0.084 154.5);
+  --destructive: oklch(0.493 0.189 26.7);
+  --destructive-foreground: oklch(1 0 0);
+  --border: oklch(0.911 0.011 158.8);
+  --input: oklch(0.87 0.014 159.9);
+  --ring: oklch(0.617 0.165 145.8);
+
+  /* extensions: states */
+  --destructive-bg: oklch(0.948 0.023 17.6);
+  --destructive-border: oklch(0.86 0.055 16.9);
+  --warning: oklch(0.494 0.109 66.9);
+  --warning-bg: oklch(0.961 0.044 87.2);
+  --warning-border: oklch(0.881 0.095 88.2);
+  --warning-foreground: oklch(0.415 0.091 68.9);
+  --warning-solid: oklch(0.729 0.146 78);
+  --success: oklch(0.468 0.109 152);
+  --success-bg: oklch(0.97 0.013 152.6);
+  --success-border: oklch(0.887 0.057 151.4);
+  --success-foreground: oklch(0.387 0.084 154.5);
+  --info: oklch(0.474 0.136 255.7);
+  --info-bg: oklch(0.945 0.021 254.9);
+  --info-border: oklch(0.872 0.044 254.8);
+  --info-foreground: oklch(0.403 0.105 253.7);
+
+  /* sidebar */
+  --sidebar: oklch(0.311 0.065 155.5);
+  --sidebar-foreground: oklch(0.926 0.021 156.8);
+  --sidebar-primary: oklch(0.617 0.165 145.8);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(1 0 0 / 0.08);
+  --sidebar-accent-foreground: oklch(1 0 0);
+  --sidebar-border: oklch(1 0 0 / 0.08);
+  --sidebar-muted: oklch(0.738 0.056 153.9);
+  --sidebar-ring: var(--ring);
+
+  /* room usage grid (custom component) */
+  --grid-morning: oklch(0.951 0.01 155.1);
+  --grid-afternoon: oklch(0.941 0.04 73.4);
+  --grid-night: oklch(0.922 0.029 294.6);
+  --grid-outside: oklch(0.924 0.03 232.4);
+  --grid-outside-foreground: oklch(0.412 0.067 237.8);
+  --grid-available: oklch(0.93 0.091 90.4);
+  --grid-available-foreground: oklch(0.44 0.09 83.6);
+  --grid-reserved: oklch(0.914 0.042 151.8);
+  --grid-exception: oklch(0.914 0.039 341.8);
+  --grid-exception-foreground: oklch(0.411 0.131 347.9);
+  --grid-fixed: oklch(0.924 0.005 165);
+  --grid-free: oklch(0.98 0.002 165.1);
 }
 
 .dark {
