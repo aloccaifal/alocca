@@ -1,0 +1,536 @@
+"use client";
+
+import { Fragment } from "react";
+import type { ReactNode } from "react";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Shuffle,
+} from "lucide-react";
+import { cn } from "cn";
+
+import { Cartao } from "@/components/salas/cartao";
+import { Explicacao } from "@/components/salas/explicacao";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+
+import {
+  aulasSemSalaDaTurma,
+  dadosDaTurma,
+  disciplinasDaTurma,
+  gradeDaTurma,
+  type AulaGrade,
+} from "./detalhe-logica";
+import {
+  dias,
+  explicacaoDetalheTurma,
+  explicacaoEstimativa,
+  horariosPorTurno,
+  motivosAcao,
+} from "./detalhe-data";
+import { explicacaoQuantidade, rotuloSituacao, type Turma } from "./turmas-data";
+
+/**
+ * Detalhe da turma (Figma 111:2): dados da sala de referência, grade da semana,
+ * aulas sem sala e disciplinas com sala. Só a leitura existe — cada ação que
+ * escreveria algo está presente, focável e explicada, porque não há rota atrás
+ * dela. Voltar é o único botão que já funciona de verdade.
+ */
+
+const tomDaCelula: Record<AulaGrade["tipo"], string> = {
+  referencia: "bg-muted text-foreground",
+  laboratorio: "bg-info-bg text-info-foreground",
+  fora: "bg-info-bg text-info-foreground",
+  vaga: "bg-warning-bg text-warning-foreground",
+};
+
+function AcaoIndisponivel({
+  rotulo,
+  motivo,
+  icone: Icone,
+  variante = "outline",
+  tamanho = "default",
+  compacta = false,
+}: {
+  rotulo: string;
+  motivo: string;
+  icone?: typeof ArrowLeft;
+  variante?: "default" | "outline" | "ghost";
+  tamanho?: "default" | "sm";
+  compacta?: boolean;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          aria-disabled
+          variant={variante}
+          size={tamanho}
+          className={cn(
+            "aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-primary",
+            compacta &&
+              "h-auto bg-transparent p-0 text-[11px] font-normal text-warning-foreground underline-offset-2 hover:bg-transparent hover:underline hover:text-warning-foreground",
+          )}
+        >
+          {Icone ? <Icone className="size-4" /> : null}
+          {rotulo}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" className="max-w-64 text-[13px]">
+        {motivo}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+function Campo({
+  rotulo,
+  explicacao,
+  children,
+}: {
+  rotulo: string;
+  explicacao?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div>
+      <div className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
+        {rotulo}
+        {explicacao ? <Explicacao assunto={rotulo} texto={explicacao} /> : null}
+      </div>
+      <div className="mt-1 text-[15px] font-semibold text-foreground">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function TituloSecao({
+  titulo,
+  descricao,
+  acao,
+  extra,
+}: {
+  titulo: string;
+  descricao?: string;
+  acao?: ReactNode;
+  extra?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
+      <div>
+        <h2 className="text-[17px] font-semibold text-foreground">{titulo}</h2>
+        {descricao ? (
+          <p className="mt-0.5 text-[13px] text-muted-foreground">{descricao}</p>
+        ) : null}
+      </div>
+      <div className="flex items-center gap-3">
+        {extra}
+        {acao}
+      </div>
+    </div>
+  );
+}
+
+function CelulaAula({ aula }: { aula: AulaGrade }) {
+  if (aula.tipo === "vaga") {
+    return (
+      <div
+        data-aula={aula.chave}
+        className={cn(
+          "flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg px-2 py-2 text-center text-[13px]",
+          tomDaCelula[aula.tipo],
+        )}
+      >
+        {aula.disciplina}
+        <AcaoIndisponivel
+          rotulo="incluir aula"
+          motivo={motivosAcao.incluirAula}
+          compacta
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      data-aula={aula.chave}
+      className={cn(
+        "flex min-h-11 flex-col items-center justify-center rounded-lg px-2 py-2 text-center text-[13px]",
+        tomDaCelula[aula.tipo],
+      )}
+      title={`${aula.dia}, ${aula.periodo}ª aula (${aula.horario})`}
+    >
+      <span className="font-medium">{aula.disciplina}</span>
+      <span className="font-mono text-[11px] text-muted-foreground">
+        {aula.sala ?? (aula.tipo === "fora" ? "fora da sala" : "sem sala")}
+      </span>
+    </div>
+  );
+}
+
+export function DetalheTurma({ turma }: { turma: Turma }) {
+  const dados = dadosDaTurma(turma);
+  const grade = gradeDaTurma(turma);
+  const disciplinas = disciplinasDaTurma(turma);
+  const semSala = aulasSemSalaDaTurma(turma);
+  const horarios = horariosPorTurno[turma.turno];
+
+  return (
+    <TooltipProvider>
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="text-[28px] leading-tight font-semibold">
+              {turma.codigo}
+              {" · "}
+              <span className="font-normal text-muted-foreground">{turma.curso}</span>
+            </h1>
+            <p className="mt-1 flex items-center gap-1.5 text-[15px] text-muted-foreground">
+              {[turma.turno, turma.nivel, "ano letivo 2026.1/2026.2"]
+                .filter(Boolean)
+                .join(" · ")}
+              <Explicacao
+                assunto="sala de referência desta turma"
+                texto={explicacaoDetalheTurma}
+              />
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/alocacao/turmas"
+              className={buttonVariants({ variant: "outline" })}
+            >
+              <ArrowLeft className="size-4" />
+              Voltar
+            </Link>
+            <AcaoIndisponivel
+              rotulo="Histórico"
+              motivo={motivosAcao.historico}
+            />
+            <AcaoIndisponivel
+              rotulo="Alterar dados"
+              motivo={motivosAcao.alterarDados}
+              icone={Pencil}
+            />
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" aria-label="Mais ações">
+                  <MoreHorizontal className="size-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {/*
+                  Item desativado com o motivo escrito: dentro de menu, tooltip
+                  não abre no teclado, então o motivo fica visível na própria
+                  lista.
+                */}
+                <DropdownMenuItem disabled className="flex-col items-start gap-0.5">
+                  <span>Excluir turma</span>
+                  <span className="text-xs text-muted-foreground">
+                    {motivosAcao.excluir}
+                  </span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <AcaoIndisponivel
+              rotulo="Trocar sala"
+              motivo={motivosAcao.trocarSala}
+              icone={Shuffle}
+              variante="default"
+            />
+          </div>
+        </div>
+
+        <Cartao>
+          <TituloSecao
+            titulo="Dados da turma"
+            extra={
+              <Badge
+                variant="outline"
+                className={cn(
+                  "rounded-md px-2 py-[3px] text-xs font-semibold",
+                  dados.situacao === "sem-sala"
+                    ? "bg-destructive text-white"
+                    : "border-success-border bg-success-bg text-success",
+                )}
+              >
+                {rotuloSituacao[dados.situacao]}
+              </Badge>
+            }
+          />
+          <div className="grid gap-x-6 gap-y-5 p-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            <Campo rotulo="Sala de referência" explicacao={explicacaoDetalheTurma}>
+              {dados.sala ? (
+                <>
+                  <span className="font-mono">{dados.sala}</span>
+                  <span className="ml-1.5 text-[13px] font-normal text-muted-foreground">
+                    {dados.cadeiras ?? "—"} cadeiras
+                  </span>
+                </>
+              ) : (
+                <span className="font-normal text-muted-foreground">sem sala</span>
+              )}
+            </Campo>
+
+            <Campo rotulo="Estimativa de alunos" explicacao={explicacaoEstimativa}>
+              {dados.estimativa !== null ? (
+                <>
+                  {dados.estimativa} alunos
+                  <span className="ml-2 text-[13px] font-normal text-muted-foreground">
+                    {dados.estimativaAlteradaEm
+                      ? `alterada em ${dados.estimativaAlteradaEm}`
+                      : "estimativa"}
+                  </span>
+                </>
+              ) : (
+                <span className="font-normal text-muted-foreground">
+                  sem estimativa
+                </span>
+              )}
+              <div className="mt-1.5">
+                <AcaoIndisponivel
+                  rotulo="Editar"
+                  motivo={motivosAcao.editarEstimativa}
+                  tamanho="sm"
+                />
+              </div>
+            </Campo>
+
+            <Campo rotulo="Turma de origem">
+              {dados.turmaOrigem ??
+                (turma.ingresso
+                  ? "turma nova neste semestre"
+                  : "continua de semestre anterior")}
+            </Campo>
+
+            <Campo
+              rotulo="Quantidade de alunos considerada"
+              explicacao={explicacaoQuantidade}
+            >
+              {dados.quantidade !== null ? (
+                `${dados.quantidade} alunos`
+              ) : (
+                <span className="font-normal text-muted-foreground">
+                  ainda não definida
+                </span>
+              )}
+            </Campo>
+
+            <Campo rotulo="Bloco de referência do curso">{dados.bloco}</Campo>
+            <Campo rotulo="Aulas na semana">{dados.aulasNaSemana}</Campo>
+            <Campo rotulo="Origem">{dados.origem}</Campo>
+          </div>
+        </Cartao>
+
+        <Cartao>
+          <TituloSecao
+            titulo="Grade da semana"
+            descricao="Sala de cada aula, conforme o horário oficial e a alocação."
+            extra={
+              <div className="flex flex-wrap items-center gap-4 text-[13px] text-muted-foreground">
+                <span className="flex items-center gap-2">
+                  <span className="size-3 rounded-sm bg-muted" />
+                  Na sala de referência
+                </span>
+                <span className="flex items-center gap-2">
+                  <span className="size-3 rounded-sm bg-info-bg" />
+                  Laboratório ou fora da sala
+                </span>
+                <span className="flex items-center gap-2">
+                  <span className="size-3 rounded-sm bg-warning-bg" />
+                  Aula vaga
+                </span>
+              </div>
+            }
+            acao={
+              <AcaoIndisponivel
+                rotulo="Incluir aula"
+                motivo={motivosAcao.incluirAula}
+                icone={Plus}
+              />
+            }
+          />
+          <div className="overflow-x-auto p-5">
+            <div className="grid min-w-[720px] grid-cols-[76px_repeat(5,minmax(0,1fr))] gap-2">
+              <div />
+              {dias.map((dia) => (
+                <div
+                  key={dia}
+                  className="pb-1 text-center text-[13px] font-semibold text-foreground"
+                >
+                  {dia}
+                </div>
+              ))}
+
+              {horarios.map((horario, indiceAula) => (
+                <Fragment key={horario.periodo}>
+                  <div className="flex items-center justify-end gap-1 pr-1 text-xs text-muted-foreground">
+                    <span className="font-mono">{horario.periodo}ª</span>
+                    <span>·</span>
+                    <span className="font-mono">{horario.horario}</span>
+                  </div>
+                  {dias.map((dia, indiceDia) => (
+                    <CelulaAula
+                      key={`${dia}-${horario.periodo}`}
+                      aula={grade[indiceDia * horarios.length + indiceAula]}
+                    />
+                  ))}
+                </Fragment>
+              ))}
+            </div>
+          </div>
+        </Cartao>
+
+        <Cartao>
+          <TituloSecao
+            titulo="Aulas sem sala"
+            descricao="Contraturno ou sala ocupada. Recebem sala em Encaixes."
+          />
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-[18%]">Disciplina</TableHead>
+                <TableHead className="w-[26%]">Quando</TableHead>
+                <TableHead className="w-[30%]">Motivo</TableHead>
+                <TableHead className="w-[12%]">Sala</TableHead>
+                <TableHead className="w-[14%]">
+                  <span className="sr-only">Ações</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {semSala.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={5} className="text-muted-foreground">
+                    Nenhuma aula sem sala nesta turma.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                semSala.map((aula) => (
+                  <TableRow key={aula.id}>
+                    <TableCell className="font-bold">{aula.disciplina}</TableCell>
+                    <TableCell>{aula.quando}</TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {aula.motivo}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      sem sala
+                    </TableCell>
+                    <TableCell>
+                      <AcaoIndisponivel
+                        rotulo="Encaixar"
+                        motivo={motivosAcao.encaixar}
+                        tamanho="sm"
+                      />
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </Cartao>
+
+        <Cartao>
+          <TituloSecao
+            titulo="Disciplinas e salas"
+            descricao="Ajuste a sala só de uma disciplina quando ela tiver mais alunos ou precisar de outro tipo de sala."
+          />
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-[18%]">Disciplina</TableHead>
+                <TableHead className="w-[16%]">Docente</TableHead>
+                <TableHead className="w-[16%]">
+                  <span className="flex items-center gap-1.5">
+                    Quantidade de alunos considerada
+                    <Explicacao
+                      assunto="quantidade de alunos considerada"
+                      texto={explicacaoQuantidade}
+                    />
+                  </span>
+                </TableHead>
+                <TableHead className="w-[14%]">Sala</TableHead>
+                <TableHead className="w-[18%]">Origem</TableHead>
+                <TableHead className="w-[18%]">
+                  <span className="sr-only">Ações</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {disciplinas.map((disciplina) => (
+                <TableRow key={disciplina.disciplina}>
+                  <TableCell className="font-bold">
+                    {disciplina.disciplina}
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {disciplina.docente}
+                  </TableCell>
+                  <TableCell>
+                    {disciplina.alunos ?? (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {disciplina.sala ? (
+                      <span className="font-mono text-[13px]">
+                        {disciplina.sala}
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">fora da sala</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {disciplina.origem}
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex items-center gap-2">
+                      {disciplina.ajustaSala ? (
+                        <AcaoIndisponivel
+                          rotulo="Ajustar sala"
+                          motivo={motivosAcao.ajustarSala}
+                          tamanho="sm"
+                        />
+                      ) : null}
+                      <AcaoIndisponivel
+                        rotulo="Alterar"
+                        motivo={motivosAcao.alterarDisciplina}
+                        variante="ghost"
+                        tamanho="sm"
+                      />
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Cartao>
+      </div>
+    </TooltipProvider>
+  );
+}
