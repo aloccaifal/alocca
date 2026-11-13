@@ -3,27 +3,13 @@
 import { useMemo, useState } from "react"
 import Link from "next/link"
 import { cn } from "cn"
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
-} from "lucide-react"
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react"
 
 import { Cartao } from "@/components/salas/cartao"
 import { FiltroOpcoes } from "@/components/salas/filtros"
+import { Paginacao } from "@/components/salas/paginacao"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import {
   Table,
   TableBody,
@@ -308,86 +294,21 @@ export function PainelPendencias() {
         </TableBody>
       </Table>
 
-      <div className="flex flex-wrap items-center justify-end gap-x-2.5 gap-y-2 border-t px-4 py-2.5">
-        <span className="text-[13px] text-muted-foreground">
-          Linhas por página
-        </span>
-        <Select
-          value={String(porPagina)}
-          onValueChange={(v) => {
-            setPorPagina(Number(v))
-            setPagina(1)
-          }}
-        >
-          <SelectTrigger
-            size="sm"
-            className="h-8 w-[61px] gap-1 rounded-lg bg-background px-2.5"
-            aria-label="Linhas por página"
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent position="popper">
-            {tamanhosPagina.map((tamanho) => (
-              <SelectItem key={tamanho} value={String(tamanho)}>
-                {tamanho}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        {faixa ? (
-          <span className="text-[13px] text-muted-foreground tabular-nums">
-            {faixa}
-          </span>
-        ) : null}
-
-        <nav aria-label="Paginação" className="flex items-center gap-1.5">
-          <BotaoPagina
-            rotulo="Primeira página"
-            para={1}
-            desabilitada={paginaResultado.paginaAtual <= 1}
-            onClick={setPagina}
-          >
-            <ChevronsLeft aria-hidden />
-          </BotaoPagina>
-          <BotaoPagina
-            rotulo="Página anterior"
-            para={paginaResultado.paginaAtual - 1}
-            desabilitada={paginaResultado.paginaAtual <= 1}
-            onClick={setPagina}
-          >
-            <ChevronLeft aria-hidden />
-          </BotaoPagina>
-          <BotaoPagina
-            rotulo="Próxima página"
-            para={paginaResultado.paginaAtual + 1}
-            desabilitada={
-              paginaResultado.paginaAtual >= paginaResultado.totalPaginas
-            }
-            onClick={setPagina}
-          >
-            <ChevronRight aria-hidden />
-          </BotaoPagina>
-          <BotaoPagina
-            rotulo="Última página"
-            para={paginaResultado.totalPaginas}
-            desabilitada={
-              paginaResultado.paginaAtual >= paginaResultado.totalPaginas
-            }
-            onClick={setPagina}
-          >
-            <ChevronsRight aria-hidden />
-          </BotaoPagina>
-        </nav>
-
-        <span className="text-[13px] text-muted-foreground">
-          Página {paginaResultado.paginaAtual} de {paginaResultado.totalPaginas}
-        </span>
-      </div>
+      <Paginacao
+        porPagina={porPagina}
+        opcoes={tamanhosPagina}
+        onPorPagina={(n) => {
+          setPorPagina(n)
+          setPagina(1)
+        }}
+        onPagina={setPagina}
+        paginaAtual={paginaResultado.paginaAtual}
+        totalPaginas={paginaResultado.totalPaginas}
+        faixa={faixa}
+      />
     </Cartao>
   )
 }
-
 
 /**
  * Chip de filtro por tipo: pílula de 30px, ponto de cor quando o tipo tem tom,
@@ -441,32 +362,5 @@ function ChipFiltro({
         {quantidade}
       </span>
     </ToggleGroupItem>
-  )
-}
-
-function BotaoPagina({
-  rotulo,
-  para,
-  desabilitada,
-  onClick,
-  children,
-}: {
-  rotulo: string
-  para: number
-  desabilitada: boolean
-  onClick: (pagina: number) => void
-  children: React.ReactNode
-}) {
-  return (
-    <Button
-      variant="outline"
-      size="icon-sm"
-      disabled={desabilitada}
-      aria-label={rotulo}
-      onClick={() => onClick(para)}
-      className="bg-background"
-    >
-      {children}
-    </Button>
   )
 }
