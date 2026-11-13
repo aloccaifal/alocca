@@ -152,11 +152,17 @@ describe("PainelTurmas", () => {
     expect(screen.getByText("Página 1 de 1")).toBeTruthy()
   })
 
-  it("keeps the row action focusable and marked aria-disabled", () => {
+  it("points the code and the row action at that class detail screen", () => {
     renderPainel()
-    const alocar = screen.getAllByRole("button", { name: "Alocar" })[0]
-    expect((alocar as HTMLButtonElement).disabled).toBe(false)
-    expect(alocar.getAttribute("aria-disabled")).toBe("true")
+    expect(screen.getByRole("link", { name: "911C" }).getAttribute("href")).toBe(
+      "/alocacao/turmas/911c-manha",
+    )
+    expect(
+      screen.getAllByRole("link", { name: "Alocar" })[0].getAttribute("href"),
+    ).toBe("/alocacao/turmas/911c-manha")
+    expect(
+      screen.getAllByRole("link", { name: "Trocar sala" })[0].getAttribute("href"),
+    ).toBe("/alocacao/turmas/912c-manha")
   })
 
   it("offers to clear filters when nothing matches", () => {

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
+import Link from "next/link";
 import {
   ArrowDown,
   ArrowUp,
@@ -16,7 +17,7 @@ import { Cartao } from "@/components/salas/cartao";
 import { FiltroOpcoes } from "@/components/salas/filtros";
 import { Paginacao } from "@/components/salas/paginacao";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -94,7 +95,16 @@ const colunas: {
     classe: "w-[10.5%]",
     celula: (t) => (
       <>
-        <span className="block font-bold text-foreground">{t.codigo}</span>
+        {/*
+          O código é o link: abre o detalhe da turma (111:2), a tela onde a sala
+          se define e as aulas se ajustam.
+        */}
+        <Link
+          href={rotaDetalhe(t)}
+          className="block font-bold text-foreground underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none"
+        >
+          {t.codigo}
+        </Link>
         {t.ingresso ? (
           <Badge
             variant="outline"
@@ -193,31 +203,26 @@ const colunas: {
     classe: "w-[11%]",
     celula: (t) => (
       /*
-        Definir a sala de referência é escrever alocação e mexer no mapa — e a
-        tela de detalhe da turma (111:2) ainda não existe. aria-disabled em vez
-        de disabled mantém o botão focável, e o motivo no tooltip abre no
-        teclado. Sem handler, clicar não faz nada.
+        Alocar e Trocar sala levam ao detalhe da turma, onde a sala de
+        referência se define. O que a tela ainda não faz é gravar.
       */
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type="button"
-            aria-disabled
-            variant={situacaoDaTurma(t) === "sem-sala" ? "default" : "outline"}
-            size="sm"
-            className="aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-primary"
-          >
-            {situacaoDaTurma(t) === "sem-sala" ? "Alocar" : "Trocar sala"}
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent side="top" className="max-w-64 text-[13px]">
-          A sala se define no detalhe da turma, tela que ainda não existe no
-          sistema.
-        </TooltipContent>
-      </Tooltip>
+      <Link
+        href={rotaDetalhe(t)}
+        className={buttonVariants({
+          variant: situacaoDaTurma(t) === "sem-sala" ? "default" : "outline",
+          size: "sm",
+        })}
+      >
+        {situacaoDaTurma(t) === "sem-sala" ? "Alocar" : "Trocar sala"}
+      </Link>
     ),
   },
 ];
+
+/** Rota do detalhe — um ponto só para o link da lista e para qualquer outro. */
+export function rotaDetalhe(turma: Turma) {
+  return `/alocacao/turmas/${turma.id}`;
+}
 
 const tamanhosPagina = [10, 25, 50];
 
