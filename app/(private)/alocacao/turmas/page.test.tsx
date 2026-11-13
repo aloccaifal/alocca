@@ -1,13 +1,13 @@
 import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 
-import TurmasPage from "./page"
+import ClassesPage from "./page"
 
 afterEach(cleanup)
 
-const renderPagina = () => render(<TurmasPage />)
+const renderPagina = () => render(<ClassesPage />)
 
-describe("TurmasPage", () => {
+describe("ClassesPage", () => {
   it("says what the screen is and what it does", () => {
     renderPagina()
     expect(

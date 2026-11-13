@@ -1,8 +1,8 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 
-import { DetalheTurma } from "@/components/salas/turmas/detalhe"
-import { turmas } from "@/components/salas/turmas/turmas-data"
+import { ClassDetail } from "@/components/salas/classes/class-detail"
+import { turmas } from "@/components/salas/classes/classes-data"
 
 /**
  * Uma rota por turma (Figma 111:2). O fixture é estático, então cada turma já
@@ -36,7 +36,7 @@ export default async function DetalheTurmaPage({
 
   return (
     <div className="flex flex-1 flex-col px-7 py-6">
-      <DetalheTurma turma={turma} />
+      <ClassDetail turma={turma} />
     </div>
   )
 }

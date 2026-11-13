@@ -1,9 +1,9 @@
 import type { Metadata } from "next"
 import { CircleCheck } from "lucide-react"
 
-import { Explicacao } from "@/components/salas/explicacao"
-import { explicacaoPendencias } from "@/components/salas/pendencias/pendencias-data"
-import { PainelPendencias } from "@/components/salas/pendencias/painel"
+import { InfoNote } from "@/components/salas/info-note"
+import { explicacaoPendencias } from "@/components/salas/backlog/backlog-data"
+import { BacklogPanel } from "@/components/salas/backlog/panel"
 import { Button } from "@/components/ui/button"
 import {
   Tooltip,
@@ -21,7 +21,7 @@ export const metadata: Metadata = {
  * divulgar o mapa e o painel de filtros + tabela. Os dados são fixture — ver
  * pendencias-data.ts.
  */
-export default function PendenciasPage() {
+export default function BacklogPage() {
   return (
     <div className="flex flex-1 flex-col gap-5 px-7 py-6">
       <TooltipProvider delayDuration={200}>
@@ -29,7 +29,7 @@ export default function PendenciasPage() {
           <div className="flex flex-col">
             <h1 className="flex items-center gap-2 text-[24px] leading-[30px] font-semibold tracking-[-0.24px] text-foreground">
               Pendências do semestre
-              <Explicacao assunto="pendência" texto={explicacaoPendencias} />
+              <InfoNote assunto="pendência" texto={explicacaoPendencias} />
             </h1>
             <p className="max-w-[600px] pt-1 text-sm text-muted-foreground">
               Turmas e aulas que precisam de atenção antes da divulgação do mapa.
@@ -63,7 +63,7 @@ export default function PendenciasPage() {
           </Tooltip>
         </div>
 
-        <PainelPendencias />
+        <BacklogPanel />
       </TooltipProvider>
     </div>
   )

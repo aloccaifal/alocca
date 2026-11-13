@@ -11,7 +11,7 @@ import {
   pendencias as pendenciasCompletas,
   rotuloDoTipo,
   tipos,
-} from "@/components/salas/pendencias/pendencias-data"
+} from "@/components/salas/backlog/backlog-data"
 
 /**
  * Conteúdo da tela Início. Hoje é fixture: os números do protótipo (Figma

@@ -16,8 +16,8 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
-import { pendenciasTotal } from "./pendencias/pendencias-data"
-import { codigoDaTurma } from "./turmas/turmas-data"
+import { pendenciasTotal } from "./backlog/backlog-data"
+import { codigoDaTurma } from "./classes/classes-data"
 
 export type NavItem = {
   label: string

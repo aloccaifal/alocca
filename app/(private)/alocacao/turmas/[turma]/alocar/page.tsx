@@ -1,8 +1,8 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 
-import { PainelAlocacao } from "@/components/salas/alocacao/painel"
-import { turmas } from "@/components/salas/turmas/turmas-data"
+import { AllocationPanel } from "@/components/salas/allocation/panel"
+import { turmas } from "@/components/salas/classes/classes-data"
 
 /**
  * Alocação da turma (Figma 112:2). Uma rota por turma, ao lado do detalhe: quem
@@ -39,7 +39,7 @@ export default async function AlocacaoTurmaPage({
 
   return (
     <div className="flex flex-1 flex-col px-7 py-6">
-      <PainelAlocacao turma={turma} />
+      <AllocationPanel turma={turma} />
     </div>
   )
 }

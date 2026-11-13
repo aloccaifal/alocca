@@ -4,7 +4,7 @@ import DetalheTurmaPage, {
   generateMetadata,
   generateStaticParams,
 } from "./page"
-import { turmas } from "@/components/salas/turmas/turmas-data"
+import { turmas } from "@/components/salas/classes/classes-data"
 
 describe("rota de detalhe da turma", () => {
   it("prerenders one page per class in the fixture", () => {

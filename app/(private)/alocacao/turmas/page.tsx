@@ -1,9 +1,9 @@
 import type { Metadata } from "next"
 import { Plus, Upload } from "lucide-react"
 
-import { Explicacao } from "@/components/salas/explicacao"
-import { PainelTurmas } from "@/components/salas/turmas/painel"
-import { explicacaoTurmas } from "@/components/salas/turmas/turmas-data"
+import { InfoNote } from "@/components/salas/info-note"
+import { ClassesPanel } from "@/components/salas/classes/panel"
+import { explicacaoTurmas } from "@/components/salas/classes/classes-data"
 import { Button } from "@/components/ui/button"
 import {
   Tooltip,
@@ -21,7 +21,7 @@ export const metadata: Metadata = {
  * topo e o painel de busca + filtros + tabela. Os dados são fixture — ver
  * turmas-data.ts.
  */
-export default function TurmasPage() {
+export default function ClassesPage() {
   return (
     <div className="flex flex-1 flex-col gap-5 px-7 py-6">
       <TooltipProvider delayDuration={200}>
@@ -29,7 +29,7 @@ export default function TurmasPage() {
           <div className="flex flex-col">
             <h1 className="flex items-center gap-2 text-[24px] leading-[30px] font-semibold tracking-[-0.24px] text-foreground">
               Turmas do semestre
-              <Explicacao assunto="turma" texto={explicacaoTurmas} />
+              <InfoNote assunto="turma" texto={explicacaoTurmas} />
             </h1>
             <p className="max-w-[600px] pt-1 text-sm text-muted-foreground">
               Atribua a sala de referência de cada turma no seu turno. As aulas
@@ -83,7 +83,7 @@ export default function TurmasPage() {
           </div>
         </div>
 
-        <PainelTurmas />
+        <ClassesPanel />
       </TooltipProvider>
     </div>
   )

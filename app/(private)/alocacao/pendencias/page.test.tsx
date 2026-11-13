@@ -1,13 +1,13 @@
 import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 
-import PendenciasPage from "./page"
+import BacklogPage from "./page"
 
 afterEach(cleanup)
 
-const renderPagina = () => render(<PendenciasPage />)
+const renderPagina = () => render(<BacklogPage />)
 
-describe("PendenciasPage", () => {
+describe("BacklogPage", () => {
   it("keeps the unpublished action focusable and marks it aria-disabled", () => {
     renderPagina()
     const botao = screen.getByRole("button", {
