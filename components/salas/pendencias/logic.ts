@@ -1,3 +1,4 @@
+import { TODAS, type FiltroNeutro } from "../filtro-neutro"
 import {
   ordemTurno,
   type Pendencia,
@@ -12,10 +13,13 @@ import {
  * home/logic.ts.
  */
 
-/** Opção neutra dos filtros: "Todas" nos tipos, "Todos os X" nos selects. */
-export const TODAS = "todas" as const
+/**
+ * Opção neutra dos filtros: "Todas" nos tipos, "Todos os X" nos selects. Vive
+ * em `../filtro-neutro` porque Turmas usa o mesmo sentinela; reexportada para
+ * quem já importa daqui.
+ */
+export { TODAS, type FiltroNeutro }
 
-export type FiltroNeutro = typeof TODAS
 export type ColunaOrdenavel = "tipo" | "turma" | "curso" | "turno"
 export type Ordem = { coluna: ColunaOrdenavel; direcao: "asc" | "desc" }
 
