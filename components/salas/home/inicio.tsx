@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { hrefs, kpis, pendenciasTotal } from "@/components/salas/home-data"
 
-import { Cartao } from "./cartao"
+import { Cartao } from "@/components/salas/cartao"
 import { Etapas } from "./etapas"
 import { KpiCard } from "./kpi-card"
 import { MapaCard } from "./mapa-card"

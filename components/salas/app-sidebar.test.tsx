@@ -48,12 +48,12 @@ describe("AppSidebar", () => {
     expect(activeLabels()).toEqual(["Turmas"])
   })
 
-  it("renders no badge when no item carries a count", () => {
+  it("shows one badge in the menu: the pendências count from the fixture", () => {
     path.value = "/"
     renderSidebar(<AppSidebar />)
-    expect(
-      document.querySelectorAll('[data-slot="sidebar-menu-badge"]').length,
-    ).toBe(0)
+    const badges = document.querySelectorAll('[data-slot="sidebar-menu-badge"]')
+    expect(badges.length).toBe(1)
+    expect(badges[0]?.textContent).toBe("15")
   })
 
   it("renders a destructive badge only when the count is above zero", () => {

@@ -2,8 +2,8 @@ import { cn } from "cn"
 
 import type { Kpi } from "@/components/salas/home-data"
 
-import { Cartao } from "./cartao"
-import { Explicacao } from "./explicacao"
+import { Cartao } from "@/components/salas/cartao"
+import { Explicacao } from "@/components/salas/explicacao"
 import { tomTile } from "./tom"
 
 /** Card de número: tile de ícone, valor grande, rótulo e o (i). */

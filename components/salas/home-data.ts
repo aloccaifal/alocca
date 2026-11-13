@@ -6,10 +6,21 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
+import {
+  explicacaoPendencias,
+  pendencias as pendenciasCompletas,
+  rotuloDoTipo,
+  tipos,
+} from "@/components/salas/pendencias/pendencias-data"
+
 /**
  * Conteúdo da tela Início. Hoje é fixture: os números do protótipo (Figma
  * 107:2) moram aqui para que trocar por API real seja mexer só neste arquivo,
  * como já acontece com header-data.ts.
+ *
+ * O que são pendências não é copiado daqui: a lista completa vive em
+ * pendencias/pendencias-data.ts, e os motivos, a lista resumida e o total são
+ * derivados de lá. Dois fixtures do mesmo domínio sempre acabam discordando.
  */
 
 /** Tom semântico: define cor de tile, borda e número. */
@@ -72,8 +83,7 @@ export const kpis: Kpi[] = [
     rotulo: "pendências antes da divulgação",
     tom: "alerta",
     icone: TriangleAlert,
-    explicacao:
-      "Pendência é o que impede divulgar o mapa: turma ou aula sem sala, capacidade estourada, conflito com o horário. Todas precisam ser resolvidas antes da divulgação.",
+    explicacao: explicacaoPendencias,
   },
   {
     id: "acima-capacidade",
@@ -95,54 +105,23 @@ export const kpis: Kpi[] = [
   },
 ]
 
-export const motivos: Motivo[] = [
-  { rotulo: "Turma sem sala", quantidade: 3, tom: "erro" },
-  { rotulo: "Acima da capacidade", quantidade: 1, tom: "erro" },
-  { rotulo: "Aula sem sala", quantidade: 7, tom: "alerta" },
-  {
-    rotulo: "Conflito com a nova versão do horário",
-    quantidade: 2,
-    tom: "alerta",
-  },
-  { rotulo: "Eventualidade sem ocorrência", quantidade: 1, tom: "alerta" },
-  { rotulo: "Sem estimativa de alunos", quantidade: 1, tom: "alerta" },
-]
+/** Uma linha por tipo do protótipo, com a contagem que a lista completa dá. */
+export const motivos: Motivo[] = tipos.map((tipo) => ({
+  rotulo: tipo.rotulo,
+  quantidade: pendenciasCompletas.filter((p) => p.tipo === tipo.id).length,
+  tom: tipo.tom,
+}))
 
-export const pendencias: Pendencia[] = [
-  {
-    id: "911c",
-    turma: "911C",
-    motivo: "turma sem sala",
-    detalhe: "Nenhuma sala de referência na manhã",
-  },
-  {
-    id: "913c",
-    turma: "913C",
-    motivo: "turma sem sala",
-    detalhe: "Nenhuma sala de referência na manhã",
-  },
-  {
-    id: "eng-civ-3p",
-    turma: "3º P de Engenharia Civil",
-    motivo: "acima da capacidade",
-    detalhe: "Cálculo com 45 alunos na BPRI-2-17 (40 cadeiras)",
-  },
-  {
-    id: "tur-1p-noite",
-    turma: "1º P de Gestão de Turismo",
-    motivo: "turma sem sala",
-    detalhe: "Nenhuma sala de referência na noite",
-  },
-  {
-    id: "tur-1p-estimativa",
-    turma: "1º P de Gestão de Turismo",
-    motivo: "sem estimativa de alunos",
-    detalhe: "Quantidade de alunos desconhecida até as chamadas do SISU",
-  },
-]
+/** As cinco mais urgentes, na ordem em que a tela de pendências as mostra. */
+export const pendencias: Pendencia[] = pendenciasCompletas.slice(0, 5).map((p) => ({
+  id: p.id,
+  turma: p.turma,
+  motivo: rotuloDoTipo(p.tipo).toLowerCase(),
+  detalhe: p.detalhe,
+}))
 
 /** Total de pendências e quantas ficam fora desta lista resumida. */
-export const pendenciasTotal = motivos.reduce((s, m) => s + m.quantidade, 0)
+export const pendenciasTotal = pendenciasCompletas.length
 export const pendenciasOmitidas = pendenciasTotal - pendencias.length
 
 export const etapas: Etapa[] = [
