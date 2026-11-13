@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import {
@@ -44,6 +45,7 @@ import {
   gradeDaTurma,
   type AulaGrade,
 } from "./detalhe-logica";
+import { DialogoAula } from "./dialogo-aula";
 import {
   dias,
   explicacaoDetalheTurma,
@@ -62,9 +64,9 @@ import {
 
 /**
  * Detalhe da turma (Figma 111:2): dados da sala de referência, grade da semana,
- * aulas sem sala e disciplinas com sala. Só a leitura existe — cada ação que
- * escreveria algo está presente, focável e explicada, porque não há rota atrás
- * dela. Voltar é o único botão que já funciona de verdade.
+ * aulas sem sala e disciplinas com sala. A grade se escreve nesta tela — cada
+ * faixa é um botão que abre o diálogo da aula. O que ainda não tem rota atrás de
+ * si está presente, focável e explicado.
  */
 
 /*
@@ -78,6 +80,9 @@ const tintaReferencia: Record<Turno, string> = {
   Tarde: "bg-grade-tarde",
   Noite: "bg-grade-noite",
 };
+
+/** "Incluir aula" sem faixa: o diálogo abre vazio, a pessoa escolhe o horário. */
+const NOVA = "nova" as const;
 
 const tomDaCelula: Record<Exclude<AulaGrade["tipo"], "referencia">, string> = {
   laboratorio: "bg-grade-fora text-info-foreground",
@@ -174,45 +179,47 @@ function TituloSecao({
   );
 }
 
-function CelulaAula({ aula, turno }: { aula: AulaGrade; turno: Turno }) {
+function CelulaAula({
+  aula,
+  turno,
+  onAbrir,
+}: {
+  aula: AulaGrade;
+  turno: Turno;
+  onAbrir: (aula: AulaGrade) => void;
+}) {
   const cor =
     aula.tipo === "referencia"
       ? tintaReferencia[turno]
       : tomDaCelula[aula.tipo];
 
-  if (aula.tipo === "vaga") {
-    return (
-      <div
-        data-aula={aula.chave}
-        className={cn(
-          "flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-[7px] px-2 py-2 text-center text-sm",
-          cor,
-        )}
-      >
-        {aula.disciplina}
-        <AcaoIndisponivel
-          rotulo="incluir aula"
-          motivo={motivosAcao.incluirAula}
-          compacta
-        />
-      </div>
-    );
-  }
-
+  /*
+    A faixa é o botão: clicar nela é a mesma coisa que pedir para mexer naquela
+    aula. O motivo escrito no title é o que o protótipo diz em cada caso.
+  */
   return (
-    <div
-      data-aula={aula.chave}
+    <button
+      type="button"
+      data-aula={`${aula.dia}-${aula.periodo}`}
+      onClick={() => onAbrir(aula)}
+      title={
+        aula.tipo === "vaga"
+          ? "Incluir aula nesta faixa de horário"
+          : `${aula.dia}, ${aula.periodo}ª aula (${aula.horario}) — alterar ou excluir a aula`
+      }
       className={cn(
-        "flex min-h-[52px] flex-col items-center justify-center rounded-[7px] px-2 py-2 text-center text-sm",
+        "flex min-h-[46px] flex-col items-center justify-center gap-px rounded-[7px] px-1.5 py-3 text-center text-[12.5px] leading-[1.3] font-semibold text-foreground",
+        "outline-offset-[-2px] hover:outline-2 hover:outline-ring focus-visible:outline-2 focus-visible:outline-ring",
         cor,
       )}
-      title={`${aula.dia}, ${aula.periodo}ª aula (${aula.horario})`}
     >
-      <span className="font-semibold">{aula.disciplina}</span>
-      <span className="font-mono text-xs opacity-70">
-        {aula.sala ?? (aula.tipo === "fora" ? "fora da sala" : "sem sala")}
+      <span>{aula.disciplina}</span>
+      <span className="text-[11px] font-medium opacity-70">
+        {aula.tipo === "vaga"
+          ? "incluir aula"
+          : (aula.sala ?? (aula.tipo === "fora" ? "fora da sala" : "sem sala"))}
       </span>
-    </div>
+    </button>
   );
 }
 
@@ -222,14 +229,22 @@ export function DetalheTurma({ turma: turmaDoFixture }: { turma: Turma }) {
     é só o ponto de partida. Ler a loja é o que faz a tela mostrar a sala que a
     pessoa acabou de escolher.
   */
-  const turma =
-    useTurmas().find((t) => t.id === turmaDoFixture.id) ?? turmaDoFixture;
+  const todas = useTurmas();
+  const turma = todas.find((t) => t.id === turmaDoFixture.id) ?? turmaDoFixture;
   const aviso = useAviso();
   const dados = dadosDaTurma(turma);
   const grade = gradeDaTurma(turma);
   const disciplinas = disciplinasDaTurma(turma);
   const semSala = aulasSemSalaDaTurma(turma);
   const horarios = horariosPorTurno[turma.turno];
+
+  /*
+    A faixa cuja aula está em edição, ou a sentinela NOVA para "Incluir aula" sem
+    faixa. Montar o diálogo só quando há abertura é o que faz ele abrir sempre
+    com a faixa clicada, nunca com a aula anterior na memória.
+  */
+  const [aberta, setAberta] = useState<AulaGrade | typeof NOVA | null>(null);
+  const aulaAberta = aberta === NOVA ? null : aberta;
 
   return (
     <TooltipProvider>
@@ -414,20 +429,24 @@ export function DetalheTurma({ turma: turmaDoFixture }: { turma: Turma }) {
               </div>
             }
             acao={
-              <AcaoIndisponivel
-                rotulo="Incluir aula"
-                motivo={motivosAcao.incluirAula}
-                icone={Plus}
-              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setAberta(NOVA)}
+              >
+                <Plus className="size-4" />
+                Incluir aula
+              </Button>
             }
           />
           <div className="overflow-x-auto p-5">
-            <div className="grid min-w-[720px] grid-cols-[76px_repeat(5,minmax(0,1fr))] gap-1.5">
+            <div className="grid min-w-[760px] grid-cols-[96px_repeat(5,minmax(0,1fr))] gap-[3px]">
               <div />
               {dias.map((dia) => (
                 <div
                   key={dia}
-                  className="pb-1 text-center text-[13px] font-semibold text-foreground"
+                  className="px-1.5 py-1.5 text-center text-[12.5px] font-medium text-foreground"
                 >
                   {dia}
                 </div>
@@ -435,16 +454,21 @@ export function DetalheTurma({ turma: turmaDoFixture }: { turma: Turma }) {
 
               {horarios.map((horario, indiceAula) => (
                 <Fragment key={horario.periodo}>
-                  <div className="flex items-center justify-end gap-1 pr-1 text-xs text-muted-foreground">
-                    <span className="font-mono">{horario.periodo}ª</span>
+                  <div className="flex items-center justify-end gap-1 pr-1.5 font-mono text-[11.5px] font-medium text-muted-foreground">
+                    <span>{horario.periodo}ª</span>
                     <span>·</span>
-                    <span className="font-mono">{horario.horario}</span>
+                    <span>{horario.horario}</span>
                   </div>
-                  {dias.map((dia, indiceDia) => (
+                  {dias.map((dia) => (
                     <CelulaAula
                       key={`${dia}-${horario.periodo}`}
-                      aula={grade[indiceDia * horarios.length + indiceAula]}
+                      aula={
+                        grade[
+                          dias.indexOf(dia) * horarios.length + indiceAula
+                        ]
+                      }
                       turno={turma.turno}
+                      onAbrir={(aula) => setAberta(aula)}
                     />
                   ))}
                 </Fragment>
@@ -576,6 +600,16 @@ export function DetalheTurma({ turma: turmaDoFixture }: { turma: Turma }) {
             </TableBody>
           </Table>
         </Cartao>
+
+        {aberta ? (
+          <DialogoAula
+            turma={turma}
+            turmas={todas}
+            aula={aulaAberta}
+            disciplinas={disciplinas.map((d) => d.disciplina)}
+            onFechar={() => setAberta(null)}
+          />
+        ) : null}
       </div>
     </TooltipProvider>
   );

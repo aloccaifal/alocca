@@ -1,11 +1,14 @@
-import { act, cleanup, render, screen, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { DetalheTurma } from "./detalhe"
 import { definirSala, resetarTurmas } from "./loja"
 import { turmas } from "./turmas-data"
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  resetarTurmas()
+})
 
 const porId = (id: string) => {
   const turma = turmas.find((t) => t.id === id)
@@ -20,6 +23,15 @@ const celulasGrade = () =>
   [...document.querySelectorAll("[data-aula]")].map((el) =>
     el.textContent?.trim(),
   )
+
+/** Uma faixa da grade, pelo nome que a loja usa: "Quinta-6". */
+const celula = (chave: string) => {
+  const el = document.querySelector(`[data-aula="${chave}"]`)
+  if (!el) throw new Error(`faixa ${chave} não está na grade`)
+  return el as HTMLElement
+}
+
+const dialogo = () => screen.getByRole("dialog")
 
 /** Botão desativado que ainda recebe foco: é assim que o motivo fica acessível. */
 const acaoDesativada = (nome: string) => {
@@ -141,7 +153,73 @@ describe("DetalheTurma", () => {
     acaoDesativada("Alterar dados")
     acaoDesativada("Editar")
     acaoDesativada("Encaixar")
-    acaoDesativada("Incluir aula")
+  })
+
+  /*
+    A grade não é um cartaz para olhar: cada faixa é um botão, e é por ela que a
+    aula entra, muda e sai — como no protótipo navegável.
+  */
+  it("makes every slot of the week a button", () => {
+    renderDetalhe()
+    expect(document.querySelectorAll("button[data-aula]")).toHaveLength(30)
+  })
+
+  it("opens the dialog of the class clicked in the grid", () => {
+    renderDetalhe()
+    fireEvent.click(celula("Segunda-1"))
+    expect(within(dialogo()).getByRole("heading").textContent).toContain("Aula de Biologia")
+    expect(
+      within(dialogo()).getByRole("button", { name: "Excluir aula" }),
+    ).toBeTruthy()
+    // A aula que se edita não se muda de faixa: ela já tem a sua.
+    expect(within(dialogo()).getByRole("button", { name: /1ª · 7h00/ }).hasAttribute("disabled")).toBe(true)
+  })
+
+  it("opens an empty dialog from Incluir aula", () => {
+    renderDetalhe()
+    fireEvent.click(screen.getByRole("button", { name: "Incluir aula" }))
+    expect(within(dialogo()).getByRole("heading").textContent).toContain("Incluir aula na 912C")
+    expect(within(dialogo()).queryByRole("button", { name: "Excluir aula" })).toBeNull()
+  })
+
+  it("writes the class typed into the slot it was given", () => {
+    renderDetalhe()
+    // Quinta 6ª é a única faixa vaga da semana.
+    fireEvent.click(celula("Quinta-6"))
+    fireEvent.change(within(dialogo()).getByLabelText("Disciplina"), {
+      target: { value: "Física" },
+    })
+    fireEvent.click(
+      within(dialogo()).getByRole("button", { name: "Incluir aula" }),
+    )
+    expect(celula("Quinta-6").textContent).toContain("Física")
+    // E a tela diz o que aconteceu.
+    expect(screen.getByRole("status").textContent).toContain("Física")
+  })
+
+  it("excludes the class and leaves the slot vaga", () => {
+    renderDetalhe()
+    fireEvent.click(celula("Segunda-1"))
+    fireEvent.click(
+      within(dialogo()).getByRole("button", { name: "Excluir aula" }),
+    )
+    expect(celula("Segunda-1").textContent).toContain("Aula vaga")
+  })
+
+  it("says why a slot cannot take the class before saving", () => {
+    renderDetalhe()
+    fireEvent.click(celula("Quinta-6"))
+    fireEvent.change(within(dialogo()).getByLabelText("Disciplina"), {
+      target: { value: "Física" },
+    })
+    // Quinta 1ª já é Biologia: a turma não ocupa o mesmo horário duas vezes.
+    fireEvent.click(
+      within(dialogo()).getByRole("button", { name: /1ª · 7h00/ }),
+    )
+    expect(within(dialogo()).getByText(/já tem Biologia/)).toBeTruthy()
+    expect(
+      within(dialogo()).getByRole("button", { name: "Incluir aula" }).hasAttribute("disabled"),
+    ).toBe(true)
   })
 
   it("says the estimate is missing instead of showing zero", () => {
