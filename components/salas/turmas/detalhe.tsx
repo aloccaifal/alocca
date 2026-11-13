@@ -14,7 +14,7 @@ import { cn } from "cn";
 
 import { Cartao } from "@/components/salas/cartao";
 import { Explicacao } from "@/components/salas/explicacao";
-import { Badge } from "@/components/ui/badge";
+import { Selo } from "@/components/salas/selo";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -51,7 +51,14 @@ import {
   horariosPorTurno,
   motivosAcao,
 } from "./detalhe-data";
-import { explicacaoQuantidade, rotuloSituacao, type Turma } from "./turmas-data";
+import { limparAviso, useAviso, useTurmas } from "./loja";
+import {
+  explicacaoQuantidade,
+  rotuloSituacao,
+  tomSituacao,
+  type Turma,
+  type Turno,
+} from "./turmas-data";
 
 /**
  * Detalhe da turma (Figma 111:2): dados da sala de referência, grade da semana,
@@ -60,11 +67,22 @@ import { explicacaoQuantidade, rotuloSituacao, type Turma } from "./turmas-data"
  * dela. Voltar é o único botão que já funciona de verdade.
  */
 
-const tomDaCelula: Record<AulaGrade["tipo"], string> = {
-  referencia: "bg-muted text-foreground",
-  laboratorio: "bg-info-bg text-info-foreground",
-  fora: "bg-info-bg text-info-foreground",
-  vaga: "bg-warning-bg text-warning-foreground",
+/*
+ * Tinta da célula. O turno é a tinta da aula na sala de referência — é o que faz
+ * a grade se ler de longe: verde pálido de manhã, laranja de tarde, lilás de
+ * noite. Laboratório/fora da sala é azul; aula vaga é o âmbar forte, porque é
+ * buraco que precisa ser preenchido.
+ */
+const tintaReferencia: Record<Turno, string> = {
+  "Manhã": "bg-grade-manha",
+  Tarde: "bg-grade-tarde",
+  Noite: "bg-grade-noite",
+};
+
+const tomDaCelula: Record<Exclude<AulaGrade["tipo"], "referencia">, string> = {
+  laboratorio: "bg-grade-fora text-info-foreground",
+  fora: "bg-grade-fora text-info-foreground",
+  vaga: "bg-grade-vaga text-warning-foreground",
 };
 
 function AcaoIndisponivel({
@@ -156,14 +174,19 @@ function TituloSecao({
   );
 }
 
-function CelulaAula({ aula }: { aula: AulaGrade }) {
+function CelulaAula({ aula, turno }: { aula: AulaGrade; turno: Turno }) {
+  const cor =
+    aula.tipo === "referencia"
+      ? tintaReferencia[turno]
+      : tomDaCelula[aula.tipo];
+
   if (aula.tipo === "vaga") {
     return (
       <div
         data-aula={aula.chave}
         className={cn(
-          "flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg px-2 py-2 text-center text-[13px]",
-          tomDaCelula[aula.tipo],
+          "flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-[7px] px-2 py-2 text-center text-sm",
+          cor,
         )}
       >
         {aula.disciplina}
@@ -180,20 +203,28 @@ function CelulaAula({ aula }: { aula: AulaGrade }) {
     <div
       data-aula={aula.chave}
       className={cn(
-        "flex min-h-11 flex-col items-center justify-center rounded-lg px-2 py-2 text-center text-[13px]",
-        tomDaCelula[aula.tipo],
+        "flex min-h-[52px] flex-col items-center justify-center rounded-[7px] px-2 py-2 text-center text-sm",
+        cor,
       )}
       title={`${aula.dia}, ${aula.periodo}ª aula (${aula.horario})`}
     >
-      <span className="font-medium">{aula.disciplina}</span>
-      <span className="font-mono text-[11px] text-muted-foreground">
+      <span className="font-semibold">{aula.disciplina}</span>
+      <span className="font-mono text-xs opacity-70">
         {aula.sala ?? (aula.tipo === "fora" ? "fora da sala" : "sem sala")}
       </span>
     </div>
   );
 }
 
-export function DetalheTurma({ turma }: { turma: Turma }) {
+export function DetalheTurma({ turma: turmaDoFixture }: { turma: Turma }) {
+  /*
+    A sala de referência muda nesta sessão quando alguém aloca a turma; o fixture
+    é só o ponto de partida. Ler a loja é o que faz a tela mostrar a sala que a
+    pessoa acabou de escolher.
+  */
+  const turma =
+    useTurmas().find((t) => t.id === turmaDoFixture.id) ?? turmaDoFixture;
+  const aviso = useAviso();
   const dados = dadosDaTurma(turma);
   const grade = gradeDaTurma(turma);
   const disciplinas = disciplinasDaTurma(turma);
@@ -203,6 +234,25 @@ export function DetalheTurma({ turma }: { turma: Turma }) {
   return (
     <TooltipProvider>
       <div className="flex flex-col gap-6">
+        {aviso ? (
+          /*
+            O que a última ação fez, escrito uma vez na tela que recebe a pessoa.
+            Some ao fechar — não é estado permanente da turma.
+          */
+          <div
+            role="status"
+            className="flex items-start justify-between gap-3 rounded-xl border border-info-border bg-info-bg px-4 py-3 text-sm text-info"
+          >
+            <span>{aviso}</span>
+            <button
+              type="button"
+              onClick={limparAviso}
+              className="font-medium underline-offset-2 hover:underline"
+            >
+              Entendi
+            </button>
+          </div>
+        ) : null}
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="text-[28px] leading-tight font-semibold">
@@ -258,31 +308,24 @@ export function DetalheTurma({ turma }: { turma: Turma }) {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            <AcaoIndisponivel
-              rotulo="Trocar sala"
-              motivo={motivosAcao.trocarSala}
-              icone={Shuffle}
-              variante="default"
-            />
+            {/*
+              Sala tem destino: a troca acontece na tela de alocação, que mostra as
+              salas que servem e por que servem.
+            */}
+            <Link
+              href={`/alocacao/turmas/${turma.id}/alocar`}
+              className={buttonVariants({ variant: "default" })}
+            >
+              <Shuffle className="size-4" />
+              {turma.sala ? "Trocar sala" : "Alocar sala"}
+            </Link>
           </div>
         </div>
 
         <Cartao>
           <TituloSecao
             titulo="Dados da turma"
-            extra={
-              <Badge
-                variant="outline"
-                className={cn(
-                  "rounded-md px-2 py-[3px] text-xs font-semibold",
-                  dados.situacao === "sem-sala"
-                    ? "bg-destructive text-white"
-                    : "border-success-border bg-success-bg text-success",
-                )}
-              >
-                {rotuloSituacao[dados.situacao]}
-              </Badge>
-            }
+            extra={<Selo tom={tomSituacao[dados.situacao]}>{rotuloSituacao[dados.situacao]}</Selo>}
           />
           <div className="grid gap-x-6 gap-y-5 p-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             <Campo rotulo="Sala de referência" explicacao={explicacaoDetalheTurma}>
@@ -355,15 +398,17 @@ export function DetalheTurma({ turma }: { turma: Turma }) {
             extra={
               <div className="flex flex-wrap items-center gap-4 text-[13px] text-muted-foreground">
                 <span className="flex items-center gap-2">
-                  <span className="size-3 rounded-sm bg-muted" />
+                  <span
+                    className={cn("size-3 rounded-sm", tintaReferencia[turma.turno])}
+                  />
                   Na sala de referência
                 </span>
                 <span className="flex items-center gap-2">
-                  <span className="size-3 rounded-sm bg-info-bg" />
+                  <span className="size-3 rounded-sm bg-grade-fora" />
                   Laboratório ou fora da sala
                 </span>
                 <span className="flex items-center gap-2">
-                  <span className="size-3 rounded-sm bg-warning-bg" />
+                  <span className="size-3 rounded-sm bg-grade-vaga" />
                   Aula vaga
                 </span>
               </div>
@@ -377,7 +422,7 @@ export function DetalheTurma({ turma }: { turma: Turma }) {
             }
           />
           <div className="overflow-x-auto p-5">
-            <div className="grid min-w-[720px] grid-cols-[76px_repeat(5,minmax(0,1fr))] gap-2">
+            <div className="grid min-w-[720px] grid-cols-[76px_repeat(5,minmax(0,1fr))] gap-1.5">
               <div />
               {dias.map((dia) => (
                 <div
@@ -399,6 +444,7 @@ export function DetalheTurma({ turma }: { turma: Turma }) {
                     <CelulaAula
                       key={`${dia}-${horario.periodo}`}
                       aula={grade[indiceDia * horarios.length + indiceAula]}
+                      turno={turma.turno}
                     />
                   ))}
                 </Fragment>

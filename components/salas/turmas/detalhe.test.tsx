@@ -1,7 +1,8 @@
-import { cleanup, render, screen, within } from "@testing-library/react"
+import { act, cleanup, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { DetalheTurma } from "./detalhe"
+import { definirSala, resetarTurmas } from "./loja"
 import { turmas } from "./turmas-data"
 
 afterEach(cleanup)
@@ -108,11 +109,30 @@ describe("DetalheTurma", () => {
     abre no foco, que é o que importa. O que dá para provar aqui é que o botão
     continua no fluxo de tabulação, porque é isso que torna o motivo legível.
   */
-  it("keeps the unavailable action in the tab order", () => {
+  it("sends the room action to the allocation screen", () => {
     renderDetalhe()
-    const trocar = acaoDesativada("Trocar sala")
-    trocar.focus()
-    expect(document.activeElement).toBe(trocar)
+    // Trocar sala deixou de ser botão mudo: tem destino, e o destino é a tela
+    // que escolhe a sala.
+    const trocar = screen.getByRole("link", { name: "Trocar sala" })
+    expect(trocar.getAttribute("href")).toBe("/alocacao/turmas/912c-manha/alocar")
+  })
+
+  it("calls the action alocar when the class has no room", () => {
+    renderDetalhe("911c-manha")
+    const alocar = screen.getByRole("link", { name: "Alocar sala" })
+    expect(alocar.getAttribute("href")).toBe("/alocacao/turmas/911c-manha/alocar")
+  })
+
+  it("tells what the last action did", () => {
+    renderDetalhe()
+    // A troca acontece fora do componente — é a loja que avisa, e a tela relê.
+    act(() => definirSala("912c-manha", "BINF-T-02", "20/04/2026"))
+    expect(
+      screen.getByRole("status").textContent,
+    ).toContain("912C na BINF-T-02 a partir de 20/04/2026")
+    // E a sala nova é a que aparece no card de dados.
+    expect(screen.getAllByText("BINF-T-02").length).toBeGreaterThan(0)
+    resetarTurmas()
   })
 
   it("keeps every action of the cards reachable", () => {
