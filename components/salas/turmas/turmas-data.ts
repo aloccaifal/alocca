@@ -8,13 +8,20 @@
  * contradizer as pendências de 170:2, que citam várias dessas turmas.
  */
 
+import { limiteSobra, salasPorCodigo } from "../alocacao/salas-data"
+
 export type Turno = "Manhã" | "Tarde" | "Noite"
 
 /** Ordem de turno do protótipo — não é alfabética ("Manhã" vem antes de "Tarde"). */
 export const ordemTurno: Turno[] = ["Manhã", "Tarde", "Noite"]
 
 /** Situação da sala de referência: é o que o badge mostra e o filtro oferece. */
-export type Situacao = "alocada" | "sem-sala"
+export type Situacao =
+  | "sem-sala"
+  | "sem-estimativa"
+  | "acima-capacidade"
+  | "sobra-cadeiras"
+  | "alocada"
 
 export type Turma = {
   id: string
@@ -33,8 +40,17 @@ export type Turma = {
   alunos?: number
   /** Sala de referência; ausente = turma sem sala. */
   sala?: string
-  /** Cadeiras da sala de referência. */
-  cadeiras?: number
+  /**
+   * Sala que a turma tinha antes desta sessão. É o que permite dizer "a sala
+   * nova vale a partir de hoje; antes, a turma continuava na outra".
+   */
+  salaAnterior?: string
+  /**
+   * Quantos dias a grade do turno desloca para esta turma. Sem isso, toda turma
+   * do turno teria aula nos mesmos horários e a alocação veria qualquer sala
+   * tomada inteira. 0 é a grade como o protótipo a desenha (912C).
+   */
+  variacao?: number
 }
 
 export const turmas: Turma[] = [
@@ -47,6 +63,7 @@ export const turmas: Turma[] = [
     nivel: "Técnico",
     turno: "Manhã",
     alunos: 40,
+    variacao: 1,
   },
   {
     id: "912c-manha",
@@ -57,7 +74,7 @@ export const turmas: Turma[] = [
     turno: "Manhã",
     alunos: 35,
     sala: "BPRI-1-24",
-    cadeiras: 40,
+    variacao: 0,
   },
   {
     id: "211c-manha",
@@ -68,7 +85,7 @@ export const turmas: Turma[] = [
     turno: "Manhã",
     alunos: 40,
     sala: "BPRI-1-04",
-    cadeiras: 40,
+    variacao: 2,
   },
   {
     id: "411c-manha",
@@ -79,7 +96,7 @@ export const turmas: Turma[] = [
     turno: "Manhã",
     alunos: 38,
     sala: "BPRI-2-11",
-    cadeiras: 40,
+    variacao: 3,
   },
   {
     id: "711c-manha",
@@ -90,7 +107,7 @@ export const turmas: Turma[] = [
     turno: "Manhã",
     alunos: 36,
     sala: "BQUI-2-04",
-    cadeiras: 36,
+    variacao: 4,
   },
   {
     id: "913c-manha",
@@ -100,6 +117,7 @@ export const turmas: Turma[] = [
     nivel: "Técnico",
     turno: "Manhã",
     alunos: 33,
+    variacao: 1,
   },
   {
     id: "921c-tarde",
@@ -110,7 +128,7 @@ export const turmas: Turma[] = [
     turno: "Tarde",
     alunos: 38,
     sala: "BPRI-1-03",
-    cadeiras: 40,
+    variacao: 1,
   },
   {
     id: "221c-tarde",
@@ -121,7 +139,7 @@ export const turmas: Turma[] = [
     turno: "Tarde",
     alunos: 40,
     sala: "BPRI-1-04",
-    cadeiras: 40,
+    variacao: 2,
   },
   {
     id: "421c-tarde",
@@ -132,7 +150,7 @@ export const turmas: Turma[] = [
     turno: "Tarde",
     alunos: 30,
     sala: "BPRI-1-07",
-    cadeiras: 30,
+    variacao: 3,
   },
   {
     id: "721c-tarde",
@@ -143,7 +161,7 @@ export const turmas: Turma[] = [
     turno: "Tarde",
     alunos: 34,
     sala: "BQUI-1-13",
-    cadeiras: 42,
+    variacao: 4,
   },
 
   // ─── páginas 2 e 3: compostas, coerentes com as pendências ───────────────
@@ -157,7 +175,7 @@ export const turmas: Turma[] = [
     turno: "Manhã",
     alunos: 28,
     sala: "BPRI-1-07",
-    cadeiras: 30,
+    variacao: 2,
   },
   {
     id: "922c-tarde",
@@ -167,8 +185,8 @@ export const turmas: Turma[] = [
     nivel: "Técnico",
     turno: "Tarde",
     alunos: 36,
-    sala: "BPRI-1-06",
-    cadeiras: 40,
+    sala: "BINF-T-02",
+    variacao: 1,
   },
   {
     // pendência: Cálculo com 45 alunos na BPRI-2-17, que tem 40 cadeiras
@@ -179,7 +197,7 @@ export const turmas: Turma[] = [
     turno: "Noite",
     alunos: 45,
     sala: "BPRI-2-17",
-    cadeiras: 40,
+    variacao: 1,
   },
   {
     // pendências: sem sala à noite, e sem estimativa até as chamadas do SISU
@@ -188,6 +206,7 @@ export const turmas: Turma[] = [
     ingresso: true,
     curso: "Gestão de Turismo",
     turno: "Noite",
+    variacao: 2,
   },
   {
     // pendência: BPRI-2-05 também ocupada pelo projeto de extensão da noite
@@ -198,7 +217,7 @@ export const turmas: Turma[] = [
     turno: "Noite",
     alunos: 22,
     sala: "BPRI-2-05",
-    cadeiras: 25,
+    variacao: 3,
   },
   {
     id: "412c-manha",
@@ -208,8 +227,8 @@ export const turmas: Turma[] = [
     nivel: "Técnico",
     turno: "Manhã",
     alunos: 34,
-    sala: "BPRI-2-12",
-    cadeiras: 40,
+    sala: "BPRI-1-17",
+    variacao: 3,
   },
   {
     id: "712c-manha",
@@ -220,7 +239,7 @@ export const turmas: Turma[] = [
     turno: "Manhã",
     alunos: 30,
     sala: "BQUI-1-13",
-    cadeiras: 42,
+    variacao: 4,
   },
   {
     id: "923c-tarde",
@@ -231,7 +250,7 @@ export const turmas: Turma[] = [
     turno: "Tarde",
     alunos: 31,
     sala: "BPRI-1-05",
-    cadeiras: 35,
+    variacao: 2,
   },
   {
     id: "222c-tarde",
@@ -241,8 +260,8 @@ export const turmas: Turma[] = [
     nivel: "Técnico",
     turno: "Tarde",
     alunos: 36,
-    sala: "BPRI-1-08",
-    cadeiras: 35,
+    sala: "BEDI-1-02",
+    variacao: 3,
   },
   {
     id: "722c-tarde",
@@ -253,7 +272,7 @@ export const turmas: Turma[] = [
     turno: "Tarde",
     alunos: 32,
     sala: "BQUI-2-04",
-    cadeiras: 36,
+    variacao: 4,
   },
   {
     id: "422c-tarde",
@@ -263,8 +282,8 @@ export const turmas: Turma[] = [
     nivel: "Técnico",
     turno: "Tarde",
     alunos: 28,
-    sala: "BPRI-2-13",
-    cadeiras: 30,
+    sala: "BELE-T-04",
+    variacao: 1,
   },
 ]
 
@@ -288,14 +307,45 @@ export const cursos = [...new Set(turmas.map((t) => t.curso))].sort((a, b) =>
 /** Turnos com pelo menos uma turma, na ordem do protótipo. */
 export const turnos = ordemTurno.filter((t) => turmas.some((x) => x.turno === t))
 
-/** A situação não é um campo solto: vem de ter ou não sala de referência. */
+/**
+ * Cadeiras da sala de referência. Vem do cadastro da sala, nunca da turma:
+ * copiar a capacidade para o registro da turma é o que faz uma tela dizer 40 e
+ * outra dizer 25 sobre a mesma sala.
+ */
+export function cadeirasDaTurma(turma: Turma): number | null {
+  if (!turma.sala) return null
+  return salasPorCodigo.get(turma.sala)?.cadeiras ?? null
+}
+
+/**
+ * Situação da turma, derivada do que ela tem: sem sala é o mais grave; sem
+ * estimativa não dá para dizer nada sobre a sala; acima da capacidade e sobra de
+ * cadeiras são as duas formas de a sala errada estar ocupada.
+ */
 export function situacaoDaTurma(turma: Turma): Situacao {
-  return turma.sala ? "alocada" : "sem-sala"
+  if (!turma.sala) return "sem-sala"
+  if (turma.alunos == null) return "sem-estimativa"
+  const cadeiras = cadeirasDaTurma(turma)
+  if (cadeiras !== null && turma.alunos > cadeiras) return "acima-capacidade"
+  if (cadeiras && turma.alunos < limiteSobra * cadeiras) return "sobra-cadeiras"
+  return "alocada"
 }
 
 export const rotuloSituacao: Record<Situacao, string> = {
-  alocada: "Alocada",
   "sem-sala": "Sem sala",
+  "sem-estimativa": "Sem estimativa de alunos",
+  "acima-capacidade": "Acima da capacidade",
+  "sobra-cadeiras": "Sobra de cadeiras",
+  alocada: "Alocada",
+}
+
+/** Cor do selo: o vermelho é o que impede a divulgação do mapa. */
+export const tomSituacao: Record<Situacao, "critico" | "atencao" | "info" | "ok"> = {
+  "sem-sala": "critico",
+  "acima-capacidade": "critico",
+  "sem-estimativa": "atencao",
+  "sobra-cadeiras": "info",
+  alocada: "ok",
 }
 
 /**

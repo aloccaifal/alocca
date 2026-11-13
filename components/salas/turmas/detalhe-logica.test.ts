@@ -57,6 +57,22 @@ describe("gradeDaTurma", () => {
     const noite = gradeDaTurma(porId("3p-eng-civil-noite"))
     expect(noite.find((a) => a.periodo === 1)?.horario).toBe("18h30")
   })
+
+  it("does not put two classes of the shift in the same slots", () => {
+    // Mesma sala, horários diferentes: senão a alocação nunca veria sala
+    // parcialmente livre.
+    const das = (id: string) =>
+      new Set(
+        gradeDaTurma(porId(id))
+          .filter((a) => a.tipo === "referencia")
+          .map((a) => `${a.dia}-${a.periodo}`),
+      )
+    const a911 = das("911c-manha")
+    const a912 = das("912c-manha")
+    const compartilhados = [...a912].filter((h) => a911.has(h)).length
+    expect(compartilhados).toBeLessThan(a912.size)
+    expect(compartilhados).toBeGreaterThan(0)
+  })
 })
 
 describe("dadosDaTurma", () => {

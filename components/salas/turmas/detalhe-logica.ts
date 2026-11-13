@@ -14,7 +14,12 @@ import {
   porCurso,
   type Dia,
 } from "./detalhe-data"
-import { situacaoDaTurma, type Situacao, type Turma } from "./turmas-data"
+import {
+  cadeirasDaTurma,
+  situacaoDaTurma,
+  type Situacao,
+  type Turma,
+} from "./turmas-data"
 
 /**
  * Regra da tela de detalhe, pura: a grade nasce do template do turno com a sala
@@ -67,7 +72,14 @@ export function gradeDaTurma(turma: Turma): AulaGrade[] {
   const { profissional, laboratorio } = cursoDaTurma(turma.curso)
   const aulas: AulaGrade[] = []
 
-  modelo.forEach((porDia, indiceDia) => {
+  modelo.forEach((_, indiceDia, todos) => {
+    /*
+      Duas turmas do mesmo turno não têm aula nos mesmos horários. O template é
+      o mesmo, o que muda é de que dia ele começa: sem esse deslocamento toda
+      turma ocuparia exatamente as mesmas faixas e nenhuma sala apareceria
+      parcialmente livre.
+    */
+    const porDia = todos[(indiceDia + (turma.variacao ?? 0)) % todos.length]
     porDia.forEach((token, indiceAula) => {
       const horario = horarios[indiceAula]
       const base = {
@@ -131,7 +143,7 @@ export function dadosDaTurma(turma: Turma): DadosTurma {
   return {
     situacao: situacaoDaTurma(turma),
     sala: turma.sala ?? null,
-    cadeiras: turma.cadeiras ?? null,
+    cadeiras: cadeirasDaTurma(turma),
     estimativa: turma.alunos ?? null,
     quantidade: turma.alunos ?? null,
     bloco: cursoDaTurma(turma.curso).bloco,

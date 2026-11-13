@@ -1,5 +1,6 @@
 import { TODAS, type FiltroNeutro } from "../filtro-neutro"
 import {
+  cadeirasDaTurma,
   ordemTurno,
   situacaoDaTurma,
   type Situacao,
@@ -65,8 +66,18 @@ export function filtrarTurmas(
   )
 }
 
-/** Ordenar por situação serve para achar o que falta, então sem sala vem antes. */
-const ordemSituacao: Record<Situacao, number> = { "sem-sala": 0, alocada: 1 }
+/**
+ * Ordem de gravidade, não alfabética: quem ordena por situação quer ver primeiro
+ * o que impede o mapa de ser divulgado — falta sala, depois não se sabe o
+ * tamanho, depois a sala errada.
+ */
+const ordemSituacao: Record<Situacao, number> = {
+  "sem-sala": 0,
+  "sem-estimativa": 1,
+  "acima-capacidade": 2,
+  "sobra-cadeiras": 3,
+  alocada: 4,
+}
 
 /**
  * `null` é a ordem do fixture — a do protótipo. O que não tem valor (turma sem
@@ -113,7 +124,7 @@ export function emOrdem(turmas: Turma[], ordem: Ordem | null): Turma[] {
       case "alunos":
         return t.alunos ?? null
       case "cadeiras":
-        return t.cadeiras ?? null
+        return cadeirasDaTurma(t)
       // Turno e situação têm ordem própria (a do dia letivo, a de quem precisa
       // de sala) e saem antes de chegar aqui; null só fecha o union.
       default:

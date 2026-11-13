@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowDown,
   ArrowUp,
@@ -16,7 +17,7 @@ import { cn } from "cn";
 import { Cartao } from "@/components/salas/cartao";
 import { FiltroOpcoes } from "@/components/salas/filtros";
 import { Paginacao } from "@/components/salas/paginacao";
-import { Badge } from "@/components/ui/badge";
+import { Selo } from "@/components/salas/selo";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -52,15 +53,17 @@ import {
   rotuloTotalTurmas,
 } from "./logic";
 import {
+  cadeirasDaTurma,
   cursos,
   explicacaoQuantidade,
   rotuloSituacao,
   situacaoDaTurma,
+  tomSituacao,
   type Situacao,
   type Turma,
-  turmas,
   turnos,
 } from "./turmas-data";
+import { useTurmas } from "./loja";
 
 /**
  * Painel de turmas (Figma 110:2): busca livre, filtros de curso/turno/situação,
@@ -96,8 +99,9 @@ const colunas: {
     celula: (t) => (
       <>
         {/*
-          O código é o link: abre o detalhe da turma (111:2), a tela onde a sala
-          se define e as aulas se ajustam.
+          O código é o link de verdade — o que o teclado alcança e o leitor de
+          tela anuncia. A linha inteira também abre (ver TableRow), mas o link
+          fica: trocar link por onClick é o que tira a tabela do teclado.
         */}
         <Link
           href={rotaDetalhe(t)}
@@ -105,14 +109,7 @@ const colunas: {
         >
           {t.codigo}
         </Link>
-        {t.ingresso ? (
-          <Badge
-            variant="outline"
-            className="rounded-md border-info-border bg-info-bg px-1.5 py-0 text-xs font-semibold text-info"
-          >
-            ingresso
-          </Badge>
-        ) : null}
+        {t.ingresso ? <Selo tom="info">ingresso</Selo> : null}
       </>
     ),
   },
@@ -169,7 +166,7 @@ const colunas: {
     opcional: true,
     classe: "w-[9.5%]",
     celula: (t) =>
-      t.cadeiras ?? <span className="text-muted-foreground">—</span>,
+      cadeirasDaTurma(t) ?? <span className="text-muted-foreground">—</span>,
   },
   {
     id: "situacao",
@@ -180,18 +177,7 @@ const colunas: {
     celula: (t) => {
       const situacao = situacaoDaTurma(t);
       return (
-        <Badge
-          variant="outline"
-          className={cn(
-            "rounded-md px-2 py-[3px] text-xs font-semibold",
-            // Sem sala é o vermelho sólido; alocada é o verde suave.
-            situacao === "sem-sala"
-              ? "bg-destructive text-white"
-              : "border-success-border bg-success-bg text-success",
-          )}
-        >
-          {rotuloSituacao[situacao]}
-        </Badge>
+        <Selo tom={tomSituacao[situacao]}>{rotuloSituacao[situacao]}</Selo>
       );
     },
   },
@@ -229,6 +215,8 @@ const tamanhosPagina = [10, 25, 50];
 const situacoes = Object.keys(rotuloSituacao) as Situacao[];
 
 export function PainelTurmas() {
+  const router = useRouter();
+  const turmas = useTurmas();
   const [termo, setTermo] = useState("");
   const [curso, setCurso] = useState<string>(TODAS);
   const [turno, setTurno] = useState<string>(TODAS);
@@ -246,7 +234,7 @@ export function PainelTurmas() {
         turno: turno as typeof TODAS,
         situacao: situacao as typeof TODAS,
       }),
-    [termo, curso, turno, situacao],
+    [turmas, termo, curso, turno, situacao],
   );
   const ordenadas = useMemo(
     () => emOrdem(filtradas, ordem),
@@ -417,7 +405,17 @@ export function PainelTurmas() {
 
           <TableBody>
             {paginaResultado.itens.map((t) => (
-              <TableRow key={t.id} className="hover:bg-secondary/60">
+              /*
+                A linha inteira leva ao detalhe: quem olha a tabela não tem por
+                que adivinhar que só o código responde. O link do código continua
+                lá — é dele o papel para teclado e leitor de tela; a linha é
+                atalho para quem clica.
+              */
+              <TableRow
+                key={t.id}
+                onClick={() => router.push(rotaDetalhe(t))}
+                className="cursor-pointer hover:bg-secondary/60"
+              >
                 {visiveis.map((coluna) => (
                   <TableCell
                     key={coluna.id}
