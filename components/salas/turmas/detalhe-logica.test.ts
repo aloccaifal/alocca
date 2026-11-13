@@ -126,6 +126,29 @@ describe("gradeDaTurma", () => {
     ).toBe("Ana Buarque")
   })
 
+  /*
+    Ajuste de disciplina: a sala só daquela disciplina muda, e muda em todas as
+    faixas dela — é assim que uma disciplina com mais alunos sai da sala da turma.
+  */
+  it("puts the adjusted room in every slot of that subject", () => {
+    const ajustada = { ...a912, ajustes: { Biologia: "BPRI-1-04" } }
+    const grade = gradeDaTurma(ajustada)
+    expect(
+      grade
+        .filter((a) => a.disciplina === "Biologia")
+        .every((a) => a.sala === "BPRI-1-04"),
+    ).toBe(true)
+    // As outras disciplinas continuam na sala de referência.
+    expect(grade.find((a) => a.disciplina === "História")?.sala).toBe("BPRI-1-24")
+  })
+
+  it("never gives a room to the subject that happens outside the room", () => {
+    const ajustada = { ...a912, ajustes: { "Educação Física": "BPRI-1-04" } }
+    expect(
+      gradeDaTurma(ajustada).find((a) => a.disciplina === "Educação Física")?.sala,
+    ).toBeNull()
+  })
+
   it("does not put two classes of the shift in the same slots", () => {
     // Mesma sala, horários diferentes: senão a alocação nunca veria sala
     // parcialmente livre.
@@ -170,6 +193,12 @@ describe("dadosDaTurma", () => {
   it("counts the class without an estimate as unknown, not zero", () => {
     expect(dadosDaTurma(porId("1p-gestao-turismo-noite")).estimativa).toBeNull()
   })
+
+  it("considers the biggest subject when counting the class", () => {
+    // A quantidade considerada é o maior grupo que a sala precisa sentar.
+    expect(dadosDaTurma({ ...a912, qtdDisciplina: { Biologia: 42 } }).quantidade).toBe(42)
+    expect(dadosDaTurma({ ...a912, qtdDisciplina: { Biologia: 12 } }).quantidade).toBe(35)
+  })
 })
 
 describe("disciplinasDaTurma", () => {
@@ -204,6 +233,28 @@ describe("disciplinasDaTurma", () => {
       origem: "Disciplina fora da sala",
       ajustaSala: false,
     })
+  })
+
+  it("shows the quantity and the teacher written for the subject", () => {
+    const comAjuste = {
+      ...a912,
+      qtdDisciplina: { Biologia: 22 },
+      docentes: { Biologia: "Ana Buarque" },
+    }
+    expect(disciplinasDaTurma(comAjuste).find((d) => d.disciplina === "Biologia")).toMatchObject(
+      { alunos: 22, docente: "Ana Buarque" },
+    )
+    // As outras disciplinas não mudam.
+    expect(disciplinasDaTurma(comAjuste).find((d) => d.disciplina === "História")).toMatchObject(
+      { alunos: 35, docente: "Igor Fontes" },
+    )
+  })
+
+  it("shows the adjusted room in the table of subjects", () => {
+    const ajustada = { ...a912, ajustes: { Biologia: "BPRI-1-04" } }
+    expect(
+      disciplinasDaTurma(ajustada).find((d) => d.disciplina === "Biologia")?.sala,
+    ).toBe("BPRI-1-04")
   })
 })
 

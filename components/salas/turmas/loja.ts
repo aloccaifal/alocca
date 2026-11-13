@@ -5,8 +5,14 @@ import { useSyncExternalStore } from "react"
 import {
   chaveFaixa,
   conferirAula,
+  faixasDaDisciplina,
+  localDaCelula,
   type PropostaAula,
 } from "./aula-editor"
+import {
+  gradeDaTurma,
+  quantidadeDaDisciplina,
+} from "./detalhe-logica"
 import { turmas as turmasDoFixture, type Turma } from "./turmas-data"
 
 /**
@@ -188,6 +194,144 @@ export function excluirAula(turmaId: string, chave: string): boolean {
     turmaId,
     { ...atual, gradeEditada: { ...(atual.gradeEditada ?? {}), [chave]: null } },
     "Aula excluída. A faixa de horário ficou como aula vaga.",
+  )
+  return true
+}
+
+/**
+ * Diz quantos alunos a turma deve ter. É o número que a sala tem de sentar, não
+ * uma contagem fechada de matrícula — por isso continua se chamando estimativa.
+ */
+export function definirEstimativa(turmaId: string, alunos: number): boolean {
+  const atual = estado.turmas.find((t) => t.id === turmaId)
+  if (!atual) return false
+  if (!Number.isFinite(alunos) || alunos <= 0) return false
+
+  substituirTurma(
+    turmaId,
+    { ...atual, alunos },
+    `${atual.codigo}: ${alunos} alunos considerados para a sala de referência.`,
+  )
+  return true
+}
+
+/**
+ * Sala e quantidade só desta disciplina. "referencia" devolve a disciplina ao
+ * grupo: o ajuste deixa de existir em vez de guardar a sala de novo.
+ */
+export function ajustarSalaDaDisciplina(
+  turmaId: string,
+  disciplina: string,
+  { sala, alunos }: { sala: string; alunos: number | null },
+): boolean {
+  const atual = estado.turmas.find((t) => t.id === turmaId)
+  if (!atual) return false
+
+  const ajustes = { ...(atual.ajustes ?? {}) }
+  if (sala === "referencia" || sala === atual.sala) delete ajustes[disciplina]
+  else ajustes[disciplina] = sala
+
+  const qtdDisciplina = { ...(atual.qtdDisciplina ?? {}) }
+  if (alunos == null || alunos === atual.alunos) delete qtdDisciplina[disciplina]
+  else qtdDisciplina[disciplina] = alunos
+
+  substituirTurma(
+    turmaId,
+    { ...atual, ajustes, qtdDisciplina },
+    `${disciplina} passa a usar ${ajustes[disciplina] ?? atual.sala ?? "a sala de referência"}.`,
+  )
+  return true
+}
+
+/** Muda uma chave de um mapa da turma sem mudar o que ela guarda. */
+function renomear<V>(
+  map: Record<string, V> | undefined,
+  de: string,
+  para: string,
+): Record<string, V> | undefined {
+  if (!map || !(de in map)) return map
+  const proximo = { ...map }
+  const valor = proximo[de]
+  delete proximo[de]
+  if (para !== de) proximo[para] = valor
+  return proximo
+}
+
+/**
+ * Renomeia uma disciplina e troca o docente dela em todas as faixas onde ela
+ * aparece. O que foi escrito por disciplina — sala, quantidade, docente — vai
+ * junto para o nome novo, senão o ajuste sobrevive à disciplina.
+ */
+export function alterarDisciplina(
+  turmaId: string,
+  disciplina: string,
+  { nome, docente }: { nome: string; docente: string },
+): boolean {
+  const atual = estado.turmas.find((t) => t.id === turmaId)
+  if (!atual) return false
+
+  const novo = nome.trim()
+  if (!novo) return false
+
+  const jaExiste = gradeDaTurma(atual).some(
+    (a) => a.tipo !== "vaga" && a.disciplina.toLowerCase() === novo.toLowerCase(),
+  )
+  if (novo !== disciplina && jaExiste) return false
+
+  const gradeEditada = { ...(atual.gradeEditada ?? {}) }
+  for (const aula of faixasDaDisciplina(atual, disciplina)) {
+    gradeEditada[chaveFaixa(aula.dia, aula.periodo)] = {
+      disciplina: novo,
+      docente: docente || aula.docente || "",
+      alunos: quantidadeDaDisciplina(atual, disciplina),
+      local: localDaCelula(aula),
+    }
+  }
+
+  const docentes = { ...(atual.docentes ?? {}) }
+  if (docente) docentes[novo] = docente
+
+  substituirTurma(
+    turmaId,
+    {
+      ...atual,
+      gradeEditada,
+      ajustes: renomear(atual.ajustes, disciplina, novo),
+      qtdDisciplina: renomear(atual.qtdDisciplina, disciplina, novo),
+      docentes: Object.keys(docentes).length ? docentes : atual.docentes,
+      aulasSemSala: atual.aulasSemSala?.map((a) =>
+        a.disciplina === disciplina ? { ...a, disciplina: novo } : a,
+      ),
+    },
+    novo === disciplina
+      ? `${novo} salva.`
+      : `${disciplina} agora é ${novo}.`,
+  )
+  return true
+}
+
+/** Tira a disciplina da grade toda: as faixas dela ficam vagas e a sala libera. */
+export function excluirDisciplina(turmaId: string, disciplina: string): boolean {
+  const atual = estado.turmas.find((t) => t.id === turmaId)
+  if (!atual) return false
+
+  const faixas = faixasDaDisciplina(atual, disciplina)
+  if (faixas.length === 0) return false
+
+  const gradeEditada = { ...(atual.gradeEditada ?? {}) }
+  for (const aula of faixas) gradeEditada[chaveFaixa(aula.dia, aula.periodo)] = null
+
+  substituirTurma(
+    turmaId,
+    {
+      ...atual,
+      gradeEditada,
+      ajustes: renomear(atual.ajustes, disciplina, ""),
+      qtdDisciplina: renomear(atual.qtdDisciplina, disciplina, ""),
+      docentes: renomear(atual.docentes, disciplina, ""),
+      aulasSemSala: atual.aulasSemSala?.filter((a) => a.disciplina !== disciplina),
+    },
+    `${disciplina} excluída. As faixas de horário dela ficaram como aula vaga.`,
   )
   return true
 }

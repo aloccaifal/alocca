@@ -1,6 +1,17 @@
 import { beforeEach, describe, expect, it } from "vitest"
 
-import { avisoAtual, excluirAula, resetarTurmas, salvarAula, turmaPorId } from "./loja"
+import {
+  ajustarSalaDaDisciplina,
+  alterarDisciplina,
+  avisoAtual,
+  definirEstimativa,
+  excluirAula,
+  excluirDisciplina,
+  resetarTurmas,
+  salvarAula,
+  turmaPorId,
+} from "./loja"
+import { gradeDaTurma } from "./detalhe-logica"
 import type { PropostaAula } from "./aula-editor"
 
 const proposta = (ajustes: Partial<PropostaAula> = {}): PropostaAula => ({
@@ -60,5 +71,89 @@ describe("excluirAula", () => {
     expect(excluirAula("912c-manha", "Segunda-1")).toBe(true)
     expect(turmaPorId("912c-manha")?.gradeEditada).toMatchObject({ "Segunda-1": null })
     expect(avisoAtual()).toContain("aula vaga")
+  })
+})
+
+describe("definirEstimativa", () => {
+  beforeEach(resetarTurmas)
+
+  it("writes how many students the class is expected to have", () => {
+    expect(definirEstimativa("912c-manha", 28)).toBe(true)
+    expect(turmaPorId("912c-manha")?.alunos).toBe(28)
+    expect(avisoAtual()).toContain("28 alunos")
+  })
+
+  it("refuses a number that is not a class", () => {
+    expect(definirEstimativa("912c-manha", 0)).toBe(false)
+    expect(turmaPorId("912c-manha")?.alunos).toBe(35)
+  })
+})
+
+describe("ajustarSalaDaDisciplina", () => {
+  beforeEach(resetarTurmas)
+
+  it("keeps the room chosen for that subject only", () => {
+    expect(
+      ajustarSalaDaDisciplina("912c-manha", "Biologia", {
+        sala: "BPRI-1-04",
+        alunos: 30,
+      }),
+    ).toBe(true)
+    expect(turmaPorId("912c-manha")?.ajustes).toMatchObject({ Biologia: "BPRI-1-04" })
+    expect(turmaPorId("912c-manha")?.qtdDisciplina).toMatchObject({ Biologia: 30 })
+  })
+
+  it("lets the subject go back to the reference room", () => {
+    ajustarSalaDaDisciplina("912c-manha", "Biologia", { sala: "BPRI-1-04", alunos: null })
+    expect(
+      ajustarSalaDaDisciplina("912c-manha", "Biologia", {
+        sala: "referencia",
+        alunos: null,
+      }),
+    ).toBe(true)
+    expect(turmaPorId("912c-manha")?.ajustes).toEqual({})
+  })
+})
+
+describe("alterarDisciplina", () => {
+  beforeEach(resetarTurmas)
+
+  it("renames every slot of the subject", () => {
+    expect(
+      alterarDisciplina("912c-manha", "Biologia", {
+        nome: "Biologia Aplicada",
+        docente: "Ana Buarque",
+      }),
+    ).toBe(true)
+    const grade = gradeDaTurma(turmaPorId("912c-manha")!)
+    expect(grade.filter((a) => a.disciplina === "Biologia")).toHaveLength(0)
+    expect(grade.filter((a) => a.disciplina === "Biologia Aplicada").length).toBeGreaterThan(0)
+  })
+
+  it("refuses a name the class already has", () => {
+    expect(
+      alterarDisciplina("912c-manha", "Biologia", { nome: "História", docente: "" }),
+    ).toBe(false)
+    expect(turmaPorId("912c-manha")?.gradeEditada).toBeUndefined()
+  })
+
+  it("carries the room and the quantity of the subject to the new name", () => {
+    ajustarSalaDaDisciplina("912c-manha", "Biologia", { sala: "BPRI-1-04", alunos: 30 })
+    alterarDisciplina("912c-manha", "Biologia", { nome: "Biologia Aplicada", docente: "" })
+    const depois = turmaPorId("912c-manha")!
+    expect(depois.ajustes).toMatchObject({ "Biologia Aplicada": "BPRI-1-04" })
+    expect(depois.qtdDisciplina).toMatchObject({ "Biologia Aplicada": 30 })
+    expect(depois.ajustes?.Biologia).toBeUndefined()
+  })
+})
+
+describe("excluirDisciplina", () => {
+  beforeEach(resetarTurmas)
+
+  it("leaves every slot of the subject free", () => {
+    expect(excluirDisciplina("912c-manha", "Biologia")).toBe(true)
+    const grade = gradeDaTurma(turmaPorId("912c-manha")!)
+    expect(grade.filter((a) => a.disciplina === "Biologia")).toHaveLength(0)
+    expect(avisoAtual()).toContain("Biologia")
   })
 })

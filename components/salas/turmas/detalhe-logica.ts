@@ -185,7 +185,15 @@ export function gradeDaTurma(turma: Turma): AulaGrade[] {
     })
   })
 
-  return aulas
+  /*
+    Ajuste por disciplina: a sala daquela disciplina vence a sala de referência e
+    o laboratório, em todas as faixas dela. Fora da sala não tem sala para ajustar.
+  */
+  return aulas.map((aula) => {
+    if (aula.tipo !== "referencia" && aula.tipo !== "laboratorio") return aula
+    const ajuste = turma.ajustes?.[aula.disciplina]
+    return ajuste ? { ...aula, sala: ajuste } : aula
+  })
 }
 
 export type DadosTurma = {
@@ -210,13 +218,29 @@ export function dadosDaTurma(turma: Turma): DadosTurma {
     sala: turma.sala ?? null,
     cadeiras: cadeirasDaTurma(turma),
     estimativa: turma.alunos ?? null,
-    quantidade: turma.alunos ?? null,
+    quantidade: quantidadeDaTurma(turma),
     bloco: cursoDaTurma(turma.curso).bloco,
     aulasNaSemana: grade.filter((a) => a.tipo !== "vaga").length,
     origem: "horário oficial",
     turmaOrigem: extras.turmaOrigem ?? null,
     estimativaAlteradaEm: extras.estimativaAlteradaEm ?? null,
   }
+}
+
+/**
+ * Quantos alunos a sala precisa sentar: o maior grupo entre a estimativa da
+ * turma e o que foi escrito por disciplina. Uma sala serve à turma inteira
+ * apenas se sentar o maior deles.
+ */
+export function quantidadeDaTurma(turma: Turma): number | null {
+  const porDisciplina = Object.values(turma.qtdDisciplina ?? {})
+  if (turma.alunos == null && porDisciplina.length === 0) return null
+  return Math.max(turma.alunos ?? 0, ...porDisciplina)
+}
+
+/** Alunos de uma disciplina: o que foi escrito para ela, senão a turma. */
+export function quantidadeDaDisciplina(turma: Turma, disciplina: string): number | null {
+  return turma.qtdDisciplina?.[disciplina] ?? turma.alunos ?? null
 }
 
 const rotuloOrigemAula: Record<TipoAula, string> = {
@@ -238,8 +262,12 @@ export function disciplinasDaTurma(turma: Turma): DisciplinaDaTurma[] {
     if (aula.tipo === "vaga" || vistas.has(aula.disciplina)) continue
     vistas.set(aula.disciplina, {
       disciplina: aula.disciplina,
-      docente: aula.docente ?? docentePorDisciplina[aula.disciplina] ?? "—",
-      alunos: turma.alunos ?? null,
+      docente:
+        turma.docentes?.[aula.disciplina] ??
+        aula.docente ??
+        docentePorDisciplina[aula.disciplina] ??
+        "—",
+      alunos: quantidadeDaDisciplina(turma, aula.disciplina),
       sala: aula.sala,
       origem: rotuloOrigemAula[aula.tipo],
       ajustaSala: aula.tipo === "referencia",

@@ -33,6 +33,15 @@ const celula = (chave: string) => {
 
 const dialogo = () => screen.getByRole("dialog")
 
+const cardDisciplinas = () =>
+  screen
+    .getByRole("heading", { name: "Disciplinas e salas" })
+    .closest("[data-slot=card]") as HTMLElement
+
+/** A linha da disciplina na tabela de disciplinas e salas. */
+const linhaDe = (disciplina: string) =>
+  within(cardDisciplinas()).getByText(disciplina).closest("tr") as HTMLElement
+
 /** Botão desativado que ainda recebe foco: é assim que o motivo fica acessível. */
 const acaoDesativada = (nome: string) => {
   const botao = screen.getByRole("button", { name: nome })
@@ -147,12 +156,21 @@ describe("DetalheTurma", () => {
     resetarTurmas()
   })
 
+  /*
+    O que ainda não tem serviço atrás continua botao focável com o motivo no
+    tooltip. O que tem dado na loja — estimativa, sala de disciplina, disciplina —
+    deixou de ser botão mudo.
+  */
   it("keeps every action of the cards reachable", () => {
     renderDetalhe()
     acaoDesativada("Histórico")
     acaoDesativada("Alterar dados")
-    acaoDesativada("Editar")
     acaoDesativada("Encaixar")
+
+    for (const nome of ["Editar", "Ajustar sala", "Alterar"])
+      expect(
+        screen.getAllByRole("button", { name: nome }).every((b) => !b.hasAttribute("disabled")),
+      ).toBe(true)
   })
 
   /*
@@ -220,6 +238,73 @@ describe("DetalheTurma", () => {
     expect(
       within(dialogo()).getByRole("button", { name: "Incluir aula" }).hasAttribute("disabled"),
     ).toBe(true)
+  })
+
+  /*
+    O que já tem dado na loja tem de poder ser escrito: estimativa, sala de uma
+    disciplina e a própria disciplina. Cada um abre um diálogo, grava e diz o que
+    mudou — não um botão mudo.
+  */
+  it("writes the estimate the person typed", () => {
+    renderDetalhe()
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }))
+    fireEvent.change(within(dialogo()).getByLabelText("Estimativa de alunos"), {
+      target: { value: "28" },
+    })
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
+    expect(screen.getAllByText(/28 alunos/).length).toBeGreaterThan(0)
+    expect(screen.getByRole("status").textContent).toContain("28")
+  })
+
+  it("moves only the subject whose room was adjusted", () => {
+    renderDetalhe()
+    const linha = linhaDe("Biologia")
+    fireEvent.click(within(linha).getByRole("button", { name: "Ajustar sala" }))
+    fireEvent.click(within(dialogo()).getByRole("combobox", { name: "Sala" }))
+    /*
+      O conteúdo do Select vive em portal próprio, fora do diálogo — é por isso
+      que a opção se procura no documento, como na tela de alocação.
+    */
+    fireEvent.click(screen.getByRole("option", { name: /BPRI-1-04/ }))
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
+
+    expect(within(linhaDe("Biologia")).getByText("BPRI-1-04")).toBeTruthy()
+    // As outras disciplinas ficaram na sala de referência.
+    expect(within(linhaDe("História")).getByText("BPRI-1-24")).toBeTruthy()
+  })
+
+  it("renames the subject everywhere it appears", () => {
+    renderDetalhe()
+    fireEvent.click(within(linhaDe("Biologia")).getByRole("button", { name: "Alterar" }))
+    fireEvent.change(within(dialogo()).getByLabelText("Nome da disciplina"), {
+      target: { value: "Biologia Aplicada" },
+    })
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
+
+    expect(linhaDe("Biologia Aplicada")).toBeTruthy()
+    // A grade também passou a escrever o nome novo.
+    expect(celula("Segunda-1").textContent).toContain("Biologia Aplicada")
+  })
+
+  it("refuses a name the class already has", () => {
+    renderDetalhe()
+    fireEvent.click(within(linhaDe("Biologia")).getByRole("button", { name: "Alterar" }))
+    fireEvent.change(within(dialogo()).getByLabelText("Nome da disciplina"), {
+      target: { value: "História" },
+    })
+    expect(within(dialogo()).getByText(/já tem a disciplina/)).toBeTruthy()
+    expect(
+      within(dialogo()).getByRole("button", { name: "Salvar" }).hasAttribute("disabled"),
+    ).toBe(true)
+  })
+
+  it("takes the subject out of the week when it is excluded", () => {
+    renderDetalhe()
+    fireEvent.click(within(linhaDe("Biologia")).getByRole("button", { name: "Alterar" }))
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Excluir disciplina" }))
+
+    expect(within(cardDisciplinas()).queryByText("Biologia")).toBeNull()
+    expect(celula("Segunda-1").textContent).toContain("Aula vaga")
   })
 
   it("says the estimate is missing instead of showing zero", () => {

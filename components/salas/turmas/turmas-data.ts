@@ -82,6 +82,15 @@ export type Turma = {
   gradeEditada?: Record<string, AulaManual | null>
   /** Aulas fora da grade do turno: contraturno ou faixa em que a sala estava tomada. */
   aulasSemSala?: AulaSemSalaEscrita[]
+  /**
+   * Sala escolhida para uma disciplina só. Vale mesmo quando a sala de referência
+   * muda — é o ajuste de quem sabe que aquela disciplina tem mais alunos.
+   */
+  ajustes?: Record<string, string>
+  /** Quantidade de alunos de uma disciplina, quando difere da turma. */
+  qtdDisciplina?: Record<string, number>
+  /** Docente da disciplina, escrito nesta sessão. */
+  docentes?: Record<string, string>
 }
 
 export const turmas: Turma[] = [

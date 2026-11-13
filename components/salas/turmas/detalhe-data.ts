@@ -182,9 +182,9 @@ export const explicacaoEstimativa =
   "Contagem que a secretaria trouxe da chamada, com a data em que foi alterada. Antes dela, o que existe é a estimativa de ingresso."
 
 /**
- * Por que cada ação da tela ainda não faz nada. Escrever em turma, grade e
- * alocação depende de rotas e serviços que não existem; o texto vai para o
- * tooltip do botão desativado em vez de um clique que finge ter dado certo.
+ * Por que cada ação da tela ainda não faz nada. Só sobram aqui as que dependem de
+ * serviço que não existe: histórico, cadastro de turma e Encaixes. O resto —
+ * grade, sala de disciplina, disciplina e estimativa — já se escreve na própria tela.
  */
 export const motivosAcao = {
   historico:
@@ -193,16 +193,6 @@ export const motivosAcao = {
     "Alterar curso, turno ou nível é cadastro de turma, que ainda não tem rota.",
   excluir:
     "Excluir turma depende do histórico e das aulas vinculadas; ainda não há serviço para isso.",
-  trocarSala:
-    "Definir a sala de referência grava alocação e reescreve o mapa — ainda não há rota para isso.",
-  editarEstimativa:
-    "Escrever a estimativa de alunos vem da chamada do SISU; ainda não há rota para isso.",
-  incluirAula:
-    "Incluir aula é editar o horário oficial da turma; ainda não há rota para isso.",
   encaixar:
     "Encaixes é a tela que dá sala a esta aula; ela ainda não existe no sistema.",
-  ajustarSala:
-    "Ajustar a sala de uma disciplina muda só aquela aula; ainda não há rota para isso.",
-  alterarDisciplina:
-    "Trocar docente, sala ou carga horária é edição de horário; ainda não há rota para isso.",
 }

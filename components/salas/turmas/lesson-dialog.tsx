@@ -105,7 +105,7 @@ function CampoOpcoes({
   )
 }
 
-export function DialogoAula({
+export function LessonDialog({
   turma,
   turmas,
   aula,

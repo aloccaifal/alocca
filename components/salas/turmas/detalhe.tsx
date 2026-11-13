@@ -45,7 +45,12 @@ import {
   gradeDaTurma,
   type AulaGrade,
 } from "./detalhe-logica";
-import { DialogoAula } from "./dialogo-aula";
+import { LessonDialog } from "./lesson-dialog";
+import {
+  EstimateDialog,
+  RoomAdjustDialog,
+  SubjectDialog,
+} from "./class-data-dialogs";
 import {
   dias,
   explicacaoDetalheTurma,
@@ -246,6 +251,15 @@ export function DetalheTurma({ turma: turmaDoFixture }: { turma: Turma }) {
   const [aberta, setAberta] = useState<AulaGrade | typeof NOVA | null>(null);
   const aulaAberta = aberta === NOVA ? null : aberta;
 
+  /*
+    O que a pessoa escolheu ajustar nos dados da turma: quantos alunos, a sala de
+    uma disciplina, ou a própria disciplina. Um aberto por vez — cada diálogo
+    escreve num dado diferente.
+  */
+  const [estimativaAberta, setEstimativaAberta] = useState(false);
+  const [ajusteDe, setAjusteDe] = useState<string | null>(null);
+  const [disciplinaEmEdicao, setDisciplinaEmEdicao] = useState<string | null>(null);
+
   return (
     <TooltipProvider>
       <div className="flex flex-col gap-6">
@@ -372,11 +386,14 @@ export function DetalheTurma({ turma: turmaDoFixture }: { turma: Turma }) {
                 </span>
               )}
               <div className="mt-1.5">
-                <AcaoIndisponivel
-                  rotulo="Editar"
-                  motivo={motivosAcao.editarEstimativa}
-                  tamanho="sm"
-                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setEstimativaAberta(true)}
+                >
+                  Editar
+                </Button>
               </div>
             </Campo>
 
@@ -581,18 +598,23 @@ export function DetalheTurma({ turma: turmaDoFixture }: { turma: Turma }) {
                   <TableCell>
                     <div className="flex items-center gap-2">
                       {disciplina.ajustaSala ? (
-                        <AcaoIndisponivel
-                          rotulo="Ajustar sala"
-                          motivo={motivosAcao.ajustarSala}
-                          tamanho="sm"
-                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setAjusteDe(disciplina.disciplina)}
+                        >
+                          Ajustar sala
+                        </Button>
                       ) : null}
-                      <AcaoIndisponivel
-                        rotulo="Alterar"
-                        motivo={motivosAcao.alterarDisciplina}
-                        variante="ghost"
-                        tamanho="sm"
-                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setDisciplinaEmEdicao(disciplina.disciplina)}
+                      >
+                        Alterar
+                      </Button>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -602,12 +624,35 @@ export function DetalheTurma({ turma: turmaDoFixture }: { turma: Turma }) {
         </Cartao>
 
         {aberta ? (
-          <DialogoAula
+          <LessonDialog
             turma={turma}
             turmas={todas}
             aula={aulaAberta}
             disciplinas={disciplinas.map((d) => d.disciplina)}
             onFechar={() => setAberta(null)}
+          />
+        ) : null}
+
+        {estimativaAberta ? (
+          <EstimateDialog turma={turma} onFechar={() => setEstimativaAberta(false)} />
+        ) : null}
+
+        {ajusteDe ? (
+          <RoomAdjustDialog
+            turma={turma}
+            disciplina={ajusteDe}
+            onFechar={() => setAjusteDe(null)}
+          />
+        ) : null}
+
+        {disciplinaEmEdicao ? (
+          <SubjectDialog
+            turma={turma}
+            disciplina={disciplinaEmEdicao}
+            docente={
+              disciplinas.find((d) => d.disciplina === disciplinaEmEdicao)?.docente ?? ""
+            }
+            onFechar={() => setDisciplinaEmEdicao(null)}
           />
         ) : null}
       </div>

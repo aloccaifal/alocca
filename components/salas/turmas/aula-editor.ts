@@ -1,5 +1,5 @@
 import { horariosOcupados } from "../alocacao/logica"
-import { gradeDaTurma } from "./detalhe-logica"
+import { gradeDaTurma, type AulaGrade } from "./detalhe-logica"
 import type { AulaManual, Turma, Turno } from "./turmas-data"
 
 /**
@@ -32,6 +32,23 @@ export type ConferenciaAula = {
 /** Uma faixa da semana tem nome: "Quarta-2". É também a chave da ocupação. */
 export function chaveFaixa(dia: string, periodo: number): string {
   return `${dia}-${periodo}`
+}
+
+/**
+ * Onde a aula acontece, dito pela própria célula: renomear uma disciplina tem de
+ * escrever de novo cada faixa dela sem perder o lugar que ela tinha.
+ */
+export function localDaCelula(aula: AulaGrade): string {
+  if (aula.tipo === "fora") return "fora"
+  if (aula.tipo === "laboratorio") return aula.sala ?? "referencia"
+  return "referencia"
+}
+
+/** As faixas onde uma disciplina acontece — alterar ou excluir muda todas elas. */
+export function faixasDaDisciplina(turma: Turma, disciplina: string): AulaGrade[] {
+  return gradeDaTurma(turma).filter(
+    (a) => a.tipo !== "vaga" && a.disciplina === disciplina,
+  )
 }
 
 export function conferirAula({
