@@ -120,17 +120,31 @@ export function crumbsFor(pathname: string): string[] {
   const item = group.items.find((i) => i.href === `/${parts.slice(0, 2).join("/")}`)
   if (!item) return [group.label, capitalize(parts[parts.length - 1])]
 
+  if (parts.length === 2) return [group.label, item.label]
+
   /*
     Rota abaixo de um item do menu é a tela de um só registro — o detalhe da
     turma. O último degrau é o que aquele registro se chama, não o slug da
     rota: /alocacao/turmas/912c-manha se lê "Alocação › Turmas › 912C".
   */
-  if (parts.length > 2) {
+  if (parts.length === 3) {
     const ultimo = parts[parts.length - 1]
     return [group.label, item.label, codigoDaTurma(ultimo) ?? capitalize(ultimo)]
   }
 
-  return [group.label, item.label]
+  /*
+    E abaixo do registro há a tela de uma ação dele: /…/912c-manha/alocar é a
+    alocação DA 912C, então o código da turma continua na trilha.
+  */
+  const subrotulos: Record<string, string> = { alocar: "Alocação" }
+  const ultimo = parts[parts.length - 1]
+  const registro = parts[parts.length - 2]
+  return [
+    group.label,
+    item.label,
+    codigoDaTurma(registro) ?? capitalize(registro),
+    subrotulos[ultimo] ?? capitalize(ultimo),
+  ]
 }
 
 /** "perfil" → "Perfil"; "911C" fica como está. */

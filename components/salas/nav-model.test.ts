@@ -71,6 +71,16 @@ describe("crumbsFor", () => {
     ])
   })
 
+  it("keeps the record in the trail on an action below it", () => {
+    // /…/912c-manha/alocar é a alocação DA 912C: o código continua na trilha.
+    expect(crumbsFor("/alocacao/turmas/912c-manha/alocar")).toEqual([
+      "Alocação",
+      "Turmas",
+      "912C",
+      "Alocação",
+    ])
+  })
+
   it("keeps the raw segment when the record is unknown", () => {
     expect(crumbsFor("/alocacao/turmas/nao-existe")).toEqual([
       "Alocação",
