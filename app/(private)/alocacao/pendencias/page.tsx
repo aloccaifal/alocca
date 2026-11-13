@@ -33,7 +33,7 @@ export default function PendenciasPage() {
             </h1>
             <p className="max-w-[600px] pt-1 text-sm text-muted-foreground">
               Turmas e aulas que precisam de atenção antes da divulgação do mapa.
-              Clique numa linha para tratar.
+              Clique no nome da turma, ou em Resolver, para tratar.
             </p>
           </div>
 

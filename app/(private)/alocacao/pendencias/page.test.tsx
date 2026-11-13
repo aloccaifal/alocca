@@ -18,4 +18,13 @@ describe("PendenciasPage", () => {
     expect(botao.disabled).toBe(false)
     expect(botao.getAttribute("aria-disabled")).toBe("true")
   })
+
+  it("names the controls that open the treatment screen", () => {
+    renderPagina()
+    expect(
+      screen.getByText(/Clique no nome da turma, ou em Resolver, para tratar/),
+    ).toBeTruthy()
+    // A linha inteira não é clicável; a frase do protótipo prometia o que não há.
+    expect(screen.queryByText(/Clique numa linha/)).toBeNull()
+  })
 })
