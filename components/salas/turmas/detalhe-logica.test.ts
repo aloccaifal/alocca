@@ -17,6 +17,15 @@ const porId = (id: string) => {
 const a912 = porId("912c-manha")
 const a911 = porId("911c-manha")
 
+/** Aula como a loja guarda: o que a pessoa escreveu no diálogo. */
+const aulaManual = (ajustes: Record<string, unknown> = {}) => ({
+  disciplina: "Física",
+  docente: "",
+  alunos: null,
+  local: "referencia",
+  ...ajustes,
+})
+
 describe("gradeDaTurma", () => {
   it("fills the 30 slots of the week and leaves one free", () => {
     const grade = gradeDaTurma(a912)
@@ -56,6 +65,65 @@ describe("gradeDaTurma", () => {
   it("uses the shift timetable of the class", () => {
     const noite = gradeDaTurma(porId("3p-eng-civil-noite"))
     expect(noite.find((a) => a.periodo === 1)?.horario).toBe("18h30")
+  })
+
+  /*
+    A grade nasce do template do turno, mas o que a pessoa escreve no diálogo de
+    aula é a palavra final sobre aquela faixa. É assim que a tela mostra a aula
+    que acabou de ser incluída sem precisar de servidor.
+  */
+  it("shows the class the person added in the slot it was added", () => {
+    const comAula = { ...a912, gradeEditada: { "Quinta-6": aulaManual() } }
+    const celula = gradeDaTurma(comAula).find(
+      (a) => a.dia === "Quinta" && a.periodo === 6,
+    )
+    expect(celula).toMatchObject({
+      disciplina: "Física",
+      tipo: "referencia",
+      sala: "BPRI-1-24",
+    })
+  })
+
+  it("shows the room chosen for the class when it is not the reference room", () => {
+    const noLab = {
+      ...a912,
+      gradeEditada: {
+        "Quinta-6": aulaManual({ local: "BINF-1-02" }),
+        "Segunda-1": aulaManual({ local: "fora" }),
+      },
+    }
+    const grade = gradeDaTurma(noLab)
+    expect(grade.find((a) => a.dia === "Quinta" && a.periodo === 6)).toMatchObject({
+      tipo: "laboratorio",
+      sala: "BINF-1-02",
+    })
+    expect(grade.find((a) => a.dia === "Segunda" && a.periodo === 1)).toMatchObject({
+      tipo: "fora",
+      sala: null,
+    })
+  })
+
+  it("shows an excluded class as a free slot", () => {
+    const semAula = { ...a912, gradeEditada: { "Segunda-1": null } }
+    expect(gradeDaTurma(semAula)[0]).toMatchObject({
+      disciplina: "Aula vaga",
+      tipo: "vaga",
+    })
+  })
+
+  it("keeps the teacher written for the class", () => {
+    const comDocente = {
+      ...a912,
+      gradeEditada: { "Quinta-6": aulaManual({ docente: "Ana Buarque" }) },
+    }
+    const celula = gradeDaTurma(comDocente).find(
+      (a) => a.dia === "Quinta" && a.periodo === 6,
+    )
+    expect(celula?.docente).toBe("Ana Buarque")
+    // E a tabela de disciplinas diz o mesmo docente para a mesma aula.
+    expect(
+      disciplinasDaTurma(comDocente).find((d) => d.disciplina === "Física")?.docente,
+    ).toBe("Ana Buarque")
   })
 
   it("does not put two classes of the shift in the same slots", () => {

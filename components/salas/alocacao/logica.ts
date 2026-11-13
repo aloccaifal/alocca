@@ -78,9 +78,11 @@ function blocoCodigoDoCurso(curso: string): string {
 }
 
 /**
- * Horários em que outra turma do mesmo turno já ocupa a sala.
+ * Horários em que outra turma do mesmo turno já ocupa a sala. É a mesma régua
+ * que a alocação usa para contar faixa livre e que a grade usa para dizer se a
+ * aula nova tem onde acontecer.
  */
-function horariosOcupados(
+export function horariosOcupados(
   codigo: string,
   turma: Turma,
   todasAsTurmas: Turma[],

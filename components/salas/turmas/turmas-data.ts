@@ -12,6 +12,29 @@ import { limiteSobra, salasPorCodigo } from "../alocacao/salas-data"
 
 export type Turno = "Manhã" | "Tarde" | "Noite"
 
+/**
+ * O que a pessoa escreve sobre uma aula da grade. É o que fica da aula quando o
+ * horário oficial não a tinha — a sala onde acontece é escolhida ali, não
+ * deduzida depois.
+ */
+export type AulaManual = {
+  disciplina: string
+  docente: string
+  /** null = a disciplina não tem quantidade própria; vale a da turma. */
+  alunos: number | null
+  /** "referencia", "fora", ou o código do laboratório onde a aula acontece. */
+  local: string
+}
+
+/** Uma aula que ficou sem sala: espera Encaixes, mas já foi dita. */
+export type AulaSemSalaEscrita = {
+  id: string
+  disciplina: string
+  /** "quinta-feira, 6ª aula da noite" — como a tela de pendências escreve. */
+  quando: string
+  motivo: string
+}
+
 /** Ordem de turno do protótipo — não é alfabética ("Manhã" vem antes de "Tarde"). */
 export const ordemTurno: Turno[] = ["Manhã", "Tarde", "Noite"]
 
@@ -51,6 +74,14 @@ export type Turma = {
    * tomada inteira. 0 é a grade como o protótipo a desenha (912C).
    */
   variacao?: number
+  /**
+   * Aulas que a pessoa escreveu nesta sessão, por faixa ("Quinta-6"). O que não
+   * está aqui vem do horário oficial; null é a aula que foi excluída e deixou a
+   * faixa vaga.
+   */
+  gradeEditada?: Record<string, AulaManual | null>
+  /** Aulas fora da grade do turno: contraturno ou faixa em que a sala estava tomada. */
+  aulasSemSala?: AulaSemSalaEscrita[]
 }
 
 export const turmas: Turma[] = [

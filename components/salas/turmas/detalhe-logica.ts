@@ -17,9 +17,11 @@ import {
 import {
   cadeirasDaTurma,
   situacaoDaTurma,
+  type AulaManual,
   type Situacao,
   type Turma,
 } from "./turmas-data"
+import { chaveFaixa } from "./aula-editor"
 
 /**
  * Regra da tela de detalhe, pura: a grade nasce do template do turno com a sala
@@ -38,6 +40,39 @@ export type AulaGrade = {
   /** null = sem sala definida; "fora" e "vaga" também não têm sala. */
   sala: string | null
   tipo: TipoAula
+  /** Docente escrito na própria aula; null = vem do cadastro por disciplina. */
+  docente: string | null
+}
+
+/**
+ * O que a pessoa escreveu para uma faixa vira célula da grade. A sala vem do
+ * que ela escolheu: a de referência da turma, nenhum lugar (fora da sala) ou o
+ * laboratório, que tem sala própria.
+ */
+function celulaDeAulaManual(
+  aula: AulaManual,
+  turma: Turma,
+): Pick<AulaGrade, "disciplina" | "sala" | "tipo" | "docente"> {
+  if (aula.local === "fora")
+    return {
+      disciplina: aula.disciplina,
+      sala: null,
+      tipo: "fora",
+      docente: aula.docente || null,
+    }
+  if (aula.local === "referencia")
+    return {
+      disciplina: aula.disciplina,
+      sala: turma.sala ?? null,
+      tipo: "referencia",
+      docente: aula.docente || null,
+    }
+  return {
+    disciplina: aula.disciplina,
+    sala: aula.local,
+    tipo: "laboratorio",
+    docente: aula.docente || null,
+  }
 }
 
 export type DisciplinaDaTurma = {
@@ -80,17 +115,44 @@ export function gradeDaTurma(turma: Turma): AulaGrade[] {
       parcialmente livre.
     */
     const porDia = todos[(indiceDia + (turma.variacao ?? 0)) % todos.length]
+    const dia = dias[indiceDia]
     porDia.forEach((token, indiceAula) => {
       const horario = horarios[indiceAula]
       const base = {
         chave: `${turma.id}-${indiceDia}-${indiceAula}`,
-        dia: dias[indiceDia],
+        dia,
         periodo: horario.periodo,
         horario: horario.horario,
       }
 
+      /*
+        O que foi escrito nesta sessão manda na faixa: null é a aula excluída,
+        um objeto é a aula que entrou ou foi alterada.
+      */
+      const editada = turma.gradeEditada?.[chaveFaixa(dia, horario.periodo)]
+      if (editada === null) {
+        aulas.push({
+          ...base,
+          disciplina: "Aula vaga",
+          sala: null,
+          tipo: "vaga",
+          docente: null,
+        })
+        return
+      }
+      if (editada) {
+        aulas.push({ ...base, ...celulaDeAulaManual(editada, turma) })
+        return
+      }
+
       if (token === "VAGA") {
-        aulas.push({ ...base, disciplina: "Aula vaga", sala: null, tipo: "vaga" })
+        aulas.push({
+          ...base,
+          disciplina: "Aula vaga",
+          sala: null,
+          tipo: "vaga",
+          docente: null,
+        })
         return
       }
       if (token === "FORA") {
@@ -99,6 +161,7 @@ export function gradeDaTurma(turma: Turma): AulaGrade[] {
           disciplina: disciplinaForaDaSala,
           sala: null,
           tipo: "fora",
+          docente: null,
         })
         return
       }
@@ -108,6 +171,7 @@ export function gradeDaTurma(turma: Turma): AulaGrade[] {
           disciplina: profissional,
           sala: laboratorio,
           tipo: "laboratorio",
+          docente: null,
         })
         return
       }
@@ -116,6 +180,7 @@ export function gradeDaTurma(turma: Turma): AulaGrade[] {
         disciplina: token,
         sala: turma.sala ?? null,
         tipo: "referencia",
+        docente: null,
       })
     })
   })
@@ -173,7 +238,7 @@ export function disciplinasDaTurma(turma: Turma): DisciplinaDaTurma[] {
     if (aula.tipo === "vaga" || vistas.has(aula.disciplina)) continue
     vistas.set(aula.disciplina, {
       disciplina: aula.disciplina,
-      docente: docentePorDisciplina[aula.disciplina] ?? "—",
+      docente: aula.docente ?? docentePorDisciplina[aula.disciplina] ?? "—",
       alunos: turma.alunos ?? null,
       sala: aula.sala,
       origem: rotuloOrigemAula[aula.tipo],
@@ -186,21 +251,25 @@ export function disciplinasDaTurma(turma: Turma): DisciplinaDaTurma[] {
 
 /**
  * "Aulas sem sala" da turma são as pendências de tipo aula-sem-sala que citam o
- * mesmo código — a tela de pendências e esta dizem o mesmo porque lêem o mesmo.
+ * mesmo código — a tela de pendências e esta dizem o mesmo porque lêem o mesmo —
+ * mais as aulas que a pessoa escreveu fora da grade do turno nesta sessão.
  */
 export function aulasSemSalaDaTurma(turma: Turma): AulaSemSala[] {
-  return pendencias
-    .filter(
-      (p): p is (typeof pendencias)[number] & { tipo: TipoPendenciaId } =>
-        p.tipo === "aula-sem-sala" && p.turma === turma.codigo,
-    )
-    .map((p) => {
-      const [disciplina, ...resto] = p.detalhe.split(",")
-      return {
-        id: p.id,
-        disciplina: disciplina.trim(),
-        quando: resto.join(",").trim() || p.detalhe,
-        motivo: rotuloDoTipo(p.tipo),
-      }
-    })
+  return [
+    ...pendencias
+      .filter(
+        (p): p is (typeof pendencias)[number] & { tipo: TipoPendenciaId } =>
+          p.tipo === "aula-sem-sala" && p.turma === turma.codigo,
+      )
+      .map((p) => {
+        const [disciplina, ...resto] = p.detalhe.split(",")
+        return {
+          id: p.id,
+          disciplina: disciplina.trim(),
+          quando: resto.join(",").trim() || p.detalhe,
+          motivo: rotuloDoTipo(p.tipo),
+        }
+      }),
+    ...(turma.aulasSemSala ?? []),
+  ]
 }

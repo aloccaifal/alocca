@@ -1,34 +1,64 @@
-import { afterEach, describe, expect, it } from "vitest"
-import { renderHook } from "@testing-library/react"
+import { beforeEach, describe, expect, it } from "vitest"
 
-import { definirSala, limparAviso, resetarTurmas, turmaPorId, useAviso } from "./loja"
-import { turmas } from "./turmas-data"
+import { avisoAtual, excluirAula, resetarTurmas, salvarAula, turmaPorId } from "./loja"
+import type { PropostaAula } from "./aula-editor"
 
-afterEach(resetarTurmas)
+const proposta = (ajustes: Partial<PropostaAula> = {}): PropostaAula => ({
+  disciplina: "Física",
+  docente: "Ana Buarque",
+  alunos: null,
+  local: "referencia",
+  turno: "Manhã",
+  dia: "Quinta",
+  faixas: [6],
+  ...ajustes,
+})
 
-describe("loja de turmas", () => {
-  it("starts at the fixture", () => {
-    expect(turmaPorId("912c-manha")?.sala).toBe("BPRI-1-24")
+describe("salvarAula", () => {
+  beforeEach(resetarTurmas)
+
+  it("writes the class into the slot it was given", () => {
+    expect(salvarAula("912c-manha", proposta())).toBe(true)
+    expect(turmaPorId("912c-manha")?.gradeEditada).toMatchObject({
+      "Quinta-6": { disciplina: "Física" },
+    })
   })
 
-  it("changes the room and remembers the previous one", () => {
-    definirSala("912c-manha", "BINF-T-02", "20/04/2026")
-    expect(turmaPorId("912c-manha")?.sala).toBe("BINF-T-02")
-    expect(turmaPorId("912c-manha")?.salaAnterior).toBe("BPRI-1-24")
-  })
-
-  it("says what changed in the words the screen reads", () => {
-    definirSala("912c-manha", "BINF-T-02", "20/04/2026")
-    // Mesma frase do protótipo: a sala nova vale de uma data, não retroativo.
-    expect(renderHook(useAviso).result.current).toBe(
-      "912C na BINF-T-02 a partir de 20/04/2026. Antes disso, continua na BPRI-1-24.",
+  it("writes one slot per chosen time", () => {
+    salvarAula("912c-manha", proposta({ dia: "Terça", faixas: [1, 2] }))
+    // Segunda 1ª tem Biologia: a turma não ocupa o mesmo horário duas vezes.
+    expect(salvarAula("912c-manha", proposta({ dia: "Segunda", faixas: [1] }))).toBe(
+      false,
     )
-    limparAviso()
-    expect(renderHook(useAviso).result.current).toBeNull()
   })
 
-  it("refuses a class that does not exist", () => {
-    expect(definirSala("nao-existe", "BINF-T-02", "20/04/2026")).toBe(false)
-    expect(turmas.length).toBe(21)
+  it("records a class outside the shift as a class without a room", () => {
+    salvarAula("912c-manha", proposta({ turno: "Noite" }))
+    expect(turmaPorId("912c-manha")?.aulasSemSala).toMatchObject([
+      { disciplina: "Física", motivo: "Contraturno" },
+    ])
+    expect(turmaPorId("912c-manha")?.gradeEditada).toBeUndefined()
+  })
+
+  it("tells what the class that was written did", () => {
+    salvarAula("912c-manha", proposta())
+    expect(avisoAtual()).toContain("Física")
+  })
+
+  it("refuses to write over a slot the class already uses", () => {
+    expect(
+      salvarAula("912c-manha", proposta({ dia: "Segunda", faixas: [1] })),
+    ).toBe(false)
+    expect(turmaPorId("912c-manha")?.gradeEditada).toBeUndefined()
+  })
+})
+
+describe("excluirAula", () => {
+  beforeEach(resetarTurmas)
+
+  it("leaves the slot free and says so", () => {
+    expect(excluirAula("912c-manha", "Segunda-1")).toBe(true)
+    expect(turmaPorId("912c-manha")?.gradeEditada).toMatchObject({ "Segunda-1": null })
+    expect(avisoAtual()).toContain("aula vaga")
   })
 })

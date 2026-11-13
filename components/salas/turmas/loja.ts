@@ -2,6 +2,11 @@
 
 import { useSyncExternalStore } from "react"
 
+import {
+  chaveFaixa,
+  conferirAula,
+  type PropostaAula,
+} from "./aula-editor"
 import { turmas as turmasDoFixture, type Turma } from "./turmas-data"
 
 /**
@@ -49,6 +54,18 @@ export function useAviso(): string | null {
   return useSyncExternalStore(assinar, pegar, pegarServidor).aviso
 }
 
+/** O recado atual, fora do React — para quem precisa ler sem estar numa tela. */
+export function avisoAtual(): string | null {
+  return estado.aviso
+}
+
+function substituirTurma(turmaId: string, nova: Turma, aviso: string) {
+  publicar({
+    turmas: estado.turmas.map((t) => (t.id === turmaId ? nova : t)),
+    aviso,
+  })
+}
+
 export function turmaPorId(id: string): Turma | undefined {
   return estado.turmas.find((t) => t.id === id)
 }
@@ -80,11 +97,97 @@ export function definirSala(turmaId: string, sala: string, aPartirDe: string): b
   }
 
   const antes = atual.sala
-  publicar({
-    turmas: estado.turmas.map((t) => (t.id === turmaId ? nova : t)),
-    aviso: antes
+  substituirTurma(
+    turmaId,
+    nova,
+    antes
       ? `${atual.codigo} na ${sala} a partir de ${aPartirDe}. Antes disso, continua na ${antes}.`
       : `${atual.codigo} na ${sala} a partir de ${aPartirDe}.`,
+  )
+  return true
+}
+
+/** "quinta-feira, 6ª aula da noite" — como a própria tela escreve um horário. */
+function quandoAula(proposta: PropostaAula): string {
+  const faixas = proposta.faixas.map((f) => `${f}ª`).join(" e ")
+  return `${proposta.dia.toLowerCase()}-feira, ${faixas} aula da ${proposta.turno.toLowerCase()}`
+}
+
+/**
+ * Escreve a aula na grade da turma. A conferência decide onde ela para: na
+ * grade do turno, ou na lista de aulas sem sala quando é de contraturno ou a
+ * sala já estava tomada naquela faixa. Recusa sem escrever quando a turma já
+ * ocupa aquele horário.
+ */
+export function salvarAula(turmaId: string, proposta: PropostaAula): boolean {
+  const atual = estado.turmas.find((t) => t.id === turmaId)
+  if (!atual) return false
+
+  const { bloqueio, destino } = conferirAula({
+    turma: atual,
+    turmas: estado.turmas,
+    proposta,
   })
+  if (bloqueio) return false
+
+  const quando = quandoAula(proposta)
+  const aula = {
+    disciplina: proposta.disciplina.trim(),
+    docente: proposta.docente.trim(),
+    alunos: proposta.alunos,
+    local: proposta.local,
+  }
+
+  if (destino === "sem-sala") {
+    substituirTurma(
+      turmaId,
+      {
+        ...atual,
+        aulasSemSala: [
+          ...(atual.aulasSemSala ?? []),
+          {
+            id: `aula-${turmaId}-${(atual.aulasSemSala?.length ?? 0) + 1}`,
+            disciplina: aula.disciplina,
+            quando,
+            motivo:
+              proposta.turno !== atual.turno
+                ? "Contraturno"
+                : "Sala ocupada na inclusão manual",
+          },
+        ],
+      },
+      `${aula.disciplina} entrou como aula sem sala (${quando}). Ela está em Aulas sem sala e em pendências.`,
+    )
+    return true
+  }
+
+  substituirTurma(
+    turmaId,
+    {
+      ...atual,
+      gradeEditada: {
+        ...(atual.gradeEditada ?? {}),
+        ...Object.fromEntries(
+          proposta.faixas.map((faixa) => [chaveFaixa(proposta.dia, faixa), aula]),
+        ),
+      },
+    },
+    proposta.substituindo
+      ? `${aula.disciplina} alterada — ${quando}.`
+      : `${aula.disciplina} incluída na grade da ${atual.codigo} (${quando}).`,
+  )
+  return true
+}
+
+/** Tira a aula da faixa: o horário não some, fica como aula vaga. */
+export function excluirAula(turmaId: string, chave: string): boolean {
+  const atual = estado.turmas.find((t) => t.id === turmaId)
+  if (!atual) return false
+
+  substituirTurma(
+    turmaId,
+    { ...atual, gradeEditada: { ...(atual.gradeEditada ?? {}), [chave]: null } },
+    "Aula excluída. A faixa de horário ficou como aula vaga.",
+  )
   return true
 }
