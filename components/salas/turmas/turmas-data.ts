@@ -289,3 +289,13 @@ export const rotuloSituacao: Record<Situacao, string> = {
   alocada: "Alocada",
   "sem-sala": "Sem sala",
 }
+
+/**
+ * Os (i) que o protótipo desenha sem escrever o texto. Compostos a partir da
+ * própria legenda da tela, que já diz como a sala de referência funciona.
+ */
+export const explicacaoTurmas =
+  "Turma é o grupo que recebe uma sala de referência no turno. As aulas herdam essa sala; laboratório e disciplina fora da sala têm sala própria."
+
+export const explicacaoQuantidade =
+  "Quantos alunos a sala precisa comportar. Antes da matrícula contada, é a estimativa da turma; sem estimativa, a célula fica vazia em vez de um zero."

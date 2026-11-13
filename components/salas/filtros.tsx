@@ -20,6 +20,7 @@ export function FiltroOpcoes({
   legenda,
   valor,
   opcoes,
+  rotuloDe,
   onChange,
 }: {
   /** Nome acessível do gatilho, ex.: "Filtrar por curso". */
@@ -28,6 +29,11 @@ export function FiltroOpcoes({
   legenda: string
   valor: string
   opcoes: string[]
+  /**
+   * Quando o valor que filtra não é o que se lê na tela — situação filtra por
+   * "sem-sala" e mostra "Sem sala". Identidade por omissão.
+   */
+  rotuloDe?: (valor: string) => string
   onChange: (valor: string) => void
 }) {
   return (
@@ -43,7 +49,7 @@ export function FiltroOpcoes({
         <SelectItem value={TODAS}>{legenda}</SelectItem>
         {opcoes.map((opcao) => (
           <SelectItem key={opcao} value={opcao}>
-            {opcao}
+            {rotuloDe ? rotuloDe(opcao) : opcao}
           </SelectItem>
         ))}
       </SelectContent>
