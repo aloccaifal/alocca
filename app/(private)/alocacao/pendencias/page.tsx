@@ -39,19 +39,22 @@ export default function PendenciasPage() {
 
           {/*
             O protótipo desenha a ação; divulgar o mapa é escrever versão nova e
-            notificar quem consome — não existe serviço para isso ainda. Botão
-            desativado com o motivo no tooltip: a tela fica fiel sem fingir que
-            funciona. O <span> por volta é porque deficiente de ponteiro não
-            dispara evento em <button disabled>, e sem ele o tooltip não abre.
+            notificar quem consome — não existe serviço para isso ainda. Sai
+            aria-disabled, não disabled: <button disabled> sai da ordem de tab,
+            e o motivo só abriria no mouse. Assim o botão continua focável e o
+            tooltip abre no foco, para quem não usa ponteiro. Clicar não faz
+            nada porque não há handler — o que é exatamente o ponto.
           */}
           <Tooltip>
             <TooltipTrigger asChild>
-              <span className="inline-flex">
-                <Button disabled>
-                  <CircleCheck />
-                  Marcar versão como divulgada
-                </Button>
-              </span>
+              <Button
+                type="button"
+                aria-disabled
+                className="aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-primary"
+              >
+                <CircleCheck />
+                Marcar versão como divulgada
+              </Button>
             </TooltipTrigger>
             <TooltipContent side="bottom" className="max-w-64 text-[13px]">
               Ainda não existe divulgação de mapa no sistema: sem o serviço de
