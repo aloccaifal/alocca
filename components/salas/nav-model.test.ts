@@ -61,4 +61,21 @@ describe("crumbsFor", () => {
   it("is a single crumb on a bare group segment", () => {
     expect(crumbsFor("/salas")).toEqual(["Salas"])
   })
+
+  it("names the record on a route below a menu item", () => {
+    // O protótipo escreve "Alocação › Turmas › 912C", não o slug da rota.
+    expect(crumbsFor("/alocacao/turmas/912c-manha")).toEqual([
+      "Alocação",
+      "Turmas",
+      "912C",
+    ])
+  })
+
+  it("keeps the raw segment when the record is unknown", () => {
+    expect(crumbsFor("/alocacao/turmas/nao-existe")).toEqual([
+      "Alocação",
+      "Turmas",
+      "Nao-existe",
+    ])
+  })
 })

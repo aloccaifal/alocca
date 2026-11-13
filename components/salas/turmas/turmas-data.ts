@@ -270,6 +270,14 @@ export const turmas: Turma[] = [
 
 export const turmasTotal = turmas.length
 
+/**
+ * Código exibido a partir do id que vai na rota. É o que permite ao breadcrumb
+ * escrever "912C" em vez do slug "912c-manha".
+ */
+export function codigoDaTurma(id: string): string | undefined {
+  return turmas.find((t) => t.id === id)?.codigo
+}
+
 const colador = new Intl.Collator("pt-BR")
 
 /** Cursos que aparecem nas turmas, já na ordem de exibição do filtro. */

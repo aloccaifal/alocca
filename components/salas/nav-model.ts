@@ -17,6 +17,7 @@ import {
 } from "lucide-react"
 
 import { pendenciasTotal } from "./pendencias/pendencias-data"
+import { codigoDaTurma } from "./turmas/turmas-data"
 
 export type NavItem = {
   label: string
@@ -116,9 +117,20 @@ export function crumbsFor(pathname: string): string[] {
   // Segmento nu do grupo (/salas): só o rótulo do grupo.
   if (parts.length === 1) return [group.label]
 
-  const href = `/${parts.join("/")}`
-  const item = group.items.find((i) => i.href === href)
-  return [group.label, item ? item.label : capitalize(parts[parts.length - 1])]
+  const item = group.items.find((i) => i.href === `/${parts.slice(0, 2).join("/")}`)
+  if (!item) return [group.label, capitalize(parts[parts.length - 1])]
+
+  /*
+    Rota abaixo de um item do menu é a tela de um só registro — o detalhe da
+    turma. O último degrau é o que aquele registro se chama, não o slug da
+    rota: /alocacao/turmas/912c-manha se lê "Alocação › Turmas › 912C".
+  */
+  if (parts.length > 2) {
+    const ultimo = parts[parts.length - 1]
+    return [group.label, item.label, codigoDaTurma(ultimo) ?? capitalize(ultimo)]
+  }
+
+  return [group.label, item.label]
 }
 
 /** "perfil" → "Perfil"; "911C" fica como está. */
