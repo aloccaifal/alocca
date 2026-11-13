@@ -167,7 +167,9 @@ export const pendencias: Pendencia[] = [
     tipo: "conflito-horario",
     turma: "411C",
     detalhe: "BPRI-2-11 na versão 3 do horário e na reserva de uso fixo",
-    curso: "Desenvolvimento de Sistemas",
+    // Eletrotécnica, não Desenvolvimento: é o que o protótipo de Turmas (110:2)
+    // mostra para 411C, e a mesma sala BPRI-2-11 aparece lá.
+    curso: "Eletrotécnica",
     turno: "Manhã",
   },
   {
