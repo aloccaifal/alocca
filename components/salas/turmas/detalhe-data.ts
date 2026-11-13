@@ -77,10 +77,14 @@ export const gradeModelo: Record<Turno, ("PROFISSIONAL" | "FORA" | "VAGA" | stri
   ],
 }
 
-/** O que varia por curso: a disciplina profissional, o laboratório e o bloco. */
+/**
+ * O que varia por curso: a disciplina profissional, o laboratório, o bloco
+ * mostrado na tela e o prefixo da sala que conta como "bloco de referência"
+ * na hora de sugerir sala.
+ */
 export const porCurso: Record<
   string,
-  { profissional: string; laboratorio: string; bloco: string }
+  { profissional: string; laboratorio: string; bloco: string; blocoCodigo: string }
 > = {
   // Os três primeiros vêm do protótipo: Programação Web em BINF-1-02 e o bloco
   // de Informática são da 912C (111:2).
@@ -88,36 +92,43 @@ export const porCurso: Record<
     profissional: "Programação Web",
     laboratorio: "BINF-1-02",
     bloco: "Bloco de Informática",
+    blocoCodigo: "BINF",
   },
   Edificações: {
     profissional: "Desenho Técnico",
     laboratorio: "BEDI-1-01",
     bloco: "Bloco de Edificações",
+    blocoCodigo: "BEDI",
   },
   Eletrotécnica: {
     profissional: "Instalações Elétricas",
     laboratorio: "BELT-1-01",
     bloco: "Bloco de Eletrotécnica",
+    blocoCodigo: "BELE",
   },
   Química: {
     profissional: "Química Orgânica",
     laboratorio: "BQUI-1-01",
     bloco: "Bloco de Química",
+    blocoCodigo: "BQUI",
   },
   "Engenharia Civil": {
     profissional: "Estruturas",
     laboratorio: "BENG-1-01",
     bloco: "Bloco de Engenharia Civil",
+    blocoCodigo: "BPRI",
   },
   "Gestão de Turismo": {
     profissional: "Marketing Turístico",
     laboratorio: "BGES-1-01",
     bloco: "Bloco de Gestão",
+    blocoCodigo: "BPRI",
   },
   Letras: {
     profissional: "Linguística Aplicada",
     laboratorio: "BLET-1-01",
     bloco: "Bloco de Letras",
+    blocoCodigo: "BPRI",
   },
 }
 
@@ -126,6 +137,7 @@ export const cursoPadrao = {
   profissional: "Projeto Integrador",
   laboratorio: "BPRI-1-24",
   bloco: "Bloco principal",
+  blocoCodigo: "BPRI",
 }
 
 export const disciplinaForaDaSala = "Educação Física"
