@@ -267,7 +267,7 @@ export function ImportDialog<L>({
                 type="button"
                 disabled={!validas.length}
                 onClick={() => {
-                  cfg.gravar(validas);
+                  cfg.gravar(validas, arquivo);
                   onGravado(
                     `${validas.length} ${validas.length === 1 ? "linha gravada" : "linhas gravadas"}.`,
                   );

@@ -13,7 +13,8 @@ import {
   gradeDaTurma,
   quantidadeDaDisciplina,
 } from "./detail-logic"
-import { turmas as turmasDoFixture, type Turma } from "./classes-data"
+import { turmas as turmasDoFixture, type AulaManual, type Turma, type Turno } from "./classes-data"
+import type { Dia } from "./detail-data"
 
 /**
  * Estado de turmas da aba aberta. O fixture é o ponto de partida; o que a pessoa
@@ -63,6 +64,11 @@ export function useAviso(): string | null {
 /** O recado atual, fora do React — para quem precisa ler sem estar numa tela. */
 export function avisoAtual(): string | null {
   return estado.aviso
+}
+
+/** As turmas como estão agora, fora do React — para quem valida uma planilha. */
+export function turmasAtuais(): Turma[] {
+  return estado.turmas
 }
 
 function substituirTurma(turmaId: string, nova: Turma, aviso: string) {
@@ -342,4 +348,135 @@ export function excluirDisciplina(turmaId: string, disciplina: string): boolean 
     `${disciplina} excluída. As faixas de horário dela ficaram como aula vaga.`,
   )
   return true
+}
+
+
+/* ------------------------------------------------- horário oficial importado */
+
+/** Uma aula como a planilha do horário oficial a descreve. */
+export type AulaDoHorario = {
+  curso: string
+  codigo: string
+  turno: Turno
+  dia: Dia
+  /** Faixa do turno, 1-based — é como a grade numera. */
+  faixa: number
+  disciplina: string
+  docente: string
+  /** Código do laboratório, "fora", ou vazio para a sala de referência da turma. */
+  local: string
+}
+
+export type MudancaHorario = {
+  tipo: "Em conflito" | "Alterada" | "Incluída" | "Removida"
+  turma: string
+  disc: string
+  antes: string
+  depois: string
+}
+
+const quandoFaixa = (aula: { dia: Dia; faixa: number; turno: Turno }) =>
+  `${aula.dia.toLowerCase()} · ${aula.faixa}ª aula da ${aula.turno.toLowerCase()}`
+
+/**
+ * Escreve o horário oficial na grade. Turma que não existe entra sem estimativa
+ * de alunos — é a pendência "sem estimativa", não um zero inventado. Turma que já
+ * existe tem a faixa escrita por cima, e o que havia antes vira registro na lista
+ * de mudanças: foi isso que mudou no horário do semestre.
+ */
+export function aplicarHorarioOficial(aulas: AulaDoHorario[]): {
+  turmas: string[]
+  mudancas: MudancaHorario[]
+} {
+  let turmas = estado.turmas
+  const mudancas: MudancaHorario[] = []
+  const afetadas = new Set<string>()
+  const criadas = new Set<string>()
+
+  for (const aula of aulas) {
+    let alvo = turmas.find(
+      (t) => t.codigo.toLowerCase() === aula.codigo.toLowerCase() && t.turno === aula.turno,
+    )
+    if (!alvo) {
+      alvo = {
+        id: `${aula.codigo.toLowerCase()}-${aula.turno.toLowerCase()}`,
+        codigo: aula.codigo.toUpperCase(),
+        ingresso: false,
+        curso: aula.curso,
+        turno: aula.turno,
+        variacao: 0,
+        gradeEditada: {},
+      }
+      turmas = [...turmas, alvo]
+      criadas.add(alvo.id)
+    }
+
+    const turma = alvo
+    const antes = gradeDaTurma(turma).find((c) => c.dia === aula.dia && c.periodo === aula.faixa)
+    const escrita: AulaManual = {
+      disciplina: aula.disciplina,
+      docente: aula.docente,
+      alunos: null,
+      local: aula.local || "referencia",
+    }
+    turmas = turmas.map((t) =>
+      t.id === turma.id
+        ? {
+            ...t,
+            gradeEditada: { ...(t.gradeEditada ?? {}), [chaveFaixa(aula.dia, aula.faixa)]: escrita },
+          }
+        : t,
+    )
+    afetadas.add(turma.id)
+
+    if (criadas.has(turma.id) || !antes || antes.tipo === "vaga") {
+      mudancas.push({
+        tipo: "Incluída",
+        turma: turma.codigo,
+        disc: aula.disciplina,
+        antes: "não existia",
+        depois: quandoFaixa(aula),
+      })
+    } else if (antes.disciplina !== aula.disciplina || (antes.docente ?? "") !== aula.docente) {
+      mudancas.push({
+        tipo: "Alterada",
+        turma: turma.codigo,
+        disc: aula.disciplina,
+        antes: antes.docente ? `${antes.disciplina} · ${antes.docente}` : antes.disciplina,
+        depois: aula.docente ? `${aula.disciplina} · ${aula.docente}` : aula.disciplina,
+      })
+    }
+
+    /*
+      Duas turmas que usam a mesma sala de referência no mesmo dia e faixa é o
+      conflito que o mapa não pode divulgar: entra na lista para ir a Encaixes.
+    */
+    if (!aula.local && turma.sala) {
+      const outra = turmas.find(
+        (t) =>
+          t.id !== turma.id &&
+          t.turno === aula.turno &&
+          t.sala === turma.sala &&
+          gradeDaTurma(t).some((c) => c.dia === aula.dia && c.periodo === aula.faixa && c.tipo !== "vaga"),
+      )
+      if (outra) {
+        mudancas.push({
+          tipo: "Em conflito",
+          turma: turma.codigo,
+          disc: aula.disciplina,
+          antes: `${outra.codigo} já ocupa ${quandoFaixa(aula)}`,
+          depois: quandoFaixa(aula),
+        })
+      }
+    }
+  }
+
+  publicar({
+    turmas,
+    aviso:
+      `${aulas.length} ${aulas.length === 1 ? "aula gravada" : "aulas gravadas"} do horário oficial` +
+      (afetadas.size ? ` em ${afetadas.size} ${afetadas.size === 1 ? "turma" : "turmas"}.` : "."),
+  })
+
+  return { turmas: [...afetadas], mudancas }
 }

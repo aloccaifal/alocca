@@ -42,7 +42,8 @@ export type ConfigImportacao<L> = {
   colunas: string[]
   /** O que cada coluna da prévia mostra, já em texto. */
   celulas(linha: L): string[]
-  gravar(linhas: L[]): void
+  /** `arquivo` é o nome do que foi enviado — quem grava versão precisa dele. */
+  gravar(linhas: L[], arquivo: string): void
   /** Frases curtas sobre o conjunto, mostradas acima da prévia. */
   resumo?(validas: L[]): string[]
 }
