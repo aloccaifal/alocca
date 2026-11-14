@@ -78,6 +78,17 @@ describe("ocupação de uma sala num dia", () => {
     expect(grade[0].detalhe).toBe("Pintura")
   })
 
+  it("applies the unavailability window the registry wrote, in ISO dates", () => {
+    registrarIndisponibilidade("BPRI-1-03", {
+      de: "2026-04-06",
+      ate: "2026-04-17",
+      motivo: "Reforma da rede elétrica",
+    })
+    const grade = ocupacaoDaSala("BPRI-1-03", "Manhã", QUARTA, turmas)
+    expect(grade.every((c) => c.tipo === "indisponivel")).toBe(true)
+    expect(grade[0].detalhe).toBe("Reforma da rede elétrica")
+  })
+
   it("treats a day marked in the semester screen as a day without class", () => {
     marcarDiaSemAula(QUINTA, "Suspensão de provas")
     const grade = ocupacaoDaSala("BPRI-1-24", "Manhã", QUINTA, turmas)

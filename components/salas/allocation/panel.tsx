@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Check } from "lucide-react";
 import { cn } from "cn";
+import { rotuloData } from "@/components/salas/calendar/calendar-logic";
 
 import { SectionCard } from "@/components/salas/section-card";
 import { Criterion } from "@/components/salas/criterion";
@@ -622,8 +623,8 @@ export function AllocationPanel({ turma: turmaDoFixture }: { turma: Turma }) {
 
               {escolhidaSala?.indisponivel ? (
                 <Notice tom="atencao" titulo="Sala indisponível no período">
-                  De {escolhidaSala.indisponivel.de} a{" "}
-                  {escolhidaSala.indisponivel.ate}:{" "}
+                  De {rotuloData(escolhidaSala.indisponivel.de)} a{" "}
+                  {rotuloData(escolhidaSala.indisponivel.ate)}:{" "}
                   {escolhidaSala.indisponivel.motivo}.
                 </Notice>
               ) : null}

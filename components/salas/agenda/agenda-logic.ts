@@ -12,7 +12,6 @@ import type { Turma } from "../classes/classes-data"
 import type { Tom } from "../status-chip"
 import {
   diaSemAulaNa,
-  isoDeDataBr,
   rotuloDataCurta,
   rotuloFaixas,
 } from "../calendar/calendar-logic"
@@ -62,8 +61,8 @@ export function salasDaAgenda({ bloco = "" }: { bloco?: string } = {}): Sala[] {
 function indisponivelNaData(sala: Sala, data: string): boolean {
   if (!sala.indisponivel) return false
   return (
-    data >= isoDeDataBr(sala.indisponivel.de) &&
-    data <= isoDeDataBr(sala.indisponivel.ate)
+    data >= sala.indisponivel.de &&
+    data <= sala.indisponivel.ate
   )
 }
 

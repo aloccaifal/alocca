@@ -19,7 +19,6 @@ import { destinacaoDaSala, usoFixoDaSala } from "../uses/uses-store"
 import {
   diaLetivo,
   diaSemAulaNa,
-  isoDeDataBr,
   nomeDoDia,
   rotuloDataCurta,
 } from "./calendar-logic"
@@ -121,7 +120,7 @@ export function ocupacaoDaSala(
    * dois retornos antecipados abaixo.
    */
   const aplicarIndisponibilidade = () => {
-    if (!janela || data < isoDeDataBr(janela.de) || data > isoDeDataBr(janela.ate)) return
+    if (!janela || data < janela.de || data > janela.ate) return
     for (const c of celulas) {
       c.tipo = "indisponivel"
       c.texto = "Sala indisponível"

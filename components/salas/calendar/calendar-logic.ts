@@ -110,12 +110,6 @@ export function proximoDiaLetivo(iso: string, passo: number): string {
   return somarDias(nova, passo > 0 ? 7 - indice : -(indice - 4))
 }
 
-/** 06/04/2026 → 2026-04-06. A vistoria guarda a janela de obra em data brasileira. */
-export function isoDeDataBr(dataBr: string): string {
-  const [dia, mes, ano] = dataBr.split("/")
-  return `${ano}-${mes}-${dia}`
-}
-
 /** 15/04/2026 — como o protótipo escreve data em tabela e cabeçalho. */
 export function rotuloData(iso: string): string {
   const [ano, mes, dia] = iso.split("-")
