@@ -7,7 +7,7 @@
 
 import type { Turno } from "../classes/classes-data"
 import { dias, type Dia } from "../classes/detail-data"
-import { diasSemAula } from "./calendar-data"
+import { diasSemAulaAtuais } from "../semesters/semester-store"
 
 const DIAS_LONGOS = [
   "segunda-feira",
@@ -33,6 +33,11 @@ const MESES = [
   "novembro",
   "dezembro",
 ]
+
+/** "2026-04-15" → "quarta-feira". */
+export function nomeDiaSemana(iso: string): string {
+  return DIAS_LONGOS[indiceDoDia(iso)]
+}
 
 function paraData(iso: string) {
   return new Date(`${iso}T12:00:00`)
@@ -78,7 +83,7 @@ export function nomeDoDia(iso: string): Dia | null {
 }
 
 export function diaSemAulaNa(iso: string) {
-  return diasSemAula.find((d) => d.data === iso) ?? null
+  return diasSemAulaAtuais().find((d) => d.data === iso) ?? null
 }
 
 /** Segunda-feira da semana da data. */

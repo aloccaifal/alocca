@@ -101,7 +101,7 @@ export function EntityDialog({
                   disabled={campo.bloqueado}
                 >
                   <SelectTrigger id={`cad-${campo.id}`} className="w-full">
-                    <SelectValue />
+                    <SelectValue placeholder={campo.dica} />
                   </SelectTrigger>
                   <SelectContent>
                     {(campo.opcoes ?? []).map((opcao) => (
