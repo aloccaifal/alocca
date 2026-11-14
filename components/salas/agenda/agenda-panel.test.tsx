@@ -64,6 +64,51 @@ describe("SchedulePanel", () => {
     expect(celula("BPRI-1-11, 1ª aula: 912C")).toBeTruthy()
   })
 
+  it("lets the class move to its own room on another day", () => {
+    renderPainel()
+    fireEvent.click(celula("BPRI-1-24, 1ª aula: 912C"))
+    fireEvent.click(
+      within(dialogo()).getByRole("radio", {
+        name: "A aula muda de data ou faixa de horário",
+      }),
+    )
+    /* 24/04/2026 é sexta: a sala de referência da 912C está livre nessa faixa. */
+    fireEvent.change(within(dialogo()).getByLabelText("Nova data"), {
+      target: { value: "2026-04-24" },
+    })
+    fireEvent.click(screen.getByLabelText("Sala no destino"))
+    /* A sala de referência da turma é candidato: no outro dia ela pode estar livre. */
+    fireEvent.click(screen.getByRole("option", { name: "BPRI-1-24" }))
+    fireEvent.change(within(dialogo()).getByLabelText("Motivo"), {
+      target: { value: "Auditório reservado na quarta" },
+    })
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Registrar eventualidade" }))
+    expect(screen.queryByRole("dialog")).toBeNull()
+  })
+
+  it("forgets the destination room when the date changes", () => {
+    renderPainel()
+    fireEvent.click(celula("BPRI-1-24, 1ª aula: 912C"))
+    fireEvent.click(
+      within(dialogo()).getByRole("radio", {
+        name: "A aula muda de data ou faixa de horário",
+      }),
+    )
+    fireEvent.click(screen.getByLabelText("Sala no destino"))
+    fireEvent.click(screen.getByRole("option", { name: "BPRI-1-11" }))
+    fireEvent.change(within(dialogo()).getByLabelText("Nova data"), {
+      target: { value: "2026-04-22" },
+    })
+    fireEvent.change(within(dialogo()).getByLabelText("Motivo"), {
+      target: { value: "Mudança de sala" },
+    })
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Registrar eventualidade" }))
+    /* A sala escolhida era para outra data: sem reescolher, não se grava. */
+    expect(
+      within(dialogo()).getByText("Nenhuma sala livre nessas faixas de horário."),
+    ).toBeTruthy()
+  })
+
   it("offers the reservation on a free slot", () => {
     renderPainel()
     fireEvent.click(celula("BPRI-1-11, 1ª aula: Livre"))

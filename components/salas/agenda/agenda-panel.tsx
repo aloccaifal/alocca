@@ -141,10 +141,11 @@ export function SchedulePanel({
   const salasAtivas = salasDaAgenda();
   const eventos =
     modo === "dia"
-      ? eventualidadesDoDia(data)
-      : dias.flatMap((_, i) => eventualidadesDoDia(somarDias(segunda, i))).filter(
-          (e) => e.texto.includes(sala) || e.tipo === "Dia sem aula",
-        );
+      ? eventualidadesDoDia(data, turmas)
+      : dias
+          .flatMap((_, i) => eventualidadesDoDia(somarDias(segunda, i), turmas))
+          /* A semana é de uma sala só: o evento entra se toca esta sala. */
+          .filter((e) => e.salas.includes(sala) || e.tipo === "Dia sem aula");
 
   return (
     <TooltipProvider delayDuration={200}>

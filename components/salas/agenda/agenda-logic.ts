@@ -8,6 +8,7 @@
  */
 
 import { salas, type Sala } from "../allocation/rooms-data"
+import type { Turma } from "../classes/classes-data"
 import type { Tom } from "../status-chip"
 import {
   diaSemAulaNa,
@@ -15,6 +16,7 @@ import {
   rotuloDataCurta,
   rotuloFaixas,
 } from "../calendar/calendar-logic"
+import { DATA_HOJE } from "../calendar/calendar-data"
 import {
   excecoesAtuais,
   remanejamentosAtuais,
@@ -27,8 +29,28 @@ export type EventualidadeDoDia = {
   tipo: string
   texto: string
   tom: Tom
+  /**
+   * Salas que este evento toca. A tela da semana mostra uma sala por vez e
+   * filtra por isto — por texto não dá: a remanejamento precisa aparecer tanto
+   * na sala de onde a aula sai quanto na em que ela chega.
+   */
+  salas: string[]
   /** O que a pessoa pode desfazer daqui, se puder. */
   desfazer?: { tipo: "excecao" | "troca" | "remanejamento"; id: string }
+}
+
+/**
+ * O que já aconteceu não se reescreve: o que toca só datas passadas não oferece
+ * desfazer. A loja recusa a escrita; a tela não oferece o botão que seria recusado.
+ */
+function podeDesfazer(...datas: string[]): boolean {
+  return datas.every((d) => d >= DATA_HOJE)
+}
+
+/** Sala de referência da turma, pelo código que a agenda mostra. */
+function salaDaTurma(turma: string, turmas: Turma[]): string[] {
+  const sala = turmas.find((t) => t.codigo === turma)?.sala
+  return sala ? [sala] : []
 }
 
 /** Salas que a agenda desenha: as ativas, no bloco pedido. */
@@ -44,7 +66,10 @@ function indisponivelNaData(sala: Sala, data: string): boolean {
   )
 }
 
-export function eventualidadesDoDia(data: string): EventualidadeDoDia[] {
+export function eventualidadesDoDia(
+  data: string,
+  turmas: Turma[] = [],
+): EventualidadeDoDia[] {
   const out: EventualidadeDoDia[] = []
 
   const semAula = diaSemAulaNa(data)
@@ -54,6 +79,7 @@ export function eventualidadesDoDia(data: string): EventualidadeDoDia[] {
       tipo: "Dia sem aula",
       texto: semAula.motivo,
       tom: "info",
+      salas: [],
     })
   }
 
@@ -64,6 +90,7 @@ export function eventualidadesDoDia(data: string): EventualidadeDoDia[] {
       tipo: "Sala indisponível",
       texto: `${sala.codigo} · ${sala.indisponivel?.motivo ?? ""}`,
       tom: "critico",
+      salas: [sala.codigo],
     })
   }
 
@@ -77,7 +104,10 @@ export function eventualidadesDoDia(data: string): EventualidadeDoDia[] {
       tipo: excecao.tipo,
       texto: `${excecao.turma} · ${quando} · ${excecao.motivo}`,
       tom: "atencao",
-      desfazer: { tipo: "excecao", id: excecao.id },
+      salas: salaDaTurma(excecao.turma, turmas),
+      desfazer: podeDesfazer(excecao.data)
+        ? { tipo: "excecao", id: excecao.id }
+        : undefined,
     })
   }
 
@@ -88,7 +118,11 @@ export function eventualidadesDoDia(data: string): EventualidadeDoDia[] {
       tipo: "Troca de sala numa data",
       texto: `${troca.turma} · ${troca.disciplina} · ${troca.de} → ${troca.para} · ${rotuloFaixas(troca.turno, troca.faixas)}${troca.motivo ? ` · ${troca.motivo}` : ""}`,
       tom: troca.desfeita ? "neutro" : "info",
-      desfazer: troca.desfeita ? undefined : { tipo: "troca", id: troca.id },
+      salas: [troca.de, troca.para],
+      desfazer:
+        troca.desfeita || !podeDesfazer(troca.data)
+          ? undefined
+          : { tipo: "troca", id: troca.id },
     })
   }
 
@@ -99,7 +133,12 @@ export function eventualidadesDoDia(data: string): EventualidadeDoDia[] {
       tipo: "Remanejamento de aula",
       texto: `${rem.turma} · ${rem.disciplina} · de ${rotuloDataCurta(rem.data)}, ${rem.faixa}ª para ${rotuloDataCurta(rem.dataDestino)}, ${rem.faixaDestino}ª (${rem.salaDestino})`,
       tom: rem.desfeita ? "neutro" : "info",
-      desfazer: rem.desfeita ? undefined : { tipo: "remanejamento", id: rem.id },
+      /* A aula saiu de uma sala e entrou em outra: as duas têm de ver o evento. */
+      salas: [rem.sala, rem.salaDestino],
+      desfazer:
+        rem.desfeita || !podeDesfazer(rem.data, rem.dataDestino)
+          ? undefined
+          : { tipo: "remanejamento", id: rem.id },
     })
   }
 
@@ -110,6 +149,7 @@ export function eventualidadesDoDia(data: string): EventualidadeDoDia[] {
       tipo: "Reserva",
       texto: `${reserva.sala} · ${reserva.finalidade} · ${reserva.responsavel}`,
       tom: "ok",
+      salas: [reserva.sala],
     })
   }
 

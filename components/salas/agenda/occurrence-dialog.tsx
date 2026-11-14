@@ -126,7 +126,12 @@ export function OccurrenceDialog({
         }).livres
   )
     .map((l) => l.sala.codigo)
-    .filter((codigo) => codigo !== sala);
+    /*
+     * Na troca a aula não pode ir para a sala de onde ela sai. No remanejamento a
+     * própria sala é candidato: no outro dia, ou em outra faixa, ela pode estar
+     * livre — e é para ela que a turma costuma voltar.
+     */
+    .filter((codigo) => tipo !== "troca" || codigo !== sala);
 
   function salvar(): void {
     const semMotivo = motivo.trim().length === 0
@@ -134,7 +139,7 @@ export function OccurrenceDialog({
       setErro("Nenhuma sala escolhida.");
       return
     }
-    if (tipo === "rem" && !destino.sala) {
+    if (tipo === "rem" && (!destino.sala || !candidatas.includes(destino.sala))) {
       setErro("Nenhuma sala livre nessas faixas de horário.");
       return
     }
@@ -282,7 +287,12 @@ export function OccurrenceDialog({
                     max={ULTIMO_DIA_LETIVO}
                     onChange={(e) =>
                       e.target.value &&
-                      setDestino((d) => ({ ...d, data: e.target.value }))
+                      setDestino((d) => ({
+                        ...d,
+                        data: e.target.value,
+                        /* A sala escolhida vale para a data escolhida: mudou o dia, reescolhe. */
+                        sala: "",
+                      }))
                     }
                     className="w-[168px]"
                   />

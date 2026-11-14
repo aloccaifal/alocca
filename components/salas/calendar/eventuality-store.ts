@@ -3,8 +3,9 @@
 import { useSyncExternalStore } from "react"
 
 import type { Turno } from "../classes/classes-data"
+import { horariosPorTurno } from "../classes/detail-data"
 import { DATA_HOJE } from "./calendar-data"
-import { rotuloData } from "./calendar-logic"
+import { rotuloData, rotuloFaixas } from "./calendar-logic"
 import { excecoes as excecoesFixture, type Excecao } from "./occupancy-data"
 
 /**
@@ -123,6 +124,34 @@ export function avisoEventualidadeAtual(): string | null {
 export type ResultadoEventualidade = { ok: true } | { ok: false; motivo: string }
 
 /**
+ * Faixas do turno que outra eventualidade da mesma turma já ocupa naquela data.
+ * Uma ocorrência tem no máximo uma eventualidade: é isso que impede a grade de
+ * mostrar duas explicações para a mesma faixa.
+ */
+function faixasTomadas(
+  turma: string,
+  data: string,
+  turno: Turno,
+  faixasDoTurno: number[],
+): number[] {
+  const tomadas = new Set<number>()
+  for (const e of excecoesAtuais()) {
+    if (e.turma !== turma || e.data !== data || e.turno !== turno) continue
+    for (const f of e.aTurnoTodo ? faixasDoTurno : e.faixas) tomadas.add(f)
+  }
+  for (const t of estado.trocas) {
+    if (t.desfeita || t.turma !== turma || t.data !== data || t.turno !== turno) continue
+    for (const f of t.faixas) tomadas.add(f)
+  }
+  for (const r of estado.remanejamentos) {
+    if (r.desfeita || r.turma !== turma) continue
+    if (r.data === data && r.turno === turno) tomadas.add(r.faixa)
+    if (r.dataDestino === data && r.turnoDestino === turno) tomadas.add(r.faixaDestino)
+  }
+  return [...tomadas]
+}
+
+/**
  * O que já aconteceu não se reescreve: antes de hoje a agenda é só consulta.
  * As três telas que escrevem eventualidade usam a mesma régua.
  */
@@ -146,6 +175,22 @@ export function registrarExcecao(
 ): ResultadoEventualidade {
   const passada = dataPassada(proposta.data)
   if (passada) return passada
+  const pedidas = proposta.aTurnoTodo
+    ? horariosPorTurno[proposta.turno].map((a) => a.periodo)
+    : proposta.faixas
+  const ocupadas = faixasTomadas(
+    proposta.turma,
+    proposta.data,
+    proposta.turno,
+    horariosPorTurno[proposta.turno].map((a) => a.periodo),
+  )
+  const emConflito = pedidas.filter((f) => ocupadas.includes(f))
+  if (emConflito.length) {
+    return {
+      ok: false,
+      motivo: `${rotuloFaixas(proposta.turno, emConflito)} já tem uma eventualidade nesta data. Desfaça antes de registrar outra.`,
+    }
+  }
   const nova: Excecao = {
     ...proposta,
     id: `excecao-${estado.excecoes.length + 1}`,
