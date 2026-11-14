@@ -75,6 +75,33 @@ describe("BookingsPanel", () => {
     expect(screen.getByRole("status").textContent).toContain("alterada")
   })
 
+  it("makes a new reservation after an edit was opened from the address", () => {
+    render(<BookingsPanel editarId="r2" />)
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Cancelar" }))
+    fireEvent.click(screen.getByRole("button", { name: "Nova reserva" }))
+    expect(within(dialogo()).getByText("Nova reserva")).toBeTruthy()
+    fireEvent.change(within(dialogo()).getByLabelText("Responsável"), {
+      target: { value: "Monitoria de Cálculo" },
+    })
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar reserva" }))
+    expect(screen.getByRole("status").textContent).toContain("Reserva registrada")
+    expect(screen.getByText("Monitoria de Cálculo")).toBeTruthy()
+  })
+
+  it("keeps the dialog open when the number of participants is not a count", () => {
+    render(<BookingsPanel />)
+    fireEvent.click(screen.getByRole("button", { name: "Nova reserva" }))
+    fireEvent.change(within(dialogo()).getByLabelText("Responsável"), {
+      target: { value: "Palestra" },
+    })
+    fireEvent.change(within(dialogo()).getByLabelText("Participantes"), {
+      target: { value: "0" },
+    })
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar reserva" }))
+    expect(within(dialogo()).getByRole("alert").textContent).toContain("participantes")
+    expect(screen.queryByText("Palestra")).toBeNull()
+  })
+
   it("narrows the list by room or responsible", () => {
     render(<BookingsPanel />)
     fireEvent.change(screen.getByRole("searchbox", { name: /Buscar sala/ }), {

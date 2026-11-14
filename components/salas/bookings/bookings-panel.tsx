@@ -72,6 +72,9 @@ import { faixaPaginacao, paginaDe } from "../pagination-logic";
 const tamanhosPagina = [10, 25, 50];
 const salasAtivas = salas.filter((s) => s.situacao === "Ativa");
 
+/** O formulário aberto: uma reserva nova, ou a que se está a alterar. */
+type Formulario = { modo: "nova" } | { modo: "editar"; reserva: Reserva };
+
 export type NovoPrefill = {
   sala?: string
   data?: string
@@ -160,6 +163,7 @@ function BookingForm({
   );
   const [erro, setErro] = useState<string | null>(null);
 
+  const convidados = Number(participantes);
   const datas = datasPedidas({ modo, desde: data, ate, avulsas });
   const conferencia = conferirReserva(
     {
@@ -167,7 +171,7 @@ function BookingForm({
       turno,
       faixas,
       datas,
-      participantes: Number(participantes) || 0,
+      participantes: Number.isFinite(convidados) ? convidados : 0,
       ignorarId: reserva?.id,
     },
     turmas,
@@ -176,6 +180,10 @@ function BookingForm({
   function salvar(): void {
     if (!responsavel.trim()) {
       setErro("Diga quem responde pela reserva.");
+      return;
+    }
+    if (!Number.isInteger(convidados) || convidados <= 0) {
+      setErro("Diga quantos participantes — um número inteiro, maior que zero.");
       return;
     }
     if (!conferencia.podeSalvar) {
@@ -197,7 +205,7 @@ function BookingForm({
         faixas,
         responsavel: responsavel.trim(),
         finalidade: finalidade as Reserva["finalidade"],
-        participantes: Number(participantes) || 0,
+        participantes: convidados,
       });
       onFechar();
       return;
@@ -211,7 +219,7 @@ function BookingForm({
         faixas,
         responsavel: responsavel.trim(),
         finalidade: finalidade as Reserva["finalidade"],
-        participantes: Number(participantes) || 0,
+        participantes: convidados,
         situacao: "Ativa",
         serie,
       })),
@@ -506,9 +514,19 @@ export function BookingsPanel({
   const [filtro, setFiltro] = useState(filtroReservaPadrao);
   const [porPagina, setPorPagina] = useState(tamanhosPagina[0]);
   const [pagina, setPagina] = useState(1);
-  const [form, setForm] = useState<{ reserva: Reserva | null } | null>(
-    nova || editarId ? { reserva: null } : null,
-  );
+  const [form, setForm] = useState<Formulario | null>(() => {
+    if (!nova && !editarId) return null;
+    /*
+     * `?reserva=` abre a reserva que a outra tela apontou — é o modo de editar,
+     * decidido aqui uma vez. Guardar o modo no estado é o que impede que "Nova
+     * reserva", depois de uma edição, escreva na reserva antiga.
+     */
+    if (editarId) {
+      const alvo = reservas.find((r) => r.id === editarId && r.situacao === "Ativa");
+      if (alvo) return { modo: "editar", reserva: alvo };
+    }
+    return { modo: "nova" };
+  });
   const [cancelando, setCancelando] = useState<Reserva | null>(null);
 
   const lista = useMemo(() => reservasFiltradas(filtro, reservas), [filtro, reservas]);
@@ -519,9 +537,6 @@ export function BookingsPanel({
   );
   const contando = (situacao: string) =>
     situacao === "Todas" ? base.length : base.filter((r) => r.situacao === situacao).length;
-  const editando = editarId
-    ? reservas.find((r) => r.id === editarId && r.situacao === "Ativa") ?? null
-    : null;
   const filtrosAtivos =
     filtro.termo || filtro.de || filtro.ate || filtro.turno || filtro.finalidade;
 
@@ -556,7 +571,7 @@ export function BookingsPanel({
                     de arquivos, importar fica desativado.
                   </TooltipContent>
                 </Tooltip>
-                <Button type="button" onClick={() => setForm({ reserva: null })}>
+                <Button type="button" onClick={() => setForm({ modo: "nova" })}>
                   <Plus />
                   Nova reserva
                 </Button>
@@ -712,7 +727,7 @@ export function BookingsPanel({
                             <Button
                               size="xs"
                               variant="outline"
-                              onClick={() => setForm({ reserva: r })}
+                              onClick={() => setForm({ modo: "editar", reserva: r })}
                             >
                               Alterar
                             </Button>
@@ -760,8 +775,8 @@ export function BookingsPanel({
 
         {form ? (
           <BookingForm
-            reserva={form.reserva ?? editando}
-            prefill={form.reserva ? undefined : nova}
+            reserva={form.modo === "editar" ? form.reserva : null}
+            prefill={form.modo === "nova" ? nova : undefined}
             turmas={turmas}
             onFechar={() => setForm(null)}
           />

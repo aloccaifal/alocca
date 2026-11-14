@@ -9,7 +9,6 @@ import {
   filtroReservaPadrao,
   reservasFiltradas,
 } from "./booking-logic"
-
 const QUARTA = "2026-04-15"
 
 afterEach(resetarReservas)
@@ -121,6 +120,56 @@ describe("conferência da reserva", () => {
       turmas,
     )
     expect(c.datas[0].conflitos).toEqual([])
+  })
+
+  it("refuses a room that is not in the registry", () => {
+    const c = conferirReserva(
+      { sala: "BPRI-9-99", turno: "Manhã", faixas: [1], datas: [QUARTA], participantes: 10 },
+      turmas,
+    )
+    expect(c.podeSalvar).toBe(false)
+    expect(c.avisos.map((a) => a.titulo)).toContain("Sala que não existe")
+  })
+
+  it("refuses a room that is out of use", () => {
+    const c = conferirReserva(
+      { sala: "BPRI-T-01", turno: "Manhã", faixas: [1], datas: [QUARTA], participantes: 10 },
+      turmas,
+    )
+    expect(c.podeSalvar).toBe(false)
+    expect(c.avisos.map((a) => a.titulo)).toContain("Sala desativada")
+  })
+
+  it("refuses a period the turn does not have", () => {
+    const c = conferirReserva(
+      { sala: "BPRI-1-11", turno: "Manhã", faixas: [9], datas: [QUARTA], participantes: 10 },
+      turmas,
+    )
+    expect(c.datas[0].conflitos[0]).toContain("faixa 9 não existe")
+    expect(c.podeSalvar).toBe(false)
+  })
+
+  it("refuses a date outside the semester", () => {
+    const c = conferirReserva(
+      { sala: "BPRI-1-11", turno: "Manhã", faixas: [1], datas: ["2027-01-05"], participantes: 10 },
+      turmas,
+    )
+    expect(c.datas[0].conflitos[0]).toContain("fora do semestre")
+    expect(c.podeSalvar).toBe(false)
+  })
+})
+
+describe("período pedido", () => {
+  it("asks for nothing when the series ends before it starts", () => {
+    expect(
+      datasPedidas({ modo: "serie", desde: "2026-04-15", ate: "2026-04-01" }),
+    ).toEqual([])
+    const c = conferirReserva(
+      { sala: "BPRI-1-11", turno: "Manhã", faixas: [1], datas: [], participantes: 10 },
+      turmas,
+    )
+    expect(c.podeSalvar).toBe(false)
+    expect(c.avisos.map((a) => a.titulo)).toContain("Confira as datas")
   })
 })
 

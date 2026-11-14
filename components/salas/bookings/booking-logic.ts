@@ -8,6 +8,7 @@
 
 import { salasPorCodigo } from "../allocation/rooms-data"
 import type { Turma, Turno } from "../classes/classes-data"
+import { PRIMEIRO_DIA_LETIVO, ULTIMO_DIA_LETIVO } from "../calendar/calendar-data"
 import {
   diaLetivo,
   diaSemAulaNa,
@@ -30,7 +31,8 @@ export const rotuloModoDatas: Record<ModoDatas, string> = {
 
 /** Toda semana, no mesmo dia da semana, até a data pedida (inclusive). */
 export function datasDaSerie(desde: string, ate: string): string[] {
-  if (ate < desde) return [desde]
+  /* Período ao contrário não é série de uma data: é pedido impossível. */
+  if (ate < desde) return []
   const out: string[] = []
   for (let d = desde; d <= ate; d = somarDias(d, 7)) {
     out.push(d)
@@ -111,6 +113,51 @@ export function conferirReserva(
   const avisos: AvisoConferencia[] = []
   const conferidas: ConferenciaData[] = []
 
+  const salaCad = salasPorCodigo.get(sala)
+  if (!salaCad) {
+    return {
+      datas: [],
+      avisos: [
+        {
+          tom: "critico",
+          titulo: "Sala que não existe",
+          detalhe: `${sala} não está no cadastro de salas. Escolha uma sala da lista.`,
+        },
+      ],
+      livres: [],
+      podeSalvar: false,
+    }
+  }
+  if (salaCad.situacao !== "Ativa") {
+    return {
+      datas: [],
+      avisos: [
+        {
+          tom: "critico",
+          titulo: "Sala desativada",
+          detalhe: `${sala} está ${salaCad.situacao.toLowerCase()} e não recebe reserva.`,
+        },
+      ],
+      livres: [],
+      podeSalvar: false,
+    }
+  }
+
+  if (!datas.length) {
+    return {
+      datas: [],
+      avisos: [
+        {
+          tom: "atencao",
+          titulo: "Confira as datas",
+          detalhe: "A data final vem antes da primeira data, ou nenhuma data foi pedida.",
+        },
+      ],
+      livres: [],
+      podeSalvar: false,
+    }
+  }
+
   if (!faixas.length) {
     return {
       datas: [],
@@ -127,13 +174,20 @@ export function conferirReserva(
 
   for (const data of datas) {
     const conflitos: string[] = []
-    if (!diaLetivo(data)) {
+    if (data < PRIMEIRO_DIA_LETIVO || data > ULTIMO_DIA_LETIVO) {
+      conflitos.push(
+        `fora do semestre letivo (${rotuloData(PRIMEIRO_DIA_LETIVO)} a ${rotuloData(ULTIMO_DIA_LETIVO)})`,
+      )
+    } else if (!diaLetivo(data)) {
       conflitos.push("fim de semana")
     } else {
       const grade = ocupacaoDaSala(sala, turno, data, turmas)
       for (const faixa of faixas) {
         const celula = grade[faixa - 1]
-        if (!celula) continue
+        if (!celula) {
+          conflitos.push(`faixa ${faixa} não existe no turno ${turno}`)
+          continue
+        }
         if (celula.tipo === "aula") {
           conflitos.push(
             `${faixa}ª aula: aula da ${celula.turma} (${celula.detalhe ?? celula.texto})`,
@@ -174,9 +228,7 @@ export function conferirReserva(
     })
   }
 
-  const salaCad = salasPorCodigo.get(sala)
-  if (salaCad?.cadeiras != null && participantes > salaCad.cadeiras) {
-    avisos.push({
+  if (salaCad.cadeiras != null && participantes > salaCad.cadeiras) {    avisos.push({
       tom: "atencao",
       titulo: "Mais participantes que cadeiras",
       detalhe: `${participantes} participantes para ${salaCad.cadeiras} cadeiras.`,
