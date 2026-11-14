@@ -16,7 +16,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "cn";
 
 import { TODAS } from "../filter-neutral";
-import { blocos } from "../allocation/rooms-data";
+import { blocos, itensVistoria } from "../allocation/rooms-data";
 import { turnos } from "../classes/classes-data";
 import { useTurmas } from "../classes/store";
 import {
@@ -381,6 +381,27 @@ export function FitsPanel({ aulaInicial }: { aulaInicial?: string }) {
                       Só salas que comportam a aula
                     </label>
                   </div>
+                </div>
+
+                {/* A aula pode precisar de projetor, ar ou computador funcionando. */}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  {itensVistoria.map((item) => (
+                    <label key={item} className="flex items-center gap-1.5 text-[13px]">
+                      <Checkbox
+                        checked={filtro.itens.includes(item)}
+                        onCheckedChange={(marcado) =>
+                          setFiltro((f) => ({
+                            ...f,
+                            itens:
+                              marcado === true
+                                ? [...f.itens, item]
+                                : f.itens.filter((i) => i !== item),
+                          }))
+                        }
+                      />
+                      {item}
+                    </label>
+                  ))}
                 </div>
               </div>
 

@@ -24,9 +24,15 @@ export type FiltroEncaixe = {
   bloco: string
   /** Só salas com cadeiras para a quantidade de alunos da aula. */
   cabe: boolean
+  /** Itens que a aula precisa encontrar funcionando na sala. */
+  itens: string[]
 }
 
-export const filtroEncaixePadrao: FiltroEncaixe = { bloco: "", cabe: false }
+export const filtroEncaixePadrao: FiltroEncaixe = {
+  bloco: "",
+  cabe: false,
+  itens: [],
+}
 
 export type CandidataEncaixe = {
   sala: Sala
@@ -194,7 +200,8 @@ export function salasParaEncaixe(
   const lista = candidatas.filter(
     (c) =>
       (!filtro.bloco || c.sala.bloco === filtro.bloco) &&
-      (!filtro.cabe || c.sala.cadeiras === null || c.sala.cadeiras >= (alunos ?? 0)),
+      (!filtro.cabe || c.sala.cadeiras === null || c.sala.cadeiras >= (alunos ?? 0)) &&
+      filtro.itens.every((item) => c.sala.itens[item] !== false),
   )
 
   return { lista, total: candidatas.length }

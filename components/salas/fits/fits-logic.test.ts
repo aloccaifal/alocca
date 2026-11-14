@@ -157,6 +157,17 @@ describe("salasParaEncaixe", () => {
     expect(lista.some((c) => c.capacidade === "desconhecida")).toBe(true)
   })
 
+  it("keeps only rooms that have every equipment asked for working", () => {
+    const fisica = aula("aula-912c-fisica")
+    const { lista } = salasParaEncaixe(
+      fisica,
+      { ...filtroEncaixePadrao, itens: ["Ar-condicionado"] },
+      turmas,
+    )
+    expect(lista.every((c) => c.sala.itens["Ar-condicionado"] !== false)).toBe(true)
+    expect(codigos(lista)).not.toContain("BPRI-1-07")
+  })
+
   it("takes a room out of the list once another class of the same slot took it", () => {
     const desenho = aula("aula-211c-desenho") // Segunda, 1ª e 2ª da tarde
     const antes = salasParaEncaixe(desenho, filtroEncaixePadrao, turmas)
