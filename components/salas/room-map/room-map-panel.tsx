@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
 import { Download, CircleCheck, History, DoorOpen } from "lucide-react";
 
@@ -36,6 +36,7 @@ import {
   observacaoDaCelula,
   textoCelulaMapa,
   turmasSemSala,
+  type LinhaMapa,
 } from "./map-logic";
 
 const tamanhosPagina = [25, 50, 100];
@@ -86,7 +87,26 @@ export function RoomMapPanel() {
     turno || "todos os turnos",
   ].join(" · ");
 
-  let blocoAtual = "";
+  /** As linhas da tabela, com a cabeça de bloco intercalada quando se vê tudo. */
+  const linhasRender = useMemo(() => {
+    const saida: Array<
+      | { tipo: "bloco"; chave: string; nome: string }
+      | { tipo: "sala"; chave: string; linha: LinhaMapa }
+    > = [];
+    let blocoAnterior = "";
+    for (const linha of visiveis) {
+      if (!bloco && linha.sala.bloco !== blocoAnterior) {
+        blocoAnterior = linha.sala.bloco;
+        saida.push({
+          tipo: "bloco",
+          chave: `bloco-${linha.sala.bloco}`,
+          nome: blocos[linha.sala.bloco],
+        });
+      }
+      saida.push({ tipo: "sala", chave: linha.sala.codigo, linha });
+    }
+    return saida;
+  }, [visiveis, bloco]);
 
   return (
     <TooltipProvider delayDuration={200}>
@@ -212,24 +232,23 @@ export function RoomMapPanel() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {visiveis.map((linha) => {
-                      const mostrarBloco = !bloco && linha.sala.bloco !== blocoAtual;
-                      blocoAtual = linha.sala.bloco;
-                      const celula = turno
-                        ? linha.celulas[turno as Turno]
-                        : null;
+                    {linhasRender.map((item) => {
+                      if (item.tipo === "bloco") {
+                        return (
+                          <tr key={item.chave}>
+                            <td
+                              colSpan={turno ? 6 : 5}
+                              className="bg-secondary/60 px-3 py-1.5 text-[12px] font-bold tracking-[0.04em] text-muted-foreground uppercase"
+                            >
+                              {item.nome}
+                            </td>
+                          </tr>
+                        );
+                      }
+                      const linha = item.linha;
+                      const celula = turno ? linha.celulas[turno as Turno] : null;
                       return (
-                        <Fragment key={linha.sala.codigo}>
-                          {mostrarBloco ? (
-                            <tr key={`bloco-${linha.sala.codigo}`}>
-                              <td
-                                colSpan={turno ? 6 : 5}
-                                className="bg-secondary/60 px-3 py-1.5 text-[12px] font-bold tracking-[0.04em] text-muted-foreground uppercase"
-                              >
-                                {blocos[linha.sala.bloco]}
-                              </td>
-                            </tr>
-                          ) : null}
+                        <Fragment key={item.chave}>
                           <TableRow>
                             <TableCell>
                               <b className="font-mono">{linha.sala.codigo}</b>
