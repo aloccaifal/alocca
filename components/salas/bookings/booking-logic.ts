@@ -39,6 +39,13 @@ export function datasDaSerie(desde: string, ate: string): string[] {
   return out
 }
 
+/**
+ * Data ISO (`aaaa-mm-dd`) ordena como texto porque é zero-padronada. O comparador
+ * existe para dizer isso em código: `sort()` sozinho ordena qualquer coisa como
+ * string, o que estaria errado para número.
+ */
+export const ordemIso = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
+
 export function datasPedidas({
   modo,
   desde,
@@ -51,8 +58,7 @@ export function datasPedidas({
   avulsas?: string[]
 }): string[] {
   if (modo === "serie") return datasDaSerie(desde, ate ?? desde)
-  if (modo === "avulsas")
-    return [...new Set([desde, ...avulsas])].sort((a, b) => (a < b ? -1 : 1))
+  if (modo === "avulsas") return [...new Set([desde, ...avulsas])].sort(ordemIso)
   return [desde]
 }
 

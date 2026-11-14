@@ -61,6 +61,7 @@ import {
 import {
   conferirReserva,
   datasPedidas,
+  ordemIso,
   filtroReservaPadrao,
   reservasFiltradas,
   rotuloModoDatas,
@@ -341,7 +342,7 @@ function BookingForm({
                     variant="outline"
                     onClick={() => {
                       if (!novaAvulsa) return;
-                      setAvulsas((a) => [...new Set([...a, novaAvulsa])].sort());
+                      setAvulsas((a) => [...new Set([...a, novaAvulsa])].sort(ordemIso));
                       setNovaAvulsa("");
                     }}
                   >
