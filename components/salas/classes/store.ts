@@ -243,17 +243,21 @@ export function ajustarSalaDaDisciplina(
   return true
 }
 
-/** Muda uma chave de um mapa da turma sem mudar o que ela guarda. */
+/**
+ * Muda a chave de um mapa da turma. Com o nome igual o ajuste fica onde está —
+ * trocar só o docente não pode apagar a sala que a disciplina já usa.
+ * Chamar com `para` vazio é como a exclusão descarta a chave.
+ */
 function renomear<V>(
   map: Record<string, V> | undefined,
   de: string,
   para: string,
 ): Record<string, V> | undefined {
-  if (!map || !(de in map)) return map
+  if (!map || para === de || !(de in map)) return map
   const proximo = { ...map }
   const valor = proximo[de]
   delete proximo[de]
-  if (para !== de) proximo[para] = valor
+  proximo[para] = valor
   return proximo
 }
 

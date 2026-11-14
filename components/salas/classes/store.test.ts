@@ -145,6 +145,16 @@ describe("alterarDisciplina", () => {
     expect(depois.qtdDisciplina).toMatchObject({ "Biologia Aplicada": 30 })
     expect(depois.ajustes?.Biologia).toBeUndefined()
   })
+
+  it("keeps the room of the subject when only the teacher changes", () => {
+    ajustarSalaDaDisciplina("912c-manha", "Biologia", { sala: "BPRI-1-04", alunos: null })
+    alterarDisciplina("912c-manha", "Biologia", { nome: "Biologia", docente: "Caio Ribeiro" })
+    const depois = turmaPorId("912c-manha")!
+    expect(depois.ajustes).toMatchObject({ Biologia: "BPRI-1-04" })
+    expect(
+      gradeDaTurma(depois).find((a) => a.disciplina === "Biologia")?.sala,
+    ).toBe("BPRI-1-04")
+  })
 })
 
 describe("excluirDisciplina", () => {
