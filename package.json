@@ -7,7 +7,14 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest"
+    "test": "vitest",
+    "test:banco": "pnpm --filter @aloca/banco test",
+    "db:subir": "docker compose up -d banco",
+    "db:descer": "docker compose down",
+    "db:gerar": "pnpm --filter @aloca/banco gerar",
+    "db:gerar:sql": "pnpm --filter @aloca/banco gerar:sql",
+    "db:migrar": "pnpm --filter @aloca/banco migrar",
+    "db:estudio": "pnpm --filter @aloca/banco estudio"
   },
   "dependencies": {
     "@date-fns/tz": "^1.5.0",
