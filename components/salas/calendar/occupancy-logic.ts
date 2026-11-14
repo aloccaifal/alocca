@@ -23,11 +23,11 @@ import {
   rotuloDataCurta,
 } from "./calendar-logic"
 import {
-  excecaoDesfeita,
+  excecoesAtuais,
   remanejamentosAtuais,
   trocasAtuais,
 } from "./eventuality-store"
-import { excecoes, reservas as reservasFixture, type Reserva } from "./occupancy-data"
+import { reservas as reservasFixture, type Reserva } from "./occupancy-data"
 
 export const tiposCelula = [
   "livre",
@@ -183,12 +183,11 @@ export function ocupacaoDaSala(
 
   // ─── exceção da data: a aula não ocorre, ou a turma estará fora ───────────
   for (const turma of turmas) {
-    for (const excecao of excecoes) {
+    for (const excecao of excecoesAtuais()) {
       if (
         excecao.turma !== turma.codigo ||
         excecao.data !== data ||
-        excecao.turno !== turno ||
-        excecaoDesfeita(excecao.id)
+        excecao.turno !== turno
       )
         continue
       const faixas = excecao.aTurnoTodo

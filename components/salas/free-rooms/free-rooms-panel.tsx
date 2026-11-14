@@ -38,8 +38,10 @@ import {
   diaSemAulaNa,
   rotuloData,
   rotuloDataLonga,
+  rotuloFaixas,
 } from "../calendar/calendar-logic";
 import { salasLivresEm, type CelulaOcupacao, type TipoCelula } from "../calendar/occupancy-logic";
+import { useOcupacaoViva } from "../calendar/occupancy-sources";
 
 const tamanhosPagina = [10, 25, 50];
 
@@ -54,12 +56,6 @@ const rotuloMotivo: Record<TipoCelula, string> = {
   fixo: "uso fixo",
   reserva: "reserva",
   indisponivel: "sala indisponível",
-}
-
-function rotuloFaixas(turno: Turno, faixas: number[]): string {
-  if (!faixas.length) return "nenhuma faixa escolhida"
-  const lista = [...faixas].sort((a, b) => a - b).map((f) => `${f}ª`).join(", ")
-  return `${lista} aula${faixas.length > 1 ? "s" : ""} da ${turno.toLowerCase()}`
 }
 
 function motivosDasCelulas(celulas: CelulaOcupacao[]): string {
@@ -84,6 +80,7 @@ export function FreeRoomsPanel({
   turnoInicial?: string
 }) {
   const turmas = useTurmas();
+  useOcupacaoViva();
   const [data, setData] = useState(dataInicial ?? "2026-04-15");
   const [turno, setTurno] = useState<Turno>((turnoInicial as Turno) ?? "Manhã");
   const [faixas, setFaixas] = useState<number[]>([1, 2]);

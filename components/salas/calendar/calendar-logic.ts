@@ -5,6 +5,7 @@
  * parses não é enfeite: meia-noite em fuso negativo já viraria o dia anterior.
  */
 
+import type { Turno } from "../classes/classes-data"
 import { dias, type Dia } from "../classes/detail-data"
 import { diasSemAula } from "./calendar-data"
 
@@ -115,4 +116,11 @@ export function ordinal(n: number): string {
 
 export function antesDeOntem(iso: string, hoje: string): boolean {
   return iso < hoje
+}
+
+/** "1ª e 2ª aulas da manhã" — é assim que o sistema diz quando a aula é. */
+export function rotuloFaixas(turno: Turno, faixas: number[]): string {
+  if (!faixas.length) return "nenhuma faixa"
+  const lista = [...faixas].sort((a, b) => a - b).map(ordinal).join(", ")
+  return `${lista} aula${faixas.length > 1 ? "s" : ""} da ${turno.toLowerCase()}`
 }

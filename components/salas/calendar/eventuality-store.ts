@@ -5,6 +5,7 @@ import { useSyncExternalStore } from "react"
 import type { Turno } from "../classes/classes-data"
 import { DATA_HOJE } from "./calendar-data"
 import { rotuloData } from "./calendar-logic"
+import { excecoes as excecoesFixture, type Excecao } from "./occupancy-data"
 
 /**
  * A aula sai da sala de referência só naquela data e volta depois.
@@ -45,6 +46,8 @@ export type Remanejamento = {
 }
 
 type Estado = {
+  /** Exceções do semestre: as do arquivo mais as escritas nesta sessão. */
+  excecoes: Excecao[]
   trocas: TrocaPontual[]
   remanejamentos: Remanejamento[]
   /** Ids de exceção desfeitas — a exceção do fixture não some, ela é desfeita. */
@@ -53,6 +56,7 @@ type Estado = {
 }
 
 const inicial: Estado = {
+  excecoes: excecoesFixture,
   trocas: [],
   remanejamentos: [],
   excecoesDesfeitas: [],
@@ -72,6 +76,10 @@ function assinar(avisa: () => void) {
   return () => void inscritos.delete(avisa)
 }
 
+export function useExcecoes(): Excecao[] {
+  return useSyncExternalStore(assinar, () => estado, () => inicial).excecoes
+}
+
 export function useTrocas(): TrocaPontual[] {
   return useSyncExternalStore(assinar, () => estado, () => inicial).trocas
 }
@@ -86,6 +94,14 @@ export function useExcecoesDesfeitas(): string[] {
 
 export function useAvisoEventualidade(): string | null {
   return useSyncExternalStore(assinar, () => estado, () => inicial).aviso
+}
+
+/**
+ * As exceções que valem: o que está no arquivo, o que foi escrito aqui, menos o
+ * que foi desfeito. É a lista que a agenda e a ocupação consultam.
+ */
+export function excecoesAtuais(): Excecao[] {
+  return estado.excecoes.filter((e) => !estado.excecoesDesfeitas.includes(e.id))
 }
 
 export function trocasAtuais(): TrocaPontual[] {
@@ -123,6 +139,23 @@ function dataPassada(data: string): ResultadoEventualidade | null {
 function proximoId(antes: string, existentes: { id: string }[]): string {
   const numero = existentes.length + 1
   return `${antes}-${numero}`
+}
+
+export function registrarExcecao(
+  proposta: Omit<Excecao, "id">,
+): ResultadoEventualidade {
+  const passada = dataPassada(proposta.data)
+  if (passada) return passada
+  const nova: Excecao = {
+    ...proposta,
+    id: `excecao-${estado.excecoes.length + 1}`,
+  }
+  publicar({
+    ...estado,
+    excecoes: [...estado.excecoes, nova],
+    aviso: `${proposta.tipo} registrada para a ${proposta.turma} em ${rotuloData(proposta.data)}.`,
+  })
+  return { ok: true }
 }
 
 export function registrarTrocaPontual(
