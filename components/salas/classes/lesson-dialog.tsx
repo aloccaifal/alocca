@@ -26,6 +26,7 @@ import {
 import { salas } from "../allocation/rooms-data";
 import { chaveFaixa, conferirAula, type PropostaAula } from "./lesson-editor";
 import { dias, docentePorDisciplina, horariosPorTurno } from "./detail-data";
+import type { Dia } from "./detail-data";
 import type { AulaGrade } from "./detail-logic";
 import { excluirAula, salvarAula } from "./store";
 import { ordemTurno, type Turma, type Turno } from "./classes-data";
@@ -216,7 +217,7 @@ export function LessonDialog({
             rotulo="Dia"
             valor={proposta.dia}
             opcoes={dias.map((d) => ({ valor: d, rotulo: `${d}-feira` }))}
-            onChange={(d) => mudar("dia", d)}
+            onChange={(d) => mudar("dia", d as Dia)}
           />
 
           <FieldSelect

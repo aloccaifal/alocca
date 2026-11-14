@@ -159,6 +159,10 @@ export function salvarAula(turmaId: string, proposta: PropostaAula): boolean {
               proposta.turno !== atual.turno
                 ? "Contraturno"
                 : "Sala ocupada na inclusão manual",
+            turno: proposta.turno,
+            dia: proposta.dia,
+            faixas: proposta.faixas,
+            alunos: proposta.alunos ?? atual.alunos ?? null,
           },
         ],
       },

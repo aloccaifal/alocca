@@ -158,19 +158,24 @@ describe("DetalheTurma", () => {
 
   /*
     O que ainda não tem serviço atrás continua botao focável com o motivo no
-    tooltip. O que tem dado na loja — estimativa, sala de disciplina, disciplina —
-    deixou de ser botão mudo.
+    tooltip. O que tem dado na loja — estimativa, sala de disciplina, disciplina e
+    encaixe — deixou de ser botão mudo.
   */
   it("keeps every action of the cards reachable", () => {
     renderDetalhe()
     acaoDesativada("Histórico")
     acaoDesativada("Alterar dados")
-    acaoDesativada("Encaixar")
 
     for (const nome of ["Editar", "Ajustar sala", "Alterar"])
       expect(
         screen.getAllByRole("button", { name: nome }).every((b) => !b.hasAttribute("disabled")),
       ).toBe(true)
+  })
+
+  it("sends a class without a room to the screen that gives it one", () => {
+    renderDetalhe()
+    const encaixar = screen.getAllByRole("link", { name: "Encaixar" })[0]
+    expect(encaixar.getAttribute("href")).toContain("/alocacao/encaixes?aula=")
   })
 
   /*

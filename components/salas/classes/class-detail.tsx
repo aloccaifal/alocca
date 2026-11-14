@@ -14,6 +14,7 @@ import {
 import { cn } from "cn";
 
 import { SectionCard } from "@/components/salas/section-card";
+import { SectionTitle } from "@/components/salas/section-title";
 import { InfoNote } from "@/components/salas/info-note";
 import { StatusChip } from "@/components/salas/status-chip";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -59,6 +60,7 @@ import {
   motivosAcao,
 } from "./detail-data";
 import { limparAviso, useAviso, useTurmas } from "./store";
+import { useSalasDadas } from "../fits/fits-store";
 import {
   explicacaoQuantidade,
   rotuloSituacao,
@@ -157,33 +159,6 @@ function DetailField({
   );
 }
 
-function SectionTitle({
-  titulo,
-  descricao,
-  acao,
-  extra,
-}: {
-  titulo: string;
-  descricao?: string;
-  acao?: ReactNode;
-  extra?: ReactNode;
-}) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
-      <div>
-        <h2 className="text-[17px] font-semibold text-foreground">{titulo}</h2>
-        {descricao ? (
-          <p className="mt-0.5 text-[13px] text-muted-foreground">{descricao}</p>
-        ) : null}
-      </div>
-      <div className="flex items-center gap-3">
-        {extra}
-        {acao}
-      </div>
-    </div>
-  );
-}
-
 function LessonCell({
   aula,
   turno,
@@ -241,6 +216,8 @@ export function ClassDetail({ turma: turmaDoFixture }: { turma: Turma }) {
   const grade = gradeDaTurma(turma);
   const disciplinas = disciplinasDaTurma(turma);
   const semSala = aulasSemSalaDaTurma(turma);
+  /* Sala que a sessão já deu a uma aula sem sala, dada em Encaixes. */
+  const salasDadas = useSalasDadas();
   const horarios = horariosPorTurno[turma.turno];
 
   /*
@@ -526,15 +503,27 @@ export function ClassDetail({ turma: turmaDoFixture }: { turma: Turma }) {
                     <TableCell className="text-muted-foreground">
                       {aula.motivo}
                     </TableCell>
-                    <TableCell className="text-muted-foreground">
-                      sem sala
+                    <TableCell
+                      className={
+                        salasDadas[aula.id]
+                          ? "font-mono"
+                          : "text-muted-foreground"
+                      }
+                    >
+                      {salasDadas[aula.id] ?? "sem sala"}
                     </TableCell>
                     <TableCell>
-                      <UnavailableAction
-                        rotulo="Encaixar"
-                        motivo={motivosAcao.encaixar}
-                        tamanho="sm"
-                      />
+                      {/*
+                        Encaixes é a tela que dá sala a esta aula. O link leva com a
+                        faixa já aberta: quem pediu para encaixar não precisa
+                        procurar a aula de novo na lista.
+                      */}
+                      <Link
+                        href={`/alocacao/encaixes?aula=${aula.id}`}
+                        className={buttonVariants({ variant: "outline", size: "sm" })}
+                      >
+                        {salasDadas[aula.id] ? "Ver encaixe" : "Encaixar"}
+                      </Link>
                     </TableCell>
                   </TableRow>
                 ))
