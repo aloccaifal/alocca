@@ -27,7 +27,8 @@ import {
   remanejamentosAtuais,
   trocasAtuais,
 } from "./eventuality-store"
-import { reservas as reservasFixture, type Reserva } from "./occupancy-data"
+import type { Reserva } from "./occupancy-data"
+import { reservasAtuais } from "../bookings/booking-store"
 
 export const tiposCelula = [
   "livre",
@@ -70,7 +71,7 @@ function celula(periodo: number): CelulaOcupacao {
 }
 
 function reservasAtivasEm(codigo: string, data: string): Reserva[] {
-  return reservasFixture.filter(
+  return reservasAtuais().filter(
     (r) => r.situacao === "Ativa" && r.sala === codigo && r.data === data,
   )
 }
@@ -373,7 +374,7 @@ export function salasLivresEm(
   return { livres, fora }
 }
 
-/** Toda reserva ativa de uma sala, para a tela de Reservas e para a agenda. */
+/** Toda reserva ativa de uma sala, para a agenda e para a tela de Reservas. */
 export function reservasDaSala(codigo: string): Reserva[] {
-  return reservasFixture.filter((r) => r.sala === codigo)
+  return reservasAtuais().filter((r) => r.sala === codigo)
 }

@@ -20,7 +20,7 @@ import {
   remanejamentosAtuais,
   trocasAtuais,
 } from "../calendar/eventuality-store"
-import { reservas as reservasFixture } from "../calendar/occupancy-data"
+import { reservasAtuais } from "../bookings/booking-store"
 
 export type EventualidadeDoDia = {
   id: string
@@ -103,7 +103,7 @@ export function eventualidadesDoDia(data: string): EventualidadeDoDia[] {
     })
   }
 
-  for (const reserva of reservasFixture) {
+  for (const reserva of reservasAtuais()) {
     if (reserva.data !== data || reserva.situacao !== "Ativa") continue
     out.push({
       id: `res-${reserva.id}`,
