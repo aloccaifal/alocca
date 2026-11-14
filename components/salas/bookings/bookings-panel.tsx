@@ -155,8 +155,9 @@ function BookingForm({
   const [avulsas, setAvulsas] = useState<string[]>([]);
   const [novaAvulsa, setNovaAvulsa] = useState("");
   const [responsavel, setResponsavel] = useState(reserva?.responsavel ?? "");
-  const [finalidade, setFinalidade] = useState(
-    reserva?.finalidade ?? "Evento",
+  // Reserva nova começa na primeira finalidade da lista, como no protótipo.
+  const [finalidade, setFinalidade] = useState<Reserva["finalidade"]>(
+    reserva?.finalidade ?? finalidadesReserva[0],
   );
   const [participantes, setParticipantes] = useState(
     String(reserva?.participantes ?? 30),
