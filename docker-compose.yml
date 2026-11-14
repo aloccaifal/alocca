@@ -1,0 +1,25 @@
+# Banco de desenvolvimento: a mesma imagem da implantação (PostgreSQL 18).
+# Subir: pnpm db:subir   Parar: pnpm db:descer
+services:
+  banco:
+    image: postgres:18
+    container_name: aloca-banco
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-aloca}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aloca}
+      POSTGRES_DB: ${POSTGRES_DB:-aloca}
+      TZ: America/Maceio
+      PGTZ: America/Maceio
+    ports:
+      - "5432:5432"
+    volumes:
+      # No PostgreSQL 18, o volume vai em /var/lib/postgresql (e não mais em .../data).
+      - banco-dados:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-aloca} -d $${POSTGRES_DB:-aloca}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  banco-dados:
