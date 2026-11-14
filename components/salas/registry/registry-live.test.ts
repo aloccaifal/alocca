@@ -41,8 +41,10 @@ describe("o cadastro alimenta as outras telas", () => {
     const turma = turmas.find((t) => t.sala === "BPRI-1-04")!
     expect(cadeirasDaTurma(turma)).toBe(40)
     registrarVistoriaSala("BPRI-1-04", {
-      cadeiras: 36,
-      itens: { "Ar-condicionado": false },
+      cadeirasTotal: 38,
+      cadeirasProblema: 2,
+      observacoes: "duas cadeiras sem encosto",
+      itens: { "Ar-condicionado": { total: 2, problema: 2, naoVerificado: 0, observacao: "" } },
     })
     expect(cadeirasDaTurma(turma)).toBe(36)
     /* Uso e aproveitamento usa a mesma sala: sem a vistoria daria 40 cadeiras. */

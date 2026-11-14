@@ -5,11 +5,13 @@ import { useSyncExternalStore } from "react"
 import {
   blocos as blocosFixture,
   salas as salasFixture,
+  type MedicaoItem,
   type Sala,
   type SituacaoSala,
   type TipoSala,
 } from "../allocation/rooms-data"
 import { DATA_HOJE } from "../calendar/calendar-data"
+import { rotuloData } from "../calendar/calendar-logic"
 import { horariosPorTurno, type AulaNoTurno } from "../classes/detail-data"
 /*
  * Só tipos vêm de classes-data. Importar um valor de lá fecha um ciclo de
@@ -47,8 +49,24 @@ type Estado = {
   /** Faixas do semestre em preparação; null = igual ao semestre de trabalho. */
   faixasPreparacao: Record<Turno, AulaNoTurno[]> | null
   historico: Record<string, EntradaHistorico[]>
+  /** Vistoria começada e não concluída, por sala. */
+  rascunhos: Record<string, RascunhoVistoria>
   aviso: string | null
 }
+
+/**
+ * O que a vistoria contou. Ela só vira capacidade da sala quando for concluída:
+ * até lá é rascunho, e a sala continua sendo usada na alocação com o que já tinha.
+ */
+export type MedidaVistoria = {
+  /** null enquanto ninguém contou o total — sem ele não há capacidade a registrar. */
+  cadeirasTotal: number | null
+  cadeirasProblema: number
+  observacoes: string
+  itens: Record<string, MedicaoItem>
+}
+
+export type RascunhoVistoria = MedidaVistoria & { em: string }
 
 const inicial: Estado = {
   salas: salasFixture,
@@ -58,6 +76,7 @@ const inicial: Estado = {
   disciplinasFora: disciplinasForaIniciais,
   faixasPreparacao: null,
   historico: {},
+  rascunhos: {},
   aviso: null,
 }
 
@@ -123,6 +142,9 @@ export function useDisciplinasFora(): string[] {
 }
 export function useFaixasPreparacao(): Record<Turno, AulaNoTurno[]> {
   return useSyncExternalStore(assinar, pegar, pegarServidor).faixasPreparacao ?? horariosPorTurno
+}
+export function useRascunhosVistoria(): Record<string, RascunhoVistoria> {
+  return useSyncExternalStore(assinar, pegar, pegarServidor).rascunhos
 }
 export function useAvisoCadastro(): string | null {
   return useSyncExternalStore(assinar, pegar, pegarServidor).aviso
@@ -206,6 +228,8 @@ export function criarSala({
     vistoria: null,
     indisponivel: null,
     lab: null,
+    medicao: {},
+    observacoes: "",
   }
   publicar(
     comHistorico(
@@ -326,30 +350,75 @@ export function encerrarIndisponibilidade(codigo: string): Resultado {
   return ok(`A ${codigo} voltou a ficar disponível.`)
 }
 
-/** É a vistoria que mede a sala: ela escreve capacidade, itens e data. */
-export function registrarVistoriaSala(
-  codigo: string,
-  medida: { cadeiras: number; itens: Record<string, boolean> },
-): Resultado {
+/**
+ * Concluir a vistoria: a contagem vira a capacidade que a alocação usa, o que não
+ * estava presente sai da sala, e o rascunho deixa de existir.
+ */
+export function registrarVistoriaSala(codigo: string, medida: MedidaVistoria): Resultado {
   const sala = salaAtual(codigo)
   if (!sala) return nao(`A sala ${codigo} não está cadastrada.`)
+  if (medida.cadeirasTotal == null) return nao("Informe o total de cadeiras.")
+  const emCondicoes = medida.cadeirasTotal - medida.cadeirasProblema
+  const presentes = Object.fromEntries(
+    Object.entries(medida.itens).filter(([, m]) => m.total > 0),
+  )
+  const antes = sala.cadeiras
   publicar(
     comHistorico(
       {
         ...estado,
         salas: estado.salas.map((s) =>
           s.codigo === codigo
-            ? { ...s, cadeiras: medida.cadeiras, itens: medida.itens, vistoria: DATA_HOJE }
+            ? {
+                ...s,
+                cadeiras: emCondicoes,
+                itens: Object.fromEntries(
+                  Object.entries(presentes).map(([nome, m]) => [nome, m.problema === 0]),
+                ),
+                medicao: presentes,
+                observacoes: medida.observacoes,
+                vistoria: rotuloData(DATA_HOJE),
+              }
             : s,
         ),
-        aviso: `Vistoria da ${codigo} concluída.`,
+        rascunhos: Object.fromEntries(
+          Object.entries(estado.rascunhos).filter(([salaComRascunho]) => salaComRascunho !== codigo),
+        ),
+        aviso:
+          `Vistoria da ${codigo} concluída.` +
+          (antes !== emCondicoes
+            ? ` Capacidade: ${antes ?? "?"} → ${emCondicoes} cadeiras.`
+            : ""),
       },
       `sala:${codigo}`,
       "Vistoria concluída",
-      `${medida.cadeiras} cadeiras em condições de uso`,
+      `${emCondicoes} cadeiras em condições de uso`,
     ),
   )
   return ok(`Vistoria da ${codigo} concluída.`)
+}
+
+/** Rascunho: a contagem fica guardada sem mudar a sala. É o que salva quem foi chamado no meio. */
+export function salvarRascunhoVistoria(codigo: string, medida: MedidaVistoria): Resultado {
+  if (!salaAtual(codigo)) return nao(`A sala ${codigo} não está cadastrada.`)
+  publicar({
+    ...estado,
+    rascunhos: { ...estado.rascunhos, [codigo]: { ...medida, em: rotuloData(DATA_HOJE) } },
+    aviso: `Rascunho da vistoria da ${codigo} salvo. A capacidade da sala não mudou.`,
+  })
+  return ok(`Rascunho da vistoria da ${codigo} salvo.`)
+}
+
+export function descartarRascunhoVistoria(codigo: string): Resultado {
+  if (!estado.rascunhos[codigo]) return nao(`A ${codigo} não tem rascunho.`)
+  publicar({
+    ...estado,
+    rascunhos: Object.fromEntries(
+      Object.entries(estado.rascunhos).filter(([salaComRascunho]) => salaComRascunho !== codigo),
+    ),
+    aviso: `Rascunho da ${codigo} descartado.`,
+  })
+  return ok(`Rascunho da ${codigo} descartado.`)
 }
 
 /* ------------------------------------------------------------------- blocos */
@@ -697,6 +766,8 @@ export function importarSalas(linhas: SalaImportada[]): number {
           vistoria: null,
           indisponivel: null,
           lab: linha.tipo === "Laboratório" && linha.lab ? linha.lab : null,
+          medicao: {},
+          observacoes: "",
         }
     salas = existente
       ? salas.map((s) => (s.codigo === linha.codigo ? atual : s))

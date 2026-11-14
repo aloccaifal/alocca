@@ -31,6 +31,18 @@ export type Sala = {
    * o texto do PDF à sala cadastrada; em sala convencional fica vazio.
    */
   lab: string | null
+  /** O que a última vistoria contou de cada item. Vazio enquanto ninguém mediu. */
+  medicao: Record<string, MedicaoItem>
+  /** O que quem vistoriou escreveu sobre a sala. */
+  observacoes: string
+}
+
+/** A contagem de um item na vistoria: o que estava presente e o estado de cada unidade. */
+export type MedicaoItem = {
+  total: number
+  problema: number
+  naoVerificado: number
+  observacao: string
 }
 
 export const blocos: Record<string, string> = {
@@ -82,16 +94,39 @@ function sala(codigo: string, cadeiras: number | null, extra: SalaNova): Sala {
     tipo: extra.tipo ?? "Sala convencional",
     cadeiras,
     situacao: extra.situacao ?? "Ativa",
-    itens: extra.itens ?? {
-      Projetor: true,
-      "Ar-condicionado": true,
-      "Quadro branco": true,
-      Tomadas: true,
-    },
+    itens: extra.itens ?? DEFAULT_ITENS,
     vistoria: extra.vistoria === undefined ? "02/03/2026" : extra.vistoria,
     indisponivel: extra.indisponivel ?? null,
     lab: extra.lab ?? null,
+    // A vistoria que originou esta sala contou as unidades que a sala tem de cada item.
+    medicao: Object.fromEntries(
+      Object.entries(extra.itens ?? DEFAULT_ITENS).map(([nome, funciona]) => [
+        nome,
+        {
+          total: QUANTIDADE_PADRAO_DO_ITEM[nome] ?? 1,
+          problema: funciona ? 0 : (QUANTIDADE_PADRAO_DO_ITEM[nome] ?? 1),
+          naoVerificado: 0,
+          observacao: "",
+        },
+      ]),
+    ),
+    observacoes: "",
   }
+}
+
+/** Unidades de cada item em uma sala padrão do campus. */
+const QUANTIDADE_PADRAO_DO_ITEM: Record<string, number> = {
+  Projetor: 1,
+  "Ar-condicionado": 2,
+  "Quadro branco": 1,
+  Tomadas: 6,
+}
+
+const DEFAULT_ITENS: Record<string, boolean> = {
+  Projetor: true,
+  "Ar-condicionado": true,
+  "Quadro branco": true,
+  Tomadas: true,
 }
 
 const comDefeito = (nome: string) => ({ [nome]: false })
