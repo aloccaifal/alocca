@@ -222,9 +222,6 @@ export function FitsPanel({ aulaInicial }: { aulaInicial?: string }) {
             className="flex items-start justify-between gap-3 rounded-xl border border-info-border bg-info-bg px-4 py-3 text-sm text-info"
           >
             <span>{aviso}</span>
-            <span className="sr-only">
-              O recado some sozinho quando a próxima ação o substitui.
-            </span>
           </div>
         ) : null}
 
