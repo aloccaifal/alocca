@@ -8,7 +8,8 @@
 
 import type { Turno } from "../classes/classes-data"
 
-export const finalidadesReserva = ["Evento", "Reposição", "Reunião", "Outra"] as const
+/** As finalidades do glossário, na ordem dele: aula extra, reposição, evento ou outra. */
+export const finalidadesReserva = ["Aula extra", "Reposição", "Evento", "Outra"] as const
 export type FinalidadeReserva = (typeof finalidadesReserva)[number]
 
 export const situacoesReserva = ["Ativa", "Cancelada"] as const
@@ -101,7 +102,7 @@ export const reservas: Reserva[] = [
     turno: "Tarde",
     faixas: [3, 4],
     responsavel: "Coordenação de Letras",
-    finalidade: "Reunião",
+    finalidade: "Aula extra",
     participantes: 30,
     situacao: "Ativa",
   },
@@ -134,7 +135,7 @@ export const reservas: Reserva[] = [
     turno: "Manhã",
     faixas: [4, 5],
     responsavel: "Coordenação de Edificações",
-    finalidade: "Reunião",
+    finalidade: "Outra",
     participantes: 20,
     situacao: "Ativa",
   },
@@ -178,7 +179,7 @@ export const reservas: Reserva[] = [
     turno: "Tarde",
     faixas: [5, 6],
     responsavel: "Coordenação de Informática",
-    finalidade: "Reunião",
+    finalidade: "Outra",
     participantes: 15,
     situacao: "Cancelada",
     motivo: "Reunião remarcada",
@@ -190,7 +191,7 @@ export const reservas: Reserva[] = [
     turno: "Manhã",
     faixas: [3, 4],
     responsavel: "Coordenação de Edificações",
-    finalidade: "Reunião",
+    finalidade: "Aula extra",
     participantes: 25,
     situacao: "Ativa",
   },
