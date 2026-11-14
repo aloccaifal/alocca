@@ -1,8 +1,17 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, Plus, Search, Upload } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Plus,
+  Search,
+  Upload,
+} from "lucide-react";
 
+import { ColumnsMenu } from "@/components/salas/columns-menu";
+import { EmptyState } from "@/components/salas/empty-state";
 import { EntityDialog } from "@/components/salas/entity-dialog";
 import { FilterSelect } from "@/components/salas/filter-select";
 import { Notice } from "@/components/salas/notice";
@@ -33,11 +42,15 @@ import {
 import { defeitosDaSala } from "../allocation/logic";
 import type { Sala, TipoSala } from "../allocation/rooms-data";
 import { useTurmas } from "../classes/store";
-import { PRIMEIRO_DIA_LETIVO, ULTIMO_DIA_LETIVO } from "../calendar/calendar-data";
-import { rotuloData } from "../calendar/calendar-logic";
+import {
+  PRIMEIRO_DIA_LETIVO,
+  ULTIMO_DIA_LETIVO,
+} from "../calendar/calendar-data";
+import { rotuloData, rotuloDataCurta } from "../calendar/calendar-logic";
 import { TODAS } from "../filter-neutral";
 import { faixaPaginacao, paginaDe } from "../pagination-logic";
 import type { Turma } from "../classes/classes-data";
+import { cn } from "cn";
 
 import {
   filtrarSalas,
@@ -65,8 +78,23 @@ const ANDARES = [
   { valor: "2", rotulo: "2º andar" },
 ];
 
-type Coluna = "codigo" | "bloco" | "cadeiras" | "situacao"
-type Ordem = { coluna: Coluna; direcao: "asc" | "desc" }
+type Coluna =
+  "codigo" | "bloco" | "andar" | "tipo" | "cadeiras" | "vistoria" | "situacao";
+type Ordem = { coluna: Coluna; direcao: "asc" | "desc" };
+
+/** Coluna que a pessoa pode ligar e desligar; código e ações ficam sempre. */
+const COLUNAS_OPCIONAIS: { coluna: Coluna; rotulo: string }[] = [
+  { coluna: "bloco", rotulo: "Bloco" },
+  { coluna: "andar", rotulo: "Andar" },
+  { coluna: "tipo", rotulo: "Tipo" },
+  { coluna: "cadeiras", rotulo: "Cadeiras" },
+  { coluna: "vistoria", rotulo: "Vistoria" },
+  { coluna: "situacao", rotulo: "Situação" },
+];
+
+function andarNumero(andar: string): number {
+  return andar === "Térreo" ? 0 : Number.parseInt(andar, 10) || 0;
+}
 
 function proximaOrdem(atual: Ordem | null, coluna: Coluna): Ordem | null {
   if (!atual || atual.coluna !== coluna) return { coluna, direcao: "asc" };
@@ -90,7 +118,13 @@ export function RoomsTab({ onImportar }: { onImportar: () => void }) {
   const [bloco, setBloco] = useState<string>(TODAS);
   const [tipo, setTipo] = useState<string>(TODAS);
   const [situacao, setSituacao] = useState<string>(TODAS);
-  const [ordem, setOrdem] = useState<Ordem | null>({ coluna: "codigo", direcao: "asc" });
+  const [ordem, setOrdem] = useState<Ordem | null>({
+    coluna: "codigo",
+    direcao: "asc",
+  });
+  const [ocultas, setOcultas] = useState<Record<string, boolean>>({
+    vistoria: true,
+  });
   const [porPagina, setPorPagina] = useState(tamanhosPagina[0]);
   const [pagina, setPagina] = useState(1);
   const [nova, setNova] = useState(false);
@@ -108,30 +142,64 @@ export function RoomsTab({ onImportar }: { onImportar: () => void }) {
     if (!ordem) return filtradas;
     const sinal = ordem.direcao === "asc" ? 1 : -1;
     return [...filtradas].sort((a, b) => {
-      if (ordem.coluna === "cadeiras") return ((a.cadeiras ?? -1) - (b.cadeiras ?? -1)) * sinal;
-      if (ordem.coluna === "bloco") return comparador.compare(blocos[a.bloco] ?? a.bloco, blocos[b.bloco] ?? b.bloco) * sinal;
-      if (ordem.coluna === "situacao") return comparador.compare(situacaoVisivel(a), situacaoVisivel(b)) * sinal;
+      if (ordem.coluna === "cadeiras")
+        return ((a.cadeiras ?? -1) - (b.cadeiras ?? -1)) * sinal;
+      if (ordem.coluna === "bloco")
+        return (
+          comparador.compare(
+            blocos[a.bloco] ?? a.bloco,
+            blocos[b.bloco] ?? b.bloco,
+          ) * sinal
+        );
+      if (ordem.coluna === "andar")
+        return (andarNumero(a.andar) - andarNumero(b.andar)) * sinal;
+      if (ordem.coluna === "tipo")
+        return comparador.compare(a.tipo, b.tipo) * sinal;
+      if (ordem.coluna === "vistoria")
+        return comparador.compare(a.vistoria ?? "", b.vistoria ?? "") * sinal;
+      if (ordem.coluna === "situacao")
+        return (
+          comparador.compare(situacaoVisivel(a), situacaoVisivel(b)) * sinal
+        );
       return comparador.compare(a.codigo, b.codigo) * sinal;
     });
   }, [filtradas, ordem, blocos]);
 
   const paginaResultado = paginaDe(emOrdem, pagina, porPagina);
-  const haFiltro = termo || bloco !== TODAS || tipo !== TODAS || situacao !== TODAS;
+  const haFiltro =
+    termo || bloco !== TODAS || tipo !== TODAS || situacao !== TODAS;
 
   const cabecalho = (coluna: Coluna, rotulo: string, classe?: string) => (
     <TableHead
       className={classe}
-      aria-sort={ordem?.coluna === coluna ? (ordem.direcao === "asc" ? "ascending" : "descending") : undefined}
+      aria-sort={
+        ordem?.coluna === coluna
+          ? ordem.direcao === "asc"
+            ? "ascending"
+            : "descending"
+          : undefined
+      }
     >
       <button
         type="button"
         onClick={() => setOrdem(proximaOrdem(ordem, coluna))}
-        className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground hover:text-primary"
+        className="-ml-2 inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-medium text-foreground hover:bg-accent hover:text-accent-foreground"
       >
         {rotulo}
-        {ordem?.coluna === coluna ? (
-          ordem.direcao === "asc" ? <ArrowUp className="size-3.5" aria-hidden /> : <ArrowDown className="size-3.5" aria-hidden />
-        ) : null}
+        <span
+          className={cn(
+            "inline-flex opacity-50",
+            ordem?.coluna === coluna && "opacity-100",
+          )}
+        >
+          {ordem?.coluna !== coluna ? (
+            <ArrowUpDown className="size-3.5" aria-hidden />
+          ) : ordem.direcao === "desc" ? (
+            <ArrowDown className="size-3.5" aria-hidden />
+          ) : (
+            <ArrowUp className="size-3.5" aria-hidden />
+          )}
+        </span>
       </button>
     </TableHead>
   );
@@ -142,15 +210,18 @@ export function RoomsTab({ onImportar }: { onImportar: () => void }) {
         <SectionTitle
           titulo="Salas"
           descricao="O código não muda: ele identifica a sala no mapa, nas grades e nas planilhas."
-          info={{ assunto: "salas cadastradas", texto: explicacoesCadastro.salas }}
-          extra={
-            <span className="text-[13px] text-muted-foreground">
-              {filtradas.length} de {salas.length} salas
-            </span>
-          }
+          info={{
+            assunto: "salas cadastradas",
+            texto: explicacoesCadastro.salas,
+          }}
           acao={
             <div className="flex items-center gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={onImportar}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onImportar}
+              >
                 <Upload />
                 Importar blocos e salas
               </Button>
@@ -162,43 +233,84 @@ export function RoomsTab({ onImportar }: { onImportar: () => void }) {
           }
         />
 
-        <div className="flex flex-wrap items-center gap-2.5 px-5 pb-3">
-          <div className="relative min-w-[220px] flex-1 sm:max-w-[300px]">
-            <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+        <div className="flex flex-wrap items-center gap-2.5 px-6 pt-5 pb-3.5">
+          <div className="relative min-w-[220px] flex-1 max-w-[340px]">
+            <Search
+              aria-hidden
+              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+            />
             <Input
               type="search"
               value={termo}
               onChange={(e) => setTermo(e.target.value)}
               placeholder="Buscar pelo código"
               aria-label="Buscar sala pelo código"
-              className="h-9 bg-secondary pr-2.5 pl-8"
+              className="h-9 bg-card pr-2.5 pl-8"
             />
           </div>
-          <FilterSelect rotulo="Filtrar por bloco" legenda="Todos os blocos" valor={bloco} opcoes={Object.keys(blocos)} rotuloDe={(sigla) => blocos[sigla] ?? sigla} onChange={setBloco} />
-          <FilterSelect rotulo="Filtrar por tipo" legenda="Todos os tipos" valor={tipo} opcoes={["Sala convencional", "Laboratório"]} onChange={setTipo} />
-          <FilterSelect rotulo="Filtrar por situação" legenda="Todas as situações" valor={situacao} opcoes={SITUACOES} onChange={setSituacao} />
+          <FilterSelect
+            rotulo="Filtrar por bloco"
+            legenda="Todos os blocos"
+            valor={bloco}
+            opcoes={Object.keys(blocos)}
+            rotuloDe={(sigla) => blocos[sigla] ?? sigla}
+            onChange={setBloco}
+          />
+          <FilterSelect
+            rotulo="Filtrar por tipo"
+            legenda="Todos os tipos"
+            valor={tipo}
+            opcoes={["Sala convencional", "Laboratório"]}
+            onChange={setTipo}
+          />
+          <FilterSelect
+            rotulo="Filtrar por situação"
+            legenda="Todas as situações"
+            valor={situacao}
+            opcoes={SITUACOES}
+            onChange={setSituacao}
+          />
           {haFiltro ? (
-            <Button type="button" variant="ghost" size="sm" onClick={() => { setTermo(""); setBloco(TODAS); setTipo(TODAS); setSituacao(TODAS); }}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setTermo("");
+                setBloco(TODAS);
+                setTipo(TODAS);
+                setSituacao(TODAS);
+              }}
+            >
               Limpar filtros
             </Button>
           ) : null}
+          <span className="text-[13px] whitespace-nowrap text-muted-foreground tabular-nums">
+            {filtradas.length} {filtradas.length === 1 ? "sala" : "salas"}
+          </span>
         </div>
 
         {paginaResultado.itens.length === 0 ? (
-          <div className="px-5 py-8 text-center">
-            <p className="text-[15px] font-semibold">Nenhuma sala encontrada</p>
-            <p className="mt-1 text-[13px] text-muted-foreground">Mude a busca ou os filtros.</p>
-          </div>
+          <EmptyState
+            titulo="Nenhuma sala encontrada"
+            texto="Mude a busca ou os filtros."
+          />
         ) : (
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                {cabecalho("codigo", "Código", "w-[16%]")}
-                {cabecalho("bloco", "Bloco", "w-[22%]")}
-                <TableHead className="w-[12%]">Andar</TableHead>
-                <TableHead className="w-[18%]">Tipo</TableHead>
-                {cabecalho("cadeiras", "Cadeiras", "w-[10%]")}
-                {cabecalho("situacao", "Situação")}
+                {cabecalho("codigo", "Código", "w-[14%]")}
+                {!ocultas.bloco && cabecalho("bloco", "Bloco", "w-[18%]")}
+                {!ocultas.andar && cabecalho("andar", "Andar", "w-[10%]")}
+                {!ocultas.tipo && cabecalho("tipo", "Tipo", "w-[16%]")}
+                {!ocultas.cadeiras &&
+                  cabecalho("cadeiras", "Cadeiras", "w-[9%]")}
+                {!ocultas.vistoria &&
+                  cabecalho("vistoria", "Vistoria", "w-[14%]")}
+                {!ocultas.situacao && cabecalho("situacao", "Situação")}
+                <TableHead className="w-[110px]">
+                  <span className="sr-only">Ações</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -210,18 +322,54 @@ export function RoomsTab({ onImportar }: { onImportar: () => void }) {
                   onKeyDown={(e) => e.key === "Enter" && setAberta(sala.codigo)}
                   className="cursor-pointer"
                 >
-                  <TableCell className="font-mono font-semibold">{sala.codigo}</TableCell>
-                  <TableCell>{blocos[sala.bloco] ?? sala.bloco}</TableCell>
-                  <TableCell>{sala.andar}</TableCell>
-                  <TableCell>
-                    {sala.tipo}
-                    {sala.lab ? <span className="block font-mono text-[11.5px] text-muted-foreground">{sala.lab}</span> : null}
+                  <TableCell className="font-mono font-semibold">
+                    {sala.codigo}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {sala.cadeiras ?? <span className="text-muted-foreground">?</span>}
-                  </TableCell>
+                  {!ocultas.bloco && (
+                    <TableCell>{blocos[sala.bloco] ?? sala.bloco}</TableCell>
+                  )}
+                  {!ocultas.andar && <TableCell>{sala.andar}</TableCell>}
+                  {!ocultas.tipo && (
+                    <TableCell>
+                      {sala.tipo}
+                      {sala.lab ? (
+                        <span className="block font-mono text-[11.5px] text-muted-foreground">
+                          {sala.lab}
+                        </span>
+                      ) : null}
+                    </TableCell>
+                  )}
+                  {!ocultas.cadeiras && (
+                    <TableCell className="text-right tabular-nums">
+                      {sala.cadeiras ?? (
+                        <span className="text-muted-foreground">?</span>
+                      )}
+                    </TableCell>
+                  )}
+                  {!ocultas.vistoria && (
+                    <TableCell className="text-[13px]">
+                      {sala.vistoria ?? (
+                        <span className="text-muted-foreground">pendente</span>
+                      )}
+                    </TableCell>
+                  )}
+                  {!ocultas.situacao && (
+                    <TableCell>
+                      <ChipSituacao sala={sala} />
+                    </TableCell>
+                  )}
                   <TableCell>
-                    <ChipSituacao sala={sala} />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setAberta(sala.codigo);
+                      }}
+                    >
+                      Ver sala
+                    </Button>
                   </TableCell>
                 </TableRow>
               ))}
@@ -232,15 +380,26 @@ export function RoomsTab({ onImportar }: { onImportar: () => void }) {
         <Pagination
           porPagina={porPagina}
           opcoes={tamanhosPagina}
-          onPorPagina={(n) => { setPorPagina(n); setPagina(1); }}
+          onPorPagina={(n) => {
+            setPorPagina(n);
+            setPagina(1);
+          }}
           onPagina={setPagina}
           paginaAtual={paginaResultado.paginaAtual}
           totalPaginas={paginaResultado.totalPaginas}
           faixa={faixaPaginacao(paginaResultado)}
-        />
+        >
+          <ColumnsMenu
+            colunas={COLUNAS_OPCIONAIS}
+            ocultas={ocultas}
+            onMudar={setOcultas}
+          />
+        </Pagination>
       </SectionCard>
 
-      {nova ? <NewRoomDialog blocos={blocos} onFechar={() => setNova(false)} /> : null}
+      {nova ? (
+        <NewRoomDialog blocos={blocos} onFechar={() => setNova(false)} />
+      ) : null}
       {aberta ? (
         <RoomDetailDialog
           sala={salas.find((s) => s.codigo === aberta)!}
@@ -257,12 +416,23 @@ function ChipSituacao({ sala }: { sala: Sala }) {
   const situacao = situacaoVisivel(sala);
   if (situacao === "Ativa") return <StatusChip tom="ok">Ativa</StatusChip>;
   if (situacao === "Indisponível")
-    return <StatusChip tom="atencao">Indisponível até {sala.indisponivel?.ate}</StatusChip>;
+    return (
+      <StatusChip tom="atencao">
+        Indisponível até{" "}
+        {sala.indisponivel && rotuloDataCurta(sala.indisponivel.ate)}
+      </StatusChip>
+    );
   return <StatusChip>Desativada</StatusChip>;
 }
 
 /** Nova sala: o código é montado na tela, e a recusa aparece antes de gravar. */
-function NewRoomDialog({ blocos, onFechar }: { blocos: Record<string, string>; onFechar: () => void }) {
+function NewRoomDialog({
+  blocos,
+  onFechar,
+}: {
+  blocos: Record<string, string>;
+  onFechar: () => void;
+}) {
   const siglas = Object.keys(blocos);
   return (
     <EntityDialog
@@ -270,10 +440,31 @@ function NewRoomDialog({ blocos, onFechar }: { blocos: Record<string, string>; o
       descricao="O código segue o padrão BLOCO-ANDAR-NÚMERO e não muda depois."
       botao="Cadastrar sala"
       campos={[
-        { id: "bloco", rotulo: "Bloco", tipo: "select", valor: siglas[0], opcoes: siglas.map((s) => ({ valor: s, rotulo: blocos[s] })) },
-        { id: "andar", rotulo: "Andar", tipo: "select", valor: "T", opcoes: ANDARES },
+        {
+          id: "bloco",
+          rotulo: "Bloco",
+          tipo: "select",
+          valor: siglas[0],
+          opcoes: siglas.map((s) => ({ valor: s, rotulo: blocos[s] })),
+        },
+        {
+          id: "andar",
+          rotulo: "Andar",
+          tipo: "select",
+          valor: "T",
+          opcoes: ANDARES,
+        },
         { id: "numero", rotulo: "Número", dica: "Ex.: 07" },
-        { id: "tipo", rotulo: "Tipo", tipo: "select", valor: "Sala convencional", opcoes: [{ valor: "Sala convencional", rotulo: "Sala convencional" }, { valor: "Laboratório", rotulo: "Laboratório" }] },
+        {
+          id: "tipo",
+          rotulo: "Tipo",
+          tipo: "select",
+          valor: "Sala convencional",
+          opcoes: [
+            { valor: "Sala convencional", rotulo: "Sala convencional" },
+            { valor: "Laboratório", rotulo: "Laboratório" },
+          ],
+        },
       ]}
       onSalvar={(v) => {
         const resultado = criarSala({
@@ -309,7 +500,9 @@ function RoomDetailDialog({
   blocoNome: string;
   onFechar: () => void;
 }) {
-  const [modo, setModo] = useState<"ver" | "alterar" | "indisponibilidade" | "historico">("ver");
+  const [modo, setModo] = useState<
+    "ver" | "alterar" | "indisponibilidade" | "historico"
+  >("ver");
   const [erro, setErro] = useState<string | null>(null);
   const donos = turmasDaSala(sala.codigo, turmas);
   const defeitos = defeitosDaSala(sala);
@@ -327,15 +520,30 @@ function RoomDetailDialog({
             tipo: "select",
             valor: sala.tipo,
             bloqueado: donos.length > 0,
-            opcoes: [{ valor: "Sala convencional", rotulo: "Sala convencional" }, { valor: "Laboratório", rotulo: "Laboratório" }],
+            opcoes: [
+              { valor: "Sala convencional", rotulo: "Sala convencional" },
+              { valor: "Laboratório", rotulo: "Laboratório" },
+            ],
             ajuda: donos.length
               ? `A sala é de referência da ${donos.map((t) => t.codigo).join(", ")}: troque a sala dessas turmas antes de mudar o tipo.`
               : undefined,
           },
-          { id: "lab", rotulo: "Nome no horário oficial", opcional: true, valor: sala.lab ?? "", dica: "Ex.: LAB. 1-02 (40)", ajuda: "Só para laboratórios: o nome que aparece no horário publicado." },
+          {
+            id: "lab",
+            rotulo: "Nome no horário oficial",
+            opcional: true,
+            valor: sala.lab ?? "",
+            dica: "Ex.: LAB. 1-02 (40)",
+            ajuda:
+              "Só para laboratórios: o nome que aparece no horário publicado.",
+          },
         ]}
         onSalvar={(v) => {
-          const resultado = alterarSala(sala.codigo, { tipo: v.tipo as TipoSala, lab: v.lab }, turmas);
+          const resultado = alterarSala(
+            sala.codigo,
+            { tipo: v.tipo as TipoSala, lab: v.lab },
+            turmas,
+          );
           return resultado.ok ? null : resultado.motivo;
         }}
         onFechar={() => setModo("ver")}
@@ -361,20 +569,56 @@ function RoomDetailDialog({
 
         <div className="grid gap-4 sm:grid-cols-2">
           <dl className="grid gap-1.5 text-sm">
-            <Dado rotulo="Capacidade" valor={sala.cadeiras == null ? "desconhecida — falta a vistoria" : `${sala.cadeiras} cadeiras`} />
+            <Dado
+              rotulo="Capacidade"
+              valor={
+                sala.cadeiras == null
+                  ? "desconhecida — falta a vistoria"
+                  : `${sala.cadeiras} cadeiras`
+              }
+            />
             <Dado rotulo="Situação" valor={<ChipSituacao sala={sala} />} />
-            <Dado rotulo="Vistoria" valor={sala.vistoria ? `feita em ${sala.vistoria}` : "pendente"} />
-            <Dado rotulo="Itens com defeito" valor={defeitos.length ? defeitos.join(", ") : "nenhum"} />
+            <Dado
+              rotulo="Vistoria"
+              valor={sala.vistoria ? `feita em ${sala.vistoria}` : "pendente"}
+            />
+            <Dado
+              rotulo="Itens com defeito"
+              valor={defeitos.length ? defeitos.join(", ") : "nenhum"}
+            />
           </dl>
           <dl className="grid gap-1.5 text-sm">
-            <Dado rotulo="Itens registrados" valor={Object.keys(sala.itens).length ? Object.entries(sala.itens).map(([nome, funciona]) => (funciona ? nome : `${nome} (com defeito)`)).join(", ") : "nenhum"} />
-            <Dado rotulo="Sala de referência de" valor={donos.length ? donos.map((t) => `${t.codigo} (${t.turno})`).join(", ") : "nenhuma turma"} />
-            {sala.lab ? <Dado rotulo="Nome no horário oficial" valor={sala.lab} /> : null}
+            <Dado
+              rotulo="Itens registrados"
+              valor={
+                Object.keys(sala.itens).length
+                  ? Object.entries(sala.itens)
+                      .map(([nome, funciona]) =>
+                        funciona ? nome : `${nome} (com defeito)`,
+                      )
+                      .join(", ")
+                  : "nenhum"
+              }
+            />
+            <Dado
+              rotulo="Sala de referência de"
+              valor={
+                donos.length
+                  ? donos.map((t) => `${t.codigo} (${t.turno})`).join(", ")
+                  : "nenhuma turma"
+              }
+            />
+            {sala.lab ? (
+              <Dado rotulo="Nome no horário oficial" valor={sala.lab} />
+            ) : null}
           </dl>
         </div>
 
         {sala.indisponivel ? (
-          <Notice tom="atencao" titulo={`Indisponível de ${rotuloData(sala.indisponivel.de)} a ${rotuloData(sala.indisponivel.ate)}`}>
+          <Notice
+            tom="atencao"
+            titulo={`Indisponível de ${rotuloData(sala.indisponivel.de)} a ${rotuloData(sala.indisponivel.ate)}`}
+          >
             {sala.indisponivel.motivo}
           </Notice>
         ) : null}
@@ -395,7 +639,9 @@ function RoomDetailDialog({
                 <li key={`${entrada.em}-${i}`}>
                   <b>{entrada.acao}</b>
                   {entrada.detalhe ? ` — ${entrada.detalhe}` : ""}
-                  <span className="ml-1 text-muted-foreground">· {entrada.em}</span>
+                  <span className="ml-1 text-muted-foreground">
+                    · {entrada.em}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -403,7 +649,11 @@ function RoomDetailDialog({
         ) : null}
 
         <DialogFooter className="flex-wrap gap-2">
-          <Button type="button" variant="outline" onClick={() => setModo("alterar")}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setModo("alterar")}
+          >
             Alterar
           </Button>
           <Button
@@ -419,7 +669,9 @@ function RoomDetailDialog({
               setModo("indisponibilidade");
             }}
           >
-            {sala.indisponivel ? "Encerrar indisponibilidade" : "Registrar indisponibilidade"}
+            {sala.indisponivel
+              ? "Encerrar indisponibilidade"
+              : "Registrar indisponibilidade"}
           </Button>
           <Button
             type="button"
@@ -447,7 +699,9 @@ function RoomDetailDialog({
 function Dado({ rotulo, valor }: { rotulo: string; valor: React.ReactNode }) {
   return (
     <div>
-      <dt className="text-[11.5px] tracking-wide text-muted-foreground uppercase">{rotulo}</dt>
+      <dt className="text-[11.5px] tracking-wide text-muted-foreground uppercase">
+        {rotulo}
+      </dt>
       <dd className="text-[14px]">{valor}</dd>
     </div>
   );
@@ -458,7 +712,13 @@ function Dado({ rotulo, valor }: { rotulo: string; valor: React.ReactNode }) {
  * aulas que viram pendência e reservas que precisam trocar de sala — enquanto a
  * pessoa ainda escolhe as datas.
  */
-function IndisponibilidadeDialog({ sala, onFechar }: { sala: Sala; onFechar: () => void }) {
+function IndisponibilidadeDialog({
+  sala,
+  onFechar,
+}: {
+  sala: Sala;
+  onFechar: () => void;
+}) {
   const turmas = useTurmas();
   const [de, setDe] = useState("2026-05-04");
   const [ate, setAte] = useState("2026-05-15");
@@ -466,7 +726,9 @@ function IndisponibilidadeDialog({ sala, onFechar }: { sala: Sala; onFechar: () 
   const [erro, setErro] = useState<string | null>(null);
 
   const validas = de && ate && ate >= de;
-  const atingidos = validas ? usosAtingidos(sala.codigo, de, ate, turmas) : { aulas: [], reservas: [] };
+  const atingidos = validas
+    ? usosAtingidos(sala.codigo, de, ate, turmas)
+    : { aulas: [], reservas: [] };
 
   return (
     <Dialog open onOpenChange={(aberto) => !aberto && onFechar()}>
@@ -474,23 +736,42 @@ function IndisponibilidadeDialog({ sala, onFechar }: { sala: Sala; onFechar: () 
         <DialogHeader>
           <DialogTitle>Indisponibilidade da {sala.codigo}</DialogTitle>
           <DialogDescription>
-            Obra, manutenção ou outro motivo. Nos dias da janela a sala sai das buscas e não
-            aceita reserva.
+            Obra, manutenção ou outro motivo. Nos dias da janela a sala sai das
+            buscas e não aceita reserva.
           </DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="grid gap-1.5">
             <Label htmlFor="ind-de">De</Label>
-            <Input id="ind-de" type="date" min={PRIMEIRO_DIA_LETIVO} max={ULTIMO_DIA_LETIVO} value={de} onChange={(e) => setDe(e.target.value)} />
+            <Input
+              id="ind-de"
+              type="date"
+              min={PRIMEIRO_DIA_LETIVO}
+              max={ULTIMO_DIA_LETIVO}
+              value={de}
+              onChange={(e) => setDe(e.target.value)}
+            />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="ind-ate">Até</Label>
-            <Input id="ind-ate" type="date" min={PRIMEIRO_DIA_LETIVO} max={ULTIMO_DIA_LETIVO} value={ate} onChange={(e) => setAte(e.target.value)} />
+            <Input
+              id="ind-ate"
+              type="date"
+              min={PRIMEIRO_DIA_LETIVO}
+              max={ULTIMO_DIA_LETIVO}
+              value={ate}
+              onChange={(e) => setAte(e.target.value)}
+            />
           </div>
           <div className="grid gap-1.5 sm:col-span-2">
             <Label htmlFor="ind-motivo">Motivo</Label>
-            <Input id="ind-motivo" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: troca do piso" />
+            <Input
+              id="ind-motivo"
+              value={motivo}
+              onChange={(e) => setMotivo(e.target.value)}
+              placeholder="Ex.: troca do piso"
+            />
           </div>
         </div>
 
@@ -500,8 +781,12 @@ function IndisponibilidadeDialog({ sala, onFechar }: { sala: Sala; onFechar: () 
           </Notice>
         ) : atingidos.aulas.length || atingidos.reservas.length ? (
           <>
-            <Notice tom="atencao" titulo={`Usos atingidos de ${rotuloData(de)} a ${rotuloData(ate)}`}>
-              As aulas viram pendência até receberem outra sala; as reservas precisam trocar de sala ou ser canceladas.
+            <Notice
+              tom="atencao"
+              titulo={`Usos atingidos de ${rotuloData(de)} a ${rotuloData(ate)}`}
+            >
+              As aulas viram pendência até receberem outra sala; as reservas
+              precisam trocar de sala ou ser canceladas.
             </Notice>
             <ul className="grid gap-1 rounded-xl border border-border px-4 py-3 text-[13px]">
               {atingidos.aulas.map((u) => (
@@ -517,7 +802,9 @@ function IndisponibilidadeDialog({ sala, onFechar }: { sala: Sala; onFechar: () 
                   <span>
                     Reserva: {r.finalidade} · {r.responsavel}
                   </span>
-                  <span className="tabular-nums text-muted-foreground">{rotuloData(r.data)}</span>
+                  <span className="tabular-nums text-muted-foreground">
+                    {rotuloData(r.data)}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -541,7 +828,11 @@ function IndisponibilidadeDialog({ sala, onFechar }: { sala: Sala; onFechar: () 
           <Button
             type="button"
             onClick={() => {
-              const r = registrarIndisponibilidade(sala.codigo, { de, ate, motivo });
+              const r = registrarIndisponibilidade(sala.codigo, {
+                de,
+                ate,
+                motivo,
+              });
               if (!r.ok) {
                 setErro(r.motivo);
                 return;

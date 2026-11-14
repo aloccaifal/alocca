@@ -42,7 +42,7 @@ export function OutOfClassTab({ onImportar }: { onImportar: () => void }) {
         }
       />
 
-      <div className="flex flex-wrap gap-2 px-5 pt-3">
+      <div className="flex flex-wrap gap-2 px-6 pt-5">
         {disciplinas.length === 0 ? (
           <p className="text-[13.5px] text-muted-foreground">
             Nenhuma disciplina fora da sala. Enquanto a lista estiver vazia, toda aula ocupa a
@@ -71,7 +71,7 @@ export function OutOfClassTab({ onImportar }: { onImportar: () => void }) {
         )}
       </div>
 
-      <div className="flex flex-wrap items-end gap-2.5 px-5 pt-4 pb-5">
+      <div className="flex flex-wrap items-end gap-2.5 px-6 pt-5 pb-5">
         <div className="grid min-w-[240px] gap-1.5">
           <Label htmlFor="fora-nova" className="text-[12.5px]">
             Incluir disciplina
@@ -98,7 +98,7 @@ export function OutOfClassTab({ onImportar }: { onImportar: () => void }) {
       </div>
 
       {recusa ? (
-        <div className="px-5 pb-5">
+        <div className="px-6 pb-5">
           <Notice tom="atencao" titulo="A disciplina não entrou na lista.">
             {recusa}
           </Notice>

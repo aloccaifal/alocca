@@ -1,12 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Upload } from "lucide-react";
+import { Pencil, Plus, Trash2, Upload } from "lucide-react";
 
 import { EntityDialog } from "@/components/salas/entity-dialog";
+import { RowActionsMenu } from "@/components/salas/row-actions-menu";
 import { SectionCard } from "@/components/salas/section-card";
 import { SectionTitle } from "@/components/salas/section-title";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
 import {
   Table,
   TableBody,
@@ -99,14 +104,22 @@ export function BlocksTab({ onImportar }: { onImportar: () => void }) {
                     {cursosDoBloco.length ? cursosDoBloco.map((c) => c.nome).join(", ") : <span className="text-muted-foreground">nenhum curso</span>}
                   </TableCell>
                   <TableCell>
-                    <div className="flex gap-1">
-                      <Button type="button" variant="ghost" size="sm" onClick={() => setEdicao(sigla)}>
-                        Alterar
-                      </Button>
-                      <Button type="button" variant="ghost" size="sm" onClick={() => excluir(sigla)}>
-                        Excluir
-                      </Button>
-                    </div>
+                    <RowActionsMenu
+                      rotulo={`Ações do bloco ${sigla}`}
+                      itens={
+                        <>
+                          <DropdownMenuItem onSelect={() => setEdicao(sigla)}>
+                            <Pencil aria-hidden />
+                            Alterar
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem variant="destructive" onSelect={() => excluir(sigla)}>
+                            <Trash2 aria-hidden />
+                            Excluir bloco
+                          </DropdownMenuItem>
+                        </>
+                      }
+                    />
                   </TableCell>
                 </TableRow>
               );

@@ -4,8 +4,10 @@ import { SemestersPanel } from "@/components/salas/semesters/semesters-panel";
 
 export default function SemestresPage() {
   return (
-    <TooltipProvider>
-      <SemestersPanel />
-    </TooltipProvider>
+    <div className="flex flex-1 flex-col gap-5 px-7 py-6">
+      <TooltipProvider>
+        <SemestersPanel />
+      </TooltipProvider>
+    </div>
   );
 }

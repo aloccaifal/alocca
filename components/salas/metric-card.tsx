@@ -37,12 +37,12 @@ export function MetricCard({
             ? "bg-destructive-bg text-destructive"
             : tom === "atencao"
               ? "bg-warning-bg text-warning"
-              : "bg-primary/10 text-primary",
+              : "bg-success-bg text-success",
         )}
       >
         <Icone className="size-5" />
       </span>
-      <span className="text-[26px] leading-[1.15] font-bold tabular-nums text-foreground">
+      <span className="text-[26px] leading-[1.15] font-semibold tabular-nums text-foreground">
         {valor}
       </span>
       <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -53,7 +53,7 @@ export function MetricCard({
   )
 
   const classe =
-    "grid grid-cols-[40px_minmax(0,1fr)] gap-x-3.5 gap-y-1 rounded-xl border bg-card p-4 shadow-sm transition-colors"
+    "grid grid-cols-[40px_minmax(0,1fr)] gap-x-3.5 gap-y-1 rounded-xl border bg-card px-[18px] py-4 shadow-sm transition-colors"
 
   if (!href) {
     return <div className={classe}>{conteudo}</div>

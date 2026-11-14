@@ -5,6 +5,7 @@ import { Plus, Upload } from "lucide-react";
 
 import { EntityDialog } from "@/components/salas/entity-dialog";
 import { ImportDialog } from "@/components/salas/import/import-dialog";
+import { InfoNote } from "@/components/salas/info-note";
 import { Notice } from "@/components/salas/notice";
 import { SectionCard } from "@/components/salas/section-card";
 import { SectionTitle } from "@/components/salas/section-title";
@@ -30,7 +31,6 @@ import {
 } from "@/components/ui/table";
 
 import { nomeDiaSemana, rotuloData } from "../calendar/calendar-logic";
-import { useSalas } from "../registry/registry-store";
 
 import { HerancaChip, PreparationDialog } from "./preparation-dialog";
 import {
@@ -54,10 +54,16 @@ import {
   vincularAnoLetivo,
 } from "./semester-store";
 
-type Edicao = { modo: "criar" } | { modo: "editar"; semestre: Semestre } | null
-type Par = { semestre: Semestre } | null
-type Confirmacao = { semestre: Semestre } | null
-type Preparo = { semestre: Semestre } | null
+type Edicao = { modo: "criar" } | { modo: "editar"; semestre: Semestre } | null;
+type Par = { semestre: Semestre } | null;
+type Confirmacao = { semestre: Semestre } | null;
+type Preparo = { semestre: Semestre } | null;
+
+/** O dia da semana em uma palavra: "Segunda", não "segunda-feira". */
+function diaCurto(iso: string) {
+  const nome = nomeDiaSemana(iso).split("-")[0];
+  return nome.charAt(0).toUpperCase() + nome.slice(1);
+}
 
 /**
  * Os semestres do campus. O de trabalho é o que as telas usam; o que está em
@@ -68,7 +74,6 @@ export function SemestersPanel() {
   const aviso = useAvisoSemestre();
   const semestres = useSemestres();
   const dias = useDiasSemAula();
-  const salas = useSalas();
 
   const trabalho = semestres.find((s) => s.codigo === SEMESTRE_DE_TRABALHO);
   const [edicao, setEdicao] = useState<Edicao>(null);
@@ -76,9 +81,7 @@ export function SemestersPanel() {
   const [confirmacao, setConfirmacao] = useState<Confirmacao>(null);
   const [preparo, setPreparo] = useState<Preparo>(null);
   const [importando, setImportando] = useState(false);
-  const [nova, setNova] = useState("");
-  const [motivo, setMotivo] = useState("");
-  const [recusa, setRecusa] = useState<string | null>(null);
+  const [marcando, setMarcando] = useState(false);
 
   const diasDoTrabalho = trabalho
     ? dias.filter((d) => d.data >= trabalho.inicio && d.data <= trabalho.fim)
@@ -94,27 +97,36 @@ export function SemestersPanel() {
         </div>
       ) : null}
 
+      <div className="flex flex-wrap items-start justify-between gap-5">
+        <div className="flex flex-col">
+          <h1 className="flex items-center gap-2 text-[24px] leading-[30px] font-semibold tracking-[-0.24px] text-foreground">
+            Semestres e ano letivo
+            <InfoNote
+              assunto="ano letivo"
+              texto={explicacoesSemestres.anoLetivo}
+            />
+          </h1>
+          <p className="max-w-[640px] pt-1 text-sm text-muted-foreground">
+            Consulte os semestres e o calendário do semestre de trabalho.
+          </p>
+        </div>
+
+        <Button type="button" onClick={() => setEdicao({ modo: "criar" })}>
+          <Plus />
+          Criar semestre
+        </Button>
+      </div>
+
       <SectionCard>
-        <SectionTitle
-          titulo="Semestres e ano letivo"
-          descricao={explicacoesSemestres.tela}
-          info={{ assunto: "ano letivo", texto: explicacoesSemestres.anoLetivo }}
-          acao={
-            <Button type="button" size="sm" onClick={() => setEdicao({ modo: "criar" })}>
-              <Plus />
-              Criar semestre
-            </Button>
-          }
-        />
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead className="w-[12%]">Semestre</TableHead>
               <TableHead className="w-[14%]">Início</TableHead>
               <TableHead className="w-[14%]">Fim</TableHead>
-              <TableHead className="w-[24%]">Ano letivo do técnico</TableHead>
+              <TableHead className="w-[20%]">Ano letivo do técnico</TableHead>
               <TableHead className="w-[16%]">Situação</TableHead>
-              <TableHead className="w-[220px]">
+              <TableHead className="w-[250px]">
                 <span className="sr-only">Ações</span>
               </TableHead>
             </TableRow>
@@ -131,39 +143,65 @@ export function SemestersPanel() {
                     {s.ano ? (
                       <span className="text-[13px]">{s.ano}</span>
                     ) : (
-                      <StatusChip tom="atencao">Sem ano letivo do técnico</StatusChip>
+                      <StatusChip tom="atencao">
+                        Sem ano letivo do técnico
+                      </StatusChip>
                     )}{" "}
                     <Button
                       type="button"
                       variant="ghost"
                       size="sm"
-                      onClick={() => (s.ano ? desfazerAnoLetivo(s.codigo) : setPar({ semestre: s }))}
+                      onClick={() =>
+                        s.ano
+                          ? desfazerAnoLetivo(s.codigo)
+                          : setPar({ semestre: s })
+                      }
                     >
                       {s.ano ? "Desfazer" : "Definir"}
                     </Button>
                   </TableCell>
                   <TableCell>
-                    <StatusChip tom={s.codigo === SEMESTRE_DE_TRABALHO ? "ok" : s.situacao === "Em preparação" ? "info" : "neutro"}>
+                    <StatusChip
+                      tom={
+                        s.codigo === SEMESTRE_DE_TRABALHO
+                          ? "ok"
+                          : s.situacao === "Em preparação"
+                            ? "info"
+                            : "neutro"
+                      }
+                    >
                       {s.situacao}
                     </StatusChip>
                   </TableCell>
                   <TableCell>
-                    <div className="flex flex-wrap gap-1">
-                      <Button type="button" variant="ghost" size="sm" onClick={() => setEdicao({ modo: "editar", semestre: s })}>
+                    <div className="flex gap-1">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          setEdicao({ modo: "editar", semestre: s })
+                        }
+                      >
                         Editar
                       </Button>
                       <Button
                         type="button"
-                        variant="ghost"
+                        variant="destructive"
                         size="sm"
-                        aria-disabled={Boolean(bloqueio)}
+                        disabled={Boolean(bloqueio)}
                         title={bloqueio || undefined}
-                        onClick={() => !bloqueio && setConfirmacao({ semestre: s })}
+                        onClick={() => setConfirmacao({ semestre: s })}
                       >
                         Excluir
                       </Button>
                       {s.situacao === "Em preparação" ? (
-                        <Button type="button" variant="ghost" size="sm" onClick={() => setPreparo({ semestre: s })}>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setPreparo({ semestre: s })}
+                        >
                           {s.heranca ? "Rever preparação" : "Preparar"}
                         </Button>
                       ) : null}
@@ -180,20 +218,31 @@ export function SemestersPanel() {
       <SectionCard>
         <SectionTitle
           titulo={`Dias sem aula de ${trabalho?.codigo ?? SEMESTRE_DE_TRABALHO}`}
-          descricao="Na data, a sala fica livre para reserva e a grade regular não acontece."
-          info={{ assunto: "dia sem aula", texto: explicacoesSemestres.diaSemAula }}
+          info={{
+            assunto: "dia sem aula",
+            texto: explicacoesSemestres.diaSemAula,
+          }}
           acao={
             <div className="flex items-center gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={() => setImportando(true)}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setImportando(true)}
+              >
                 <Upload />
-                Importar dias
+                Importar dias sem aula
+              </Button>
+              <Button type="button" size="sm" onClick={() => setMarcando(true)}>
+                <Plus />
+                Marcar dia sem aula
               </Button>
             </div>
           }
         />
 
         {diasDoTrabalho.length === 0 ? (
-          <p className="px-5 pb-5 text-[13.5px] text-muted-foreground">
+          <p className="px-6 pb-5 text-sm text-muted-foreground">
             Nenhum dia sem aula cadastrado neste semestre.
           </p>
         ) : (
@@ -201,11 +250,18 @@ export function SemestersPanel() {
             <TableBody>
               {diasDoTrabalho.map((d) => (
                 <TableRow key={d.data}>
-                  <TableCell className="w-[16%] font-mono text-[13px]">{rotuloData(d.data)}</TableCell>
-                  <TableCell className="w-[18%]">{nomeDiaSemana(d.data)}</TableCell>
+                  <TableCell className="w-[16%] font-mono text-[13px]">
+                    {rotuloData(d.data)}
+                  </TableCell>
+                  <TableCell className="w-[18%]">{diaCurto(d.data)}</TableCell>
                   <TableCell>{d.motivo}</TableCell>
                   <TableCell className="w-[120px] text-right">
-                    <Button type="button" variant="ghost" size="sm" onClick={() => desmarcarDiaSemAula(d.data)}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => desmarcarDiaSemAula(d.data)}
+                    >
                       Desmarcar
                     </Button>
                   </TableCell>
@@ -214,51 +270,19 @@ export function SemestersPanel() {
             </TableBody>
           </Table>
         )}
-
-        <div className="flex flex-wrap items-end gap-2.5 px-5 pt-4 pb-5">
-          <div className="grid min-w-[160px] gap-1.5">
-            <Label htmlFor="dsa-data" className="text-[12.5px]">
-              Data
-            </Label>
-            <Input id="dsa-data" type="date" value={nova} onChange={(e) => setNova(e.target.value)} />
-          </div>
-          <div className="grid min-w-[220px] flex-1 gap-1.5">
-            <Label htmlFor="dsa-motivo" className="text-[12.5px]">
-              Motivo
-            </Label>
-            <Input id="dsa-motivo" value={motivo} placeholder="Ex.: Feriado municipal" onChange={(e) => setMotivo(e.target.value)} />
-          </div>
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => {
-              const resultado = marcarDiaSemAula(nova, motivo);
-              if (resultado.ok) {
-                setNova("");
-                setMotivo("");
-                setRecusa(null);
-                return;
-              }
-              setRecusa(resultado.motivo);
-            }}
-          >
-            Marcar dia sem aula
-          </Button>
-        </div>
-
-        {recusa ? (
-          <div className="px-5 pb-5">
-            <Notice tom="atencao" titulo="O dia não foi marcado.">
-              {recusa}
-            </Notice>
-          </div>
-        ) : null}
       </SectionCard>
 
-      {edicao ? <SemesterDialog edicao={edicao} onFechar={() => setEdicao(null)} /> : null}
-      {par ? <PairDialog semestre={par.semestre} onFechar={() => setPar(null)} /> : null}
+      {edicao ? (
+        <SemesterDialog edicao={edicao} onFechar={() => setEdicao(null)} />
+      ) : null}
+      {par ? (
+        <PairDialog semestre={par.semestre} onFechar={() => setPar(null)} />
+      ) : null}
       {confirmacao ? (
-        <DeleteDialog semestre={confirmacao.semestre} onFechar={() => setConfirmacao(null)} />
+        <DeleteDialog
+          semestre={confirmacao.semestre}
+          onFechar={() => setConfirmacao(null)}
+        />
       ) : null}
       {preparo ? (
         <PreparationDialog
@@ -269,18 +293,96 @@ export function SemestersPanel() {
         />
       ) : null}
       {importando ? (
-        <ImportDialog cfg={configDiasSemAula()} onFechar={() => setImportando(false)} onGravado={() => setImportando(false)} />
+        <ImportDialog
+          cfg={configDiasSemAula()}
+          onFechar={() => setImportando(false)}
+          onGravado={() => setImportando(false)}
+        />
       ) : null}
-
-      <p className="text-[12.5px] text-muted-foreground">
-        {salas.length} salas no cadastro ·{" "}
-        {trabalho ? `${trabalho.codigo} de ${rotuloData(trabalho.inicio)} a ${rotuloData(trabalho.fim)}` : "nenhum semestre de trabalho cadastrado"}.
-      </p>
+      {marcando ? (
+        <DiaSemAulaDialog onFechar={() => setMarcando(false)} />
+      ) : null}
     </>
   );
 }
 
-function SemesterDialog({ edicao, onFechar }: { edicao: NonNullable<Edicao>; onFechar: () => void }) {
+/**
+ * Marcar um dia sem aula: a data e o motivo. A recusa da regra aparece na própria
+ * janela — "a sala fica livre" só faz sentido depois que o dia existe.
+ */
+function DiaSemAulaDialog({ onFechar }: { onFechar: () => void }) {
+  const [data, setData] = useState("");
+  const [motivo, setMotivo] = useState("");
+  const [recusa, setRecusa] = useState<string | null>(null);
+
+  return (
+    <Dialog open onOpenChange={(aberto) => !aberto && onFechar()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Marcar dia sem aula</DialogTitle>
+          <DialogDescription>
+            Na data, a sala fica livre para reserva e a grade regular não
+            acontece.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-1.5">
+            <Label htmlFor="novo-dia-data">Data</Label>
+            <Input
+              id="novo-dia-data"
+              type="date"
+              value={data}
+              onChange={(e) => setData(e.target.value)}
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="novo-dia-motivo">Motivo</Label>
+            <Input
+              id="novo-dia-motivo"
+              value={motivo}
+              onChange={(e) => setMotivo(e.target.value)}
+              placeholder="Ex.: Feriado municipal"
+            />
+          </div>
+        </div>
+
+        {recusa ? (
+          <Notice tom="atencao" titulo="O dia não foi marcado.">
+            {recusa}
+          </Notice>
+        ) : null}
+
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onFechar}>
+            Cancelar
+          </Button>
+          <Button
+            type="button"
+            onClick={() => {
+              const resultado = marcarDiaSemAula(data, motivo);
+              if (!resultado.ok) {
+                setRecusa(resultado.motivo);
+                return;
+              }
+              onFechar();
+            }}
+          >
+            Marcar dia sem aula
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function SemesterDialog({
+  edicao,
+  onFechar,
+}: {
+  edicao: NonNullable<Edicao>;
+  onFechar: () => void;
+}) {
   const semestres = useSemestres();
   const criando = edicao.modo === "criar";
   const atual = criando ? null : edicao.semestre;
@@ -299,8 +401,18 @@ function SemesterDialog({ edicao, onFechar }: { edicao: NonNullable<Edicao>; onF
           dica: "2027.1",
           ajuda: creatingHint(criando),
         },
-        { id: "inicio", rotulo: "Data de início", valor: atual?.inicio ?? "", dica: "aaaa-mm-dd" },
-        { id: "fim", rotulo: "Data de término", valor: atual?.fim ?? "", dica: "aaaa-mm-dd" },
+        {
+          id: "inicio",
+          rotulo: "Data de início",
+          valor: atual?.inicio ?? "",
+          dica: "aaaa-mm-dd",
+        },
+        {
+          id: "fim",
+          rotulo: "Data de término",
+          valor: atual?.fim ?? "",
+          dica: "aaaa-mm-dd",
+        },
         ...(criando
           ? [
               {
@@ -310,7 +422,9 @@ function SemesterDialog({ edicao, onFechar }: { edicao: NonNullable<Edicao>; onF
                 opcional: true,
                 opcoes: [
                   { valor: "", rotulo: "Definir depois" },
-                  ...semestres.filter((p) => !p.ano).map((p) => ({ valor: p.codigo, rotulo: p.codigo })),
+                  ...semestres
+                    .filter((p) => !p.ano)
+                    .map((p) => ({ valor: p.codigo, rotulo: p.codigo })),
                 ],
               },
             ]
@@ -318,7 +432,12 @@ function SemesterDialog({ edicao, onFechar }: { edicao: NonNullable<Edicao>; onF
       ]}
       onSalvar={(v) => {
         const resultado = criando
-          ? criarSemestre({ codigo: v.codigo, inicio: v.inicio, fim: v.fim, par: v.par || undefined })
+          ? criarSemestre({
+              codigo: v.codigo,
+              inicio: v.inicio,
+              fim: v.fim,
+              par: v.par || undefined,
+            })
           : alterarSemestre(atual!.codigo, { inicio: v.inicio, fim: v.fim });
         return resultado.ok ? null : resultado.motivo;
       }}
@@ -326,8 +445,8 @@ function SemesterDialog({ edicao, onFechar }: { edicao: NonNullable<Edicao>; onF
     >
       {criando && semestres.length ? (
         <p className="text-[12.5px] text-muted-foreground">
-          O semestre entra como “Em preparação”. Ele vira semestre de trabalho quando o atual
-          terminar.
+          O semestre entra como “Em preparação”. Ele vira semestre de trabalho
+          quando o atual terminar.
         </p>
       ) : null}
     </EntityDialog>
@@ -335,10 +454,16 @@ function SemesterDialog({ edicao, onFechar }: { edicao: NonNullable<Edicao>; onF
 }
 
 function creatingHint(criando: boolean): string {
-  return criando ? "Quatro dígitos, ponto e 1 ou 2." : "O código não muda."
+  return criando ? "Quatro dígitos, ponto e 1 ou 2." : "O código não muda.";
 }
 
-function PairDialog({ semestre, onFechar }: { semestre: Semestre; onFechar: () => void }) {
+function PairDialog({
+  semestre,
+  onFechar,
+}: {
+  semestre: Semestre;
+  onFechar: () => void;
+}) {
   const semestres = useSemestres();
   const opcoes = paresDisponiveis(semestre.codigo, semestres).map((s) => ({
     valor: s.codigo,
@@ -350,10 +475,12 @@ function PairDialog({ semestre, onFechar }: { semestre: Semestre; onFechar: () =
       <Dialog open onOpenChange={(aberto) => !aberto && onFechar()}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Definir ano letivo do técnico · {semestre.codigo}</DialogTitle>
+            <DialogTitle>
+              Definir ano letivo do técnico · {semestre.codigo}
+            </DialogTitle>
             <DialogDescription>
-              Para definir o ano letivo do técnico, cadastre antes o semestre anterior ou o
-              seguinte, ainda sem ano letivo.
+              Para definir o ano letivo do técnico, cadastre antes o semestre
+              anterior ou o seguinte, ainda sem ano letivo.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -389,7 +516,13 @@ function PairDialog({ semestre, onFechar }: { semestre: Semestre; onFechar: () =
   );
 }
 
-function DeleteDialog({ semestre, onFechar }: { semestre: Semestre; onFechar: () => void }) {
+function DeleteDialog({
+  semestre,
+  onFechar,
+}: {
+  semestre: Semestre;
+  onFechar: () => void;
+}) {
   const [erro, setErro] = useState<string | null>(null);
   return (
     <Dialog open onOpenChange={(aberto) => !aberto && onFechar()}>
@@ -398,7 +531,9 @@ function DeleteDialog({ semestre, onFechar }: { semestre: Semestre; onFechar: ()
           <DialogTitle>Excluir semestre {semestre.codigo}?</DialogTitle>
           <DialogDescription>
             {explicacoesSemestres.exclusao}
-            {semestre.ano ? " O outro semestre fica sem ano letivo do técnico." : ""}
+            {semestre.ano
+              ? " O outro semestre fica sem ano letivo do técnico."
+              : ""}
           </DialogDescription>
         </DialogHeader>
         {erro ? (

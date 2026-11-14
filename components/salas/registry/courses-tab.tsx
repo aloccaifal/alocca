@@ -1,14 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Upload } from "lucide-react";
+import { Pencil, Plus, Undo2, Upload, X } from "lucide-react";
 
 import { EntityDialog } from "@/components/salas/entity-dialog";
 import { Notice } from "@/components/salas/notice";
+import { RowActionsMenu } from "@/components/salas/row-actions-menu";
 import { SectionCard } from "@/components/salas/section-card";
 import { SectionTitle } from "@/components/salas/section-title";
 import { StatusChip } from "@/components/salas/status-chip";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
 import {
   Table,
   TableBody,
@@ -140,14 +145,22 @@ function CursoRow({
         <StatusChip tom={inativo ? "neutro" : "ok"}>{inativo ? "Desativado" : "Ativo"}</StatusChip>
       </TableCell>
       <TableCell>
-        <div className="flex gap-1">
-          <Button type="button" variant="ghost" size="sm" onClick={onEditar}>
-            Alterar
-          </Button>
-          <Button type="button" variant="ghost" size="sm" onClick={onAlternar}>
-            {inativo ? "Reativar" : "Desativar"}
-          </Button>
-        </div>
+        <RowActionsMenu
+          rotulo={`Ações do curso ${sigla}`}
+          itens={
+            <>
+              <DropdownMenuItem onSelect={onEditar}>
+                <Pencil aria-hidden />
+                Alterar
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={onAlternar}>
+                {inativo ? <Undo2 aria-hidden /> : <X aria-hidden />}
+                {inativo ? "Reativar" : "Desativar"}
+              </DropdownMenuItem>
+            </>
+          }
+        />
       </TableCell>
     </TableRow>
   );

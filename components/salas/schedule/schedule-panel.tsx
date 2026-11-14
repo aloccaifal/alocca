@@ -2,14 +2,23 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { FileSpreadsheet, ListChecks, Plus, Search, TriangleAlert } from "lucide-react";
+import {
+  FileSpreadsheet,
+  ListChecks,
+  Plus,
+  Search,
+  TriangleAlert,
+} from "lucide-react";
 
 import { MetricCard } from "@/components/salas/metric-card";
+import { EmptyState } from "@/components/salas/empty-state";
+import { FilterChip } from "@/components/salas/filter-chip";
 import { Notice } from "@/components/salas/notice";
-import { ImportDialog } from "@/components/salas/import/import-dialog";
+import { FileDrop } from "@/components/salas/file-drop";
 import { SectionCard } from "@/components/salas/section-card";
 import { SectionTitle } from "@/components/salas/section-title";
 import { StatusChip, type Tom } from "@/components/salas/status-chip";
+import { WizardSteps } from "@/components/salas/wizard-steps";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -21,29 +30,51 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { cn } from "cn";
 
-import { configHorarioOficial, mudancasFiltradas, tiposMudanca, type TipoMudanca } from "./schedule-logic";
+import {
+  conferirLinhas,
+  lerPlanilha,
+  linhasValidas,
+  type ConfigImportacao,
+  type LinhaConferida,
+  type LinhaPlanilha,
+} from "../import/spreadsheet";
+
+import {
+  configHorarioOficial,
+  mudancasFiltradas,
+  tiposMudanca,
+  type LinhaHorario,
+  type TipoMudanca,
+} from "./schedule-logic";
 import { explicacoesHorario } from "./schedule-data";
-import { useAvisoHorario, useImportesHorario, ultimaVersao } from "./schedule-store";
+import {
+  useAvisoHorario,
+  useImportesHorario,
+  ultimaVersao,
+} from "./schedule-store";
 
 const TOM_POR_TIPO: Record<string, Tom> = {
   "Em conflito": "critico",
   Alterada: "info",
   Incluída: "ok",
   Removida: "neutro",
-}
+};
+
+const ETAPAS = ["Selecionar planilha", "Conferir prévia"];
 
 /**
- * O horário que a coordenação publica. A importação escreve na grade e registra a
- * versão com o que mudou; a segunda aba é a conferência dessa versão antes de
- * alguém confiar na grade nova.
+ * O horário que a coordenação publica. A importação acontece na própria tela, em
+ * duas etapas: trazer o arquivo e conferir linha por linha antes de gravar. A
+ * segunda aba é a conferência da versão nova contra a grade que estava valendo.
  */
-export function SchedulePanel({ abaInicial = "importacao" }: { abaInicial?: string }) {
+export function SchedulePanel({
+  abaInicial = "importacao",
+}: {
+  abaInicial?: string;
+}) {
   const aviso = useAvisoHorario();
-  const importes = useImportesHorario();
   const [aba, setAba] = useState(abaInicial);
-  const [aberta, setAberta] = useState(false);
 
   return (
     <>
@@ -62,62 +93,297 @@ export function SchedulePanel({ abaInicial = "importacao" }: { abaInicial?: stri
         </TabsList>
 
         <TabsContent value="importacao">
-          <SectionCard>
-            <SectionTitle
-              titulo="Importar o horário oficial"
-              descricao="Uma linha por aula. Nada entra na grade antes da prévia ser confirmada."
-              info={{ assunto: "laboratórios", texto: explicacoesHorario.laboratorios }}
-              acao={
-                <Button type="button" size="sm" onClick={() => setAberta(true)}>
-                  Importar por planilha
-                </Button>
-              }
-            />
-            <div className="px-5 pb-5">
-              <Notice tom="info" titulo="O que a planilha precisa trazer">
-                {explicacoesHorario.tela}
-              </Notice>
-            </div>
-          </SectionCard>
-
-          <SectionCard>
-            <SectionTitle titulo="Importações deste semestre" />
-            <Table>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead className="w-[28%]">Arquivo</TableHead>
-                  <TableHead className="w-[30%]">Curso e turno</TableHead>
-                  <TableHead className="w-[22%]">Enviado em</TableHead>
-                  <TableHead>Versão</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {importes.map((imp) => (
-                  <TableRow key={`${imp.arquivo}-${imp.versao}`}>
-                    <TableCell className="font-mono text-[13px]">{imp.arquivo}</TableCell>
-                    <TableCell>{imp.cursoTurno}</TableCell>
-                    <TableCell className="text-[13px]">
-                      {imp.em} <span className="text-muted-foreground">por {imp.por}</span>
-                    </TableCell>
-                    <TableCell>
-                      <StatusChip tom={imp.versao > 1 ? "info" : "neutro"}>versão {imp.versao}</StatusChip>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </SectionCard>
+          <ImportacaoTab />
         </TabsContent>
 
         <TabsContent value="versao">
           <ChangesTab />
         </TabsContent>
       </Tabs>
-
-      {aberta ? (
-        <ImportDialog cfg={configHorarioOficial()} onFechar={() => setAberta(false)} onGravado={() => setAberta(false)} />
-      ) : null}
     </>
+  );
+}
+
+/**
+ * Etapa 1: o arquivo entra pela área de soltar, ou pelo exemplo, e nada é lido na
+ * grade. Etapa 2: a prévia mostra o que seria incluído, o que atualiza o que já
+ * existe e, em vermelho, o que não pode ser gravado — só as linhas válidas entram.
+ */
+function ImportacaoTab() {
+  const cfg = configHorarioOficial();
+  const importes = useImportesHorario();
+
+  const [etapa, setEtapa] = useState<0 | 1>(0);
+  const [arquivo, setArquivo] = useState("");
+  const [linhas, setLinhas] = useState<LinhaPlanilha[] | null>(null);
+  const [erro, setErro] = useState("");
+
+  function receber(arquivoRecebido: File | undefined) {
+    if (!arquivoRecebido) return;
+    if (!/\.csv$/i.test(arquivoRecebido.name)) {
+      setErro(
+        "Envie um CSV (UTF-8). A planilha modelo desta tela já vem nesse formato.",
+      );
+      setLinhas(null);
+      setArquivo(arquivoRecebido.name);
+      return;
+    }
+    const leitor = new FileReader();
+    leitor.onerror = () => setErro("Não foi possível abrir o arquivo.");
+    leitor.onload = () => {
+      const resultado = lerPlanilha(String(leitor.result ?? ""), cfg);
+      if (resultado.erro) {
+        setErro(resultado.erro);
+        setLinhas(null);
+      } else {
+        setErro("");
+        setLinhas(resultado.linhas!);
+      }
+      setArquivo(arquivoRecebido.name);
+    };
+    leitor.readAsText(arquivoRecebido, "utf-8");
+  }
+
+  function usarExemplo() {
+    setErro("");
+    setArquivo("horario_oficial_exemplo.csv");
+    setLinhas(
+      cfg.exemplo.map((bruta, i) => ({
+        n: i + 2,
+        bruta: Object.fromEntries(
+          Object.entries(bruta).map(([chave, valor]) => [
+            chave,
+            String(valor ?? ""),
+          ]),
+        ),
+      })),
+    );
+  }
+
+  function descartar() {
+    setEtapa(0);
+    setArquivo("");
+    setLinhas(null);
+    setErro("");
+  }
+
+  const conferidas = etapa === 1 && linhas ? conferirLinhas(cfg, linhas) : [];
+  const validas = linhasValidas(conferidas);
+  const comProblema = conferidas.filter((c) => c.resultado.problema);
+
+  return (
+    <>
+      <WizardSteps etapas={ETAPAS} atual={etapa} />
+
+      {etapa === 0 ? (
+        <SectionCard>
+          <div className="grid gap-3.5 px-6 py-5">
+            <FileDrop
+              rotulo="Arraste a planilha do horário oficial aqui"
+              dica="Uma planilha por curso e turno, como publicada pela coordenação. CSV em UTF-8, até 10 MB."
+              onArquivo={receber}
+            />
+
+            <div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={usarExemplo}
+              >
+                Usar planilha de exemplo
+              </Button>
+            </div>
+
+            {erro ? (
+              <Notice tom="critico" titulo="A planilha não pôde ser usada.">
+                {erro}
+              </Notice>
+            ) : null}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t px-6 py-4">
+            <span className="mr-auto text-sm text-muted-foreground">
+              {arquivo || "Nenhuma planilha selecionada"}
+            </span>
+            <div className="flex items-center gap-2">
+              {arquivo ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={descartar}
+                >
+                  Remover
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                size="sm"
+                disabled={!linhas}
+                onClick={() => setEtapa(1)}
+              >
+                Importar
+              </Button>
+            </div>
+          </div>
+        </SectionCard>
+      ) : (
+        <>
+          <Notice
+            tom="ok"
+            titulo={`Planilha lida: ${conferidas.length} linhas.`}
+          >
+            Confira antes de gravar. Nada entra na grade até você confirmar.
+          </Notice>
+
+          {cfg.resumo && validas.length ? (
+            <ul className="grid gap-1 rounded-xl border border-info-border bg-info-bg px-4 py-3 text-[13px] text-info-foreground">
+              {cfg.resumo(validas).map((frase) => (
+                <li key={frase}>{frase}</li>
+              ))}
+            </ul>
+          ) : null}
+
+          {comProblema.length ? (
+            <Notice
+              tom="atencao"
+              titulo={`${comProblema.length} ${comProblema.length === 1 ? "linha não pode ser gravada" : "linhas não podem ser gravadas"}.`}
+            >
+              O que está certo entra; o que tem problema continua na planilha da
+              pessoa, que corrige e importa de novo.
+            </Notice>
+          ) : null}
+
+          <SectionCard>
+            <SectionTitle
+              titulo="Prévia da importação"
+              descricao="Clique em Gravar para escrever só o que está certo."
+              extra={
+                <span className="text-[13px] text-muted-foreground">
+                  {arquivo}
+                </span>
+              }
+            />
+            <div className="max-h-[420px] overflow-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="w-[64px]">Linha</TableHead>
+                    {cfg.colunas.map((c) => (
+                      <TableHead key={c}>{c}</TableHead>
+                    ))}
+                    <TableHead>Resultado</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {conferidas.map((c) => (
+                    <LinhaPreview key={c.n} cfg={cfg} conferida={c} />
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t px-6 py-4">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={descartar}
+              >
+                Descartar
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={!validas.length}
+                onClick={() => {
+                  cfg.gravar(validas, arquivo);
+                  descartar();
+                }}
+              >
+                Gravar {validas.length}{" "}
+                {validas.length === 1 ? "linha válida" : "linhas válidas"}
+              </Button>
+            </div>
+          </SectionCard>
+        </>
+      )}
+
+      <SectionCard>
+        <SectionTitle titulo="Importações deste semestre" />
+        <Table>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="w-[28%]">Arquivo</TableHead>
+              <TableHead className="w-[30%]">Curso e turno</TableHead>
+              <TableHead className="w-[22%]">Enviado em</TableHead>
+              <TableHead>Versão</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {importes.map((imp) => (
+              <TableRow key={`${imp.arquivo}-${imp.versao}`}>
+                <TableCell className="font-mono text-[13px]">
+                  {imp.arquivo}
+                </TableCell>
+                <TableCell>{imp.cursoTurno}</TableCell>
+                <TableCell className="text-[13px]">
+                  {imp.em}{" "}
+                  <span className="text-muted-foreground">por {imp.por}</span>
+                </TableCell>
+                <TableCell>
+                  <StatusChip tom={imp.versao > 1 ? "info" : "neutro"}>
+                    versão {imp.versao}
+                  </StatusChip>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </SectionCard>
+    </>
+  );
+}
+
+/** Uma linha da prévia: o que a planilha diz e o veredito do cadastro. */
+function LinhaPreview({
+  cfg,
+  conferida,
+}: {
+  cfg: ConfigImportacao<LinhaHorario>;
+  conferida: LinhaConferida<LinhaHorario>;
+}) {
+  const { resultado } = conferida;
+  return (
+    <TableRow
+      className={resultado.problema ? "bg-destructive-bg/60" : undefined}
+    >
+      <TableCell className="tabular-nums text-muted-foreground">
+        {conferida.n}
+      </TableCell>
+      {cfg.celulas(conferida.linha).map((celula, i) => (
+        <TableCell key={`${conferida.n}-${i}`}>{celula}</TableCell>
+      ))}
+      <TableCell>
+        {resultado.problema ? (
+          <span className="text-[13px] font-semibold text-destructive">
+            {resultado.problema}
+          </span>
+        ) : (
+          <span className="text-[13px]">
+            {resultado.acao === "atualiza"
+              ? "Atualiza o que existe"
+              : "Será incluída"}
+            {resultado.nota ? (
+              <span className="ml-1 text-muted-foreground">
+                · {resultado.nota}
+              </span>
+            ) : null}
+          </span>
+        )}
+      </TableCell>
+    </TableRow>
   );
 }
 
@@ -179,24 +445,33 @@ function ChangesTab() {
           }
         />
 
-        <div className="flex flex-wrap items-center gap-2.5 px-5 pb-3">
-          <div className="relative min-w-[220px] flex-1 sm:max-w-[280px]">
-            <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+        <div className="flex flex-wrap items-center gap-2.5 px-6 pt-5 pb-3.5">
+          <div className="relative min-w-[220px] flex-1 max-w-[340px]">
+            <Search
+              aria-hidden
+              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+            />
             <Input
               type="search"
               value={termo}
               onChange={(e) => setTermo(e.target.value)}
               placeholder="Buscar turma ou disciplina"
               aria-label="Buscar turma ou disciplina"
-              className="h-9 bg-secondary pr-2.5 pl-8"
+              className="h-9 bg-card pr-2.5 pl-8"
             />
           </div>
           <div className="flex flex-wrap gap-1.5">
-            <Chip rotulo={`Todas ${base.length}`} ativo={tipo === ""} onClick={() => setTipo("")} />
+            <FilterChip
+              rotulo="Todas"
+              quantidade={base.length}
+              ativo={tipo === ""}
+              onClick={() => setTipo("")}
+            />
             {tiposMudanca.map((t) => (
-              <Chip
+              <FilterChip
                 key={t}
-                rotulo={`${t} ${base.filter((m) => m.tipo === t).length}`}
+                rotulo={t}
+                quantidade={base.filter((m) => m.tipo === t).length}
                 ativo={tipo === t}
                 onClick={() => setTipo(t)}
               />
@@ -205,16 +480,18 @@ function ChangesTab() {
         </div>
 
         {lista.length === 0 ? (
-          <div className="px-5 py-8 text-center">
-            <p className="text-[15px] font-semibold">
-              {base.length === 0 ? "Nenhuma mudança registrada" : "Nenhuma mudança com esse filtro"}
-            </p>
-            <p className="mt-1 text-[13px] text-muted-foreground">
-              {base.length === 0
+          <EmptyState
+            titulo={
+              base.length === 0
+                ? "Nenhuma mudança registrada"
+                : "Nenhuma mudança com esse filtro"
+            }
+            texto={
+              base.length === 0
                 ? "Importe o horário oficial para ver aqui o que ele mudou na grade."
-                : "Mude a busca ou o tipo de mudança."}
-            </p>
-          </div>
+                : "Mude a busca ou o tipo de mudança."
+            }
+          />
         ) : (
           <Table>
             <TableHeader>
@@ -230,15 +507,25 @@ function ChangesTab() {
               {lista.map((m, i) => (
                 <TableRow key={`${m.turma}-${m.disc}-${i}`}>
                   <TableCell>
-                    <StatusChip tom={TOM_POR_TIPO[m.tipo] ?? "neutro"}>{m.tipo}</StatusChip>
+                    <StatusChip tom={TOM_POR_TIPO[m.tipo] ?? "neutro"}>
+                      {m.tipo}
+                    </StatusChip>
                   </TableCell>
                   <TableCell className="font-semibold">{m.turma}</TableCell>
                   <TableCell>{m.disc}</TableCell>
-                  <TableCell className="text-[13px] text-muted-foreground">{m.antes}</TableCell>
+                  <TableCell className="text-[13px] text-muted-foreground">
+                    {m.antes}
+                  </TableCell>
                   <TableCell className="text-[13px]">
                     {m.depois}
                     {m.tipo === "Em conflito" ? (
-                      <Button type="button" variant="outline" size="sm" className="ml-2" asChild>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="ml-2"
+                        asChild
+                      >
                         <Link href="/alocacao/encaixes">Encaixes</Link>
                       </Button>
                     ) : null}
@@ -250,21 +537,5 @@ function ChangesTab() {
         )}
       </SectionCard>
     </>
-  );
-}
-
-function Chip({ rotulo, ativo, onClick }: { rotulo: string; ativo: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={ativo}
-      onClick={onClick}
-      className={cn(
-        "rounded-md px-3 py-1 text-[12.5px] transition-colors",
-        ativo ? "bg-primary text-primary-foreground" : "text-secondary-foreground hover:bg-secondary",
-      )}
-    >
-      {rotulo}
-    </button>
   );
 }

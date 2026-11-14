@@ -33,7 +33,7 @@ export function StatusChip({
     <Badge
       variant="outline"
       className={cn(
-        "rounded-lg px-2 py-0.5 text-xs font-medium",
+        "rounded-md px-2 py-0.5 text-xs font-medium",
         tons[tom],
         className,
       )}

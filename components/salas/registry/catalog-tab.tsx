@@ -1,13 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Upload } from "lucide-react";
+import { Pencil, Plus, Undo2, Upload, X } from "lucide-react";
 
 import { EntityDialog } from "@/components/salas/entity-dialog";
+import { RowActionsMenu } from "@/components/salas/row-actions-menu";
 import { SectionCard } from "@/components/salas/section-card";
 import { SectionTitle } from "@/components/salas/section-title";
 import { StatusChip } from "@/components/salas/status-chip";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
 import {
   Table,
   TableBody,
@@ -84,14 +89,22 @@ export function CatalogTab({ onImportar }: { onImportar: () => void }) {
                     </StatusChip>
                   </TableCell>
                   <TableCell>
-                    <div className="flex gap-1">
-                      <Button type="button" variant="ghost" size="sm" onClick={() => setEdicao(item.nome)}>
-                        Renomear
-                      </Button>
-                      <Button type="button" variant="ghost" size="sm" onClick={() => alternarItemVistoria(item.nome)}>
-                        {item.ativo ? "Tirar do formulário" : "Voltar ao formulário"}
-                      </Button>
-                    </div>
+                    <RowActionsMenu
+                      rotulo={`Ações do item ${item.nome}`}
+                      itens={
+                        <>
+                          <DropdownMenuItem onSelect={() => setEdicao(item.nome)}>
+                            <Pencil aria-hidden />
+                            Renomear
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem onSelect={() => alternarItemVistoria(item.nome)}>
+                            {item.ativo ? <X aria-hidden /> : <Undo2 aria-hidden />}
+                            {item.ativo ? "Tirar do formulário" : "Voltar ao formulário"}
+                          </DropdownMenuItem>
+                        </>
+                      }
+                    />
                   </TableCell>
                 </TableRow>
               );

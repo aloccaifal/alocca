@@ -40,7 +40,8 @@ import {
 } from "./inspection-logic";
 import { explicacoesVistoria } from "./inspection-data";
 
-const numero = (v: string): number | null => (v === "" ? null : Math.max(0, Number(v) || 0));
+const numero = (v: string): number | null =>
+  v === "" ? null : Math.max(0, Number(v) || 0);
 
 const SEMESTRE = "2026.1";
 
@@ -60,7 +61,13 @@ export function RoomInspection({ slug }: { slug: string }) {
         <Notice tom="atencao" titulo="Sala que não está cadastrada.">
           {`Não há a sala ${slug} no cadastro. Vistoria se faz sala por sala — volte à lista e escolha uma sala.`}
         </Notice>
-        <Button type="button" variant="outline" size="sm" className="self-start" asChild>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="self-start"
+          asChild
+        >
           <Link href="/preparacao/vistoria">Voltar à vistoria</Link>
         </Button>
       </div>
@@ -69,14 +76,21 @@ export function RoomInspection({ slug }: { slug: string }) {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-col">
-        <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.24px] text-foreground">
-          Vistoria da {sala.codigo} · {SEMESTRE}
-        </h1>
-        <p className="pt-1 text-sm text-muted-foreground">
-          {blocos[sala.bloco] ?? sala.bloco} · {sala.andar} ·{" "}
-          {sala.vistoria ? `última concluída em ${sala.vistoria}` : "ainda não vistoriada neste semestre"}
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-col">
+          <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.24px] text-foreground">
+            Vistoria da {sala.codigo} · {SEMESTRE}
+          </h1>
+          <p className="pt-1 text-sm text-muted-foreground">
+            {blocos[sala.bloco] ?? sala.bloco} · {sala.andar} ·{" "}
+            {sala.vistoria
+              ? `última concluída em ${sala.vistoria}`
+              : "ainda não vistoriada neste semestre"}
+          </p>
+        </div>
+        <Button type="button" variant="outline" size="sm" asChild>
+          <Link href="/preparacao/vistoria">Voltar</Link>
+        </Button>
       </div>
       <InspectionForm sala={sala} />
     </div>
@@ -109,7 +123,12 @@ export function InspectionForm({ sala }: { sala: Sala }) {
       itens: Object.fromEntries(
         catalogo.map((item) => [
           item.nome,
-          sala.medicao[item.nome] ?? { total: 0, problema: 0, naoVerificado: 0, observacao: "" },
+          sala.medicao[item.nome] ?? {
+            total: 0,
+            problema: 0,
+            naoVerificado: 0,
+            observacao: "",
+          },
         ]),
       ),
     };
@@ -117,15 +136,28 @@ export function InspectionForm({ sala }: { sala: Sala }) {
   const [aviso, setAviso] = useState<string | null>(null);
 
   const conferencia = conferirVistoria(medida);
-  const capacidade = avisoCapacidade(medida.cadeirasTotal, medida.cadeirasProblema, sala.cadeiras);
+  const capacidade = avisoCapacidade(
+    medida.cadeirasTotal,
+    medida.cadeirasProblema,
+    sala.cadeiras,
+  );
 
-  function escreverItem(nome: string, campo: "total" | "problema" | "naoVerificado", valor: string) {
+  function escreverItem(
+    nome: string,
+    campo: "total" | "problema" | "naoVerificado",
+    valor: string,
+  ) {
     setMedida((atual) => ({
       ...atual,
       itens: {
         ...atual.itens,
         [nome]: {
-          ...(atual.itens[nome] ?? { total: 0, problema: 0, naoVerificado: 0, observacao: "" }),
+          ...(atual.itens[nome] ?? {
+            total: 0,
+            problema: 0,
+            naoVerificado: 0,
+            observacao: "",
+          }),
           [campo]: numero(valor) ?? 0,
         },
       },
@@ -143,9 +175,12 @@ export function InspectionForm({ sala }: { sala: Sala }) {
       <SectionCard>
         <SectionTitle
           titulo="Cadeiras"
-          info={{ assunto: "capacidade", texto: explicacoesVistoria.capacidade }}
+          info={{
+            assunto: "capacidade",
+            texto: explicacoesVistoria.capacidade,
+          }}
         />
-        <div className="grid gap-4 px-5 pb-5 sm:grid-cols-3">
+        <div className="grid gap-3.5 px-6 pb-5 sm:grid-cols-3">
           <div className="grid gap-1.5">
             <Label htmlFor="cad-total">Total presente</Label>
             <Input
@@ -154,7 +189,10 @@ export function InspectionForm({ sala }: { sala: Sala }) {
               min={0}
               value={medida.cadeirasTotal ?? ""}
               onChange={(e) =>
-                setMedida((atual) => ({ ...atual, cadeirasTotal: numero(e.target.value) }))
+                setMedida((atual) => ({
+                  ...atual,
+                  cadeirasTotal: numero(e.target.value),
+                }))
               }
             />
           </div>
@@ -166,17 +204,24 @@ export function InspectionForm({ sala }: { sala: Sala }) {
               min={0}
               value={medida.cadeirasProblema}
               onChange={(e) =>
-                setMedida((atual) => ({ ...atual, cadeirasProblema: numero(e.target.value) ?? 0 }))
+                setMedida((atual) => ({
+                  ...atual,
+                  cadeirasProblema: numero(e.target.value) ?? 0,
+                }))
               }
             />
           </div>
           <div className="grid gap-1.5">
             <span className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
               Em condições de uso
-              <InfoNote assunto="condições de uso" texto={explicacoesVistoria.condicoes} />
+              <InfoNote
+                assunto="condições de uso"
+                texto={explicacoesVistoria.condicoes}
+              />
             </span>
             <b className="pt-1 text-[20px] tabular-nums">
-              {cadeirasEmUso(medida.cadeirasTotal, medida.cadeirasProblema) ?? "—"}
+              {cadeirasEmUso(medida.cadeirasTotal, medida.cadeirasProblema) ??
+                "—"}
             </b>
           </div>
 
@@ -191,8 +236,13 @@ export function InspectionForm({ sala }: { sala: Sala }) {
               rows={2}
               value={medida.observacoes}
               placeholder="Ex.: duas cadeiras sem encosto"
-              onChange={(e) => setMedida((atual) => ({ ...atual, observacoes: e.target.value }))}
-              className="rounded-xl border border-border bg-transparent px-3 py-2 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              onChange={(e) =>
+                setMedida((atual) => ({
+                  ...atual,
+                  observacoes: e.target.value,
+                }))
+              }
+              className="rounded-lg border border-border bg-transparent px-3 py-2 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
             />
           </div>
         </div>
@@ -209,7 +259,7 @@ export function InspectionForm({ sala }: { sala: Sala }) {
           }
         />
         {catalogo.length === 0 ? (
-          <p className="px-5 pb-5 text-[13.5px] text-muted-foreground">
+          <p className="px-6 pb-5 text-sm text-muted-foreground">
             Nenhum item no catálogo. Cadastre o que a vistoria deve conferir.
           </p>
         ) : (
@@ -226,34 +276,58 @@ export function InspectionForm({ sala }: { sala: Sala }) {
             </TableHeader>
             <TableBody>
               {catalogo.map((item) => {
-                const m = medida.itens[item.nome] ?? { total: 0, problema: 0, naoVerificado: 0, observacao: "" }
-                const emUso = m.total - m.problema - m.naoVerificado
-                const situacao = situacaoItem(m)
+                const m = medida.itens[item.nome] ?? {
+                  total: 0,
+                  problema: 0,
+                  naoVerificado: 0,
+                  observacao: "",
+                };
+                const emUso = m.total - m.problema - m.naoVerificado;
+                const situacao = situacaoItem(m);
                 return (
                   <Fragment key={item.nome}>
-                    <TableRow className={conferencia.erros.includes(item.nome) ? "bg-destructive-bg/60" : undefined}>
-                      <TableCell className="font-semibold">{item.nome}</TableCell>
-                      {(["total", "problema", "naoVerificado"] as const).map((campo) => (
-                        <TableCell key={campo}>
-                          <Input
-                            type="number"
-                            min={0}
-                            aria-label={`${campo === "total" ? `Total presente de ${item.nome}` : campo === "problema" ? `${item.nome} com problema` : `${item.nome} não verificados`}`}
-                            value={m[campo]}
-                            className="w-[86px] tabular-nums"
-                            onChange={(e) => escreverItem(item.nome, campo, e.target.value)}
-                          />
-                        </TableCell>
-                      ))}
-                      <TableCell className="tabular-nums">{m.total ? Math.max(emUso, 0) : "—"}</TableCell>
+                    <TableRow
+                      className={
+                        conferencia.erros.includes(item.nome)
+                          ? "bg-destructive-bg/60"
+                          : undefined
+                      }
+                    >
+                      <TableCell className="font-semibold">
+                        {item.nome}
+                      </TableCell>
+                      {(["total", "problema", "naoVerificado"] as const).map(
+                        (campo) => (
+                          <TableCell key={campo}>
+                            <Input
+                              type="number"
+                              min={0}
+                              aria-label={`${campo === "total" ? `Total presente de ${item.nome}` : campo === "problema" ? `${item.nome} com problema` : `${item.nome} não verificados`}`}
+                              value={m[campo]}
+                              className="w-[86px] tabular-nums"
+                              onChange={(e) =>
+                                escreverItem(item.nome, campo, e.target.value)
+                              }
+                            />
+                          </TableCell>
+                        ),
+                      )}
+                      <TableCell className="tabular-nums">
+                        {m.total ? Math.max(emUso, 0) : "—"}
+                      </TableCell>
                       <TableCell>
-                        <StatusChip tom={situacao.tom}>{situacao.rotulo}</StatusChip>
+                        <StatusChip tom={situacao.tom}>
+                          {situacao.rotulo}
+                        </StatusChip>
                       </TableCell>
                     </TableRow>
                     {m.problema > 0 ? (
                       <TableRow>
                         <TableCell colSpan={6}>
-                          <Label htmlFor={`obs-${item.nome}`} className="text-[12.5px]">
+                          <Label
+                            htmlFor={`obs-${item.nome}`}
+                            className="text-sm"
+                          >
                             Problema observado em {item.nome.toLowerCase()}
                           </Label>
                           <Input
@@ -265,7 +339,10 @@ export function InspectionForm({ sala }: { sala: Sala }) {
                                 ...atual,
                                 itens: {
                                   ...atual.itens,
-                                  [item.nome]: { ...m, observacao: e.target.value },
+                                  [item.nome]: {
+                                    ...m,
+                                    observacao: e.target.value,
+                                  },
                                 },
                               }))
                             }
@@ -274,7 +351,7 @@ export function InspectionForm({ sala }: { sala: Sala }) {
                       </TableRow>
                     ) : null}
                   </Fragment>
-                )
+                );
               })}
             </TableBody>
           </Table>
@@ -287,17 +364,21 @@ export function InspectionForm({ sala }: { sala: Sala }) {
         </Notice>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-5 py-3">
-        <span className="text-[13.5px] font-semibold">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-border bg-card px-4 py-3 shadow-sm">
+        <span className="text-sm font-medium">
           {conferencia.erros.length ? (
             <span className="text-destructive">{conferencia.bloqueio}</span>
           ) : conferencia.naoVerificadas ? (
             <span className="text-warning">
               {conferencia.naoVerificadas}{" "}
-              {conferencia.naoVerificadas === 1 ? "unidade não verificada" : "unidades não verificadas"}
+              {conferencia.naoVerificadas === 1
+                ? "unidade não verificada"
+                : "unidades não verificadas"}
             </span>
           ) : medida.cadeirasTotal == null ? (
-            <span className="text-muted-foreground">Falta o total de cadeiras.</span>
+            <span className="text-muted-foreground">
+              Falta o total de cadeiras.
+            </span>
           ) : (
             <span className="text-success">Tudo conferido.</span>
           )}
@@ -310,9 +391,9 @@ export function InspectionForm({ sala }: { sala: Sala }) {
             type="button"
             variant="outline"
             onClick={() => {
-              const r = salvarRascunhoVistoria(sala.codigo, medida)
-              if (r.ok) router.push("/preparacao/vistoria")
-              else setAviso(r.motivo)
+              const r = salvarRascunhoVistoria(sala.codigo, medida);
+              if (r.ok) router.push("/preparacao/vistoria");
+              else setAviso(r.motivo);
             }}
           >
             Salvar rascunho
@@ -322,9 +403,9 @@ export function InspectionForm({ sala }: { sala: Sala }) {
             disabled={Boolean(conferencia.bloqueio)}
             title={conferencia.bloqueio ?? undefined}
             onClick={() => {
-              const r = registrarVistoriaSala(sala.codigo, medida)
-              if (r.ok) router.push("/preparacao/vistoria")
-              else setAviso(r.motivo)
+              const r = registrarVistoriaSala(sala.codigo, medida);
+              if (r.ok) router.push("/preparacao/vistoria");
+              else setAviso(r.motivo);
             }}
           >
             Concluir vistoria
@@ -332,5 +413,5 @@ export function InspectionForm({ sala }: { sala: Sala }) {
         </div>
       </div>
     </div>
-  )
+  );
 }

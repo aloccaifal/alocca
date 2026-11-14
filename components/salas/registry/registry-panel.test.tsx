@@ -30,6 +30,15 @@ const aba = (nome: string) => {
   return gatilho
 }
 const aviso = () => document.querySelector("[role=status]")?.textContent ?? ""
+
+/*
+ * As ações da linha ficam atrás do "⋯"; o menu abre no pointerDown, como a aba.
+ */
+const abrirAcoes = (gatilho: HTMLElement) => {
+  fireEvent.pointerDown(gatilho, { button: 0, ctrlKey: false })
+  fireEvent.click(gatilho)
+  return gatilho
+}
 const codigosNaTabela = () =>
   [...document.querySelectorAll("tbody tr")].map((tr) => tr.querySelector("td")?.textContent ?? "")
 
@@ -44,7 +53,7 @@ describe("RegistryPanel", () => {
     renderPainel()
     expect(aba("Salas").getAttribute("aria-selected")).toBe("true")
     expect(codigosNaTabela().length).toBeGreaterThan(0)
-    expect(document.body.textContent).toContain(`${salasAtuais().length} de ${salasAtuais().length} salas`)
+    expect(document.body.textContent).toContain(`${salasAtuais().length} salas`)
   })
 
   it("starts on the tab the address asked for", () => {
@@ -92,7 +101,8 @@ describe("RegistryPanel", () => {
   it("keeps a block that still has rooms and names the rooms", () => {
     renderPainel()
     aba("Blocos")
-    fireEvent.click(screen.getAllByRole("button", { name: "Excluir" })[0])
+    abrirAcoes(screen.getAllByRole("button", { name: /^Ações do bloco/ })[0])
+    fireEvent.click(screen.getByRole("menuitem", { name: "Excluir bloco" }))
 
     expect(document.body.textContent).toContain("O bloco não pode ser excluído")
     expect(document.body.textContent).toContain("Desative as salas")
@@ -131,7 +141,11 @@ describe("RegistryPanel", () => {
     const item = catalogoAtual()[0].nome
     const salaComItem = salasAtuais().find((s) => s.itens[item] !== undefined)!
 
-    fireEvent.click(within(screen.getByRole("row", { name: new RegExp(item) })).getByRole("button", { name: "Renomear" }))
+    const linha = screen.getByRole("row", { name: new RegExp(item) })
+    abrirAcoes(
+      within(linha).getByRole("button", { name: `Ações do item ${item}` }),
+    )
+    fireEvent.click(screen.getByRole("menuitem", { name: "Renomear" }))
     fireEvent.change(screen.getByLabelText("Nome do item"), { target: { value: `${item} novo` } })
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }))
 

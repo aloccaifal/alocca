@@ -26,12 +26,11 @@ export default function RegistryPage({
       <div className="flex flex-wrap items-start justify-between gap-5">
         <div className="flex flex-col">
           <h1 className="flex items-center gap-2 text-[24px] leading-[30px] font-semibold tracking-[-0.24px] text-foreground">
-            Cadastros do campus
+            Cadastros
             <InfoNote assunto="cadastros" texto={explicacoesCadastro.salas} />
           </h1>
           <p className="max-w-[640px] pt-1 text-sm text-muted-foreground">
-            O que as outras telas lêem: salas e blocos, cursos, faixas de horário e o
-            catálogo que a vistoria percorre.
+            Dados de base do campus usados na alocação e nas reservas.
           </p>
         </div>
       </div>

@@ -22,17 +22,17 @@ export function SectionTitle({
   info?: { assunto: string; texto: string }
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
-      <div>
-        <h2 className="flex items-center gap-2 text-[17px] font-semibold text-foreground">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b px-6 py-4">
+      <div className="min-w-0 flex-1">
+        <h2 className="flex items-center gap-2 text-base leading-[1.2] font-semibold text-foreground">
           {titulo}
           {info ? <InfoNote assunto={info.assunto} texto={info.texto} /> : null}
         </h2>
         {descricao ? (
-          <p className="mt-0.5 text-[13px] text-muted-foreground">{descricao}</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">{descricao}</p>
         ) : null}
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex shrink-0 items-center gap-3">
         {extra}
         {acao}
       </div>
