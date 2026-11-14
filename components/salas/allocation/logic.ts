@@ -1,13 +1,8 @@
 import { gradeDaTurma } from "../classes/detail-logic"
 import { cursoPadrao, porCurso } from "../classes/detail-data"
 import type { Turma } from "../classes/classes-data"
-import {
-  destinacoes,
-  limiteSobra,
-  salas,
-  usosFixos,
-  type Sala,
-} from "./rooms-data"
+import { destinacoesAtuais, usosFixosAtuais } from "../uses/uses-store"
+import { limiteSobra, salas, type Sala } from "./rooms-data"
 
 /**
  * Regra da tela de alocação, pura: dada a turma, os filtros e as outras turmas,
@@ -127,10 +122,11 @@ export function salasParaTurma(
       const tomadas = aulasNaSala.filter((a) =>
         ocupados.has(`${a.dia}-${a.periodo}`),
       ).length
-      const destinacao = destinacoes.find(
+      /* O que a sessão registrou em Usos fixos vale antes de sugerir a sala. */
+      const destinacao = destinacoesAtuais().find(
         (d) => d.sala === s.codigo && d.turno === turma.turno,
       )
-      const usoFixo = usosFixos.find(
+      const usoFixo = usosFixosAtuais().find(
         (u) => u.sala === s.codigo && u.turno === turma.turno,
       )
 

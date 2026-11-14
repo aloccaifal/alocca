@@ -193,6 +193,4 @@ export const motivosAcao = {
     "Alterar curso, turno ou nível é cadastro de turma, que ainda não tem rota.",
   excluir:
     "Excluir turma depende do histórico e das aulas vinculadas; ainda não há serviço para isso.",
-  encaixar:
-    "Encaixes é a tela que dá sala a esta aula; ela ainda não existe no sistema.",
 }

@@ -9,6 +9,7 @@
  */
 
 import { limiteSobra, salasPorCodigo } from "../allocation/rooms-data"
+import type { Dia } from "./detail-data"
 
 export type Turno = "Manhã" | "Tarde" | "Noite"
 
@@ -26,13 +27,23 @@ export type AulaManual = {
   local: string
 }
 
-/** Uma aula que ficou sem sala: espera Encaixes, mas já foi dita. */
+/**
+ * Uma aula que ficou sem sala: espera Encaixes, mas já foi dita. Guarda a faixa
+ * de horário em que ela acontece, porque é ela que decide quais salas recebem a
+ * aula na tela de Encaixes.
+ */
 export type AulaSemSalaEscrita = {
   id: string
   disciplina: string
   /** "quinta-feira, 6ª aula da noite" — como a tela de pendências escreve. */
   quando: string
   motivo: string
+  turno: Turno
+  dia: Dia
+  /** Faixas do turno, 1-based, como a grade numera. */
+  faixas: number[]
+  /** Alunos considerados; null = vale a quantidade da turma. */
+  alunos: number | null
 }
 
 /** Ordem de turno do protótipo — não é alfabética ("Manhã" vem antes de "Tarde"). */

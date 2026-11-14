@@ -3,15 +3,12 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  AlertTriangle,
-  Check,
-  Info,
-  ShieldAlert,
-} from "lucide-react";
+import { AlertTriangle, Check } from "lucide-react";
 import { cn } from "cn";
 
 import { SectionCard } from "@/components/salas/section-card";
+import { Criterion } from "@/components/salas/criterion";
+import { Notice } from "@/components/salas/notice";
 import { InfoNote } from "@/components/salas/info-note";
 import { FilterSelect } from "@/components/salas/filter-select";
 import { StatusChip } from "@/components/salas/status-chip";
@@ -106,62 +103,6 @@ function Step({
       </span>
       {rotulo}
     </li>
-  );
-}
-
-/**
- * Aviso de consequência — o que a troca faz, não o que a tela mostra. Quatro
- * graus: o que impede, o que exige atenção, o que informa, o que está certo.
- */
-function Notice({
-  tom,
-  titulo,
-  children,
-}: {
-  tom: "critico" | "atencao" | "info" | "ok";
-  titulo?: string;
-  children: React.ReactNode;
-}) {
-  const tons = {
-    critico: "border-destructive-border bg-destructive-bg text-destructive",
-    atencao: "border-warning-border bg-warning-bg text-warning",
-    info: "border-info-border bg-info-bg text-info",
-    ok: "border-success-border bg-success-bg text-success",
-  };
-  const Icone =
-    tom === "ok" ? Check : tom === "info" ? Info : tom === "critico" ? ShieldAlert : AlertTriangle;
-  return (
-    <div
-      className={cn(
-        "flex items-start gap-3 rounded-[10px] border px-4 py-3 text-sm",
-        tons[tom],
-      )}
-    >
-      <Icone className="mt-0.5 size-[18px] shrink-0" aria-hidden />
-      <div className="grid gap-0.5">
-        {titulo ? <b className="font-semibold">{titulo}</b> : null}
-        <span>{children}</span>
-      </div>
-    </div>
-  );
-}
-
-/** Um critério conferido na sala: verde quando atende, âmbar quando não. */
-function Criterion({ atende, children }: { atende: boolean; children: React.ReactNode }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1.5 text-[12.5px]",
-        atende ? "text-success" : "text-warning",
-      )}
-    >
-      {atende ? (
-        <Check className="size-3.5" aria-hidden />
-      ) : (
-        <AlertTriangle className="size-3.5" aria-hidden />
-      )}
-      {children}
-    </span>
   );
 }
 

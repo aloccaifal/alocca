@@ -1,5 +1,6 @@
 import { horariosOcupados } from "../allocation/logic"
 import { gradeDaTurma, type AulaGrade } from "./detail-logic"
+import type { Dia } from "./detail-data"
 import type { AulaManual, Turma, Turno } from "./classes-data"
 
 /**
@@ -13,7 +14,7 @@ export type { AulaManual }
 export type PropostaAula = AulaManual & {
   turno: Turno
   /** Nome do dia, como a grade escreve: "Quarta". */
-  dia: string
+  dia: Dia
   /** Períodos escolhidos (1ª, 2ª…), a mesma numeração da grade. */
   faixas: number[]
   /** Faixa da aula em edição — ela mesma não é conflito consigo mesma. */
