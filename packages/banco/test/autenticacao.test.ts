@@ -10,12 +10,12 @@ import { eq } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 import * as schema from "../src/schema"
-import { bancoDeTeste } from "./apoio"
+import { type Banco, bancoDeTeste, definirAutor, proximoIdDeUsuario } from "./apoio"
 
-let banco: Awaited<ReturnType<typeof bancoDeTeste>>
+let banco: Banco
 let auth: ReturnType<typeof criarAuth>
 
-function criarAuth(db: Awaited<ReturnType<typeof bancoDeTeste>>["db"]) {
+function criarAuth(db: Banco["db"]) {
   const datas = { createdAt: "criadoEm", updatedAt: "atualizadoEm" }
   return betterAuth({
     secret: "segredo-de-teste-com-mais-de-trinta-e-dois-caracteres",
@@ -57,6 +57,10 @@ afterAll(async () => {
 
 describe("Better Auth com o adaptador Drizzle", () => {
   it("cria o usuário e a credencial nas tabelas do modelo", async () => {
+    // O gatilho de histórico exige autor para incluir usuário (B15). No sistema, quem
+    // inclui é a Administração (fase 5). Aqui, a primeira usuária é autora da própria
+    // inclusão, como nos testes do 05-banco da modelagem.
+    await definirAutor(banco, await proximoIdDeUsuario(banco))
     const resposta = await auth.api.signUpEmail({
       body: { name: "Ana Lima", email: "ana.lima@ifal.edu.br", password: "senha-forte-123", username: "ana.lima" },
     })
@@ -72,7 +76,10 @@ describe("Better Auth com o adaptador Drizzle", () => {
     expect(credencial.senha).not.toBe("senha-forte-123")
   })
 
-  it("entra pelo login e devolve a sessão", async () => {
+  it("entra pelo login e devolve a sessão, sem autor informado", async () => {
+    // A entrada roda fora das transações da aplicação. Se o Better Auth alterar a linha
+    // do usuário, o gatilho usa o próprio usuário como autor (B15).
+    await definirAutor(banco, null)
     const { headers } = await auth.api.signInUsername({
       body: { username: "ana.lima", password: "senha-forte-123" },
       returnHeaders: true,

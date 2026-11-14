@@ -10,9 +10,7 @@ import { isPgEnum, type PgEnum, PgTable } from "drizzle-orm/pg-core"
 import { beforeAll, describe, expect, it } from "vitest"
 
 import * as schema from "../src/schema"
-import { bancoDeTeste } from "./apoio"
-
-type Banco = Awaited<ReturnType<typeof bancoDeTeste>>
+import { type Banco, bancoDeTeste, criarAutor } from "./apoio"
 
 const exportados: unknown[] = Object.values(schema)
 const tabelas = exportados.filter((valor): valor is PgTable => is(valor, PgTable))
@@ -51,6 +49,7 @@ describe("schema por área", () => {
 
   it("calcula as cadeiras em condições de uso na vistoria (coluna gerada)", async () => {
     const { db } = banco
+    await criarAutor(banco)
     const [semestre] = await db
       .insert(schema.semestre)
       .values({ codigo: "2030.1", inicio: "2030-02-01", fim: "2030-07-01" })
@@ -80,10 +79,8 @@ describe("relações", () => {
     banco = await bancoDeTeste()
     const { db } = banco
 
-    await db.insert(schema.turno).values([
-      { id: 1, nome: "Manhã", ordem: 1 },
-      { id: 2, nome: "Tarde", ordem: 2 },
-    ])
+    // Os turnos vêm da carga inicial; Maria é a autora das gravações.
+    const usuario = await criarAutor(banco, { nome: "Maria", login: "maria" })
     const [semestre] = await db
       .insert(schema.semestre)
       .values({ codigo: "2026.1", inicio: "2026-02-02", fim: "2026-07-10" })
@@ -131,10 +128,6 @@ describe("relações", () => {
       { aulaId: aula.id, faixaHorarioId: faixas[1].id },
     ])
 
-    const [usuario] = await db
-      .insert(schema.usuario)
-      .values({ nome: "Maria", login: "maria", email: "maria@ifal.edu.br" })
-      .returning()
     const [papel] = await db.insert(schema.papel).values({ nome: "Coordenação do D.A.A" }).returning()
     await db.insert(schema.usuarioPapel).values({ usuarioId: usuario.id, papelId: papel.id })
     await db.insert(schema.permissao).values({ papelId: papel.id, area: "alocacao", nivel: "consultar_e_alterar" })

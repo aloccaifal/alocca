@@ -11,7 +11,7 @@ import { check, date, index, integer, pgTable, smallint, text, time, unique, uni
 import { atualizadoEm, criadoEm, id, momento } from "./comum"
 import { semestreSituacao } from "./enums"
 
-/** Manhã, Tarde e Noite. Tabela fixa, com o id definido na semente: fica fora do histórico. */
+/** Manhã, Tarde e Noite. Tabela fixa, gravada pela migração `carga_inicial`: fica fora do histórico. */
 export const turno = pgTable("turno", {
   id: smallint("id").primaryKey(),
   nome: text("nome").notNull().unique(),

@@ -100,8 +100,8 @@ export const destinacao = pgTable(
 )
 
 /**
- * Configuração do sistema, numa linha só (o id é sempre `true`).
- * Fica fora do histórico.
+ * Configuração do sistema, numa linha só (o id é sempre `true`), gravada pela
+ * migração `carga_inicial`. Fica fora do histórico.
  */
 export const configuracao = pgTable(
   "configuracao",

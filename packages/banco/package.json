@@ -12,6 +12,7 @@
     "gerar": "drizzle-kit generate",
     "gerar:sql": "drizzle-kit generate --custom",
     "migrar": "drizzle-kit migrate",
+    "conferir": "drizzle-kit check",
     "estudio": "drizzle-kit studio",
     "test": "vitest run"
   },

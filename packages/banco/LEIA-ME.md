@@ -4,15 +4,15 @@ Schema do Drizzle, migrações e acesso ao banco (PostgreSQL 18). O modelo de re
 
 ## Situação
 
-**Fase 1 (schema por área), 14/11/2026.**
+**Fase 2 (migrações e conferência com o modelo), 14/11/2026.** As migrações criam o mesmo banco que o `03-esquema.sql` da modelagem, e o teste `test/paridade.test.ts` prova isso a cada execução.
 - **Schema:** as 38 tabelas do modelo e as 3 do Better Auth (`sessao`, `conta` e `verificacao`), com os 17 tipos enumerados, as 64 chaves estrangeiras do modelo, os `check`, os índices e as colunas calculadas.
+- **Migrações próprias:**
+  - restrições de exclusão;
+  - histórico com os gatilhos;
+  - as 5 visões e `uso_da_sala`;
+  - a carga inicial (turnos e configuração).
 - **Relações:** prontas para as consultas relacionais (`db.query`).
-- **Fase 2:** entra na migração `regras` o que o Drizzle não descreve:
-  - as restrições de exclusão;
-  - o histórico;
-  - os gatilhos das outras tabelas;
-  - as visões;
-  - `uso_da_sala`.
+- **Próximo passo (fase 3):** trazer para cá os 47 testes de regra de negócio do 05-banco.
 
 ## Comandos
 
@@ -24,12 +24,18 @@ Na raiz do repositório:
 | `pnpm db:gerar` | Gera a migração a partir do schema (`drizzle-kit generate`) |
 | `pnpm db:gerar:sql -- --name nome` | Cria uma migração SQL vazia, para o que o Drizzle não descreve |
 | `pnpm db:migrar` | Aplica as migrações no banco do `DATABASE_URL` |
+| `pnpm db:conferir` | Confere se as migrações e os snapshots estão coerentes (`drizzle-kit check`) |
 | `pnpm db:estudio` | Abre o Drizzle Studio |
-| `pnpm test:banco` | Testes do banco no PGlite (PostgreSQL 18 embutido, sem Docker) |
+| `pnpm test:banco` | Testes do banco no PGlite (PostgreSQL 18 embutido, sem Docker), com a paridade com o modelo |
 
 Copie `.env.example` para `.env` antes de usar o banco local.
 
-**Quem migrou o banco local na fase 0:** a migração `tabelas` foi refeita na fase 1. Apague o volume e migre de novo:
+**No CI** (`.github/workflows/banco.yml`), a cada PR:
+- `pnpm db:conferir`;
+- `pnpm db:gerar`, que não pode criar migração nova: mudança no schema sem migração reprova;
+- `pnpm test:banco`.
+
+**Quem migrou o banco local antes da fase 2:** as migrações `tabelas` e `regras` foram refeitas. Apague o volume e migre de novo:
 
 ```bash
 docker compose down -v
@@ -64,7 +70,7 @@ Cada tabela exporta dois tipos: o da linha lida (`Semestre`) e o da inclusão (`
 - **Nomes:**
   - tabelas e colunas iguais às do `03-esquema.sql`, em português e `snake_case`, sempre escritas por extenso;
   - no TypeScript, as propriedades em `camelCase`.
-- **Restrições:** chaves estrangeiras, `unique`, `check` e índices têm o nome que o PostgreSQL daria ao `03-esquema.sql`, como `vistoria_check2` e `faixa_horario_turno_id_idx`. Assim, a conferência da fase 2 compara os dois bancos sem diferença de nome.
+- **Restrições:** chaves estrangeiras, `unique`, `check` e índices têm o nome que o PostgreSQL daria ao `03-esquema.sql`, como `vistoria_check2` e `faixa_horario_turno_id_idx`. Assim, o teste de paridade compara os dois bancos sem diferença de nome.
 - **Índice com `desc`:** escreva `.desc().nullsFirst()`. Sem o `nullsFirst`, o Drizzle Kit grava `NULLS LAST`, que não é o padrão do PostgreSQL.
 - **Coluna calculada:** a expressão vai em SQL puro, com o nome das colunas, como em `generatedAlwaysAs(sql\`total_presente - com_problema\`)`. O Drizzle Kit grava `STORED`.
 - **Relações:**
@@ -79,9 +85,30 @@ As migrações ficam em `drizzle/`, uma pasta por migração. A ordem importa:
 
 1. `*_base` (própria): extensão `btree_gist` e as funções `chave_texto` e `tocar_atualizado_em`, que as tabelas usam;
 2. `*_tabelas` (gerada pelo Drizzle Kit a partir de `src/schema`);
-3. `*_regras` (própria): por enquanto, só o gatilho de `atualizado_em` em `usuario`. Na fase 2 entram as restrições de exclusão, o histórico, os outros gatilhos, as visões e `uso_da_sala`.
+3. `*_regras` (própria): o que o Drizzle não descreve, com o texto copiado do `03-esquema.sql`:
+   - as 3 restrições de exclusão;
+   - `registrar_historico` e o laço que cria os gatilhos de histórico e de `atualizado_em`;
+   - as 5 visões e `uso_da_sala`;
+4. `*_carga_inicial` (própria): os três turnos e a linha da configuração. São dados sem os quais o sistema não funciona, por isso valem em qualquer ambiente. Os dados de demonstração ficam na semente (fase 6).
 
-Migração gerada não se edita à mão. Para mudar uma tabela, mude o schema e rode `pnpm db:gerar`.
+**Regras para mudar:**
+- **Migração gerada** não se edita à mão. Para mudar uma tabela, mude o schema e rode `pnpm db:gerar`.
+- **Migração já aceita na `main`** não muda mais: a correção vai numa migração nova. Até o merge, as migrações da branch ainda podem ser refeitas, como nas fases 1 e 2.
+- **Mudança de propósito no banco:** atualize também `test/referencia/03-esquema.sql` e o modelo na modelagem (`05-banco`), no mesmo PR. O teste de paridade reprova enquanto os dois não baterem. É isso que mantém o modelo do TCC igual ao banco de verdade.
+
+## Testes
+
+- **`paridade.test.ts`:** sobe um banco com `test/referencia/03-esquema.sql` e outro com as migrações, e compara o catálogo do PostgreSQL dos dois, parte por parte:
+  - colunas, restrições, índices e sequências;
+  - enums, funções, visões, gatilhos e extensões;
+  - os dados fixos.
+
+  Só as tabelas do Better Auth ficam de fora.
+- **`migracoes.test.ts`:** o essencial de cada migração própria.
+- **`schema.test.ts`:** o schema TS igual ao banco, mais as consultas relacionais.
+- **`autenticacao.test.ts`:** os fluxos do Better Auth.
+- **Autor das gravações:** o gatilho de histórico recusa qualquer gravação sem `app.usuario_id`. Nos testes, `criarAutor` cria o primeiro usuário como autor da própria inclusão, e `definirAutor` troca o autor. Na aplicação, quem faz isso é o `comAutor` (fase 4).
+- **Motivo da recusa:** `recusa(gravacao, trecho)` confere que o banco recusou pelo motivo certo, como o nome da restrição.
 
 ## Decisões da prova de conceito
 
