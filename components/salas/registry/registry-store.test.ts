@@ -26,7 +26,7 @@ beforeEach(resetarCadastro)
 
 describe("salas no cadastro", () => {
   it("monta o código a partir de bloco, andar e número", () => {
-    const r = criarSala({ bloco: "BPRI", andar: "2", numero: "9", tipo: "Sala convencional" }, turmas)
+    const r = criarSala({ bloco: "BPRI", andar: "2", numero: "9", tipo: "Sala convencional" })
     expect(r.ok).toBe(true)
     const nova = salasAtuais().find((s) => s.codigo === "BPRI-2-09")
     expect(nova?.andar).toBe("2º andar")
@@ -37,10 +37,10 @@ describe("salas no cadastro", () => {
 
   it("recusa a sala que já existe e o bloco não cadastrado", () => {
     expect(
-      criarSala({ bloco: "BPRI", andar: "1", numero: "11", tipo: "Sala convencional" }, turmas).ok,
+      criarSala({ bloco: "BPRI", andar: "1", numero: "11", tipo: "Sala convencional" }).ok,
     ).toBe(false)
     expect(
-      criarSala({ bloco: "BMEC", andar: "1", numero: "01", tipo: "Sala convencional" }, turmas).ok,
+      criarSala({ bloco: "BMEC", andar: "1", numero: "01", tipo: "Sala convencional" }).ok,
     ).toBe(false)
   })
 

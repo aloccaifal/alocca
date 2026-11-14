@@ -179,16 +179,22 @@ function turmasNaSala(sala: string, turmas: Turma[]): Turma[] {
   return turmas.filter((t) => t.sala === sala)
 }
 
-export function criarSala(
-  { bloco, andar, numero, tipo }: { bloco: string; andar: string; numero: string; tipo: TipoSala },
-  turmas: Turma[],
-): Resultado {
+export function criarSala({
+  bloco,
+  andar,
+  numero,
+  tipo,
+}: {
+  bloco: string
+  andar: string
+  numero: string
+  tipo: TipoSala
+}): Resultado {
   const codigo = codigoDaSala(bloco, andar, numero.trim())
   if (!/^\d+$/.test(numero.trim())) return nao("O número da sala são só algarismos.")
   if (!CODIGO_SALA.test(codigo)) return nao(`${codigo} fora do padrão BLOCO-ANDAR-NÚMERO.`)
   if (salaAtual(codigo)) return nao(`Já existe a sala ${codigo}.`)
   if (!estado.blocos[bloco]) return nao(`O bloco ${bloco} não está cadastrado.`)
-  void turmas
   const nova: Sala = {
     codigo,
     bloco,
@@ -645,6 +651,118 @@ export function salvarFaixas(turno: Turno, horarios: string[]): Resultado {
 
 export function limparAvisoCadastro() {
   publicar({ ...estado, aviso: null })
+}
+
+/* ------------------------------------------------- escrita em lote (importação) */
+
+/**
+ * A planilha já foi conferida linha a linha na tela; aqui o cadastro escreve de
+ * uma vez, para a importação não deixar metade do arquivo gravado.
+ */
+export type SalaImportada = {
+  codigo: string
+  bloco: string
+  nomeBloco?: string
+  tipo: TipoSala
+  lab: string
+  situacao: SituacaoSala
+}
+
+export function importarSalas(linhas: SalaImportada[]): number {
+  let blocos = estado.blocos
+  let salas = estado.salas
+  let gravadas = 0
+  const historico = { ...estado.historico }
+
+  for (const linha of linhas) {
+    if (!blocos[linha.bloco] && linha.nomeBloco) {
+      blocos = { ...blocos, [linha.bloco]: linha.nomeBloco }
+    }
+    const existente = salas.find((s) => s.codigo === linha.codigo)
+    const atual: Sala = existente
+      ? {
+          ...existente,
+          tipo: linha.tipo,
+          situacao: linha.situacao,
+          lab: linha.tipo === "Laboratório" && linha.lab ? linha.lab : existente.lab,
+        }
+      : {
+          codigo: linha.codigo,
+          bloco: linha.bloco,
+          andar: andarDoCodigo(linha.codigo),
+          tipo: linha.tipo,
+          cadeiras: null,
+          situacao: linha.situacao,
+          itens: {},
+          vistoria: null,
+          indisponivel: null,
+          lab: linha.tipo === "Laboratório" && linha.lab ? linha.lab : null,
+        }
+    salas = existente
+      ? salas.map((s) => (s.codigo === linha.codigo ? atual : s))
+      : [...salas, atual]
+    historico[`sala:${linha.codigo}`] = [
+      ...(historico[`sala:${linha.codigo}`] ?? []),
+      { em: DATA_HOJE, acao: existente ? "Sala atualizada por planilha" : "Sala cadastrada por planilha", detalhe: `${linha.tipo} · ${linha.situacao}` },
+    ]
+    gravadas++
+  }
+
+  publicar({ ...estado, blocos, salas, historico, aviso: `${gravadas} ${gravadas === 1 ? "sala gravada" : "salas gravadas"}.` })
+  return gravadas
+}
+
+export type CursoImportado = { sigla: string; nome: string; nivel: NivelCurso; bloco: string }
+
+export function importarCursos(cursos: CursoImportado[]): number {
+  let lista = estado.cursos
+  const historico = { ...estado.historico }
+  for (const curso of cursos) {
+    const existente = lista.find((c) => c.sigla === curso.sigla)
+    const registro: Curso = {
+      sigla: curso.sigla,
+      nome: curso.nome,
+      nivel: curso.nivel,
+      bloco: curso.bloco || null,
+      inativo: existente?.inativo ?? false,
+    }
+    lista = existente ? lista.map((c) => (c.sigla === curso.sigla ? registro : c)) : [...lista, registro]
+    historico[`curso:${curso.sigla}`] = [
+      ...(historico[`curso:${curso.sigla}`] ?? []),
+      { em: DATA_HOJE, acao: existente ? "Curso atualizado por planilha" : "Curso cadastrado por planilha", detalhe: curso.nome },
+    ]
+  }
+  publicar({ ...estado, cursos: lista, historico, aviso: `${cursos.length} ${cursos.length === 1 ? "curso gravado" : "cursos gravados"}.` })
+  return cursos.length
+}
+
+export function importarCatalogo(nomes: string[]): number {
+  let catalogo = estado.catalogo
+  const historico = { ...estado.historico }
+  let novos = 0
+  for (const nome of nomes) {
+    if (catalogo.some((i) => i.nome.toLowerCase() === nome.toLowerCase())) continue
+    catalogo = [...catalogo, { nome, ativo: true }]
+    historico[`item:${nome}`] = [
+      ...(historico[`item:${nome}`] ?? []),
+      { em: DATA_HOJE, acao: "Item cadastrado por planilha", detalhe: nome },
+    ]
+    novos++
+  }
+  publicar({ ...estado, catalogo, historico, aviso: `${novos} ${novos === 1 ? "item novo no catálogo" : "itens novos no catálogo"}.` })
+  return novos
+}
+
+export function importarDisciplinasFora(nomes: string[]): number {
+  const novas = nomes.filter(
+    (n) => !estado.disciplinasFora.some((d) => d.toLowerCase() === n.toLowerCase()),
+  )
+  publicar({
+    ...estado,
+    disciplinasFora: [...estado.disciplinasFora, ...novas],
+    aviso: `${novas.length} ${novas.length === 1 ? "disciplina fora da sala" : "disciplinas fora da sala"} gravada${novas.length === 1 ? "" : "s"}.`,
+  })
+  return novas.length
 }
 
 /** Devolve ao fixture. O estado é da aba aberta, então recarregar já faria isso. */
