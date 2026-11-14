@@ -21,8 +21,8 @@ Na raiz do repositório:
 | Comando | O que faz |
 |---|---|
 | `pnpm db:subir` / `pnpm db:descer` | Sobe e para o PostgreSQL 18 do `docker-compose.yml` |
-| `pnpm db:gerar` | Gera a migração a partir do schema (`drizzle-kit generate`) |
-| `pnpm db:gerar:sql -- --name nome` | Cria uma migração SQL vazia, para o que o Drizzle não descreve |
+| `pnpm db:gerar --name nome` | Gera a migração a partir do schema (`drizzle-kit generate`) |
+| `pnpm db:gerar:sql --name nome` | Cria uma migração SQL vazia, para o que o Drizzle não descreve |
 | `pnpm db:migrar` | Aplica as migrações no banco do `DATABASE_URL` |
 | `pnpm db:conferir` | Confere se as migrações e os snapshots estão coerentes (`drizzle-kit check`) |
 | `pnpm db:estudio` | Abre o Drizzle Studio |

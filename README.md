@@ -1,36 +1,160 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Aloca
 
-## Getting Started
+Sistema de Salas do D.A.A do IFAL Campus Maceió: mapeamento, alocação e reserva de salas.
 
-First, run the development server:
+Next.js 16 com as telas e o servidor no mesmo app, e o banco no pacote `packages/banco` (PostgreSQL 18, Drizzle e Better Auth).
+
+> **Situação:** as telas ainda usam dados de exemplo e não dependem do banco. Elas passam a ler do banco depois, área por área. Para mexer só nas telas, basta a seção [Rodar as telas](#rodar-as-telas).
+
+## Requisitos
+
+- **Node.js 24** (LTS), a versão do CI.
+- **pnpm 11:**
+
+  ```bash
+  npm install -g pnpm
+  ```
+
+- **Docker Desktop**, para o banco local. Os testes do banco não precisam dele.
+
+Depois de clonar:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+pnpm install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Rodar as telas
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+pnpm dev
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Abra http://localhost:3000.
 
-## Learn More
+## Banco de dados
 
-To learn more about Next.js, take a look at the following resources:
+O banco de desenvolvimento roda no Docker, com a mesma imagem da implantação (`postgres:18`). Ele é descrito em `docker-compose.yml`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### Primeira vez
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+1. Com o Docker Desktop aberto, crie o `.env` a partir do exemplo. No PowerShell, use `Copy-Item .env.example .env`.
 
-## Deploy on Vercel
+   ```bash
+   cp .env.example .env
+   ```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+2. Suba o banco:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+   ```bash
+   pnpm db:subir
+   ```
+
+3. Aplique as migrações:
+
+   ```bash
+   pnpm db:migrar
+   ```
+
+O banco fica em `localhost:5432` (banco, usuário e senha `aloca`), já com as tabelas, as regras, os três turnos e a configuração. Para ver as tabelas e os dados no navegador:
+
+```bash
+pnpm db:estudio
+```
+
+### No dia a dia
+
+| Comando | O que faz |
+|---|---|
+| `pnpm db:subir` | Sobe o banco (os dados ficam guardados no volume do Docker) |
+| `pnpm db:descer` | Para o banco, sem apagar os dados |
+| `pnpm db:migrar` | Aplica as migrações novas, por exemplo depois de um `git pull` |
+| `pnpm db:estudio` | Abre o Drizzle Studio |
+
+### Mudar o banco
+
+O schema do Drizzle é a fonte de verdade. As tabelas ficam em `packages/banco/src/schema`, num arquivo por área.
+
+1. **Mude o schema** no arquivo da área.
+2. **Gere a migração:**
+
+   ```bash
+   pnpm db:gerar --name o_que_mudou
+   ```
+
+   Confira o SQL gerado na pasta nova de `packages/banco/drizzle`. Migração gerada não se edita à mão.
+3. **Aplique no banco local:**
+
+   ```bash
+   pnpm db:migrar
+   ```
+
+4. **Atualize o modelo:**
+   - na cópia `packages/banco/test/referencia/03-esquema.sql`;
+   - no `05-banco` do repositório da modelagem.
+
+   O teste de paridade reprova enquanto o banco e o modelo não baterem.
+5. **Rode os testes do banco** e faça o commit com a pasta da migração:
+
+   ```bash
+   pnpm test:banco
+   ```
+
+**Quando o Drizzle não descreve a mudança** (gatilho, função, visão ou restrição de exclusão), crie uma migração SQL vazia e escreva o SQL nela:
+
+```bash
+pnpm db:gerar:sql --name o_que_mudou
+```
+
+**Migração que já está na `main` não muda mais.** Para corrigir, crie outra migração.
+
+### Recomeçar do zero
+
+Apaga o banco local e os dados, e cria tudo de novo:
+
+```bash
+docker compose down -v
+```
+```bash
+pnpm db:subir
+```
+```bash
+pnpm db:migrar
+```
+
+É preciso fazer isso quando uma migração que você já aplicou foi refeita na branch, porque o `pnpm db:migrar` não desfaz a versão antiga.
+
+### Se der erro
+
+- **`pnpm db:subir` falha:** o Docker Desktop precisa estar aberto.
+- **Porta 5432 ocupada:** outro PostgreSQL está rodando na máquina. Pare esse outro ou troque a porta em `docker-compose.yml` e em `DATABASE_URL`, no `.env`.
+- **"Alteração em … sem usuário: informe app.usuario_id":** o gatilho de histórico exige o autor de cada gravação. Grave pelo `comAutor` (camada de acesso a dados, em construção) ou, num teste, use `criarAutor` e `definirAutor` de `packages/banco/test/apoio.ts`.
+
+## Testes
+
+| Comando | O que roda |
+|---|---|
+| `pnpm test` | Vitest em modo de observação: telas (jsdom) e banco (Node) |
+| `pnpm exec vitest run` | Os mesmos testes, uma vez |
+| `pnpm test:banco` | Só os testes do banco, inclusive a paridade com o modelo |
+| `pnpm db:conferir` | Coerência das migrações (`drizzle-kit check`) |
+| `pnpm exec playwright test` | Playwright. Por enquanto, a pasta `tests/` tem só o exemplo que vem com ele |
+
+Os testes do banco rodam no PGlite, um PostgreSQL 18 embutido, sem Docker. Eles criam bancos novos com as migrações reais.
+
+**No CI**, cada PR para a `main` roda:
+- o Playwright (`.github/workflows/playwright.yml`);
+- os testes do banco (`.github/workflows/banco.yml`):
+  - `pnpm db:conferir`;
+  - a conferência de que o schema não tem migração pendente;
+  - `pnpm test:banco`.
+
+## Onde está cada coisa
+
+| Pasta ou arquivo | Conteúdo |
+|---|---|
+| `app/` | Rotas e páginas do Next.js |
+| `components/` | Componentes das telas, com os dados de exemplo (`*-data.ts`) |
+| `packages/banco/` | Schema, migrações, relações e testes do banco. Detalhes em [`packages/banco/LEIA-ME.md`](packages/banco/LEIA-ME.md) |
+| `tests/` | Testes do Playwright |
+| `docker-compose.yml` | Banco de desenvolvimento |
+| `.env.example` | Variáveis de ambiente, com explicação |
