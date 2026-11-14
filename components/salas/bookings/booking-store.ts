@@ -42,11 +42,11 @@ export function avisoReservaAtual(): string | null {
   return estado.aviso
 }
 
-function proximoId(): string {
+function proximoNumero(): number {
   const numeros = estado.reservas
     .map((r) => Number(r.id.replace(/\D/g, "")))
     .filter((n) => !Number.isNaN(n))
-  return `r${Math.max(0, ...numeros) + 1}`
+  return Math.max(0, ...numeros) + 1
 }
 
 /**
@@ -55,7 +55,13 @@ function proximoId(): string {
  * poder ser cancelado sozinho.
  */
 export function criarReservas(propostas: Omit<Reserva, "id">[]): Reserva[] {
-  const criadas = propostas.map((proposta) => ({ ...proposta, id: proximoId() }))
+  /*
+   * O número começa uma vez só e sobe por proposta: a loja ainda não foi
+   * publicada, então recalcular por proposta daria o mesmo id a todas — e
+   * cancelar ou alterar uma pegaria a série inteira.
+   */
+  let numero = proximoNumero()
+  const criadas = propostas.map((proposta) => ({ ...proposta, id: `r${numero++}` }))
   publicar({
     ...estado,
     reservas: [...estado.reservas, ...criadas],
