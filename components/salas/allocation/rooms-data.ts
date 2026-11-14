@@ -26,6 +26,11 @@ export type Sala = {
   /** Data da última vistoria; null = nunca vistoriada. */
   vistoria: string | null
   indisponivel: { de: string; ate: string; motivo: string } | null
+  /**
+   * Nome do laboratório como o horário oficial o escreve. É o que permite ligar
+   * o texto do PDF à sala cadastrada; em sala convencional fica vazio.
+   */
+  lab: string | null
 }
 
 export const blocos: Record<string, string> = {
@@ -60,6 +65,7 @@ type SalaNova = {
   itens?: Record<string, boolean>
   vistoria?: string | null
   indisponivel?: { de: string; ate: string; motivo: string } | null
+  lab?: string | null
 }
 
 /**
@@ -84,6 +90,7 @@ function sala(codigo: string, cadeiras: number | null, extra: SalaNova): Sala {
     },
     vistoria: extra.vistoria === undefined ? "02/03/2026" : extra.vistoria,
     indisponivel: extra.indisponivel ?? null,
+    lab: extra.lab ?? null,
   }
 }
 
@@ -104,9 +111,9 @@ export const salas: Sala[] = [
   sala("BPRI-T-01", 35, { situacao: "Desativada" }),
   sala("BPRI-T-05", 50, {}),
   sala("BINF-T-02", 40, {}),
-  sala("BINF-1-02", 40, { tipo: "Laboratório" }),
-  sala("BINF-1-03", 30, { tipo: "Laboratório" }),
-  sala("BINF-1-04", 30, { tipo: "Laboratório" }),
+  sala("BINF-1-02", 40, { tipo: "Laboratório", lab: "LAB. 1-02 (40)" }),
+  sala("BINF-1-03", 30, { tipo: "Laboratório", lab: "LAB 1-03 (30)" }),
+  sala("BINF-1-04", 30, { tipo: "Laboratório", lab: "LAB. 1-04 (30)" }),
   sala("BINF-1-05", 40, {}),
   sala("BINF-1-07", 30, {}),
   sala("BQUI-1-08", null, { vistoria: null }),

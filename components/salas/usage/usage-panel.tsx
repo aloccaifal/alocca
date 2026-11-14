@@ -26,7 +26,7 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "cn";
 
-import { blocos, salas } from "../allocation/rooms-data";
+import { useBlocos, useSalas } from "../registry/registry-store";
 import { useTurmas } from "../classes/store";
 import { quantidadeDaTurma } from "../classes/detail-logic";
 import { useOcupacaoViva } from "../calendar/occupancy-sources";
@@ -83,6 +83,8 @@ function BarraUso({ valor }: { valor: number }) {
  * pequena demais. Vêm da mesma semana típica que a Agenda mostra.
  */
 export function UsagePanel() {
+  const salas = useSalas();
+  const blocos = useBlocos();
   const turmas = useTurmas();
   /* Assina as lojas de ocupação: o que uma delas escreve re-renderiza esta tela. */
   useOcupacaoViva();

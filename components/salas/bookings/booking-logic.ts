@@ -6,7 +6,7 @@
  * nunca promete uma faixa que a grade já mostrou tomada.
  */
 
-import { salasPorCodigo } from "../allocation/rooms-data"
+import { salaAtual } from "../registry/registry-store"
 import type { Turma, Turno } from "../classes/classes-data"
 import { PRIMEIRO_DIA_LETIVO, ULTIMO_DIA_LETIVO } from "../calendar/calendar-data"
 import {
@@ -113,7 +113,7 @@ export function conferirReserva(
   const avisos: AvisoConferencia[] = []
   const conferidas: ConferenciaData[] = []
 
-  const salaCad = salasPorCodigo.get(sala)
+  const salaCad = salaAtual(sala)
   if (!salaCad) {
     return {
       datas: [],

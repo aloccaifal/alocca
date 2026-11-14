@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "cn";
 
-import { blocos } from "../allocation/rooms-data";
+import { useBlocos } from "../registry/registry-store";
 import { dias, horariosPorTurno } from "../classes/detail-data";
 import { turnos, type Turno } from "../classes/classes-data";
 import { useTurmas } from "../classes/store";
@@ -108,6 +108,7 @@ export function SchedulePanel({
   turnoInicial?: string;
 }) {
   const turmas = useTurmas();
+  const blocos = useBlocos();
   /* A grade é recalculada quando alguém escreve em qualquer loja que ela lê. */
   useOcupacaoViva();
   const [modo, setModo] = useState<Modo>("dia");

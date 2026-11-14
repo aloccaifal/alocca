@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "cn";
 
-import { blocos } from "../allocation/rooms-data";
+import { useBlocos } from "../registry/registry-store";
 import { cursos, ordemTurno, type Turno } from "../classes/classes-data";
 import { useTurmas } from "../classes/store";
 import { explicacoesSalas } from "../calendar/calendar-data";
@@ -73,6 +73,7 @@ function AcaoIndisponivel({
  */
 export function RoomMapPanel() {
   const turmas = useTurmas();
+  const blocos = useBlocos();
   const [bloco, setBloco] = useState("");
   const [curso, setCurso] = useState("");
   const [turno, setTurno] = useState("");
@@ -106,7 +107,7 @@ export function RoomMapPanel() {
       saida.push({ tipo: "sala", chave: linha.sala.codigo, linha });
     }
     return saida;
-  }, [visiveis, bloco]);
+  }, [visiveis, bloco, blocos]);
 
   return (
     <TooltipProvider delayDuration={200}>
