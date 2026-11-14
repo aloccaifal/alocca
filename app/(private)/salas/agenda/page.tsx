@@ -4,6 +4,7 @@ import { InfoNote } from "@/components/salas/info-note"
 import { SchedulePanel } from "@/components/salas/agenda/agenda-panel"
 import { descricaoAgenda } from "@/components/salas/agenda/agenda-data"
 import { explicacoesSalas } from "@/components/salas/calendar/calendar-data"
+import { isDataIso } from "@/components/salas/calendar/calendar-logic"
 import { turnos, type Turno } from "@/components/salas/classes/classes-data"
 
 export const metadata: Metadata = {
@@ -21,6 +22,8 @@ export default async function AcademicCalendarPage({
 }) {
   const { data, turno } = await searchParams
   const turnoValido = turnos.find((t) => t === turno) as Turno | undefined
+  /* `?data=` chega de fora: só entra data que existe no calendário. */
+  const dataValida = typeof data === "string" && isDataIso(data) ? data : undefined
 
   return (
     <div className="flex flex-1 flex-col gap-5 px-7 py-6">
@@ -37,7 +40,7 @@ export default async function AcademicCalendarPage({
       </div>
 
       <SchedulePanel
-        dataInicial={typeof data === "string" ? data : undefined}
+        dataInicial={dataValida}
         turnoInicial={turnoValido}
       />
     </div>

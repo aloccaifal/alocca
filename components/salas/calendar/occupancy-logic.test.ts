@@ -6,6 +6,7 @@ import { encaixarAula, resetarEncaixes } from "../fits/fits-store"
 import { resetarUsos } from "../uses/uses-store"
 import {
   desfazerExcecao,
+  registrarExcecao,
   registrarRemanejamento,
   registrarTrocaPontual,
   resetarEventualidades,
@@ -14,6 +15,8 @@ import { ocupacaoDaSala, reservavelNaCelula, salasLivresEm } from "./occupancy-l
 
 /** 15/04/2026 é quarta-feira, dentro do semestre e sem ser feriado. */
 const QUARTA = "2026-04-15"
+/** 16/04/2026 é a quinta da mesma semana. */
+const QUINTA = "2026-04-16"
 
 const celula = (codigo: string, periodo: number, turno = "Manhã" as const) =>
   ocupacaoDaSala(codigo, turno, QUARTA, turmas)[periodo - 1]
@@ -123,13 +126,86 @@ describe("ocupação de uma sala num dia", () => {
     ).toMatchObject({ tipo: "aula", turma: "912C" })
   })
 
-  it("shows the class that got a room in Encaixes", () => {
+  it("shows the class that got a room in Encaixes, only on its own day", () => {
     const aula = aulasSemSala[0]
+    expect(aula.dia).toBe("Quinta")
     encaixarAula(aula, "BPRI-1-11")
-    const grade = ocupacaoDaSala("BPRI-1-11", aula.turno, QUARTA, turmas)
-    const ocupada = grade.filter((c) => aula.faixas.includes(c.periodo))
+    const naQuinta = ocupacaoDaSala("BPRI-1-11", aula.turno, QUINTA, turmas)
+    const ocupada = naQuinta.filter((c) => aula.faixas.includes(c.periodo))
     expect(ocupada.every((c) => c.tipo === "aula")).toBe(true)
     expect(ocupada[0].detalhe).toContain("encaixe")
+
+    /* Na quarta a mesma sala não tem a aula: ela é na quinta. */
+    const naQuarta = ocupacaoDaSala("BPRI-1-11", aula.turno, QUARTA, turmas)
+    expect(
+      naQuarta.filter((c) => aula.faixas.includes(c.periodo)).every((c) => c.tipo !== "aula"),
+    ).toBe(true)
+  })
+
+  it("keeps the exception on the class it is about, not on the whole block", () => {
+    registrarExcecao({
+      data: QUARTA,
+      turma: "912C",
+      turno: "Manhã",
+      tipo: "Turma fora numa data",
+      faixas: [],
+      aTurnoTodo: true,
+      motivo: "Aula campo",
+    })
+    /* A sala sem turma continua livre: não havia aula dela para desmentir. */
+    expect(celula("BPRI-1-11", 1).tipo).toBe("livre")
+    /* A faixa da 912C, essa sim, diz o que aconteceu. */
+    expect(celula("BPRI-1-24", 1).turma).toBe("912C")
+  })
+
+  it("keeps the room in works out even on a day without class", () => {
+    /* 11/04/2026 é sábado, dentro da janela de pintura da BELE-1-02. */
+    const grade = ocupacaoDaSala("BELE-1-02", "Manhã", "2026-04-11", turmas)
+    expect(grade.every((c) => c.tipo === "indisponivel")).toBe(true)
+    expect(reservavelNaCelula(grade[0])).toBe(false)
+  })
+
+  it("lets a moved class into the slot the room's own class left empty", () => {
+    registrarTrocaPontual({
+      turma: "912C",
+      disciplina: "Biologia",
+      data: QUARTA,
+      turno: "Manhã",
+      faixas: [1],
+      de: "BPRI-1-24",
+      para: "BPRI-1-11",
+      motivo: "Projetor",
+    })
+    expect(celula("BPRI-1-24", 1).tipo).toBe("fora")
+    registrarRemanejamento({
+      turma: "912C",
+      disciplina: "Física",
+      data: QUARTA,
+      turno: "Manhã",
+      faixa: 3,
+      sala: "BPRI-1-24",
+      dataDestino: QUARTA,
+      turnoDestino: "Manhã",
+      faixaDestino: 1,
+      salaDestino: "BPRI-1-24",
+      motivo: "Sala trocada",
+    })
+    expect(celula("BPRI-1-24", 1)).toMatchObject({ tipo: "aula", turma: "912C" })
+  })
+
+  it("opens the slot of a class that will not happen to a reservation", () => {
+    registrarExcecao({
+      data: QUARTA,
+      turma: "912C",
+      turno: "Manhã",
+      tipo: "Aula que não vai ocorrer",
+      faixas: [1],
+      aTurnoTodo: false,
+      motivo: "Feriado antecipado",
+    })
+    const aula = celula("BPRI-1-24", 1)
+    expect(aula.tipo).toBe("excecao")
+    expect(reservavelNaCelula(aula)).toBe(true)
   })
 })
 

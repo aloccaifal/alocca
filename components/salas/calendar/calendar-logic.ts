@@ -38,13 +38,33 @@ function paraData(iso: string) {
   return new Date(`${iso}T12:00:00`)
 }
 
+/**
+ * Devolve a data local no formato do sistema. Aqui não cabe `toISOString`:
+ * ele converte para UTC, e em fuso fora de ±12 horas o dia voltaria errado —
+ * o parse é local (meia-noite do meio-dia), a saída tem de ser local também.
+ */
 function paraIso(d: Date) {
-  return d.toISOString().slice(0, 10)
+  const mes = `${d.getMonth() + 1}`.padStart(2, "0")
+  const dia = `${d.getDate()}`.padStart(2, "0")
+  return `${d.getFullYear()}-${mes}-${dia}`
 }
 
 /** 0 = segunda … 4 = sexta, 5 = sábado, 6 = domingo. */
 export function indiceDoDia(iso: string): number {
   return (paraData(iso).getDay() + 6) % 7
+}
+
+/**
+ * Data ISO de verdade (`2026-04-15`), para o que chega de fora por endereço.
+ * `2026-02-30` e `2026-13-01` não passam: a data tem de existir no calendário.
+ */
+export function isDataIso(iso: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false
+  const [ano, mes, dia] = iso.split("-").map(Number)
+  const d = new Date(Date.UTC(ano, mes - 1, dia))
+  return (
+    d.getUTCFullYear() === ano && d.getUTCMonth() === mes - 1 && d.getUTCDate() === dia
+  )
 }
 
 export function diaLetivo(iso: string): boolean {

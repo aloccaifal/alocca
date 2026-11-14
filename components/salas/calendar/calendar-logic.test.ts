@@ -11,6 +11,7 @@ import {
   rotuloData,
   rotuloDataCurta,
   rotuloDataLonga,
+  isDataIso,
   segundaDaSemana,
   somarDias,
 } from "./calendar-logic"
@@ -60,5 +61,21 @@ describe("datas do calendário", () => {
 
   it("adds days across the month", () => {
     expect(somarDias("2026-04-30", 1)).toBe("2026-05-01")
+  })
+
+  it("accepts only a date that exists", () => {
+    expect(isDataIso("2026-04-15")).toBe(true)
+    expect(isDataIso("2026-02-30")).toBe(false)
+    expect(isDataIso("2026-13-01")).toBe(false)
+    expect(isDataIso("15/04/2026")).toBe(false)
+    expect(isDataIso("banana")).toBe(false)
+  })
+
+  it("keeps the local date, not the UTC one", () => {
+    /* Uma semana depois da quarta é a quarta seguinte, em qualquer fuso. */
+    expect(somarDias("2026-04-15", 7)).toBe("2026-04-22")
+    expect(indiceDoDia(somarDias("2026-04-15", 7))).toBe(indiceDoDia("2026-04-15"))
+    /* Domingo pertence à semana da segunda que passou. */
+    expect(segundaDaSemana("2026-04-19")).toBe("2026-04-13")
   })
 })

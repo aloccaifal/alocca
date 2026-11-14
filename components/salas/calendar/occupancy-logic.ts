@@ -53,6 +53,8 @@ export type CelulaOcupacao = {
   detalhe: string | null
   /** Código da turma da aula; null quando a célula não é de turma. */
   turma: string | null
+  /** Disciplina da aula nesta faixa; é o que diz quantos alunos sentam aqui. */
+  disciplina: string | null
   reservaId: string | null
   /** Exceção, troca ou remanejamento que explica a célula. */
   eventualidadeId: string | null
@@ -65,6 +67,7 @@ function celula(periodo: number): CelulaOcupacao {
     texto: "Livre",
     detalhe: null,
     turma: null,
+    disciplina: null,
     reservaId: null,
     eventualidadeId: null,
   }
@@ -91,6 +94,8 @@ export function ocupacaoDaSala(
   const celulas = horariosPorTurno[turno].map((a) => celula(a.periodo))
   const dia = nomeDoDia(data)
   const semAula = diaSemAulaNa(data)
+  const sala = salasPorCodigo.get(codigo)
+  const janela = sala?.indisponivel
 
   const aplicarReservas = () => {
     for (const reserva of reservasAtivasEm(codigo, data)) {
@@ -102,9 +107,28 @@ export function ocupacaoDaSala(
         c.texto = reserva.finalidade
         c.detalhe = reserva.responsavel
         c.turma = null
+        c.disciplina = null
         c.reservaId = reserva.id
         c.eventualidadeId = null
       }
+    }
+  }
+
+  /*
+   * Sala em obra não se oferece em dia nenhum — nem no fim de semana nem no
+   * feriado, em que a faixa estaria livre. Por isso ela vale também antes dos
+   * dois retornos antecipados abaixo.
+   */
+  const aplicarIndisponibilidade = () => {
+    if (!janela || data < isoDeDataBr(janela.de) || data > isoDeDataBr(janela.ate)) return
+    for (const c of celulas) {
+      c.tipo = "indisponivel"
+      c.texto = "Sala indisponível"
+      c.detalhe = janela.motivo
+      c.turma = null
+      c.disciplina = null
+      c.reservaId = null
+      c.eventualidadeId = null
     }
   }
 
@@ -113,6 +137,7 @@ export function ocupacaoDaSala(
       c.tipo = "sem-aula"
       c.texto = "Sem aula neste dia"
     }
+    aplicarIndisponibilidade()
     aplicarReservas()
     return celulas
   }
@@ -122,6 +147,7 @@ export function ocupacaoDaSala(
       c.tipo = "sem-aula"
       c.texto = semAula.motivo
     }
+    aplicarIndisponibilidade()
     aplicarReservas()
     return celulas
   }
@@ -148,6 +174,7 @@ export function ocupacaoDaSala(
         c.texto = turma.codigo
         c.detalhe = aula.disciplina
         c.turma = turma.codigo
+        c.disciplina = aula.disciplina
       } else if (naSalaDaTurma && c.tipo !== "aula") {
         // A faixa é da turma mas a aula acontece em outro lugar: a sala fica
         // livre, e é isso que a célula diz.
@@ -159,11 +186,13 @@ export function ocupacaoDaSala(
           c.texto = "Turma em laboratório"
           c.detalhe = aula.disciplina
           c.turma = turma.codigo
+          c.disciplina = aula.disciplina
         } else if (aula.tipo === "fora") {
           c.tipo = "fora"
           c.texto = aula.disciplina
           c.detalhe = "Turma fora da sala"
           c.turma = turma.codigo
+          c.disciplina = aula.disciplina
         }
       }
     }
@@ -171,7 +200,7 @@ export function ocupacaoDaSala(
 
   // ─── encaixes dados nesta sessão e no semestre ────────────────────────────
   for (const aula of aulasParaEncaixe(turmas, salasDadasAtuais())) {
-    if (aula.sala !== codigo || aula.turno !== turno) continue
+    if (aula.sala !== codigo || aula.turno !== turno || aula.dia !== dia) continue
     for (const periodo of aula.faixas) {
       const c = celulas[periodo - 1]
       if (!c) continue
@@ -179,6 +208,7 @@ export function ocupacaoDaSala(
       c.texto = aula.turma ?? aula.nome ?? aula.disciplina
       c.detalhe = `${aula.disciplina} · encaixe`
       c.turma = aula.turma
+      c.disciplina = aula.disciplina
     }
   }
 
@@ -196,7 +226,12 @@ export function ocupacaoDaSala(
         : excecao.faixas
       for (const periodo of faixas) {
         const c = celulas[periodo - 1]
-        if (!c) continue
+        /*
+         * A exceção é de uma turma só. Ela só desmente a faixa em que aquela
+         * turma aula: o uso fixo, o encaixe de outra aula e a faixa de outra
+         * turma continuam como estavam.
+         */
+        if (!c || c.turma !== turma.codigo) continue
         c.tipo = "excecao"
         c.texto = excecao.motivo
         c.detalhe = `${turma.codigo} · ${excecao.tipo}`
@@ -217,11 +252,12 @@ export function ocupacaoDaSala(
         c.texto = `Aula na ${troca.para}`
         c.detalhe = `${troca.turma} · troca nesta data`
         c.eventualidadeId = troca.id
-      } else if (troca.para === codigo && (c.tipo === "livre" || c.tipo === "vaga")) {
+      } else if (troca.para === codigo && aceitaAulaNaFaixa(c)) {
         c.tipo = "aula"
         c.texto = troca.turma
         c.detalhe = `${troca.disciplina} · troca nesta data`
         c.turma = troca.turma
+        c.disciplina = troca.disciplina
         c.eventualidadeId = troca.id
       }
     }
@@ -244,43 +280,45 @@ export function ocupacaoDaSala(
       rem.turnoDestino === turno
     ) {
       const c = celulas[rem.faixaDestino - 1]
-      if (c && (c.tipo === "livre" || c.tipo === "vaga")) {
+      if (c && aceitaAulaNaFaixa(c)) {
         c.tipo = "aula"
         c.texto = rem.turma
         c.detalhe = `${rem.disciplina} · remanejada`
         c.turma = rem.turma
+        c.disciplina = rem.disciplina
         c.eventualidadeId = rem.id
       }
     }
   }
 
   // ─── sala indisponível na data: vale sobre o que estivesse na faixa ───────
-  const sala = salasPorCodigo.get(codigo)
-  const janela = sala?.indisponivel
-  if (janela && data >= isoDeDataBr(janela.de) && data <= isoDeDataBr(janela.ate)) {
-    for (const c of celulas) {
-      c.tipo = "indisponivel"
-      c.texto = "Sala indisponível"
-      c.detalhe = janela.motivo
-      c.turma = null
-      c.eventualidadeId = null
-    }
-  }
+  aplicarIndisponibilidade()
 
   aplicarReservas()
   return celulas
 }
 
 /**
- * Faixa que aceita reserva: livre, vaga, ou do turno sem aula. A faixa em que a
- * turma está fora também — a sala está vazia, e é para isso que ela serve.
+ * Faixa que recebe uma aula trazida de outra data ou de outra sala: a sala tem
+ * de estar fisicamente vazia. Livre, aula vaga e "a turma da sala está fora"
+ * são vazias; o resto já tem dono.
+ */
+function aceitaAulaNaFaixa(c: CelulaOcupacao): boolean {
+  return c.tipo === "livre" || c.tipo === "vaga" || c.tipo === "fora"
+}
+
+/**
+ * Faixa que aceita reserva: a sala tem de estar vazia, e é o tipo da célula que
+ * diz isso — não de onde ela veio. A faixa em que a turma está fora, a que a
+ * aula não vai ocorrer e a do dia sem aula estão todas vazias; a faixa que a
+ * troca ou o remanejamento trouxe uma aula (`aula`) está tomada.
  */
 export function reservavelNaCelula(c: CelulaOcupacao): boolean {
-  if (c.eventualidadeId) return false
   return (
     c.tipo === "livre" ||
     c.tipo === "vaga" ||
     c.tipo === "fora" ||
+    c.tipo === "excecao" ||
     c.tipo === "sem-aula"
   )
 }
