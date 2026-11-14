@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { turmas } from "../classes/classes-data"
 import {
+  alunosDaCelula,
   linhasDoMapa,
   observacaoDaCelula,
   textoCelulaMapa,
@@ -72,12 +73,35 @@ describe("mapa de salas", () => {
     expect(turmasSemSala({ turno: "Tarde" }, turmas)).toEqual([])
   })
 
+  it("keeps every class that shares the room in the turn", () => {
+    /* Duas turmas de manhã na mesma sala: o mapa mostra as duas, não a primeira. */
+    const duas = turmas.map((t) => (t.codigo === "412C" ? { ...t, sala: "BPRI-1-24" } : t))
+    const l = linhasDoMapa({ turmas: duas }).find((x) => x.sala.codigo === "BPRI-1-24")!
+    expect(l.celulas.Manhã.turmas.map((t) => t.codigo)).toEqual(["912C", "412C"])
+    expect(textoCelulaMapa(l.celulas.Manhã, l.sala)).toContain("412C")
+  })
+
+  it("counts the students of every class in the room, and says when it does not fit", () => {
+    const duas = turmas.map((t) => (t.codigo === "412C" ? { ...t, sala: "BPRI-1-24" } : t))
+    const l = linhasDoMapa({ turmas: duas }).find((x) => x.sala.codigo === "BPRI-1-24")!
+    expect(alunosDaCelula(l.celulas.Manhã)).toBe(
+      l.celulas.Manhã.turmas.reduce((s, t) => s + (t.alunos ?? 0), 0),
+    )
+    expect(observacaoDaCelula(l.celulas.Manhã, l.sala)).toBe("Acima da capacidade")
+
+    /* O curso de qualquer uma das duas traz a sala para o filtro. */
+    const curso = turmas.find((t) => t.codigo === "412C")!.curso
+    expect(
+      linhasDoMapa({ curso, turmas: duas }).some((x) => x.sala.codigo === "BPRI-1-24"),
+    ).toBe(true)
+  })
+
   it("keeps a room whose course matches the filter, even in another turn", () => {
     const letras = linhasDoMapa({ curso: "Letras", turmas })
     expect(letras.length).toBeGreaterThan(0)
     expect(
       letras.every((l) =>
-        ["Manhã", "Tarde", "Noite"].some((t) => l.celulas[t as "Manhã"].curso === "Letras"),
+        ["Manhã", "Tarde", "Noite"].some((t) => l.celulas[t as "Manhã"].cursos.includes("Letras")),
       ),
     ).toBe(true)
   })

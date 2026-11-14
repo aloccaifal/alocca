@@ -11,13 +11,29 @@ import { useExcecoes, useRemanejamentos, useTrocas } from "./eventuality-store"
  * desenha a grade assina aqui — é o que faz a tela recalcular quando alguém
  * escreve em qualquer uma delas, em vez de mostrar a grade de quando a página
  * abriu.
+ *
+ * Devolve a assinatura do que está nas lojas. Quem guarda resultado em `useMemo`
+ * põe a assinatura nas dependências: sem ela, o React re-renderiza mas o memo
+ * continua com o cálculo de antes da escrita.
  */
-export function useOcupacaoViva(): void {
-  useUsosFixos()
-  useDestinacoes()
-  useSalasDadas()
-  useExcecoes()
-  useTrocas()
-  useRemanejamentos()
-  useReservas()
+export function useOcupacaoViva(): string {
+  const usos = useUsosFixos()
+  const destinacoes = useDestinacoes()
+  const salasDadas = useSalasDadas()
+  const excecoes = useExcecoes()
+  const trocas = useTrocas()
+  const remanejamentos = useRemanejamentos()
+  const reservas = useReservas()
+
+  return [
+    usos.map((u) => `${u.sala}/${u.turno}`).join(","),
+    destinacoes.map((d) => `${d.sala}/${d.turno}`).join(","),
+    Object.entries(salasDadas)
+      .map(([aula, sala]) => `${aula}=${sala}`)
+      .join(","),
+    excecoes.map((e) => e.id).join(","),
+    trocas.map((t) => `${t.id}${t.desfeita ? "!" : ""}`).join(","),
+    remanejamentos.map((r) => `${r.id}${r.desfeita ? "!" : ""}`).join(","),
+    reservas.map((r) => `${r.id}${r.situacao}`).join(","),
+  ].join("|")
 }

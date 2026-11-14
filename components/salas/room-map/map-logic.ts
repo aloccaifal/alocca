@@ -13,14 +13,15 @@ import { quantidadeDaTurma } from "../classes/detail-logic"
 import { destinacaoDaSala, usoFixoDaSala } from "../uses/uses-store"
 
 export type CelulaMapa = {
-  /** Turma que tem a sala como referência naquele turno. */
-  turma: Turma | null
+  /** Turmas que têm a sala como referência naquele turno. Mais de uma é
+   *  possível: a sala se dá a uma turma por vez e duas podem acabar nela. */
+  turmas: Turma[]
   /** Atividade de uso fixo do turno. */
   usoFixo: string | null
   /** Curso a que a sala foi destinada no turno. */
   destinacao: string | null
-  /** O curso que a célula representa: o da turma, ou o da destinação. */
-  curso: string | null
+  /** Cursos que a célula representa: os das turmas e o da destinação. */
+  cursos: string[]
 }
 
 export type LinhaMapa = {
@@ -29,14 +30,19 @@ export type LinhaMapa = {
 }
 
 function celulaDaSala(sala: Sala, turno: Turno, turmas: Turma[]): CelulaMapa {
-  const turma = turmas.find((t) => t.sala === sala.codigo && t.turno === turno) ?? null
+  const naSala = turmas.filter((t) => t.sala === sala.codigo && t.turno === turno)
   const uso = usoFixoDaSala(sala.codigo, turno)
   const destinacao = destinacaoDaSala(sala.codigo, turno)
   return {
-    turma,
+    turmas: naSala,
     usoFixo: uso?.atividade ?? null,
     destinacao: destinacao?.curso ?? null,
-    curso: turma?.curso ?? destinacao?.curso ?? null,
+    cursos: [
+      ...new Set([
+        ...naSala.map((t) => t.curso),
+        ...(destinacao ? [destinacao.curso] : []),
+      ]),
+    ],
   }
 }
 
@@ -61,13 +67,22 @@ export function linhasDoMapa({
     .filter(
       (linha) =>
         !curso ||
-        ordemTurno.some((turno) => linha.celulas[turno].curso === curso),
+        ordemTurno.some((turno) => linha.celulas[turno].cursos.includes(curso)),
     )
 }
 
-/** O que se lê na célula: a turma, o uso, o curso destinado, ou nada. */
+/** Alunos que a célula senta: a soma das turmas que estão na sala. */
+export function alunosDaCelula(celula: CelulaMapa): number | null {
+  const quantidades = celula.turmas
+    .map((t) => quantidadeDaTurma(t))
+    .filter((n): n is number => n != null)
+  if (!quantidades.length) return null
+  return quantidades.reduce((total, n) => total + n, 0)
+}
+
+/** O que se lê na célula: as turmas, o uso, o curso destinado, ou nada. */
 export function textoCelulaMapa(celula: CelulaMapa, sala: Sala): string {
-  if (celula.turma) return celula.turma.codigo
+  if (celula.turmas.length) return celula.turmas.map((t) => t.codigo).join(", ")
   if (celula.usoFixo) return celula.usoFixo
   if (celula.destinacao) return celula.destinacao
   if (sala.tipo === "Laboratório") return "laboratório"
@@ -75,15 +90,12 @@ export function textoCelulaMapa(celula: CelulaMapa, sala: Sala): string {
 }
 
 /** O aviso miúdo da coluna Observação, no mapa de um turno só. */
-export function observacaoDaCelula(
-  celula: CelulaMapa,
-  sala: Sala,
-): string {
-  const alunos = celula.turma ? quantidadeDaTurma(celula.turma) : null
+export function observacaoDaCelula(celula: CelulaMapa, sala: Sala): string {
+  const alunos = alunosDaCelula(celula)
   if (celula.usoFixo) return "Uso fixo"
   if (sala.tipo === "Laboratório") return "Laboratório (horário oficial)"
-  if (celula.destinacao && !celula.turma) return "Destinada ao curso"
-  if (celula.turma && sala.cadeiras != null && alunos != null && alunos > sala.cadeiras)
+  if (celula.destinacao && !celula.turmas.length) return "Destinada ao curso"
+  if (celula.turmas.length && sala.cadeiras != null && alunos != null && alunos > sala.cadeiras)
     return "Acima da capacidade"
   return ""
 }

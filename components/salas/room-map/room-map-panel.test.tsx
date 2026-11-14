@@ -38,6 +38,19 @@ describe("RoomMapPanel", () => {
     expect(codigos.every((c) => c?.startsWith("BQUI"))).toBe(true)
   })
 
+  it("goes back to every turn when the neutral option is chosen", () => {
+    render(<RoomMapPanel />)
+    fireEvent.click(screen.getByRole("button", { name: "Noite" }))
+    fireEvent.click(screen.getByRole("button", { name: "Todos" }))
+    expect(screen.getAllByText("Turmas sem sala de referência").length).toBe(1)
+    expect(
+      (screen.getByRole("button", { name: "Todos" }) as HTMLButtonElement).getAttribute(
+        "aria-pressed",
+      ),
+    ).toBe("true")
+    expect(screen.getByRole("columnheader", { name: "Manhã" })).toBeTruthy()
+  })
+
   it("keeps the actions that need a service focusable and aria-disabled", () => {
     render(<RoomMapPanel />)
     for (const nome of [

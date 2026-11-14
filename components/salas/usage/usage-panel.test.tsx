@@ -1,9 +1,14 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 
+import { turmas } from "../classes/classes-data"
+import { registrarUsoFixo, resetarUsos } from "../uses/uses-store"
 import { UsagePanel } from "./usage-panel"
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  resetarUsos()
+})
 
 const codigosDaTabela = () =>
   [...document.querySelectorAll("tbody tr td:first-child b")].map((b) => b.textContent)
@@ -14,10 +19,22 @@ const cartaoDe = (rotulo: string) =>
 describe("UsagePanel", () => {
   it("shows the four numbers of the semester", () => {
     render(<UsagePanel />)
-    expect(cartaoDe("taxa de uso média")).toContain("25%")
+    expect(cartaoDe("taxa de uso média")).toContain("27%")
     expect(cartaoDe("aproveitamento da capacidade")).toContain("87%")
     expect(cartaoDe("turmas acima da capacidade")).toContain("1")
     expect(cartaoDe("turmas com sobra de cadeiras")).toContain("1")
+  })
+
+  it("recounts while the screen is open, when another screen writes", () => {
+    render(<UsagePanel />)
+    const antes = cartaoDe("taxa de uso média")
+    act(() =>
+      registrarUsoFixo(
+        { sala: "BPRI-1-11", turno: "Manhã", atividade: "Monitoria de cálculo" },
+        turmas,
+      ),
+    )
+    expect(cartaoDe("taxa de uso média")).not.toBe(antes)
   })
 
   it("separates the labs from the conventional rooms", () => {

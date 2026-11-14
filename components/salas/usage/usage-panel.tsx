@@ -84,6 +84,7 @@ function BarraUso({ valor }: { valor: number }) {
  */
 export function UsagePanel() {
   const turmas = useTurmas();
+  /* Assina as lojas de ocupação: o que uma delas escreve re-renderiza esta tela. */
   useOcupacaoViva();
   const [tipo, setTipo] = useState<TipoSala>("Sala convencional");
   const [bloco, setBloco] = useState("");
@@ -91,16 +92,16 @@ export function UsagePanel() {
   const [porPagina, setPorPagina] = useState(tamanhosPagina[0]);
   const [pagina, setPagina] = useState(1);
 
-  const linhas = useMemo(
-    () =>
-      salas
-        .filter(
-          (s) =>
-            s.situacao === "Ativa" && s.tipo === tipo && (!bloco || s.bloco === bloco),
-        )
-        .map((sala) => ({ sala, ind: indicadoresDaSala(sala, SEMANA_DE_REFERENCIA, turmas) })),
-    [tipo, bloco, turmas],
-  );
+  /*
+   * Calculado a cada render, não memoizado: os indicadores vêm das lojas de
+   * ocupação, que o cálculo lê por fora do closure. Memoizar deixaria a tela com
+   * o número de antes de alguém reservar, encaixar ou dar uso fixo a uma sala.
+   */
+  const linhas = salas
+    .filter(
+      (s) => s.situacao === "Ativa" && s.tipo === tipo && (!bloco || s.bloco === bloco),
+    )
+    .map((sala) => ({ sala, ind: indicadoresDaSala(sala, SEMANA_DE_REFERENCIA, turmas) }));
 
   const ordenadas = useMemo(() => {
     if (!ordem) return linhas;

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest"
 
 import { turmas } from "../classes/classes-data"
 import { salas } from "../allocation/rooms-data"
+import { segundaDaSemana, somarDias } from "../calendar/calendar-logic"
+import { ocupacaoDaSala } from "../calendar/occupancy-logic"
 import {
   LIMITE_SOBRA,
   SEMANA_DE_REFERENCIA,
@@ -19,8 +21,8 @@ describe("indicadores por sala", () => {
   it("counts the week of a room over the three turns", () => {
     const ind = indicadoresDaSala(sala("BPRI-1-04"), SEMANA_DE_REFERENCIA, turmas)
     expect(ind.total).toBe(90)
-    expect(ind.comUso).toBe(36)
-    expect(ind.uso).toBeCloseTo(0.4, 2)
+    expect(ind.comUso).toBe(38)
+    expect(ind.uso).toBeCloseTo(0.42, 2)
     expect(ind.aproveitamento).toBeCloseTo(1, 2)
   })
 
@@ -34,6 +36,41 @@ describe("indicadores por sala", () => {
   it("counts the fixed use of a room as used time", () => {
     const ind = indicadoresDaSala(sala("BPRI-1-21"), SEMANA_DE_REFERENCIA, turmas)
     expect(ind.comUso).toBeGreaterThan(0)
+  })
+
+  it("counts a reserved slot as used time, the way the (i) says", () => {
+    /* A definição é a mesma do texto: aula, uso fixo ou reserva. */
+    const segunda = segundaDaSemana(SEMANA_DE_REFERENCIA)
+    let esperado = 0
+    for (const turno of ["Manhã", "Tarde", "Noite"] as const) {
+      for (const deslocado of [0, 1, 2, 3, 4]) {
+        for (const c of ocupacaoDaSala(
+          "BPRI-1-07",
+          turno,
+          somarDias(segunda, deslocado),
+          turmas,
+        )) {
+          if (["aula", "fixo", "reserva"].includes(c.tipo)) esperado += 1
+        }
+      }
+    }
+    expect(indicadoresDaSala(sala("BPRI-1-07"), SEMANA_DE_REFERENCIA, turmas).comUso).toBe(
+      esperado,
+    )
+    expect(esperado).toBeGreaterThan(0)
+  })
+
+  it("sits the discipline of the slot, not the biggest class of the turma", () => {
+    /* 912C tem 40 alunos; uma disciplina dela tem 24 — a sala senta 40. */
+    const comDisciplina = indicadoresDaSala(sala("BPRI-1-24"), SEMANA_DE_REFERENCIA, [
+      {
+        ...turmas.find((t) => t.codigo === "912C")!,
+        qtdDisciplina: { Biologia: 24 },
+      },
+      ...turmas.filter((t) => t.codigo !== "912C"),
+    ])
+    const semDisciplina = indicadoresDaSala(sala("BPRI-1-24"), SEMANA_DE_REFERENCIA, turmas)
+    expect(comDisciplina.aproveitamento!).toBeLessThan(semDisciplina.aproveitamento!)
   })
 })
 

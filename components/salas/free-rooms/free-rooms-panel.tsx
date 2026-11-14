@@ -80,6 +80,7 @@ export function FreeRoomsPanel({
   turnoInicial?: string
 }) {
   const turmas = useTurmas();
+  /* Assina as lojas de ocupação: o que uma delas escreve re-renderiza esta tela. */
   useOcupacaoViva();
   const [data, setData] = useState(dataInicial ?? "2026-04-15");
   const [turno, setTurno] = useState<Turno>((turnoInicial as Turno) ?? "Manhã");
@@ -93,17 +94,18 @@ export function FreeRoomsPanel({
   const semAula = diaSemAulaNa(data);
   const cadeiras = participantes ? Number(participantes) : null;
 
-  const resultado = useMemo(
-    () =>
-      salasLivresEm({
-        data,
-        turno,
-        faixas,
-        turmas,
-        filtro: { cadeiras, bloco, tipo: "", itens },
-      }),
-    [data, turno, faixas, turmas, cadeiras, bloco, itens],
-  );
+  /*
+   * Calculado a cada render, não memoizado: a resposta depende das lojas de
+   * ocupação, que a tela lê por fora do closure. Memoizar aqui é o que deixaria
+   * a lista velha quando alguém reservasse ou encaixasse uma sala.
+   */
+  const resultado = salasLivresEm({
+    data,
+    turno,
+    faixas,
+    turmas,
+    filtro: { cadeiras, bloco, tipo: "", itens },
+  });
 
   /* A que comporta o pedido vem primeiro; entre as que comportam, a menor que serve. */
   const ordenadas = useMemo(

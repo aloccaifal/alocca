@@ -9,7 +9,7 @@
 
 import { salas, type Sala } from "../allocation/rooms-data"
 import { ordemTurno, type Turma } from "../classes/classes-data"
-import { quantidadeDaTurma } from "../classes/detail-logic"
+import { quantidadeDaDisciplina, quantidadeDaTurma } from "../classes/detail-logic"
 import { ocupacaoDaSala } from "../calendar/occupancy-logic"
 import { DATA_HOJE } from "../calendar/calendar-data"
 import { nomeDoDia, segundaDaSemana, somarDias } from "../calendar/calendar-logic"
@@ -45,11 +45,21 @@ export function indicadoresDaSala(
       const dia = somarDias(segunda, deslocado)
       for (const celula of ocupacaoDaSala(sala.codigo, turno, dia, turmas)) {
         total += 1
-        if (celula.tipo !== "aula" && celula.tipo !== "fixo") continue
+        /* Uso é faixa com gente na sala: aula, uso fixo ou reserva. */
+        if (celula.tipo !== "aula" && celula.tipo !== "fixo" && celula.tipo !== "reserva")
+          continue
         comUso += 1
         if (celula.tipo === "aula" && sala.cadeiras && celula.turma) {
           const turma = turmas.find((t) => t.codigo === celula.turma)
-          const alunos = turma ? quantidadeDaTurma(turma) : null
+          /*
+           * Quem senta aqui são os alunos da disciplina daquela faixa, não a
+           * maior turma do horário: uma sala de 40 com uma aula de 24 senta 24.
+           */
+          const alunos = turma
+            ? celula.disciplina
+              ? quantidadeDaDisciplina(turma, celula.disciplina)
+              : quantidadeDaTurma(turma)
+            : null
           if (alunos != null) {
             cadeirasUsadas += Math.min(alunos, sala.cadeiras)
             cadeirasTotais += sala.cadeiras

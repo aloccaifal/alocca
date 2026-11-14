@@ -28,10 +28,10 @@ import { cn } from "cn";
 import { blocos } from "../allocation/rooms-data";
 import { cursos, ordemTurno, type Turno } from "../classes/classes-data";
 import { useTurmas } from "../classes/store";
-import { quantidadeDaTurma } from "../classes/detail-logic";
 import { explicacoesSalas } from "../calendar/calendar-data";
 import { TODAS } from "../filter-neutral";
 import {
+  alunosDaCelula,
   linhasDoMapa,
   observacaoDaCelula,
   textoCelulaMapa,
@@ -176,22 +176,26 @@ export function RoomMapPanel() {
               role="group"
               aria-label="Turno"
             >
-              {[TODAS, ...ordemTurno].map((opcao) => (
-                <button
-                  key={opcao}
-                  type="button"
-                  aria-pressed={turno === opcao}
-                  onClick={() => setTurno(opcao)}
-                  className={cn(
-                    "rounded-md px-3 py-1 text-[12.5px] transition-colors",
-                    turno === opcao
-                      ? "bg-primary text-primary-foreground"
-                      : "text-secondary-foreground hover:bg-secondary",
-                  )}
-                >
-                  {opcao === TODAS ? "Todos" : opcao}
-                </button>
-              ))}
+              {[TODAS, ...ordemTurno].map((opcao) => {
+                /* "Todos" é o filtro neutro: guarda vazio, não a palavra. */
+                const valor = opcao === TODAS ? "" : opcao;
+                return (
+                  <button
+                    key={opcao}
+                    type="button"
+                    aria-pressed={turno === valor}
+                    onClick={() => setTurno(valor)}
+                    className={cn(
+                      "rounded-md px-3 py-1 text-[12.5px] transition-colors",
+                      turno === valor
+                        ? "bg-primary text-primary-foreground"
+                        : "text-secondary-foreground hover:bg-secondary",
+                    )}
+                  >
+                    {opcao === TODAS ? "Todos" : opcao}
+                  </button>
+                );
+              })}
             </div>
             <FilterSelect
               rotulo="Salas por página"
@@ -259,16 +263,16 @@ export function RoomMapPanel() {
                             {turno && celula ? (
                               <>
                                 <TableCell>
-                                  {celula.turma ? (
-                                    <b>{celula.turma.codigo}</b>
+                                  {celula.turmas.length ? (
+                                    <b>{textoCelulaMapa(celula, linha.sala)}</b>
                                   ) : (
                                     textoCelulaMapa(celula, linha.sala)
                                   )}
                                 </TableCell>
-                                <TableCell>{celula.curso ?? ""}</TableCell>
+                                <TableCell>{celula.cursos.join(", ")}</TableCell>
                                 <TableCell className="text-right tabular-nums">
-                                  {celula.turma
-                                    ? (quantidadeDaTurma(celula.turma) ?? "?")
+                                  {celula.turmas.length
+                                    ? (alunosDaCelula(celula) ?? "?")
                                     : ""}
                                 </TableCell>
                                 <TableCell>
@@ -289,8 +293,8 @@ export function RoomMapPanel() {
                             ) : (
                               ordemTurno.map((t) => (
                                 <TableCell key={t}>
-                                  {linha.celulas[t].turma ? (
-                                    <b>{linha.celulas[t].turma!.codigo}</b>
+                                  {linha.celulas[t].turmas.length ? (
+                                    <b>{textoCelulaMapa(linha.celulas[t], linha.sala)}</b>
                                   ) : (
                                     <span
                                       className={cn(
