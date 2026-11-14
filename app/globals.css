@@ -46,6 +46,14 @@
   --color-info-bg: var(--info-bg);
   --color-info-border: var(--info-border);
   --color-info-foreground: var(--info-foreground);
+  /* grade da semana: cada turno tem a sua tinta, a aula fora da sala e a aula
+     vaga têm as suas — é o que faz a tabela se ler sem ler cada célula */
+  --color-grade-manha: var(--grade-manha);
+  --color-grade-tarde: var(--grade-tarde);
+  --color-grade-noite: var(--grade-noite);
+  --color-grade-fora: var(--grade-fora);
+  --color-grade-vaga: var(--grade-vaga);
+  --color-grade-fixo: var(--grade-fixo);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -113,6 +121,14 @@
   --info-border: oklch(0.872 0.044 254.8);
   --info-foreground: oklch(0.403 0.105 253.7);
 
+  /* grade da semana — as tintas do protótipo (Figma 111:2), por turno */
+  --grade-manha: oklch(0.951 0.01 155.1); /* #EAF1EC */
+  --grade-tarde: oklch(0.941 0.04 73.4); /* #FCE8CF */
+  --grade-noite: oklch(0.922 0.029 294.6); /* #E6E2F7 */
+  --grade-fora: oklch(0.924 0.03 232.4); /* #D3EAF7 */
+  --grade-vaga: oklch(0.93 0.091 90.4); /* #FFE6A1 */
+  --grade-fixo: oklch(0.924 0.005 165); /* #E3E7E5 */
+
   /* sidebar */
   --sidebar: oklch(0.311 0.065 155.5);
   --sidebar-foreground: oklch(0.926 0.021 156.8);
@@ -157,6 +173,13 @@
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.275 0.011 216.9);
   --muted-foreground: oklch(0.723 0.014 214.4);
+  /* grade da semana no escuro: mesmo matiz, luz de fundo de tela escura */
+  --grade-manha: oklch(0.29 0.02 155.1);
+  --grade-tarde: oklch(0.3 0.05 73.4);
+  --grade-noite: oklch(0.29 0.035 294.6);
+  --grade-fora: oklch(0.29 0.04 232.4);
+  --grade-vaga: oklch(0.33 0.08 90.4);
+  --grade-fixo: oklch(0.28 0.01 165);
   --accent: oklch(0.275 0.011 216.9);
   --accent-foreground: oklch(0.987 0.002 197.1);
   --destructive: oklch(0.704 0.191 22.216);

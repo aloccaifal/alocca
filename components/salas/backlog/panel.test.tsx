@@ -1,11 +1,11 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
-import { PainelPendencias } from "./painel"
+import { BacklogPanel } from "./panel"
 
 afterEach(cleanup)
 
-const renderPainel = () => render(<PainelPendencias />)
+const renderPainel = () => render(<BacklogPanel />)
 
 const linhas = () =>
   [...document.querySelectorAll('[data-slot="table-body"] tr')].filter(

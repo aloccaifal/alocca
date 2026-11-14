@@ -7,7 +7,7 @@ import { Card } from "@/components/ui/card"
  * Card desta tela: raio 14px e sombra de duas camadas, como no protótipo.
  * O Card base traz gap-6/py-6/pb-6 que aqui só atrapalham.
  */
-export function Cartao({ className, ...props }: ComponentProps<typeof Card>) {
+export function SectionCard({ className, ...props }: ComponentProps<typeof Card>) {
   return (
     <Card
       className={cn(

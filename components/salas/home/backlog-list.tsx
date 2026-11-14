@@ -12,7 +12,7 @@ import {
  * As pendências mais urgentes. "Resolver" leva à tela de pendências: é o
  * destino mais específico que existe hoje, não a pendência individual.
  */
-export function PendenciaList() {
+export function BacklogList() {
   return (
     <>
       <ul className="flex flex-col">

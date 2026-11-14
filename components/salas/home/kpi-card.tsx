@@ -2,16 +2,16 @@ import { cn } from "cn"
 
 import type { Kpi } from "@/components/salas/home-data"
 
-import { Cartao } from "@/components/salas/cartao"
-import { Explicacao } from "@/components/salas/explicacao"
-import { tomTile } from "./tom"
+import { SectionCard } from "@/components/salas/section-card"
+import { InfoNote } from "@/components/salas/info-note"
+import { tomTile } from "./tone"
 
 /** Card de número: tile de ícone, valor grande, rótulo e o (i). */
 export function KpiCard({ kpi }: { kpi: Kpi }) {
   const Icone = kpi.icone
 
   return (
-    <Cartao className="flex-row items-center gap-3.5 p-[16px_18px]">
+    <SectionCard className="flex-row items-center gap-3.5 p-[16px_18px]">
       <span
         className={cn(
           "grid size-10 shrink-0 place-items-center rounded-[10px]",
@@ -32,9 +32,9 @@ export function KpiCard({ kpi }: { kpi: Kpi }) {
         </span>
         <span className="flex items-center gap-1.5 text-sm leading-5 text-muted-foreground">
           <span>{kpi.rotulo}</span>
-          <Explicacao assunto={kpi.rotulo} texto={kpi.explicacao} />
+          <InfoNote assunto={kpi.rotulo} texto={kpi.explicacao} />
         </span>
       </span>
-    </Cartao>
+    </SectionCard>
   )
 }

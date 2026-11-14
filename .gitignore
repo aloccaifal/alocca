@@ -47,3 +47,11 @@ node_modules/
 /blob-report/
 /playwright/.cache/
 /playwright/.auth/
+
+# notas de trabalho
+# Specs e planos que o fluxo de geração escreve antes do código. Ficam na
+# máquina: são rascunho do caminho até o commit, não documentação do produto.
+/docs/
+
+# artefatos do workspace (uploads do pi-web)
+/.pi-web/

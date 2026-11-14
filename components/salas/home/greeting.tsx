@@ -28,7 +28,7 @@ function horaNoServidor() {
   return -1
 }
 
-export function Saudacao({ nome }: { nome: string }) {
+export function Greeting({ nome }: { nome: string }) {
   const hora = useSyncExternalStore(inscrever, horaLocal, horaNoServidor)
   const primeiro = primeiroNome(nome)
 

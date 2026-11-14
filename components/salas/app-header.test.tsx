@@ -37,6 +37,23 @@ describe("AppHeader", () => {
     expect(screen.getByText("Turmas").getAttribute("aria-current")).toBe("page")
   })
 
+  it("lets each step above the current page be clicked", () => {
+    /*
+      Estar no detalhe da turma e querer voltar à lista é o uso mais comum da
+      trilha. Sem href no degrau do item, "Turmas" era texto e não levava a
+      lugar nenhum.
+    */
+    path.value = "/alocacao/turmas/912c-manha"
+    renderHeader(<AppHeader />)
+    expect(screen.getByRole("link", { name: "Turmas" }).getAttribute("href")).toBe(
+      "/alocacao/turmas",
+    )
+    // O grupo não tem página: continua texto.
+    expect(screen.queryByRole("link", { name: "Alocação" })).toBeNull()
+    // E a página em que se está não é link de si mesma.
+    expect(screen.getByText("912C").getAttribute("aria-current")).toBe("page")
+  })
+
   it("shows the working semester control with its value", () => {
     path.value = "/"
     renderHeader(<AppHeader />)

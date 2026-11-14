@@ -9,6 +9,7 @@ import { ChevronDown, LogOut, UserRound } from "lucide-react"
 import {
   Breadcrumb,
   BreadcrumbItem,
+  BreadcrumbLink,
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
@@ -39,7 +40,9 @@ import { crumbsFor } from "./nav-model"
  * 28, gap 16.
  *
  * Os degraus de grupo são texto, não link: /alocacao e /salas ainda não têm
- * página, e um link que dá 404 é pior que o texto.
+ * página, e um link que dá 404 é pior que o texto. Os degraus abaixo do grupo,
+ * quando têm página, são link — é por eles que se volta à lista ou à tela do
+ * registro sem passar pelo menu.
  *
  * O papel aparece escrito, não como escolha: cada conta tem um papel só, com as
  * permissões dele. Trocar papel é ação de quem administra (tela Usuários e
@@ -59,14 +62,18 @@ export function AppHeader() {
 
       <Breadcrumb>
         <BreadcrumbList>
-          {crumbs.map((label, index) => {
+          {crumbs.map(({ label, href }, index) => {
             const last = index === crumbs.length - 1
             return (
-              <Fragment key={label}>
+              <Fragment key={`${href ?? ""}${label}`}>
                 {index > 0 ? <BreadcrumbSeparator /> : null}
                 <BreadcrumbItem>
                   {last ? (
                     <BreadcrumbPage>{label}</BreadcrumbPage>
+                  ) : href ? (
+                    <BreadcrumbLink asChild className="text-muted-foreground">
+                      <Link href={href}>{label}</Link>
+                    </BreadcrumbLink>
                   ) : (
                     <span className="text-muted-foreground">{label}</span>
                   )}

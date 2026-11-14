@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { pendencias, tipos } from "./pendencias-data"
+import { pendencias, tipos } from "./backlog-data"
 
 import {
   contarPorTipo,
@@ -55,13 +55,12 @@ describe("filtrarPorCursoETurno", () => {
         .map((p) => p.id)
         .sort(),
     ).toEqual(
-      [
-        "turma-911c-manha",
-        "turma-913c-manha",
-        "aula-912c-fisica",
-        "conflito-411c",
-      ].sort(),
+      ["turma-911c-manha", "turma-913c-manha", "aula-912c-fisica"].sort(),
     )
+    // 411C é Eletrotécnica no protótipo de Turmas; aparece no curso certo.
+    expect(
+      filtrarPorCursoETurno(pendencias, "Eletrotécnica", "Manhã").map((p) => p.id),
+    ).toEqual(["conflito-411c"])
   })
 })
 

@@ -11,7 +11,7 @@ import {
  * mas não escreve o texto — os textos vivem em home-data.ts, revise os que
  * estiverem errados.
  */
-export function Explicacao({
+export function InfoNote({
   assunto,
   texto,
 }: {

@@ -14,7 +14,14 @@ export default function PrivateLayout({ children }: { children: ReactNode }) {
   return (
     <SidebarProvider>
       <AppSidebar />
-      <SidebarInset>
+      {/*
+        min-w-0: main é item de flexbox, e o default é min-width:auto — ele se
+        recusa a ficar mais estreito que o min-content do filho. Sem isso, uma
+        tabela larga empurra main (e a página inteira) para além da janela, e o
+        overflow-x-auto do wrapper da tabela nunca chega a recortar: a tela
+        ganha barra de rolagem horizontal em vez da tabela rolar dentro do card.
+      */}
+      <SidebarInset className="min-w-0">
         <AppHeader />
         {children}
       </SidebarInset>

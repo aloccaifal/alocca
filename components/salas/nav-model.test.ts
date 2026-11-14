@@ -42,23 +42,66 @@ describe("isActiveNav", () => {
 
 describe("crumbsFor", () => {
   it("is a single crumb on the root", () => {
-    expect(crumbsFor("/")).toEqual(["Início"])
+    expect(crumbsFor("/")).toEqual([{ label: "Início" }])
   })
 
   it("is group then item on a known route", () => {
-    expect(crumbsFor("/alocacao/turmas")).toEqual(["Alocação", "Turmas"])
+    expect(crumbsFor("/alocacao/turmas")).toEqual([
+      { label: "Alocação" },
+      { label: "Turmas" },
+    ])
+  })
+
+  it("links the item step so the list stays one click away", () => {
+    // Quem está no detalhe volta para a lista pelo degrau "Turmas".
+    expect(crumbsFor("/alocacao/turmas/912c-manha")).toEqual([
+      { label: "Alocação" },
+      { label: "Turmas", href: "/alocacao/turmas" },
+      { label: "912C" },
+    ])
+  })
+
+  it("links the record step on an action below it", () => {
+    expect(crumbsFor("/alocacao/turmas/912c-manha/alocar")).toEqual([
+      { label: "Alocação" },
+      { label: "Turmas", href: "/alocacao/turmas" },
+      { label: "912C", href: "/alocacao/turmas/912c-manha" },
+      { label: "Alocação" },
+    ])
+  })
+
+  it("never links the group step", () => {
+    /*
+      Nenhum grupo tem página própria — /alocacao é 404. Um degrau que leva a um
+      404 é pior que o texto, então nenhum degrau de grupo tem href.
+    */
+    for (const rota of [
+      "/alocacao/pendencias",
+      "/salas/mapa",
+      "/preparacao/cadastros",
+      "/administracao/usuarios",
+    ])
+      expect(crumbsFor(rota)[0].href).toBeUndefined()
   })
 
   it("falls back to the raw segment on an unknown child", () => {
-    expect(crumbsFor("/salas/911C")).toEqual(["Salas", "911C"])
+    expect(crumbsFor("/salas/911C")).toEqual([{ label: "Salas" }, { label: "911C" }])
   })
 
   it("is a single crumb on a route outside the menu", () => {
     // /perfil não está no menu. Sem este caso, saía "perfil › perfil".
-    expect(crumbsFor("/perfil")).toEqual(["Perfil"])
+    expect(crumbsFor("/perfil")).toEqual([{ label: "Perfil" }])
   })
 
   it("is a single crumb on a bare group segment", () => {
-    expect(crumbsFor("/salas")).toEqual(["Salas"])
+    expect(crumbsFor("/salas")).toEqual([{ label: "Salas" }])
+  })
+
+  it("keeps the raw segment when the record is unknown", () => {
+    expect(crumbsFor("/alocacao/turmas/nao-existe")).toEqual([
+      { label: "Alocação" },
+      { label: "Turmas", href: "/alocacao/turmas" },
+      { label: "Nao-existe" },
+    ])
   })
 })

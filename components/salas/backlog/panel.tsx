@@ -3,26 +3,13 @@
 import { useMemo, useState } from "react"
 import Link from "next/link"
 import { cn } from "cn"
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
-} from "lucide-react"
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react"
 
-import { Cartao } from "@/components/salas/cartao"
+import { SectionCard } from "@/components/salas/section-card"
+import { FilterSelect } from "@/components/salas/filter-select"
+import { Pagination } from "@/components/salas/pagination"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import {
   Table,
   TableBody,
@@ -56,7 +43,7 @@ import {
   tomDoTipo,
   tipos,
   turnos,
-} from "./pendencias-data"
+} from "./backlog-data"
 
 /**
  * Painel de pendências (Figma 170:2): chips por tipo, filtros de curso e turno,
@@ -86,7 +73,7 @@ const tomBadge: Record<"erro" | "alerta", string> = {
 }
 
 /** Badge do tipo na coluna Tipo: raio 6, 12px/600, sólido (erro) ou âmbar. */
-function EtiquetaTipo({ tipo }: { tipo: TipoPendenciaId }) {
+function TypeTag({ tipo }: { tipo: TipoPendenciaId }) {
   return (
     <Badge
       variant="outline"
@@ -100,7 +87,7 @@ function EtiquetaTipo({ tipo }: { tipo: TipoPendenciaId }) {
   )
 }
 
-export function PainelPendencias() {
+export function BacklogPanel() {
   const [tipo, setTipo] = useState<TipoPendenciaId | FiltroNeutro>(TODAS)
   const [curso, setCurso] = useState<string>(TODAS)
   const [turno, setTurno] = useState<string>(TODAS)
@@ -137,7 +124,7 @@ export function PainelPendencias() {
   const faixa = faixaPaginacao(paginaResultado)
 
   return (
-    <Cartao>
+    <SectionCard>
       <div className="flex flex-col gap-4 px-6 pt-5 pb-4">
         <ToggleGroup
           type="single"
@@ -158,14 +145,14 @@ export function PainelPendencias() {
           spacing={1.5}
           className="flex-wrap"
         >
-          <ChipFiltro
+          <FilterChip
             id={TODAS}
             rotulo="Todas"
             quantidade={porCursoEturno.length}
             ativo={tipo === TODAS}
           />
           {tipos.map((t) => (
-            <ChipFiltro
+            <FilterChip
               key={t.id}
               id={t.id}
               rotulo={t.rotulo}
@@ -177,7 +164,7 @@ export function PainelPendencias() {
         </ToggleGroup>
 
         <div className="flex flex-wrap items-center gap-3">
-          <FiltroOpcoes
+          <FilterSelect
             rotulo="Filtrar por curso"
             legenda="Todos os cursos"
             valor={curso}
@@ -188,7 +175,7 @@ export function PainelPendencias() {
             }}
           />
 
-          <FiltroOpcoes
+          <FilterSelect
             rotulo="Filtrar por turno"
             legenda="Todos os turnos"
             valor={turno}
@@ -255,7 +242,7 @@ export function PainelPendencias() {
           {paginaResultado.itens.map((p) => (
             <TableRow key={p.id} className="hover:bg-secondary/60">
               <TableCell className="px-3">
-                <EtiquetaTipo tipo={p.tipo} />
+                <TypeTag tipo={p.tipo} />
               </TableCell>
               {/*
                 A linha inteira não pode virar link: <tr> não aceita <a> por
@@ -307,123 +294,19 @@ export function PainelPendencias() {
         </TableBody>
       </Table>
 
-      <div className="flex flex-wrap items-center justify-end gap-x-2.5 gap-y-2 border-t px-4 py-2.5">
-        <span className="text-[13px] text-muted-foreground">
-          Linhas por página
-        </span>
-        <Select
-          value={String(porPagina)}
-          onValueChange={(v) => {
-            setPorPagina(Number(v))
-            setPagina(1)
-          }}
-        >
-          <SelectTrigger
-            size="sm"
-            className="h-8 w-[61px] gap-1 rounded-lg bg-background px-2.5"
-            aria-label="Linhas por página"
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent position="popper">
-            {tamanhosPagina.map((tamanho) => (
-              <SelectItem key={tamanho} value={String(tamanho)}>
-                {tamanho}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        {faixa ? (
-          <span className="text-[13px] text-muted-foreground tabular-nums">
-            {faixa}
-          </span>
-        ) : null}
-
-        <nav aria-label="Paginação" className="flex items-center gap-1.5">
-          <BotaoPagina
-            rotulo="Primeira página"
-            para={1}
-            desabilitada={paginaResultado.paginaAtual <= 1}
-            onClick={setPagina}
-          >
-            <ChevronsLeft aria-hidden />
-          </BotaoPagina>
-          <BotaoPagina
-            rotulo="Página anterior"
-            para={paginaResultado.paginaAtual - 1}
-            desabilitada={paginaResultado.paginaAtual <= 1}
-            onClick={setPagina}
-          >
-            <ChevronLeft aria-hidden />
-          </BotaoPagina>
-          <BotaoPagina
-            rotulo="Próxima página"
-            para={paginaResultado.paginaAtual + 1}
-            desabilitada={
-              paginaResultado.paginaAtual >= paginaResultado.totalPaginas
-            }
-            onClick={setPagina}
-          >
-            <ChevronRight aria-hidden />
-          </BotaoPagina>
-          <BotaoPagina
-            rotulo="Última página"
-            para={paginaResultado.totalPaginas}
-            desabilitada={
-              paginaResultado.paginaAtual >= paginaResultado.totalPaginas
-            }
-            onClick={setPagina}
-          >
-            <ChevronsRight aria-hidden />
-          </BotaoPagina>
-        </nav>
-
-        <span className="text-[13px] text-muted-foreground">
-          Página {paginaResultado.paginaAtual} de {paginaResultado.totalPaginas}
-        </span>
-      </div>
-    </Cartao>
-  )
-}
-
-/**
- * Select de filtro com opção neutra. Curso e turno são o mesmo controle sobre
- * conjuntos diferentes — um componente a menos de diferença entre eles.
- */
-function FiltroOpcoes({
-  rotulo,
-  legenda,
-  valor,
-  opcoes,
-  onChange,
-}: {
-  /** Nome acessível do gatilho, ex.: "Filtrar por curso". */
-  rotulo: string
-  /** Rótulo da opção que desliga o filtro. */
-  legenda: string
-  valor: string
-  opcoes: string[]
-  onChange: (valor: string) => void
-}) {
-  return (
-    <Select value={valor} onValueChange={onChange}>
-      <SelectTrigger
-        size="sm"
-        className="h-9 w-auto gap-2 rounded-lg bg-background px-3"
-        aria-label={rotulo}
-      >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent position="popper">
-        <SelectItem value={TODAS}>{legenda}</SelectItem>
-        {opcoes.map((opcao) => (
-          <SelectItem key={opcao} value={opcao}>
-            {opcao}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      <Pagination
+        porPagina={porPagina}
+        opcoes={tamanhosPagina}
+        onPorPagina={(n) => {
+          setPorPagina(n)
+          setPagina(1)
+        }}
+        onPagina={setPagina}
+        paginaAtual={paginaResultado.paginaAtual}
+        totalPaginas={paginaResultado.totalPaginas}
+        faixa={faixa}
+      />
+    </SectionCard>
   )
 }
 
@@ -432,7 +315,7 @@ function FiltroOpcoes({
  * contagem em pílula própria. O tipo é controlado, então o estado "on" do
  * ToggleGroupItem é sempre o item escolhido.
  */
-function ChipFiltro({
+function FilterChip({
   id,
   rotulo,
   quantidade,
@@ -479,32 +362,5 @@ function ChipFiltro({
         {quantidade}
       </span>
     </ToggleGroupItem>
-  )
-}
-
-function BotaoPagina({
-  rotulo,
-  para,
-  desabilitada,
-  onClick,
-  children,
-}: {
-  rotulo: string
-  para: number
-  desabilitada: boolean
-  onClick: (pagina: number) => void
-  children: React.ReactNode
-}) {
-  return (
-    <Button
-      variant="outline"
-      size="icon-sm"
-      disabled={desabilitada}
-      aria-label={rotulo}
-      onClick={() => onClick(para)}
-      className="bg-background"
-    >
-      {children}
-    </Button>
   )
 }

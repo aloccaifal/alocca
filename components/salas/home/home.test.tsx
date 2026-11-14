@@ -1,30 +1,30 @@
 import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 
-import { Inicio } from "./inicio"
+import { Home } from "./home"
 
 afterEach(cleanup)
 
-const renderInicio = () => render(<Inicio nome="Paulo Henrique Lima" />)
+const renderHome = () => render(<Home nome="Paulo Henrique Lima" />)
 
 const hrefDe = (el: HTMLElement | null) =>
   el?.closest("a")?.getAttribute("href") ?? el?.getAttribute("href") ?? null
 
-describe("Inicio", () => {
+describe("Home", () => {
   it("greets by first name only", () => {
-    renderInicio()
+    renderHome()
     const h1 = screen.getByRole("heading", { level: 1 })
     expect(h1.textContent).toMatch(/^(Bom dia|Boa tarde|Boa noite), Paulo$/)
   })
 
   it("links Ver mapa de salas to the real map route", () => {
-    renderInicio()
+    renderHome()
     const link = screen.getByRole("link", { name: /Ver mapa de salas/ })
     expect(hrefDe(link)).toBe("/salas/mapa")
   })
 
   it("omits actions that have no route or backend yet", () => {
-    renderInicio()
+    renderHome()
     expect(
       screen.queryByRole("button", { name: /Marcar versão como divulgada/ }),
     ).toBeNull()
@@ -32,7 +32,7 @@ describe("Inicio", () => {
   })
 
   it("shows every KPI value with its suffix", () => {
-    renderInicio()
+    renderHome()
     expect(screen.getByText("18").textContent).toBe("18")
     expect(screen.getByText("de 21").textContent).toBe("de 21")
     expect(
@@ -41,7 +41,7 @@ describe("Inicio", () => {
   })
 
   it("exposes progress as a real progressbar with the computed percentage", () => {
-    renderInicio()
+    renderHome()
     expect(
       screen.getByRole("progressbar", { name: "Vistoria das salas" }).getAttribute(
         "aria-valuenow",
@@ -55,7 +55,7 @@ describe("Inicio", () => {
   })
 
   it("marks the old value of a map change as removed", () => {
-    renderInicio()
+    renderHome()
     const removidos = [...document.querySelectorAll("del")].map(
       (d) => d.textContent,
     )
@@ -64,19 +64,19 @@ describe("Inicio", () => {
   })
 
   it("points each Resolver at the pendências screen", () => {
-    renderInicio()
+    renderHome()
     const resolvers = screen.getAllByText("Resolver").map((el) => hrefDe(el))
     expect(resolvers.length).toBe(5)
     resolvers.forEach((href) => expect(href).toBe("/alocacao/pendencias"))
   })
 
   it("gives every explanation button an accessible name", () => {
-    renderInicio()
+    renderHome()
     expect(screen.getAllByRole("button", { name: /^O que é:/ }).length).toBe(4)
   })
 
   it("counts the pendências left out of the short list", () => {
-    renderInicio()
+    renderHome()
     const link = screen.getByRole("link", { name: /Ver as outras 10 pendências/ })
     expect(hrefDe(link)).toBe("/alocacao/pendencias")
   })

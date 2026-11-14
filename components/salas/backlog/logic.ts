@@ -1,10 +1,11 @@
+import { TODAS, type FiltroNeutro } from "../filter-neutral"
 import {
   ordemTurno,
   type Pendencia,
   type TipoPendenciaId,
   rotuloDoTipo,
   tipos,
-} from "./pendencias-data"
+} from "./backlog-data"
 
 /**
  * Regra da tela, pura: filtrar, contar, ordenar, paginar. Separada dos
@@ -12,10 +13,22 @@ import {
  * home/logic.ts.
  */
 
-/** Opção neutra dos filtros: "Todas" nos tipos, "Todos os X" nos selects. */
-export const TODAS = "todas" as const
+/**
+ * Opção neutra dos filtros: "Todas" nos tipos, "Todos os X" nos selects. Vive
+ * em `../filtro-neutro` porque Turmas usa o mesmo sentinela; reexportada para
+ * quem já importa daqui.
+ */
+export { TODAS, type FiltroNeutro }
 
-export type FiltroNeutro = typeof TODAS
+/**
+ * Paginar é igual nas duas telas de tabela; a regra mora em `paginacao-logica`.
+ */
+export {
+  faixaPaginacao,
+  paginaDe,
+  type PaginaResultado,
+} from "../pagination-logic"
+
 export type ColunaOrdenavel = "tipo" | "turma" | "curso" | "turno"
 export type Ordem = { coluna: ColunaOrdenavel; direcao: "asc" | "desc" }
 
@@ -108,50 +121,7 @@ export function proximaOrdem(
   return null
 }
 
-export type PaginaResultado = {
-  itens: Pendencia[]
-  /** 1-based; 0 quando não há nada (a faixa miúda some junto). */
-  inicio: number
-  fim: number
-  total: number
-  totalPaginas: number
-  /** A página pedida, já ajustada ao que existe. */
-  paginaAtual: number
-}
-
-/**
- * Página pedida, ajustada ao tamanho do conjunto. Filtrar pode encolher a
- * lista abaixo da página em que se estava — devolver a última existente é
- * melhor que uma tela em branco, e evita o efeito que corrige estado depois.
- */
-export function paginaDe(
-  pendencias: Pendencia[],
-  pagina: number,
-  porPagina: number,
-): PaginaResultado {
-  const total = pendencias.length
-  const totalPaginas = Math.max(1, Math.ceil(total / porPagina))
-  const paginaAtual = Math.min(Math.max(1, pagina), totalPaginas)
-  const inicio = (paginaAtual - 1) * porPagina
-  const itens = pendencias.slice(inicio, inicio + porPagina)
-
-  return {
-    itens,
-    inicio: total === 0 ? 0 : inicio + 1,
-    fim: inicio + itens.length,
-    total,
-    totalPaginas,
-    paginaAtual,
-  }
-}
-
 /** "15 pendências" / "1 pendência" — o número vem de dados, o texto também. */
 export function rotuloTotalPendencias(quantidade: number): string {
   return quantidade === 1 ? "1 pendência" : `${quantidade} pendências`
-}
-
-/** "1–10 de 15"; nada quando o conjunto está vazio. */
-export function faixaPaginacao(pagina: PaginaResultado): string {
-  if (pagina.total === 0) return ""
-  return `${pagina.inicio}–${pagina.fim} de ${pagina.total}`
 }

@@ -4,7 +4,7 @@ export const metadata: Metadata = {
   title: "Encaixes",
 }
 
-export default function EncaixesPage() {
+export default function FitsPage() {
   return (
     <div className="flex flex-1 flex-col gap-4 p-7">
       <h1 className="text-[34px] leading-tight font-semibold">Encaixes</h1>

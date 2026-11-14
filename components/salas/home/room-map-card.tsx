@@ -9,7 +9,7 @@ import { pluralMudancas } from "./logic"
  * última versão. "Versões" ficaria aqui, mas não há rota de histórico — saiu
  * da tela em vez de virar botão morto.
  */
-export function MapaCard() {
+export function RoomMapCard() {
   return (
     <div className="flex flex-col">
       <div className="flex flex-col gap-1 px-6 pt-4 pb-5">

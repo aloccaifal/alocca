@@ -2,14 +2,14 @@ import { cn } from "cn"
 
 import { motivos } from "@/components/salas/home-data"
 
-import { tomBorda, tomNumero } from "./tom"
+import { tomBorda, tomNumero } from "./tone"
 
 /**
  * Contagem por motivo. São itens de lista, não botões: cada motivo teria uma
  * rota de filtro, e nenhuma delas existe ainda — então nada aqui finge ser
  * clicável.
  */
-export function Motivos() {
+export function Reasons() {
   return (
     <ul className="flex flex-wrap gap-1.5">
       {motivos.map((motivo) => (

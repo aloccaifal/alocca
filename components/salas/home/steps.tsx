@@ -14,7 +14,7 @@ import { progressoPct } from "./logic"
  * clara: mostrar progresso. Aqui a trilha é a cor em 25%, e o preenchimento,
  * sólido.
  */
-export function Etapas() {
+export function Steps() {
   return (
     <ul className="flex flex-col gap-3.5">
       {etapas.map((etapa) => {
