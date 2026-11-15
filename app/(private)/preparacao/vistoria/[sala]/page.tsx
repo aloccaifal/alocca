@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 
-import { RoomInspection } from "@/components/salas/inspection/inspection-form"
+import { RoomInspection } from "@/components/inspection/inspection-form"
 
 export const metadata: Metadata = {
   title: "Vistoria da sala",

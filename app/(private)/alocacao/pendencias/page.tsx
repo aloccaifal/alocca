@@ -1,9 +1,9 @@
 import type { Metadata } from "next"
 import { CircleCheck } from "lucide-react"
 
-import { InfoNote } from "@/components/salas/info-note"
-import { explicacaoPendencias } from "@/components/salas/backlog/backlog-data"
-import { BacklogPanel } from "@/components/salas/backlog/panel"
+import { InfoNote } from "@/components/shared/info-note"
+import { explicacaoPendencias } from "@/components/backlog/backlog-data"
+import { BacklogPanel } from "@/components/backlog/panel"
 import { Button } from "@/components/ui/button"
 import {
   Tooltip,

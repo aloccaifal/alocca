@@ -1,11 +1,11 @@
 import type { Metadata } from "next"
 
-import { InfoNote } from "@/components/salas/info-note"
-import { SchedulePanel } from "@/components/salas/agenda/agenda-panel"
-import { descricaoAgenda } from "@/components/salas/agenda/agenda-data"
-import { explicacoesSalas } from "@/components/salas/calendar/calendar-data"
-import { isDataIso } from "@/components/salas/calendar/calendar-logic"
-import { turnos, type Turno } from "@/components/salas/classes/classes-data"
+import { InfoNote } from "@/components/shared/info-note"
+import { SchedulePanel } from "@/components/agenda/agenda-panel"
+import { descricaoAgenda } from "@/components/agenda/agenda-data"
+import { explicacoesSalas } from "@/components/calendar/calendar-data"
+import { isDataIso } from "@/components/calendar/calendar-logic"
+import { turnos, type Turno } from "@/components/classes/classes-data"
 
 export const metadata: Metadata = {
   title: "Agenda acadêmica",

@@ -1,9 +1,9 @@
 import type { Metadata } from "next"
 import { Plus, Upload } from "lucide-react"
 
-import { InfoNote } from "@/components/salas/info-note"
-import { ClassesPanel } from "@/components/salas/classes/panel"
-import { explicacaoTurmas } from "@/components/salas/classes/classes-data"
+import { InfoNote } from "@/components/shared/info-note"
+import { ClassesPanel } from "@/components/classes/panel"
+import { explicacaoTurmas } from "@/components/classes/classes-data"
 import { Button } from "@/components/ui/button"
 import {
   Tooltip,

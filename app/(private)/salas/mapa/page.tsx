@@ -1,8 +1,8 @@
 import type { Metadata } from "next"
 
-import { InfoNote } from "@/components/salas/info-note"
-import { RoomMapPanel } from "@/components/salas/room-map/room-map-panel"
-import { explicacoesSalas } from "@/components/salas/calendar/calendar-data"
+import { InfoNote } from "@/components/shared/info-note"
+import { RoomMapPanel } from "@/components/room-map/room-map-panel"
+import { explicacoesSalas } from "@/components/calendar/calendar-data"
 
 export const metadata: Metadata = {
   title: "Mapa de salas",

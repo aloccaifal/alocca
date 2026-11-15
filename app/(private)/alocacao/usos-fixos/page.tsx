@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 
-import { FixedUsesPanel } from "@/components/salas/uses/uses-panel"
+import { FixedUsesPanel } from "@/components/uses/uses-panel"
 
 export const metadata: Metadata = {
   title: "Usos fixos e destinações",

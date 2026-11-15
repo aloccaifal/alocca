@@ -1,8 +1,8 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 
-import { ClassDetail } from "@/components/salas/classes/class-detail"
-import { turmas } from "@/components/salas/classes/classes-data"
+import { ClassDetail } from "@/components/classes/class-detail"
+import { turmas } from "@/components/classes/classes-data"
 
 export function generateStaticParams() {
   return turmas.map((t) => ({ turma: t.id }))

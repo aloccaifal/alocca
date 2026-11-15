@@ -3,7 +3,7 @@ import { use } from "react"
 
 import { TooltipProvider } from "@/components/ui/tooltip"
 
-import { UsersPanel } from "@/components/salas/users/users-panel"
+import { UsersPanel } from "@/components/users/users-panel"
 
 export const metadata: Metadata = {
   title: "Usuários e papéis",

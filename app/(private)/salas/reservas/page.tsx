@@ -1,12 +1,12 @@
 import type { Metadata } from "next"
 
-import { InfoNote } from "@/components/salas/info-note"
+import { InfoNote } from "@/components/shared/info-note"
 import {
   BookingsPanel,
   type NovoPrefill,
-} from "@/components/salas/bookings/bookings-panel"
-import { explicacoesSalas } from "@/components/salas/calendar/calendar-data"
-import { turnos, type Turno } from "@/components/salas/classes/classes-data"
+} from "@/components/bookings/bookings-panel"
+import { explicacoesSalas } from "@/components/calendar/calendar-data"
+import { turnos, type Turno } from "@/components/classes/classes-data"
 
 export const metadata: Metadata = {
   title: "Reservas",

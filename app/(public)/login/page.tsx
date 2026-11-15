@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import { cn } from "cn"
 
 import { Card, CardContent } from "@/components/ui/card"
-import { BrandLockup } from "@/components/salas/brand-lockup"
+import { BrandLockup } from "@/components/layout/brand-lockup"
 
 import { LoginForm } from "./login-form"
 

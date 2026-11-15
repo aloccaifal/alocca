@@ -1,9 +1,9 @@
 import type { Metadata } from "next"
 import { use } from "react"
 
-import { InfoNote } from "@/components/salas/info-note"
-import { RegistryPanel } from "@/components/salas/registry/registry-panel"
-import { explicacoesCadastro } from "@/components/salas/registry/registry-data"
+import { InfoNote } from "@/components/shared/info-note"
+import { RegistryPanel } from "@/components/registry/registry-panel"
+import { explicacoesCadastro } from "@/components/registry/registry-data"
 
 export const metadata: Metadata = {
   title: "Cadastros",

@@ -1,8 +1,8 @@
 import type { Metadata } from "next"
 
-import { InfoNote } from "@/components/salas/info-note"
-import { UsagePanel } from "@/components/salas/usage/usage-panel"
-import { explicacoesSalas } from "@/components/salas/calendar/calendar-data"
+import { InfoNote } from "@/components/shared/info-note"
+import { UsagePanel } from "@/components/usage/usage-panel"
+import { explicacoesSalas } from "@/components/calendar/calendar-data"
 
 export const metadata: Metadata = {
   title: "Uso e aproveitamento",

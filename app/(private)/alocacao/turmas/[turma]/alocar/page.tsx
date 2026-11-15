@@ -1,8 +1,8 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 
-import { AllocationPanel } from "@/components/salas/allocation/panel"
-import { turmas } from "@/components/salas/classes/classes-data"
+import { AllocationPanel } from "@/components/allocation/panel"
+import { turmas } from "@/components/classes/classes-data"
 
 export function generateStaticParams() {
   return turmas.map((t) => ({ turma: t.id }))

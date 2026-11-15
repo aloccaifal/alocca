@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 
-import { Home } from "@/components/salas/home/home"
-import { usuario } from "@/components/salas/header-data"
+import { Home } from "@/components/home/home"
+import { usuario } from "@/components/layout/header-data"
 
 export const metadata: Metadata = {
   title: "Início",
