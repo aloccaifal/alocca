@@ -1,22 +1,43 @@
-import { cleanup, render, screen } from "@testing-library/react"
-import { afterEach, describe, expect, it } from "vitest"
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+
+import { resetarVersoesMapa } from "@/components/allocation/versoes-store"
 
 import BacklogPage from "./page"
 
 afterEach(cleanup)
+beforeEach(resetarVersoesMapa)
 
 const renderPagina = () => render(<BacklogPage />)
 
 describe("BacklogPage", () => {
-  it("keeps the unpublished action focusable and marks it aria-disabled", () => {
+  it("opens the dialog that marks the next version as published", () => {
     renderPagina()
     const botao = screen.getByRole("button", {
-      name: /Marcar versão como divulgada/,
+      name: "Marcar versão como divulgada",
     }) as HTMLButtonElement
-    // disabled de verdade tiraria o botão da ordem de tab, e o motivo no tooltip
-    // só existiria para quem usa mouse.
     expect(botao.disabled).toBe(false)
-    expect(botao.getAttribute("aria-disabled")).toBe("true")
+
+    fireEvent.click(botao)
+    expect(
+      screen.getByText("Marcar a versão 4 como divulgada"),
+    ).toBeTruthy()
+    expect(screen.getByText("O sistema não envia o mapa.")).toBeTruthy()
+    expect(screen.getByLabelText(/Observação para a versão/)).toBeTruthy()
+  })
+
+  it("records the version and says what happened", () => {
+    renderPagina()
+    fireEvent.click(
+      screen.getByRole("button", { name: "Marcar versão como divulgada" }),
+    )
+    fireEvent.change(screen.getByLabelText(/Observação para a versão/), {
+      target: { value: "enviada à D.E por e-mail" },
+    })
+    fireEvent.click(
+      screen.getByRole("button", { name: "Marcar versão 4 como divulgada" }),
+    )
+    expect(screen.getByText("Versão 4 registrada como divulgada.")).toBeTruthy()
   })
 
   it("names the controls that open the treatment screen", () => {

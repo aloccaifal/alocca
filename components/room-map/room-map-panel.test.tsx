@@ -1,9 +1,12 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+
+import { resetarVersoesMapa } from "../allocation/versoes-store"
 
 import { RoomMapPanel } from "./room-map-panel"
 
 afterEach(cleanup)
+beforeEach(resetarVersoesMapa)
 
 const codigosDaTabela = () =>
   [...document.querySelectorAll("tbody tr td:first-child b")].map((b) => b.textContent)
@@ -53,15 +56,28 @@ describe("RoomMapPanel", () => {
 
   it("keeps the actions that need a service focusable and aria-disabled", () => {
     render(<RoomMapPanel />)
-    for (const nome of [
-      "Versões",
-      "Placas das salas",
-      "Exportar",
-      "Marcar versão como divulgada",
-    ]) {
+    for (const nome of ["Versões", "Placas das salas", "Exportar"]) {
       const botao = screen.getByRole("button", { name: nome }) as HTMLButtonElement
       expect(botao.disabled).toBe(false)
       expect(botao.getAttribute("aria-disabled")).toBe("true")
     }
+  })
+
+  it("marks the next version as published and lists it among the versions", () => {
+    render(<RoomMapPanel />)
+    expect(screen.getByText(/versão 3 divulgada em 02\/03\/2026/)).toBeTruthy()
+    expect(screen.getByText(/4 mudanças ainda não divulgadas/)).toBeTruthy()
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Marcar versão como divulgada" }),
+    )
+    fireEvent.click(
+      screen.getByRole("button", { name: "Marcar versão 4 como divulgada" }),
+    )
+
+    expect(screen.getByText("Versão 4 registrada como divulgada.")).toBeTruthy()
+    expect(screen.getByText("Versões do mapa")).toBeTruthy()
+    expect(screen.getByText("Versão 4")).toBeTruthy()
+    expect(screen.getByText(/mapa divulgado em dia/)).toBeTruthy()
   })
 })
