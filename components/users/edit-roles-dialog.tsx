@@ -25,7 +25,6 @@ export function EditRolesDialog({
 }: {
   usuario: Usuario;
   papeis: Papel[];
-
   onSalvar: (papeis: string[], ativo: boolean) => string | null;
   onFechar: () => void;
 }) {

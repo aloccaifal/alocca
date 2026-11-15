@@ -70,11 +70,8 @@ type ColunaId = ColunaOrdenavel | "acoes";
 const colunas: {
   id: ColunaId;
   rotulo: string;
-
   ordenavel: ColunaOrdenavel | null;
-
   opcional: boolean;
-
   classe: string;
   celula: (turma: Turma) => ReactNode;
 }[] = [

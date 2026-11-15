@@ -95,10 +95,8 @@ function UseTable({
   explicacao: string;
   assunto: string;
   rotuloDetalhe: string;
-
   rotuloRemover: string;
   linhas: LinhaUso[];
-
   total: number;
   vazio: [string, string];
   onRemover: (linha: LinhaUso) => void;

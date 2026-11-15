@@ -7,7 +7,6 @@ export function FilterChip({
   onClick,
 }: {
   rotulo: string;
-
   quantidade?: number;
   ativo: boolean;
   onClick: () => void;
