@@ -3,6 +3,9 @@
 import { useState, useTransition } from "react"
 import { Eye, EyeOff, Loader2 } from "lucide-react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
+
+import { authCliente } from "@/lib/auth-cliente"
 
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -14,14 +17,50 @@ import {
 } from "@/components/ui/input-group"
 import { Input } from "@/components/ui/input"
 
+/** O erro que o Better Auth devolve na entrada. */
+interface ErroDeEntrada {
+  status: number
+  message?: string
+}
+
+/** Mensagem para quem tentou entrar. A do usuário inativo (403) vem pronta do servidor (RN46). */
+export function mensagemDeEntrada(erro: ErroDeEntrada) {
+  if (erro.status === 401) return "Usuário ou senha incorretos."
+  if (erro.status === 403 && erro.message) return erro.message
+  if (erro.status === 429) return "Muitas tentativas seguidas. Espere um minuto e tente de novo."
+  return "Não foi possível entrar agora. Tente de novo em instantes."
+}
+
+/** Para onde ir depois de entrar: a página pedida antes do login, se for do próprio sistema. */
+function destinoDepoisDeEntrar() {
+  const de = new URLSearchParams(window.location.search).get("de")
+  return de?.startsWith("/") && !de.startsWith("//") ? de : "/"
+}
+
 export function LoginForm() {
+  const router = useRouter()
   const [mostrarSenha, setMostrarSenha] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
   const [enviando, startTransition] = useTransition()
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    startTransition(() => {
-      // TODO(auth): chamar o entrar() do better-auth aqui.
+    const dados = new FormData(event.currentTarget)
+    const usuario = String(dados.get("usuario") ?? "").trim()
+    const senha = String(dados.get("senha") ?? "")
+    setErro(null)
+
+    startTransition(async () => {
+      // Com @, entra pelo e-mail; sem, pelo login.
+      const { error } = usuario.includes("@")
+        ? await authCliente.signIn.email({ email: usuario, password: senha })
+        : await authCliente.signIn.username({ username: usuario, password: senha })
+      if (error) {
+        setErro(mensagemDeEntrada(error))
+        return
+      }
+      router.replace(destinoDepoisDeEntrar())
+      router.refresh()
     })
   }
 
@@ -44,7 +83,7 @@ export function LoginForm() {
           id="usuario"
           name="usuario"
           type="text"
-          placeholder="User/Email"
+          placeholder="Login ou e-mail"
           autoComplete="username"
           className="bg-background"
           required
@@ -87,6 +126,12 @@ export function LoginForm() {
             Esqueci minha senha
           </Link>
       </Field>
+
+      {erro ? (
+        <p role="alert" className="text-sm text-destructive">
+          {erro}
+        </p>
+      ) : null}
 
       <Button type="submit" className="w-full" disabled={enviando}>
         {enviando && <Loader2 className="animate-spin" aria-hidden="true" />}

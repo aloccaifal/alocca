@@ -4,7 +4,7 @@ Schema do Drizzle, migrações e acesso ao banco (PostgreSQL 18). O modelo de re
 
 ## Situação
 
-**Fase 4 (acesso a dados), 15/11/2026.** O app já pode ler e gravar pelo pacote (seção [Acesso a dados](#acesso-a-dados)). As telas continuam com os dados de exemplo até a fase 7.
+**Fase 5, primeira parte (autenticação), 15/11/2026.** O sistema tem usuários de verdade: entrar e sair, páginas protegidas, usuário inativo recusado e o administrador inicial (seção [Autenticação](#autenticação)). As telas de dados continuam com os dados de exemplo até a fase 7.
 - **Paridade:** as migrações criam o mesmo banco que o `03-esquema.sql` da modelagem, e o teste `test/paridade.test.ts` prova isso a cada execução.
 - **Regras:** os 47 testes de regra de negócio do 05-banco rodam aqui, em `test/regras/`.
 - **Schema:** as 38 tabelas do modelo e as 3 do Better Auth (`sessao`, `conta` e `verificacao`), com os 17 tipos enumerados, as 64 chaves estrangeiras do modelo, os `check`, os índices e as colunas calculadas.
@@ -14,7 +14,8 @@ Schema do Drizzle, migrações e acesso ao banco (PostgreSQL 18). O modelo de re
   - as 5 visões e `uso_da_sala`;
   - a carga inicial (turnos e configuração).
 - **Relações:** prontas para as consultas relacionais (`db.query`).
-- **Próximo passo (fase 5):** a autenticação, com o Better Auth e o administrador inicial.
+- **Acesso a dados:** cliente, gravação com autor, travas, consultas, tradução das recusas e validação (seção [Acesso a dados](#acesso-a-dados)).
+- **Próximo passo (fase 5, segunda parte):** o segundo fator para quem administra (RNF016).
 
 ## Comandos
 
@@ -28,6 +29,7 @@ Na raiz do repositório:
 | `pnpm db:migrar` | Aplica as migrações no banco do `DATABASE_URL` |
 | `pnpm db:conferir` | Confere se as migrações e os snapshots estão coerentes (`drizzle-kit check`) |
 | `pnpm db:estudio` | Abre o Drizzle Studio |
+| `pnpm db:administrador --nome "…" --login … --email …` | Cria o primeiro usuário, com o papel Administrador. Só com o banco sem usuários |
 | `pnpm test:banco` | Testes do banco no PGlite (PostgreSQL 18 embutido, sem Docker), com a paridade com o modelo |
 | `pnpm test:banco:postgres` | Testes no PostgreSQL do Docker: a disputa entre duas gravações e o cliente do app. Pulados se o banco não estiver de pé |
 
@@ -157,6 +159,44 @@ try {
 - **O que não é recusa de regra:** devolve `null`, como uma falha de conexão. Nesse caso, deixe o erro seguir.
 - **Restrição nova:** precisa de tradução. O teste `erros.test.ts` reprova enquanto ela não estiver em `MOTIVOS`.
 - **Restrição com `on delete restrict`:** o PostgreSQL usa o código `23001`, e não o `23503` das outras chaves estrangeiras. A tradução trata os dois.
+
+## Autenticação
+
+Entrada `@aloca/banco/autenticacao`, só no servidor.
+
+- **`criarAutenticacao(db, { segredo, url, plugins })`:** o Better Auth sobre as tabelas do modelo (B15).
+  - Entra por login ou e-mail, e senha.
+  - A sessão fica no banco, na tabela `sessao`.
+  - O cadastro aberto está desligado (`disableSignUp`).
+  - O usuário inativo é recusado na criação da sessão, com a mensagem do protótipo (RN46).
+  - O app cria a instância em `lib/auth.ts`, com o `nextCookies()` como último plugin.
+- **Usuários (`usuarios.ts`).** Toda inclusão e alteração passa pelo `comAutor`, porque o histórico exige o autor (RNF013):
+  - `incluirUsuario(db, autorId, dados)` grava `usuario` e `conta`, com a senha no formato do Better Auth (scrypt), e os papéis. Confere o login (3 a 30 caracteres: letras sem acento, números, ponto e sublinhado), a senha (8 ou mais) e o e-mail antes de ir ao banco;
+  - `desativarUsuario` encerra as sessões do usuário. Recusa desativar o último usuário ativo que pode alterar a Administração;
+  - `reativarUsuario` e `redefinirSenha`. Na redefinição, a Administração escolhe a senha nova, e as sessões do usuário caem;
+  - a troca da própria senha é pelo Better Auth (`changePassword`), no Perfil.
+- **Permissões:**
+  - `permissoesDoUsuario(db, id)` dá o nível de cada área: o maior entre os papéis do usuário;
+  - `pode(permissoes, area, "consultar")` confere o acesso;
+  - `papeisDoUsuario` dá os nomes dos papéis.
+- **Administrador inicial:** `pnpm db:administrador --nome "Paulo Henrique Lima" --login paulo.lima --email paulo.lima@ifal.edu.br`.
+  - Gera a senha e a mostra uma vez só.
+  - Cria o papel Administrador, com consultar e alterar em todas as áreas.
+  - Grava o próprio administrador como autor da inclusão: o id é reservado antes, para o histórico já ter quem gravou.
+  - Só funciona com o banco sem usuários.
+
+**No app:**
+
+| Arquivo | O que faz |
+|---|---|
+| `lib/auth.ts` | `autenticacao()`, criada na primeira chamada, para o build não exigir o banco |
+| `app/api/auth/[...all]/route.ts` | A rota do Better Auth |
+| `lib/auth-cliente.ts` | O Better Auth no navegador: entrar, sair e trocar a senha |
+| `lib/sessao.ts` | `usuarioAtual()` e `permissoesAtuais()`, a conferência de verdade, com o banco. Sem sessão válida, vai para o login |
+| `proxy.ts` | Conferência rápida, só pelo cookie: quem não tem sessão vai para o login, com `?de=` para voltar à página pedida |
+
+- **Cache Components:** com ele ligado no Next 16, ler a sessão fora de um `<Suspense>` quebra o build. Por isso o cabeçalho com o usuário, a saudação do início e os dados do perfil ficam dentro de um `<Suspense>` e chegam depois do resto da página.
+- **O proxy não tira do login quem tem cookie.** Com um cookie vencido, isso daria um laço entre o login e a página.
 
 ## Convenções do schema
 

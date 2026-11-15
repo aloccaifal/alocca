@@ -3,8 +3,10 @@
 import { Fragment } from "react"
 import { useState } from "react"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { ChevronDown, LogOut, UserRound } from "lucide-react"
+
+import { authCliente } from "@/lib/auth-cliente"
 
 import {
   Breadcrumb,
@@ -30,12 +32,27 @@ import {
 } from "@/components/ui/select"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 
-import { semestre, usuario } from "./header-data"
+import { semestre } from "./header-data"
 import { crumbsFor } from "./nav-model"
 
-export function AppHeader() {
+/** Quem entrou, como o cabeçalho mostra. */
+export interface UsuarioDoCabecalho {
+  nome: string
+  iniciais: string
+  papel: string
+}
+
+/** `usuario` nulo: a sessão ainda está sendo lida, e o menu da conta espera. */
+export function AppHeader({ usuario }: { usuario: UsuarioDoCabecalho | null }) {
   const crumbs = crumbsFor(usePathname())
+  const router = useRouter()
   const [semestreAtual, setSemestreAtual] = useState(semestre.atual)
+
+  async function sair() {
+    await authCliente.signOut()
+    router.replace("/login")
+    router.refresh()
+  }
 
   return (
     <header className="flex h-[67px] shrink-0 items-center gap-4 border-b bg-background/92 px-7 backdrop-blur">
@@ -95,50 +112,58 @@ export function AppHeader() {
           </SelectContent>
         </Select>
 
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              aria-label={`Menu da conta de ${usuario.nome}`}
-              className="flex h-[42px] items-center gap-2.5 rounded-lg outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring/50"
-            >
-              <span className="grid size-[34px] shrink-0 place-items-center rounded-full bg-accent text-[13px] font-bold text-sidebar">
-                {usuario.iniciais}
-              </span>
-              <span className="hidden flex-col items-start sm:flex">
-                <span className="text-[13px] font-bold text-foreground">
-                  {usuario.nome}
+        {usuario ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label={`Menu da conta de ${usuario.nome}`}
+                className="flex h-[42px] items-center gap-2.5 rounded-lg outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              >
+                <span className="grid size-[34px] shrink-0 place-items-center rounded-full bg-accent text-[13px] font-bold text-sidebar">
+                  {usuario.iniciais}
                 </span>
-                <span className="text-xs text-muted-foreground">
-                  papel: {usuario.papelAtual}
+                <span className="hidden flex-col items-start sm:flex">
+                  <span className="text-[13px] font-bold text-foreground">
+                    {usuario.nome}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    papel: {usuario.papel}
+                  </span>
                 </span>
-              </span>
-            </button>
-          </DropdownMenuTrigger>
+              </button>
+            </DropdownMenuTrigger>
 
-          <DropdownMenuContent align="end" className="w-[240px]">
-            <DropdownMenuLabel className="font-normal">
-              <p className="text-sm font-bold">{usuario.nome}</p>
-              <p className="text-xs text-muted-foreground">
-                papel: {usuario.papelAtual}
-              </p>
-            </DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem asChild>
-              <Link href="/perfil">
-                <UserRound />
-                Meu perfil
-              </Link>
-            </DropdownMenuItem>
+            <DropdownMenuContent align="end" className="w-[240px]">
+              <DropdownMenuLabel className="font-normal">
+                <p className="text-sm font-bold">{usuario.nome}</p>
+                <p className="text-xs text-muted-foreground">
+                  papel: {usuario.papel}
+                </p>
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem asChild>
+                <Link href="/perfil">
+                  <UserRound />
+                  Meu perfil
+                </Link>
+              </DropdownMenuItem>
 
-            <DropdownMenuItem asChild variant="destructive">
-              <Link href="/login">
+              <DropdownMenuItem variant="destructive" onSelect={sair}>
                 <LogOut />
                 Sair
-              </Link>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          <span
+            aria-label="Carregando a conta"
+            className="flex h-[42px] items-center gap-2.5"
+          >
+            <span className="size-[34px] shrink-0 animate-pulse rounded-full bg-muted" />
+            <span className="hidden h-3 w-28 animate-pulse rounded bg-muted sm:block" />
+          </span>
+        )}
       </div>
     </header>
   )

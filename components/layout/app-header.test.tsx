@@ -1,13 +1,20 @@
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { SidebarProvider } from "@/components/ui/sidebar"
 
-const { path } = vi.hoisted(() => ({ path: { value: "/" } }))
-vi.mock("next/navigation", () => ({ usePathname: () => path.value }))
+const { path, router, signOut } = vi.hoisted(() => ({
+  path: { value: "/" },
+  router: { replace: vi.fn(), refresh: vi.fn() },
+  signOut: vi.fn(async () => ({ data: { success: true } })),
+}))
+vi.mock("next/navigation", () => ({ usePathname: () => path.value, useRouter: () => router }))
+vi.mock("@/lib/auth-cliente", () => ({ authCliente: { signOut } }))
 
-import { AppHeader } from "./app-header"
+import { AppHeader, type UsuarioDoCabecalho } from "./app-header"
+
+const PAULO: UsuarioDoCabecalho = { nome: "Paulo Henrique Lima", iniciais: "PL", papel: "Administrador" }
 
 afterEach(cleanup)
 
@@ -21,19 +28,19 @@ const trail = () => screen.getByLabelText("breadcrumb").textContent
 describe("AppHeader", () => {
   it("shows a single crumb on the root", () => {
     path.value = "/"
-    renderHeader(<AppHeader />)
+    renderHeader(<AppHeader usuario={PAULO} />)
     expect(trail()).toBe("Início")
   })
 
   it("shows group then page on a nested route", () => {
     path.value = "/alocacao/turmas"
-    renderHeader(<AppHeader />)
+    renderHeader(<AppHeader usuario={PAULO} />)
     expect(trail()).toBe("AlocaçãoTurmas")
   })
 
   it("marks the last crumb as the current page", () => {
     path.value = "/alocacao/turmas"
-    renderHeader(<AppHeader />)
+    renderHeader(<AppHeader usuario={PAULO} />)
     expect(screen.getByText("Turmas").getAttribute("aria-current")).toBe("page")
   })
 
@@ -44,7 +51,7 @@ describe("AppHeader", () => {
       lugar nenhum.
     */
     path.value = "/alocacao/turmas/912c-manha"
-    renderHeader(<AppHeader />)
+    renderHeader(<AppHeader usuario={PAULO} />)
     expect(screen.getByRole("link", { name: "Turmas" }).getAttribute("href")).toBe(
       "/alocacao/turmas",
     )
@@ -56,7 +63,7 @@ describe("AppHeader", () => {
 
   it("shows the working semester control with its value", () => {
     path.value = "/"
-    renderHeader(<AppHeader />)
+    renderHeader(<AppHeader usuario={PAULO} />)
     expect(screen.getByText("Semestre de trabalho")).toBeDefined()
     expect(screen.getByText("2026.1")).toBeDefined()
     expect(
@@ -66,9 +73,29 @@ describe("AppHeader", () => {
 
   it("shows the signed-in user with initials and role", () => {
     path.value = "/"
-    renderHeader(<AppHeader />)
+    renderHeader(<AppHeader usuario={PAULO} />)
     expect(screen.getByText("Paulo Henrique Lima")).toBeDefined()
     expect(screen.getByText("PL")).toBeDefined()
-    expect(screen.getByText("papel: alocação")).toBeDefined()
+    expect(screen.getByText("papel: Administrador")).toBeDefined()
+  })
+
+  it("waits for the session without showing anybody's name", () => {
+    path.value = "/"
+    renderHeader(<AppHeader usuario={null} />)
+    expect(screen.getByLabelText("Carregando a conta")).toBeDefined()
+    expect(screen.queryByRole("button", { name: /Menu da conta/ })).toBeNull()
+  })
+
+  it("signs out through Better Auth and goes to the login page", async () => {
+    path.value = "/"
+    renderHeader(<AppHeader usuario={PAULO} />)
+    const gatilho = screen.getByRole("button", { name: "Menu da conta de Paulo Henrique Lima" })
+    fireEvent.pointerDown(gatilho, { button: 0, ctrlKey: false })
+    fireEvent.click(gatilho)
+
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Sair" }))
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login"))
+    expect(signOut).toHaveBeenCalledOnce()
   })
 })

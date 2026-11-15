@@ -16,6 +16,7 @@
     "db:gerar:sql": "pnpm --filter @aloca/banco gerar:sql",
     "db:migrar": "pnpm --filter @aloca/banco migrar",
     "db:conferir": "pnpm --filter @aloca/banco conferir",
+    "db:administrador": "pnpm --filter @aloca/banco administrador",
     "db:estudio": "pnpm --filter @aloca/banco estudio"
   },
   "dependencies": {
