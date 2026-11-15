@@ -1,9 +1,9 @@
 import type { Metadata } from "next"
 import { Plus, Upload } from "lucide-react"
 
-import { InfoNote } from "@/components/salas/info-note"
-import { ClassesPanel } from "@/components/salas/classes/panel"
-import { explicacaoTurmas } from "@/components/salas/classes/classes-data"
+import { InfoNote } from "@/components/shared/info-note"
+import { ClassesPanel } from "@/components/classes/panel"
+import { explicacaoTurmas } from "@/components/classes/classes-data"
 import { Button } from "@/components/ui/button"
 import {
   Tooltip,
@@ -16,11 +16,6 @@ export const metadata: Metadata = {
   title: "Turmas",
 }
 
-/**
- * Tela Turmas do semestre (Figma 110:2): título com o (i), as duas ações de
- * topo e o painel de busca + filtros + tabela. Os dados são fixture — ver
- * turmas-data.ts.
- */
 export default function ClassesPage() {
   return (
     <div className="flex flex-1 flex-col gap-5 px-7 py-6">
@@ -40,12 +35,7 @@ export default function ClassesPage() {
           </div>
 
           <div className="flex items-center gap-2.5">
-            {/*
-              As duas ações do protótipo mexem em dados que ainda não têm
-              serviço: importar estimativas é ler planilha do SISU, incluir turma
-              é escrever cadastro. aria-disabled em vez de disabled mantém os
-              botões focáveis e o motivo abre no teclado, como em Pendências.
-            */}
+
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button

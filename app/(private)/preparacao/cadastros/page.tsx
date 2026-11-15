@@ -1,19 +1,14 @@
 import type { Metadata } from "next"
 import { use } from "react"
 
-import { InfoNote } from "@/components/salas/info-note"
-import { RegistryPanel } from "@/components/salas/registry/registry-panel"
-import { explicacoesCadastro } from "@/components/salas/registry/registry-data"
+import { InfoNote } from "@/components/shared/info-note"
+import { RegistryPanel } from "@/components/registry/registry-panel"
+import { explicacoesCadastro } from "@/components/registry/registry-data"
 
 export const metadata: Metadata = {
   title: "Cadastros",
 }
 
-/**
- * Tela Cadastros (protótipo `TELAS.salas` e irmãs, grupo Preparação): salas,
- * blocos, cursos, faixas de horário, disciplinas fora da sala e catálogo da
- * vistoria, com importação por planilha em cada aba que tem lista grande.
- */
 export default function RegistryPage({
   searchParams,
 }: {

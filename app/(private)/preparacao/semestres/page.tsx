@@ -1,6 +1,6 @@
 import { TooltipProvider } from "@/components/ui/tooltip";
 
-import { SemestersPanel } from "@/components/salas/semesters/semesters-panel";
+import { SemestersPanel } from "@/components/semesters/semesters-panel";
 
 export default function SemestresPage() {
   return (

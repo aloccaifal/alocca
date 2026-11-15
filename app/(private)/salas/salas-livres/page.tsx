@@ -1,19 +1,14 @@
 import type { Metadata } from "next"
 
-import { InfoNote } from "@/components/salas/info-note"
-import { FreeRoomsPanel } from "@/components/salas/free-rooms/free-rooms-panel"
-import { explicacoesSalas } from "@/components/salas/calendar/calendar-data"
-import { turnos, type Turno } from "@/components/salas/classes/classes-data"
+import { InfoNote } from "@/components/shared/info-note"
+import { FreeRoomsPanel } from "@/components/free-rooms/free-rooms-panel"
+import { explicacoesSalas } from "@/components/calendar/calendar-data"
+import { turnos, type Turno } from "@/components/classes/classes-data"
 
 export const metadata: Metadata = {
   title: "Salas livres",
 }
 
-/**
- * Tela Salas livres (protótipo `TELAS.busca`): a sala para uma data e faixas.
- * `?data=` e `?turno=` chegam de outra tela — a Agenda manda para cá quem quer
- * ver o que está livre naquele dia.
- */
 export default async function FreeRoomsPage({
   searchParams,
 }: {

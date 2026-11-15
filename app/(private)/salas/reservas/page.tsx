@@ -1,22 +1,17 @@
 import type { Metadata } from "next"
 
-import { InfoNote } from "@/components/salas/info-note"
+import { InfoNote } from "@/components/shared/info-note"
 import {
   BookingsPanel,
   type NovoPrefill,
-} from "@/components/salas/bookings/bookings-panel"
-import { explicacoesSalas } from "@/components/salas/calendar/calendar-data"
-import { turnos, type Turno } from "@/components/salas/classes/classes-data"
+} from "@/components/bookings/bookings-panel"
+import { explicacoesSalas } from "@/components/calendar/calendar-data"
+import { turnos, type Turno } from "@/components/classes/classes-data"
 
 export const metadata: Metadata = {
   title: "Reservas",
 }
 
-/**
- * Tela Reservas (protótipo `TELAS.reservas`). Os parâmetros vêm de outras telas:
- * `?nova=1&sala=&data=&turno=&faixas=` abre o formulário com a faixa que a
- * pessoa acabou de ver livre; `?reserva=` abre uma reserva para alterar.
- */
 export default async function BookingsPage({
   searchParams,
 }: {

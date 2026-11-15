@@ -1,17 +1,13 @@
 import type { Metadata } from "next"
 
-import { InfoNote } from "@/components/salas/info-note"
-import { UsagePanel } from "@/components/salas/usage/usage-panel"
-import { explicacoesSalas } from "@/components/salas/calendar/calendar-data"
+import { InfoNote } from "@/components/shared/info-note"
+import { UsagePanel } from "@/components/usage/usage-panel"
+import { explicacoesSalas } from "@/components/calendar/calendar-data"
 
 export const metadata: Metadata = {
   title: "Uso e aproveitamento",
 }
 
-/**
- * Tela Uso e aproveitamento (protótipo `TELAS.indicadores`): taxa de uso e
- * aproveitamento por sala, mais as turmas que pedem sala menor ou maior.
- */
 export default function UsagePage() {
   return (
     <div className="flex flex-1 flex-col gap-5 px-7 py-6">

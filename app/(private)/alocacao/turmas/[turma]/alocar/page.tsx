@@ -1,14 +1,9 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 
-import { AllocationPanel } from "@/components/salas/allocation/panel"
-import { turmas } from "@/components/salas/classes/classes-data"
+import { AllocationPanel } from "@/components/allocation/panel"
+import { turmas } from "@/components/classes/classes-data"
 
-/**
- * Alocação da turma (Figma 112:2). Uma rota por turma, ao lado do detalhe: quem
- * está na turma chega aqui pelo botão de sala, e quem chega por link direto
- * encontra a mesma tela.
- */
 export function generateStaticParams() {
   return turmas.map((t) => ({ turma: t.id }))
 }

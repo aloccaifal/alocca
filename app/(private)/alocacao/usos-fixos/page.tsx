@@ -1,16 +1,11 @@
 import type { Metadata } from "next"
 
-import { FixedUsesPanel } from "@/components/salas/uses/uses-panel"
+import { FixedUsesPanel } from "@/components/uses/uses-panel"
 
 export const metadata: Metadata = {
   title: "Usos fixos e destinações",
 }
 
-/**
- * Tela Usos fixos e destinações (protótipo `TELAS.usos`): o que ocupa turno
- * inteiro de sala sem ser turma. O que é registrado aqui muda as sugestões de
- * alocação e as salas livres de Encaixes, porque as três telas lêem a mesma loja.
- */
 export default function FixedUsesPage() {
   return (
     <div className="flex flex-1 flex-col gap-5 px-7 py-6">

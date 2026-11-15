@@ -1,20 +1,16 @@
 import type { Metadata } from "next"
 
-import { InfoNote } from "@/components/salas/info-note"
-import { SchedulePanel } from "@/components/salas/agenda/agenda-panel"
-import { descricaoAgenda } from "@/components/salas/agenda/agenda-data"
-import { explicacoesSalas } from "@/components/salas/calendar/calendar-data"
-import { isDataIso } from "@/components/salas/calendar/calendar-logic"
-import { turnos, type Turno } from "@/components/salas/classes/classes-data"
+import { InfoNote } from "@/components/shared/info-note"
+import { SchedulePanel } from "@/components/agenda/agenda-panel"
+import { descricaoAgenda } from "@/components/agenda/agenda-data"
+import { explicacoesSalas } from "@/components/calendar/calendar-data"
+import { isDataIso } from "@/components/calendar/calendar-logic"
+import { turnos, type Turno } from "@/components/classes/classes-data"
 
 export const metadata: Metadata = {
   title: "Agenda acadêmica",
 }
 
-/**
- * Tela Agenda acadêmica (protótipo `TELAS.agenda`): o dia real de cada sala.
- * `?data=` chega de outra tela — é assim que se abre um dia específico.
- */
 export default async function AcademicCalendarPage({
   searchParams,
 }: {
@@ -22,7 +18,7 @@ export default async function AcademicCalendarPage({
 }) {
   const { data, turno } = await searchParams
   const turnoValido = turnos.find((t) => t === turno) as Turno | undefined
-  /* `?data=` chega de fora: só entra data que existe no calendário. */
+
   const dataValida = typeof data === "string" && isDataIso(data) ? data : undefined
 
   return (

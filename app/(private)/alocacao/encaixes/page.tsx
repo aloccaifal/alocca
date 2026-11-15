@@ -1,19 +1,14 @@
 import type { Metadata } from "next"
 
-import { InfoNote } from "@/components/salas/info-note"
-import { FitsPanel } from "@/components/salas/fits/fits-panel"
+import { InfoNote } from "@/components/shared/info-note"
+import { FitsPanel } from "@/components/fits/fits-panel"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { descricaoEncaixes, explicacaoEncaixe } from "@/components/salas/fits/fits-data"
+import { descricaoEncaixes, explicacaoEncaixe } from "@/components/fits/fits-data"
 
 export const metadata: Metadata = {
   title: "Encaixes",
 }
 
-/**
- * Tela Encaixes (protótipo `telas-alocacao.js`): a lista de aulas sem sala e as
- * salas que podem recebê-las. `?aula=` abre uma aula específica — é assim que o
- * "Encaixar" da tela da turma chega aqui com a aula já escolhida.
- */
 export default async function FitsPage({
   searchParams,
 }: {

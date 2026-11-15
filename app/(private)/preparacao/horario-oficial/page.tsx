@@ -1,19 +1,15 @@
 import type { Metadata } from "next"
 import { use } from "react"
 
-import { InfoNote } from "@/components/salas/info-note"
-import { SchedulePanel } from "@/components/salas/schedule/schedule-panel"
-import { ImportarPlanilhaButton } from "@/components/salas/schedule/importar-planilha-button"
-import { explicacoesHorario } from "@/components/salas/schedule/schedule-data"
+import { InfoNote } from "@/components/shared/info-note"
+import { SchedulePanel } from "@/components/schedule/schedule-panel"
+import { ImportarPlanilhaButton } from "@/components/schedule/importar-planilha-button"
+import { explicacoesHorario } from "@/components/schedule/schedule-data"
 
 export const metadata: Metadata = {
   title: "Horário oficial",
 }
 
-/**
- * Tela Horário oficial (protótipo `TELAS.horario`): importar o horário publicado e
- * conferir, na aba ao lado, o que a nova versão mudou na grade do semestre.
- */
 export default function SchedulePage({
   searchParams,
 }: {

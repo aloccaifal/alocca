@@ -1,19 +1,15 @@
 import type { Metadata } from "next"
 
-import { InfoNote } from "@/components/salas/info-note"
-import { InspectionPanel } from "@/components/salas/inspection/inspection-panel"
-import { PrintFormButton } from "@/components/salas/inspection/print-form-dialog"
-import { explicacoesVistoria } from "@/components/salas/inspection/inspection-data"
-import { SEMESTRE_DE_TRABALHO } from "@/components/salas/semesters/semester-data"
+import { InfoNote } from "@/components/shared/info-note"
+import { InspectionPanel } from "@/components/inspection/inspection-panel"
+import { PrintFormButton } from "@/components/inspection/print-form-dialog"
+import { explicacoesVistoria } from "@/components/inspection/inspection-data"
+import { SEMESTRE_DE_TRABALHO } from "@/components/semesters/semester-data"
 
 export const metadata: Metadata = {
   title: "Vistoria",
 }
 
-/**
- * Tela Vistoria (protótipo `TELAS.vistoria`): o campus medido sala por sala, bloco
- * por bloco. A capacidade que a alocação usa nasce aqui.
- */
 export default function InspectionPage() {
   return (
     <div className="flex flex-1 flex-col gap-5 px-7 py-6">

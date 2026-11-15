@@ -153,7 +153,10 @@ Os testes do banco rodam no PGlite, um PostgreSQL 18 embutido, sem Docker. Eles 
 | Pasta ou arquivo | Conteúdo |
 |---|---|
 | `app/` | Rotas e páginas do Next.js |
-| `components/` | Componentes das telas, com os dados de exemplo (`*-data.ts`) |
+| `components/` | Componentes das telas, um diretório por módulo (`agenda/`, `fits/`, `registry/`…), cada um com a lógica (`*-logic.ts`), os dados de exemplo (`*-data.ts`) e os testes ao lado do componente |
+| `components/shared/` | Controles que vários módulos reaproveitam (`section-card`, `notice`, `pagination`…) |
+| `components/layout/` | Casca do app: sidebar, cabeçalho, modelo de navegação, marca |
+| `components/ui/` | Primitivas do shadcn, geradas por `npx shadcn add` |
 | `packages/banco/` | Schema, migrações, relações e testes do banco. Detalhes em [`packages/banco/LEIA-ME.md`](packages/banco/LEIA-ME.md) |
 | `tests/` | Testes do Playwright |
 | `docker-compose.yml` | Banco de desenvolvimento |
