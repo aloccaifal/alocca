@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import { use } from "react"
+import { Suspense } from "react"
 
 import { InfoNote } from "@/components/shared/info-note"
 import { SchedulePanel } from "@/components/schedule/schedule-panel"
@@ -15,8 +15,6 @@ export default function SchedulePage({
 }: {
   searchParams: Promise<{ aba?: string }>
 }) {
-  const { aba } = use(searchParams)
-
   return (
     <div className="flex flex-1 flex-col gap-5 px-7 py-6">
       <div className="flex flex-wrap items-start justify-between gap-5">
@@ -35,7 +33,15 @@ export default function SchedulePage({
         <ImportarPlanilhaButton />
       </div>
 
-      <SchedulePanel abaInicial={aba ?? "importacao"} />
+      {/*
+       * O searchParams só chega na requisição. Até lá, o painel na aba padrão
+       * segura o lugar, igual à tela aberta sem ?aba, para não piscar.
+       */}
+      <Suspense fallback={<SchedulePanel abaInicial="importacao" />}>
+        {searchParams.then(({ aba }) => (
+          <SchedulePanel abaInicial={aba ?? "importacao"} />
+        ))}
+      </Suspense>
     </div>
   )
 }

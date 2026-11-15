@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { Suspense } from "react"
 
 import { InfoNote } from "@/components/shared/info-note"
 import {
@@ -12,29 +13,11 @@ export const metadata: Metadata = {
   title: "Reservas",
 }
 
-export default async function BookingsPage({
+export default function BookingsPage({
   searchParams,
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>
 }) {
-  const { nova, sala, data, turno, faixas, reserva } = await searchParams
-
-  const prefill: NovoPrefill | undefined =
-    nova === "1"
-      ? {
-          sala: typeof sala === "string" ? sala : undefined,
-          data: typeof data === "string" ? data : undefined,
-          turno: (turnos.find((t) => t === turno) as Turno | undefined) ?? undefined,
-          faixas:
-            typeof faixas === "string"
-              ? faixas
-                  .split(",")
-                  .map((f) => Number(f))
-                  .filter((f) => !Number.isNaN(f))
-              : undefined,
-        }
-      : undefined
-
   return (
     <div className="flex flex-1 flex-col gap-5 px-7 py-6">
       <div className="flex flex-wrap items-start justify-between gap-5">
@@ -50,10 +33,39 @@ export default async function BookingsPage({
         </div>
       </div>
 
-      <BookingsPanel
-        nova={prefill}
-        editarId={typeof reserva === "string" ? reserva : undefined}
-      />
+      {/*
+       * O searchParams só chega na requisição. Até lá, a lista sem formulário
+       * aberto segura o lugar, igual à tela aberta sem ?nova nem ?reserva, para
+       * não piscar.
+       */}
+      <Suspense fallback={<BookingsPanel />}>
+        {searchParams.then(({ nova, sala, data, turno, faixas, reserva }) => {
+          const prefill: NovoPrefill | undefined =
+            nova === "1"
+              ? {
+                  sala: typeof sala === "string" ? sala : undefined,
+                  data: typeof data === "string" ? data : undefined,
+                  turno:
+                    (turnos.find((t) => t === turno) as Turno | undefined) ??
+                    undefined,
+                  faixas:
+                    typeof faixas === "string"
+                      ? faixas
+                          .split(",")
+                          .map((f) => Number(f))
+                          .filter((f) => !Number.isNaN(f))
+                      : undefined,
+                }
+              : undefined
+
+          return (
+            <BookingsPanel
+              nova={prefill}
+              editarId={typeof reserva === "string" ? reserva : undefined}
+            />
+          )
+        })}
+      </Suspense>
     </div>
   )
 }
