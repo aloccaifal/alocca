@@ -13,11 +13,6 @@ import { Label } from "@/components/ui/label";
 import { explicacoesCadastro } from "./registry-data";
 import { adicionarDisciplinaFora, removerDisciplinaFora, useDisciplinasFora } from "./registry-store";
 
-/**
- * Disciplinas que não acontecem na sala de referência da turma — Educação Física,
- * Arte, atividades externas. A faixa dessas aulas fica livre para outra turma usar,
- * e é por isso que a lista entra na alocação.
- */
 export function OutOfClassTab({ onImportar }: { onImportar: () => void }) {
   const disciplinas = useDisciplinasFora();
   const [nova, setNova] = useState("");

@@ -23,12 +23,6 @@ import {
 import { useBlocos, useCatalogo, useSalas } from "../registry/registry-store";
 import { SEMESTRE_DE_TRABALHO } from "../semesters/semester-data";
 
-/**
- * O formulário de vistoria em papel: uma folha por bloco, salas agrupadas por
- * andar, uma linha para as cadeiras e uma para cada item do catálogo, com o que a
- * última vistoria mediu entre parênteses. É o caminho de quem percorre o campus
- * com prancha em vez de tablet — por isso ele sai impresso, não preenchido aqui.
- */
 export function PrintFormButton() {
   const [aberto, setAberto] = useState(false);
 

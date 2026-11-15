@@ -24,11 +24,6 @@ import { ordemTurno, type Turno } from "../classes/classes-data";
 import { explicacoesCadastro } from "./registry-data";
 import { salvarFaixas, useFaixasPreparacao } from "./registry-store";
 
-/**
- * Turnos e faixas de horário. O semestre de trabalho não se edita: as aulas e as
- * reservas já registradas apontam para essas faixas. A edição vale para o semestre
- * em preparação, que é o próximo a entrar em vigor.
- */
 export function SlotsTab() {
   const faixasPreparacao = useFaixasPreparacao();
   const [edicao, setEdicao] = useState<Turno | null>(null);

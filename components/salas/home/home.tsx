@@ -18,7 +18,6 @@ const TituloSecao =
 const TituloMiudo =
   "text-xs leading-[18px] font-bold tracking-[0.96px] text-muted-foreground uppercase"
 
-/** Tela Início (Figma 107:2). Só leitura: nada aqui escreve em servidor. */
 export function Home({ nome }: { nome: string }) {
   return (
     <TooltipProvider delayDuration={200}>

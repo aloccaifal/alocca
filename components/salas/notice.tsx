@@ -2,10 +2,6 @@ import type { ReactNode } from "react"
 import { AlertTriangle, Check, Info, ShieldAlert } from "lucide-react"
 import { cn } from "cn"
 
-/**
- * Aviso de consequência — o que a ação faz, não o que a tela mostra. Quatro
- * graus: o que impede, o que exige atenção, o que informa, o que está certo.
- */
 export function Notice({
   tom,
   titulo,

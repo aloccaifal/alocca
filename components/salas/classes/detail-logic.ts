@@ -23,12 +23,6 @@ import {
 } from "./classes-data"
 import { chaveFaixa } from "./lesson-editor"
 
-/**
- * Regra da tela de detalhe, pura: a grade nasce do template do turno com a sala
- * da própria turma; as disciplinas e a lista de "aulas sem sala" saem da grade e
- * das pendências — não de um segundo cadastro que pudesse discordar.
- */
-
 export type TipoAula = "referencia" | "laboratorio" | "fora" | "vaga"
 
 export type AulaGrade = {
@@ -37,18 +31,13 @@ export type AulaGrade = {
   periodo: number
   horario: string
   disciplina: string
-  /** null = sem sala definida; "fora" e "vaga" também não têm sala. */
+
   sala: string | null
   tipo: TipoAula
-  /** Docente escrito na própria aula; null = vem do cadastro por disciplina. */
+
   docente: string | null
 }
 
-/**
- * O que a pessoa escreveu para uma faixa vira célula da grade. A sala vem do
- * que ela escolheu: a de referência da turma, nenhum lugar (fora da sala) ou o
- * laboratório, que tem sala própria.
- */
 function celulaDeAulaManual(
   aula: AulaManual,
   turma: Turma,
@@ -80,9 +69,9 @@ export type DisciplinaDaTurma = {
   docente: string
   alunos: number | null
   sala: string | null
-  /** Texto da coluna Origem. */
+
   origem: string
-  /** O protótipo só oferece "Ajustar sala" onde a aula usa a sala da turma. */
+
   ajustaSala: boolean
 }
 
@@ -97,10 +86,6 @@ function cursoDaTurma(curso: string) {
   return porCurso[curso] ?? cursoPadrao
 }
 
-/**
- * Grade do turno com a sala de referência da turma aplicada. Sem sala de
- * referência a aula continua na grade — o que falta é a sala, não a aula.
- */
 export function gradeDaTurma(turma: Turma): AulaGrade[] {
   const modelo = gradeModelo[turma.turno]
   const horarios = horariosPorTurno[turma.turno]
@@ -108,12 +93,7 @@ export function gradeDaTurma(turma: Turma): AulaGrade[] {
   const aulas: AulaGrade[] = []
 
   modelo.forEach((_, indiceDia, todos) => {
-    /*
-      Duas turmas do mesmo turno não têm aula nos mesmos horários. O template é
-      o mesmo, o que muda é de que dia ele começa: sem esse deslocamento toda
-      turma ocuparia exatamente as mesmas faixas e nenhuma sala apareceria
-      parcialmente livre.
-    */
+
     const porDia = todos[(indiceDia + (turma.variacao ?? 0)) % todos.length]
     const dia = dias[indiceDia]
     porDia.forEach((token, indiceAula) => {
@@ -125,10 +105,6 @@ export function gradeDaTurma(turma: Turma): AulaGrade[] {
         horario: horario.horario,
       }
 
-      /*
-        O que foi escrito nesta sessão manda na faixa: null é a aula excluída,
-        um objeto é a aula que entrou ou foi alterada.
-      */
       const editada = turma.gradeEditada?.[chaveFaixa(dia, horario.periodo)]
       if (editada === null) {
         aulas.push({
@@ -185,10 +161,6 @@ export function gradeDaTurma(turma: Turma): AulaGrade[] {
     })
   })
 
-  /*
-    Ajuste por disciplina: a sala daquela disciplina vence a sala de referência e
-    o laboratório, em todas as faixas dela. Fora da sala não tem sala para ajustar.
-  */
   return aulas.map((aula) => {
     if (aula.tipo !== "referencia" && aula.tipo !== "laboratorio") return aula
     const ajuste = turma.ajustes?.[aula.disciplina]
@@ -227,18 +199,12 @@ export function dadosDaTurma(turma: Turma): DadosTurma {
   }
 }
 
-/**
- * Quantos alunos a sala precisa sentar: o maior grupo entre a estimativa da
- * turma e o que foi escrito por disciplina. Uma sala serve à turma inteira
- * apenas se sentar o maior deles.
- */
 export function quantidadeDaTurma(turma: Turma): number | null {
   const porDisciplina = Object.values(turma.qtdDisciplina ?? {})
   if (turma.alunos == null && porDisciplina.length === 0) return null
   return Math.max(turma.alunos ?? 0, ...porDisciplina)
 }
 
-/** Alunos de uma disciplina: o que foi escrito para ela, senão a turma. */
 export function quantidadeDaDisciplina(turma: Turma, disciplina: string): number | null {
   return turma.qtdDisciplina?.[disciplina] ?? turma.alunos ?? null
 }
@@ -250,11 +216,6 @@ const rotuloOrigemAula: Record<TipoAula, string> = {
   vaga: "",
 }
 
-/**
- * Uma linha por disciplina, na ordem em que ela aparece pela primeira vez na
- * grade. Derivar da grade — em vez de cadastrar de novo — é o que impede a
- * tabela de disciplinas dizer uma sala e a grade dizer outra.
- */
 export function disciplinasDaTurma(turma: Turma): DisciplinaDaTurma[] {
   const vistas = new Map<string, DisciplinaDaTurma>()
 
@@ -277,11 +238,6 @@ export function disciplinasDaTurma(turma: Turma): DisciplinaDaTurma[] {
   return [...vistas.values()]
 }
 
-/**
- * "Aulas sem sala" da turma são as pendências de tipo aula-sem-sala que citam o
- * mesmo código — a tela de pendências e esta dizem o mesmo porque lêem o mesmo —
- * mais as aulas que a pessoa escreveu fora da grade do turno nesta sessão.
- */
 export function aulasSemSalaDaTurma(turma: Turma): AulaSemSala[] {
   return [
     ...pendencias

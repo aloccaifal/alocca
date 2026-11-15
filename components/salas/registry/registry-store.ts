@@ -13,11 +13,7 @@ import {
 import { DATA_HOJE } from "../calendar/calendar-data"
 import { rotuloData } from "../calendar/calendar-logic"
 import { horariosPorTurno, type AulaNoTurno } from "../classes/detail-data"
-/*
- * Só tipos vêm de classes-data. Importar um valor de lá fecha um ciclo de
- * módulos — `cadeirasDaTurma` já importa esta loja — e o ciclo estoura na
- * inicialização do servidor.
- */
+
 import type { Turma, Turno } from "../classes/classes-data"
 
 import {
@@ -29,15 +25,6 @@ import {
   type NivelCurso,
 } from "./registry-data"
 
-/**
- * O cadastro do campus em uma loja só: salas, blocos, cursos, catálogo de
- * vistoria, disciplinas fora da sala e as faixas do semestre em preparação.
- *
- * É aqui — não no `rooms-data` — que se escreve. As telas que decidem sala livre,
- * ocupação ou capacidade leem `salasAtuais()`, então desativar uma sala nesta
- * tela tira a sala das sugestões de alocação e do mapa sem recarregar nada.
- */
-
 export type EntradaHistorico = { em: string; acao: string; detalhe: string }
 
 type Estado = {
@@ -46,20 +33,16 @@ type Estado = {
   cursos: Curso[]
   catalogo: ItemVistoria[]
   disciplinasFora: string[]
-  /** Faixas do semestre em preparação; null = igual ao semestre de trabalho. */
+
   faixasPreparacao: Record<Turno, AulaNoTurno[]> | null
   historico: Record<string, EntradaHistorico[]>
-  /** Vistoria começada e não concluída, por sala. */
+
   rascunhos: Record<string, RascunhoVistoria>
   aviso: string | null
 }
 
-/**
- * O que a vistoria contou. Ela só vira capacidade da sala quando for concluída:
- * até lá é rascunho, e a sala continua sendo usada na alocação com o que já tinha.
- */
 export type MedidaVistoria = {
-  /** null enquanto ninguém contou o total — sem ele não há capacidade a registrar. */
+
   cadeirasTotal: number | null
   cadeirasProblema: number
   observacoes: string
@@ -106,7 +89,6 @@ export type Resultado = { ok: true; aviso: string } | { ok: false; motivo: strin
 const ok = (aviso: string): Resultado => ({ ok: true, aviso })
 const nao = (motivo: string): Resultado => ({ ok: false, motivo })
 
-/** Toda escrita de cadastro deixa rastro: o que foi feito, quando e por quê. */
 function comHistorico(
   estadoBase: Estado,
   chave: string,
@@ -122,8 +104,6 @@ function comHistorico(
     },
   }
 }
-
-/* ------------------------------------------------------------------ leitura */
 
 export function useSalas(): Sala[] {
   return useSyncExternalStore(assinar, pegar, pegarServidor).salas
@@ -150,7 +130,6 @@ export function useAvisoCadastro(): string | null {
   return useSyncExternalStore(assinar, pegar, pegarServidor).aviso
 }
 
-/** Para a lógica pura, fora do React: o cadastro como ele está agora. */
 export function salasAtuais(): Sala[] {
   return estado.salas
 }
@@ -182,8 +161,6 @@ export function avisoCadastroAtual(): string | null {
   return estado.aviso
 }
 
-/* -------------------------------------------------------------------- salas */
-
 export const CODIGO_SALA = /^[A-Z]{2,6}-(T|\d{1,2})-\d{2,3}$/
 
 export function codigoDaSala(bloco: string, andar: string, numero: string): string {
@@ -196,7 +173,6 @@ export function andarDoCodigo(codigo: string): string {
   return andar === "T" ? "Térreo" : `${andar}º andar`
 }
 
-/** A turma que tem esta sala como referência no turno — ela é o motivo de bloqueio. */
 function turmasNaSala(sala: string, turmas: Turma[]): Turma[] {
   return turmas.filter((t) => t.sala === sala)
 }
@@ -242,10 +218,6 @@ export function criarSala({
   return ok(`Sala ${codigo} cadastrada. Falta a vistoria.`)
 }
 
-/**
- * O código não muda — ele identifica a sala no mapa, nas grades e nas planilhas.
- * Mudam o tipo e o nome que o horário oficial usa para o laboratório.
- */
 export function alterarSala(
   codigo: string,
   { tipo, lab }: { tipo: TipoSala; lab: string },
@@ -350,10 +322,6 @@ export function encerrarIndisponibilidade(codigo: string): Resultado {
   return ok(`A ${codigo} voltou a ficar disponível.`)
 }
 
-/**
- * Concluir a vistoria: a contagem vira a capacidade que a alocação usa, o que não
- * estava presente sai da sala, e o rascunho deixa de existir.
- */
 export function registrarVistoriaSala(codigo: string, medida: MedidaVistoria): Resultado {
   const sala = salaAtual(codigo)
   if (!sala) return nao(`A sala ${codigo} não está cadastrada.`)
@@ -398,7 +366,6 @@ export function registrarVistoriaSala(codigo: string, medida: MedidaVistoria): R
   return ok(`Vistoria da ${codigo} concluída.`)
 }
 
-/** Rascunho: a contagem fica guardada sem mudar a sala. É o que salva quem foi chamado no meio. */
 export function salvarRascunhoVistoria(codigo: string, medida: MedidaVistoria): Resultado {
   if (!salaAtual(codigo)) return nao(`A sala ${codigo} não está cadastrada.`)
   publicar({
@@ -420,8 +387,6 @@ export function descartarRascunhoVistoria(codigo: string): Resultado {
   })
   return ok(`Rascunho da ${codigo} descartado.`)
 }
-
-/* ------------------------------------------------------------------- blocos */
 
 export function criarBloco({ sigla, nome }: { sigla: string; nome: string }): Resultado {
   const s = sigla.trim().toUpperCase()
@@ -460,7 +425,6 @@ export function renomearBloco(sigla: string, nome: string): Resultado {
   return ok("Bloco salvo.")
 }
 
-/** Bloco com sala não se exclui: as salas ficariam sem localização (RN08). */
 export function excluirBloco(sigla: string): Resultado {
   if (!estado.blocos[sigla]) return nao(`O bloco ${sigla} não está cadastrado.`)
   const comSala = estado.salas.filter((s) => s.bloco === sigla)
@@ -485,8 +449,6 @@ export function excluirBloco(sigla: string): Resultado {
   )
   return ok(`${_removido} excluído.`)
 }
-
-/* ------------------------------------------------------------------- cursos */
 
 export function criarCurso(curso: {
   sigla: string
@@ -547,7 +509,6 @@ export function alterarCurso(
   return ok("Curso salvo.")
 }
 
-/** Curso com turma no semestre de trabalho não se desativa: as turmas ficariam órfãs. */
 export function alternarCurso(sigla: string, turmas: Turma[]): Resultado {
   const curso = cursoAtual(sigla)
   if (!curso) return nao(`O curso ${sigla} não está cadastrado.`)
@@ -572,8 +533,6 @@ export function alternarCurso(sigla: string, turmas: Turma[]): Resultado {
   return ok(`${curso.nome} ${inativo ? "desativado." : "reativado."}`)
 }
 
-/* -------------------------------------------------- catálogo e fora da sala */
-
 export function criarItemVistoria(nome: string): Resultado {
   const n = nome.trim()
   if (!n) return nao("Diga o nome do item.")
@@ -590,7 +549,6 @@ export function criarItemVistoria(nome: string): Resultado {
   return ok(`${n} incluído no catálogo.`)
 }
 
-/** Renomear leva junto o que já foi registrado nas salas — o histórico não se perde. */
 export function renomearItemVistoria(nome: string, novoNome: string): Resultado {
   const n = novoNome.trim()
   if (!n) return nao("Diga o nome do item.")
@@ -673,12 +631,6 @@ export function removerDisciplinaFora(nome: string): Resultado {
   return ok(`${nome} voltou a usar a sala de referência.`)
 }
 
-/* ------------------------------------------------------------------ faixas */
-
-/**
- * "9h50" vem depois de "10h40" — comparar como texto erraria a ordem das aulas.
- * O horário do cadastro é HhMM, então se comparam minutos.
- */
 export function minutosDoHorario(horario: string): number {
   const [h, m] = horario.split("h")
   const horas = Number(h)
@@ -687,10 +639,6 @@ export function minutosDoHorario(horario: string): number {
   return horas * 60 + minutos
 }
 
-/**
- * As faixas do semestre em preparação são as únicas que se editam: mexer nas do
- * semestre de trabalho desalinharia aulas e reservas já registradas.
- */
 export function salvarFaixas(turno: Turno, horarios: string[]): Resultado {
   if (!horarios.length) return nao("O turno precisa de pelo menos uma faixa de horário.")
   for (let i = 0; i < horarios.length; i++) {
@@ -722,12 +670,6 @@ export function limparAvisoCadastro() {
   publicar({ ...estado, aviso: null })
 }
 
-/* ------------------------------------------------- escrita em lote (importação) */
-
-/**
- * A planilha já foi conferida linha a linha na tela; aqui o cadastro escreve de
- * uma vez, para a importação não deixar metade do arquivo gravado.
- */
 export type SalaImportada = {
   codigo: string
   bloco: string
@@ -836,7 +778,6 @@ export function importarDisciplinasFora(nomes: string[]): number {
   return novas.length
 }
 
-/** Devolve ao fixture. O estado é da aba aberta, então recarregar já faria isso. */
 export function resetarCadastro() {
   publicar(inicial)
 }

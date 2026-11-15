@@ -4,12 +4,6 @@ import { defeitosDaSala } from "../allocation/logic"
 import type { MedicaoItem, Sala } from "../allocation/rooms-data"
 import type { RascunhoVistoria } from "../registry/registry-store"
 
-/**
- * A conferência da vistoria. O que a pessoa escreve no formulário é contado aqui,
- * fora da tela: a soma que não fecha, o que não foi verificado e a capacidade que
- * resulta da contagem são números que a alocação vai usar depois.
- */
-
 export type GrupoVistoria = "" | "rascunho" | "pendente" | "defeito" | "semcap"
 
 export const gruposRotulo: { valor: GrupoVistoria; rotulo: string }[] = [
@@ -32,7 +26,6 @@ export function cadeirasEmUso(total: number | null, problema: number): number | 
   return total - problema
 }
 
-/** O veredito da tela: o que impede concluir, o que ficou por conferir e a capacidade medida. */
 export function conferirVistoria(medida: MedidaParcial): {
   erros: string[]
   naoVerificadas: number
@@ -64,7 +57,6 @@ export function conferirVistoria(medida: MedidaParcial): {
   return { erros, naoVerificadas, capacidade: capacidade != null && capacidade >= 0 ? capacidade : null, bloqueio }
 }
 
-/** O que a tela diz sobre a capacidade medida, antes de ela virar a capacidade da sala. */
 export function avisoCapacidade(
   total: number | null,
   problema: number,
@@ -96,7 +88,6 @@ export function situacaoItem(item: MedicaoItem): { rotulo: string; tom: Tom } {
   return { rotulo: "Todos em uso", tom: "ok" }
 }
 
-/** Quantas salas ativas de cada bloco já foram medidas — é o que a barra de progresso mostra. */
 export function progressoPorBloco(salas: Sala[]): { sigla: string; ativas: number; feitas: number }[] {
   const porBloco = new Map<string, { ativas: number; feitas: number }>()
   for (const sala of salas) {

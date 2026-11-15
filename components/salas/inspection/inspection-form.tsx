@@ -45,11 +45,6 @@ const numero = (v: string): number | null =>
 
 const SEMESTRE = "2026.1";
 
-/**
- * A sala que a rota pediu, resolvida na loja viva: sala cadastrada nesta sessão
- * tem a mesma tela que sala do fixture, e sala que não existe diz isso em vez de
- * abrir um formulário no vazio.
- */
 export function RoomInspection({ slug }: { slug: string }) {
   const salas = useSalas();
   const blocos = useBlocos();
@@ -97,11 +92,6 @@ export function RoomInspection({ slug }: { slug: string }) {
   );
 }
 
-/**
- * Vistoriar uma sala: contar cadeiras e conferir item por item. A contagem é
- * conferida enquanto se escreve — soma maior que o presente, unidade não verificada
- * e falta do total aparecem antes de gravar, porque depois entram na alocação.
- */
 export function InspectionForm({ sala }: { sala: Sala }) {
   const router = useRouter();
   const catalogo = useCatalogo().filter((i) => i.ativo);

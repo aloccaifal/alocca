@@ -8,11 +8,6 @@ export const metadata: Metadata = {
   title: "Mapa de salas",
 }
 
-/**
- * Tela Mapa de salas (protótipo `TELAS.mapa`): a alocação do semestre por sala e
- * turno. Exportar, placas e versões ficam desativados — são serviços que ainda
- * não existem neste sistema.
- */
 export default function RoomMapPage() {
   return (
     <div className="flex flex-1 flex-col gap-5 px-7 py-6">

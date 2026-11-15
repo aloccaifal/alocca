@@ -31,10 +31,6 @@ import {
 
 type Aba = "usuarios" | "papeis";
 
-/**
- * A tela fechada para quem não pode nem ver as contas. Melhor dizer o papel que
- * a pessoa está usando e quem resolve do que uma tabela que não responde.
- */
 function SemAcesso({ papeis }: { papeis: string[] }) {
   const lista = papeis.join(", ") || "nenhum";
   const titulo =
@@ -62,12 +58,6 @@ function SemAcesso({ papeis }: { papeis: string[] }) {
   );
 }
 
-/**
- * As contas do sistema e o que cada uma pode fazer. Uma aba lista as contas e
- * troca os papéis de cada uma; a outra é a matriz que define esses papéis.
- * Quem administra começa por aqui porque nada mais funciona para quem ficou de
- * fora — e é aqui que se devolve o acesso.
- */
 export function UsersPanel({ abaInicial }: { abaInicial?: string }) {
   const aviso = useAvisoUsuario();
   useUsuarios();

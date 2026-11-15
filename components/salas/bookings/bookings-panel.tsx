@@ -71,7 +71,6 @@ import { faixaPaginacao, paginaDe } from "../pagination-logic";
 
 const tamanhosPagina = [10, 25, 50];
 
-/** O formulário aberto: uma reserva nova, ou a que se está a alterar. */
 type Formulario = { modo: "nova" } | { modo: "editar"; reserva: Reserva };
 
 export type NovoPrefill = {
@@ -81,7 +80,6 @@ export type NovoPrefill = {
   faixas?: number[]
 }
 
-/** Faixas escolhidas, mostradas como botões — a faixa é o que se reserva. */
 function FaixaChips({
   turno,
   faixas,
@@ -122,10 +120,6 @@ function FaixaChips({
   );
 }
 
-/**
- * O formulário de reserva: dados, datas e a conferência ao lado, recalculada a
- * cada mudança. A reserva só é escrita nas datas em que a sala está livre.
- */
 function BookingForm({
   reserva,
   prefill,
@@ -137,7 +131,7 @@ function BookingForm({
   turmas: Turma[];
   onFechar: () => void;
 }) {
-  /* A sala desativada no cadastro sai da lista enquanto a tela está aberta. */
+
   const salasAtivas = useSalas().filter((s) => s.situacao === "Ativa");
   const [sala, setSala] = useState(
     reserva?.sala ?? prefill?.sala ?? "BPRI-1-11",
@@ -156,7 +150,7 @@ function BookingForm({
   const [avulsas, setAvulsas] = useState<string[]>([]);
   const [novaAvulsa, setNovaAvulsa] = useState("");
   const [responsavel, setResponsavel] = useState(reserva?.responsavel ?? "");
-  // Reserva nova começa na primeira finalidade da lista, como no protótipo.
+
   const [finalidade, setFinalidade] = useState<Reserva["finalidade"]>(
     reserva?.finalidade ?? finalidadesReserva[0],
   );
@@ -449,7 +443,6 @@ function BookingForm({
   );
 }
 
-/** Pede o motivo e cancela — a sala volta a ficar livre nessas faixas. */
 function CancelBookingDialog({
   reserva,
   onFechar,
@@ -499,10 +492,6 @@ function CancelBookingDialog({
   );
 }
 
-/**
- * Reservas: os usos pontuais de sala no semestre. A lista é a mesma loja que a
- * Agenda e a sala livre consultam — reservar aqui fecha a faixa lá.
- */
 export function BookingsPanel({
   nova,
   editarId,
@@ -518,11 +507,7 @@ export function BookingsPanel({
   const [pagina, setPagina] = useState(1);
   const [form, setForm] = useState<Formulario | null>(() => {
     if (!nova && !editarId) return null;
-    /*
-     * `?reserva=` abre a reserva que a outra tela apontou — é o modo de editar,
-     * decidido aqui uma vez. Guardar o modo no estado é o que impede que "Nova
-     * reserva", depois de uma edição, escreva na reserva antiga.
-     */
+
     if (editarId) {
       const alvo = reservas.find((r) => r.id === editarId && r.situacao === "Ativa");
       if (alvo) return { modo: "editar", reserva: alvo };

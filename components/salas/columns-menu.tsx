@@ -10,19 +10,14 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 
-/**
- * O rodapé da tabela paginada: quais colunas aparecem na linha. A tabela já vem
- * com o que a decisão da tela usa; o resto é o que quem compara liga quando
- * precisa — por isso o estado é de quem chama, não daqui.
- */
 export function ColumnsMenu({
   colunas,
   ocultas,
   onMudar,
 }: {
-  /** As colunas que a pessoa pode ligar e desligar, na ordem em que aparecem. */
+
   colunas: { coluna: string; rotulo: string }[];
-  /** Coluna → escondida. Coluna ausente aparece. */
+
   ocultas: Record<string, boolean>;
   onMudar: (ocultas: Record<string, boolean>) => void;
 }) {

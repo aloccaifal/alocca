@@ -11,10 +11,6 @@ export const metadata: Metadata = {
   title: "Agenda acadêmica",
 }
 
-/**
- * Tela Agenda acadêmica (protótipo `TELAS.agenda`): o dia real de cada sala.
- * `?data=` chega de outra tela — é assim que se abre um dia específico.
- */
 export default async function AcademicCalendarPage({
   searchParams,
 }: {
@@ -22,7 +18,7 @@ export default async function AcademicCalendarPage({
 }) {
   const { data, turno } = await searchParams
   const turnoValido = turnos.find((t) => t === turno) as Turno | undefined
-  /* `?data=` chega de fora: só entra data que existe no calendário. */
+
   const dataValida = typeof data === "string" && isDataIso(data) ? data : undefined
 
   return (

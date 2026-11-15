@@ -17,13 +17,6 @@ import {
 import { tiposMudanca, type TipoMudanca } from "./schedule-data"
 import { registrarImportacaoHorario } from "./schedule-store"
 
-/**
- * A planilha do horário oficial: uma linha por aula. O que a coordenação publica
- * é turma, disciplina, docente, dia e faixa — e é isso que entra na grade. Nome de
- * laboratório que não bate com sala cadastrada fica como problema na prévia, porque
- * aula sem sala sabida é aula que depois aparece como pendência.
- */
-
 export type LinhaHorario = {
   cursoSigla: string
   cursoNome: string
@@ -46,7 +39,6 @@ const TURNO_POR_TEXTO: Record<string, Turno> = {
   noite: "Noite",
 }
 
-/** O curso da planilha: sigla ou nome, do cadastro vivo. */
 function cursoDaPlanilha(valor: string) {
   const alvo = normalizarTitulo(valor)
   if (!alvo) return null
@@ -57,7 +49,6 @@ function cursoDaPlanilha(valor: string) {
   )
 }
 
-/** O laboratório da planilha: código da sala, ou o nome que o horário oficial usa. */
 function laboratorioDaPlanilha(valor: string): Sala | null {
   const bruto = valor.trim()
   if (!bruto) return null
@@ -202,7 +193,6 @@ function turmaPorCodigo(codigo: string) {
   return turmasAtuais().find((t) => t.codigo.toLowerCase() === codigo.toLowerCase()) ?? null
 }
 
-/** A lista de mudanças da versão, filtrada por tipo e por turma ou disciplina. */
 export function mudancasFiltradas<L extends { tipo: string; turma: string; disc: string }>(
   mudancas: L[],
   { tipo, termo }: { tipo: TipoMudanca | ""; termo: string },

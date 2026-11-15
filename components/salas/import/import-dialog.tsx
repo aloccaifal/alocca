@@ -33,14 +33,6 @@ import {
   type LinhaPlanilha,
 } from "./spreadsheet";
 
-/**
- * As duas etapas de toda importação: enviar o arquivo e conferir linha a linha.
- *
- * Nada é gravado na primeira etapa — a prévia mostra o que seria incluído, o que
- * atualiza um registro já cadastrado e, em vermelho, o que não pode ser gravado.
- * Quem confirma grava só as linhas válidas; a linha com problema continua na
- * planilha da pessoa, que corrige e importa de novo.
- */
 export function ImportDialog<L>({
   cfg,
   onFechar,
@@ -284,7 +276,6 @@ export function ImportDialog<L>({
   );
 }
 
-/** Uma linha da prévia: o que a pessoa escreveu e o veredito do cadastro. */
 function LinhaPreview<L>({
   cfg,
   conferida,

@@ -49,7 +49,6 @@ import { OccurrenceDialog } from "./occurrence-dialog";
 
 type Modo = "dia" | "semana";
 
-/** O que a cor da célula diz — é a legenda, não decoração. */
 const tonsCelula: Record<TipoCelula, string> = {
   aula: "bg-primary/12 text-foreground",
   reserva: "bg-info-bg text-info",
@@ -95,11 +94,6 @@ function CelulaAgenda({
   );
 }
 
-/**
- * Agenda acadêmica: o dia real de cada sala. A grade é a ocupação calculada na
- * hora — nada desenhado à parte — e a coluna da direita é o que o dia tem de
- * diferente do horário oficial.
- */
 export function SchedulePanel({
   dataInicial,
   turnoInicial = "Manhã",
@@ -109,7 +103,7 @@ export function SchedulePanel({
 }) {
   const turmas = useTurmas();
   const blocos = useBlocos();
-  /* A grade é recalculada quando alguém escreve em qualquer loja que ela lê. */
+
   useOcupacaoViva();
   const [modo, setModo] = useState<Modo>("dia");
   const [data, setData] = useState(dataInicial ?? DATA_HOJE);
@@ -145,7 +139,7 @@ export function SchedulePanel({
       ? eventualidadesDoDia(data, turmas)
       : dias
           .flatMap((_, i) => eventualidadesDoDia(somarDias(segunda, i), turmas))
-          /* A semana é de uma sala só: o evento entra se toca esta sala. */
+
           .filter((e) => e.salas.includes(sala) || e.tipo === "Dia sem aula");
 
   return (

@@ -27,7 +27,6 @@ import { compararTexto, proximaOrdem, type Ordem } from "./users-logic";
 
 const OPCOES_POR_PAGINA = [10, 25, 50];
 
-/* Nome e Ações sempre aparecem; o resto a pessoa liga e desliga no rodapé. */
 const COLUNAS_OPCIONAIS = [
   { coluna: "login", rotulo: "Usuário" },
   { coluna: "ramal", rotulo: "Ramal" },
@@ -35,7 +34,6 @@ const COLUNAS_OPCIONAIS = [
   { coluna: "situacao", rotulo: "Situação" },
 ];
 
-/** O círculo com as iniciais — o mesmo do canto superior direito. */
 function Avatar({ nome }: { nome: string }) {
   return (
     <span
@@ -47,11 +45,6 @@ function Avatar({ nome }: { nome: string }) {
   );
 }
 
-/**
- * As contas do sistema. O login é o da conta institucional e não se inventa:
- * é ele que a pessoa digita para entrar. O papel define o que ela consegue
- * fazer em cada área, por isso aparece escrito na linha — e é aqui que se troca.
- */
 export function UsersTab({
   podeEditar,
   onEditarPapeis,

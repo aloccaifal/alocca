@@ -20,10 +20,6 @@ function LogoMark({ className }: { className?: string }) {
   )
 }
 
-/**
- * Marca do sistema: logo em bg-ring + nome + linha D.A.A. Usada no painel do
- * login e no topo da sidebar, onde o fundo também é escuro (Figma 108:8 / 107:2).
- */
 export function BrandLockup({ className }: { className?: string }) {
   return (
     <div className={cn("flex items-center gap-3", className)}>

@@ -1,13 +1,3 @@
-/**
- * O que ocupa uma sala numa data.
- *
- * É uma pergunta só — sala, turno, dia, faixa — e é ela que as cinco telas de
- * Salas respondem. A resposta vem de uma única função para que a Agenda, a sala
- * livre, a reserva, o mapa e o uso não possam discordar entre si: uso fixo,
- * grade da turma que tem a sala, encaixe dado em Encaixes, exceção da data,
- * troca ou remanejamento registrado na agenda, reserva e indisponibilidade.
- */
-
 import type { Sala } from "../allocation/rooms-data"
 import { horariosPorTurno } from "../classes/detail-data"
 import { gradeDaTurma } from "../classes/detail-logic"
@@ -44,19 +34,19 @@ export const tiposCelula = [
 export type TipoCelula = (typeof tiposCelula)[number]
 
 export type CelulaOcupacao = {
-  /** Faixa do turno, 1-based. */
+
   periodo: number
   tipo: TipoCelula
-  /** O que se lê na célula. */
+
   texto: string
-  /** A linha miúda embaixo: disciplina, responsável, motivo. */
+
   detalhe: string | null
-  /** Código da turma da aula; null quando a célula não é de turma. */
+
   turma: string | null
-  /** Disciplina da aula nesta faixa; é o que diz quantos alunos sentam aqui. */
+
   disciplina: string | null
   reservaId: string | null
-  /** Exceção, troca ou remanejamento que explica a célula. */
+
   eventualidadeId: string | null
 }
 
@@ -79,12 +69,6 @@ function reservasAtivasEm(codigo: string, data: string): Reserva[] {
   )
 }
 
-/**
- * Grade de uma sala num dia. Cada faixa recebe uma célula; a ordem das regras é
- * a ordem em que o sistema decide: primeiro o que vale o turno inteiro (uso
- * fixo), depois as aulas, depois o que a data tem de diferente, por último a
- * reserva — que toma a faixa mesmo em cima de aula.
- */
 export function ocupacaoDaSala(
   codigo: string,
   turno: Turno,
@@ -114,11 +98,6 @@ export function ocupacaoDaSala(
     }
   }
 
-  /*
-   * Sala em obra não se oferece em dia nenhum — nem no fim de semana nem no
-   * feriado, em que a faixa estaria livre. Por isso ela vale também antes dos
-   * dois retornos antecipados abaixo.
-   */
   const aplicarIndisponibilidade = () => {
     if (!janela || data < janela.de || data > janela.ate) return
     for (const c of celulas) {
@@ -161,7 +140,6 @@ export function ocupacaoDaSala(
     }
   }
 
-  // ─── aulas das turmas do turno ───────────────────────────────────────────
   for (const turma of turmas) {
     if (turma.turno !== turno) continue
     for (const aula of gradeDaTurma(turma)) {
@@ -176,8 +154,7 @@ export function ocupacaoDaSala(
         c.turma = turma.codigo
         c.disciplina = aula.disciplina
       } else if (naSalaDaTurma && c.tipo !== "aula") {
-        // A faixa é da turma mas a aula acontece em outro lugar: a sala fica
-        // livre, e é isso que a célula diz.
+
         if (aula.tipo === "vaga") {
           c.tipo = "vaga"
           c.texto = "Aula vaga"
@@ -198,7 +175,6 @@ export function ocupacaoDaSala(
     }
   }
 
-  // ─── encaixes dados nesta sessão e no semestre ────────────────────────────
   for (const aula of aulasParaEncaixe(turmas, salasDadasAtuais())) {
     if (aula.sala !== codigo || aula.turno !== turno || aula.dia !== dia) continue
     for (const periodo of aula.faixas) {
@@ -212,7 +188,6 @@ export function ocupacaoDaSala(
     }
   }
 
-  // ─── exceção da data: a aula não ocorre, ou a turma estará fora ───────────
   for (const turma of turmas) {
     for (const excecao of excecoesAtuais()) {
       if (
@@ -226,11 +201,7 @@ export function ocupacaoDaSala(
         : excecao.faixas
       for (const periodo of faixas) {
         const c = celulas[periodo - 1]
-        /*
-         * A exceção é de uma turma só. Ela só desmente a faixa em que aquela
-         * turma aula: o uso fixo, o encaixe de outra aula e a faixa de outra
-         * turma continuam como estavam.
-         */
+
         if (!c || c.turma !== turma.codigo) continue
         c.tipo = "excecao"
         c.texto = excecao.motivo
@@ -241,7 +212,6 @@ export function ocupacaoDaSala(
     }
   }
 
-  // ─── troca de sala e remanejamento registrados na agenda ──────────────────
   for (const troca of trocasAtuais()) {
     if (troca.desfeita || troca.data !== data || troca.turno !== turno) continue
     for (const periodo of troca.faixas) {
@@ -291,28 +261,16 @@ export function ocupacaoDaSala(
     }
   }
 
-  // ─── sala indisponível na data: vale sobre o que estivesse na faixa ───────
   aplicarIndisponibilidade()
 
   aplicarReservas()
   return celulas
 }
 
-/**
- * Faixa que recebe uma aula trazida de outra data ou de outra sala: a sala tem
- * de estar fisicamente vazia. Livre, aula vaga e "a turma da sala está fora"
- * são vazias; o resto já tem dono.
- */
 function aceitaAulaNaFaixa(c: CelulaOcupacao): boolean {
   return c.tipo === "livre" || c.tipo === "vaga" || c.tipo === "fora"
 }
 
-/**
- * Faixa que aceita reserva: a sala tem de estar vazia, e é o tipo da célula que
- * diz isso — não de onde ela veio. A faixa em que a turma está fora, a que a
- * aula não vai ocorrer e a do dia sem aula estão todas vazias; a faixa que a
- * troca ou o remanejamento trouxe uma aula (`aula`) está tomada.
- */
 export function reservavelNaCelula(c: CelulaOcupacao): boolean {
   return (
     c.tipo === "livre" ||
@@ -339,16 +297,12 @@ export const filtroSalaLivrePadrao: FiltroSalaLivre = {
 
 export type SalaLivre = {
   sala: Sala
-  /** O que cada faixa pedida tem — é o que a tela mostra na linha. */
+
   celulas: CelulaOcupacao[]
-  /** Por que a sala entrou, em critérios legíveis. */
+
   criterios: string[]
 }
 
-/**
- * Por que uma sala não entra na lista de livres. Vazio = ela entra.
- * A ordem é a do protótipo: situação, tipo, bloco, capacidade, itens, ocupação.
- */
 function motivoExclusao(
   sala: Sala,
   filtro: FiltroSalaLivre,
@@ -367,11 +321,6 @@ function motivoExclusao(
   return null
 }
 
-/**
- * Salas livres em todas as faixas pedidas, com o motivo de quem ficou de fora —
- * a tela mostra os dois grupos, porque "não entrou" sem explicação não decide
- * nada.
- */
 export function salasLivresEm(
   {
     data,
@@ -382,7 +331,7 @@ export function salasLivresEm(
   }: {
     data: string
     turno: Turno
-    /** Faixas 1-based pedidas. */
+
     faixas: number[]
     turmas: Turma[]
     filtro?: FiltroSalaLivre
@@ -412,7 +361,6 @@ export function salasLivresEm(
   return { livres, fora }
 }
 
-/** Toda reserva ativa de uma sala, para a agenda e para a tela de Reservas. */
 export function reservasDaSala(codigo: string): Reserva[] {
   return reservasAtuais().filter((r) => r.sala === codigo)
 }

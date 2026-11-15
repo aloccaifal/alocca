@@ -31,14 +31,6 @@ import type { AulaGrade } from "./detail-logic";
 import { excluirAula, salvarAula } from "./store";
 import { ordemTurno, type Turma, type Turno } from "./classes-data";
 
-/**
- * Diálogo de uma aula da grade: inclui, altera e exclui (RN03). É o único jeito
- * de escrever na grade nesta tela, e ele existe porque a grade é editável — não
- * um cartaz para olhar. A conferência roda a cada mudança: a pessoa lê o que a
- * aula dela vai ser antes de salvar, não depois de dar errado.
- */
-
-/** O que a célula clicada diz sobre a aula que ela guarda. */
 function propostaDe(aula: AulaGrade | null, turma: Turma): PropostaAula {
   if (!aula)
     return {
@@ -110,11 +102,11 @@ export function LessonDialog({
   onFechar,
 }: {
   turma: Turma
-  /** As turmas da aba: é nelas que a sala de referência está tomada ou livre. */
+
   turmas: Turma[]
-  /** A faixa clicada. null = "Incluir aula" sem faixa escolhida ainda. */
+
   aula: AulaGrade | null
-  /** Disciplinas que a turma já tem — a pessoa pode escolher ou escrever outra. */
+
   disciplinas: string[]
   onFechar: () => void
 }) {
@@ -125,10 +117,6 @@ export function LessonDialog({
     propostaDe(aula, turma),
   );
 
-  /*
-    A aula em edição já tem a sua faixa: ela não é conflito consigo mesma. Uma
-    faixa vaga clicada não é edição — a aula ainda não existe lá.
-  */
   const substituindo =
     aula && aula.tipo !== "vaga" ? chaveFaixa(aula.dia, aula.periodo) : undefined;
   const conferida = { ...proposta, substituindo };
@@ -203,10 +191,7 @@ export function LessonDialog({
               valor: t,
               rotulo: `${t} — ${t === turma.turno ? "turno da turma" : "contraturno"}`,
             }))}
-            /*
-              Trocar de turno muda quantas faixas há na semana: as escolhidas no
-              turno anterior não significam nada no novo.
-            */
+
             onChange={(t) =>
               setProposta((p) => ({ ...p, turno: t as Turno, faixas: [] }))
             }
@@ -297,10 +282,6 @@ export function LessonDialog({
           </div>
         </div>
 
-        {/*
-          O que a conferência descobriu, escrito antes de salvar: o que impede, e
-          o que a aula vai ser (sem sala, ou sem sala de referência ainda).
-        */}
         {bloqueio ? (
           <p className="rounded-[10px] border border-destructive-border bg-destructive-bg px-3 py-2 text-[13px] text-destructive">
             {bloqueio}

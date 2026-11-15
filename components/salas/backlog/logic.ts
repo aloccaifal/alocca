@@ -7,22 +7,8 @@ import {
   tipos,
 } from "./backlog-data"
 
-/**
- * Regra da tela, pura: filtrar, contar, ordenar, paginar. Separada dos
- * componentes para poder ser testada sem React — é a mesma costura de
- * home/logic.ts.
- */
-
-/**
- * Opção neutra dos filtros: "Todas" nos tipos, "Todos os X" nos selects. Vive
- * em `../filtro-neutro` porque Turmas usa o mesmo sentinela; reexportada para
- * quem já importa daqui.
- */
 export { TODAS, type FiltroNeutro }
 
-/**
- * Paginar é igual nas duas telas de tabela; a regra mora em `paginacao-logica`.
- */
 export {
   faixaPaginacao,
   paginaDe,
@@ -34,11 +20,6 @@ export type Ordem = { coluna: ColunaOrdenavel; direcao: "asc" | "desc" }
 
 const colador = new Intl.Collator("pt-BR")
 
-/**
- * Filtros de curso e turno. Os chips de tipo ficam de fora de propósito: é o
- * que permite mostrar em cada chip quantas pendências ele teria *com os outros
- * filtros já aplicados*, que é o que se espera de contagem facetada.
- */
 export function filtrarPorCursoETurno(
   pendencias: Pendencia[],
   curso: string | FiltroNeutro,
@@ -59,10 +40,6 @@ export function filtrarPorTipo(
   return pendencias.filter((p) => p.tipo === tipo)
 }
 
-/**
- * Uma entrada por tipo, sempre: chip sem número ao lado é tela quebrada, então
- * tipo sem linha nesta seleção conta zero.
- */
 export function contarPorTipo(
   pendencias: Pendencia[],
 ): Record<TipoPendenciaId, number> {
@@ -73,10 +50,6 @@ export function contarPorTipo(
   return contagem
 }
 
-/**
- * `null` é a ordem do fixture (a do protótipo). Curso vazio vai para o fim nos
- * dois sentidos: "—" não é um curso, não deve se fingir de "A…".
- */
 export function emOrdem(
   pendencias: Pendencia[],
   ordem: Ordem | null,
@@ -84,10 +57,7 @@ export function emOrdem(
   if (!ordem) return pendencias
 
   const sinal = ordem.direcao === "asc" ? 1 : -1
-  /**
-   * Turno não se ordena alfabeticamente: "Manhã, Tarde, Noite" é a ordem do
-   * dia letivo, e é a que alguém procurando "a aula da noite" espera.
-   */
+
   if (ordem.coluna === "turno") {
     return [...pendencias].sort(
       (a, b) =>
@@ -111,7 +81,6 @@ export function emOrdem(
   })
 }
 
-/** Clique no cabeçalho: asc → desc → ordem natural do protótipo. */
 export function proximaOrdem(
   atual: Ordem | null,
   coluna: ColunaOrdenavel,
@@ -121,7 +90,6 @@ export function proximaOrdem(
   return null
 }
 
-/** "15 pendências" / "1 pendência" — o número vem de dados, o texto também. */
 export function rotuloTotalPendencias(quantidade: number): string {
   return quantidade === 1 ? "1 pendência" : `${quantidade} pendências`
 }

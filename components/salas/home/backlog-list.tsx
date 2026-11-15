@@ -8,10 +8,6 @@ import {
   pendenciasOmitidas,
 } from "@/components/salas/home-data"
 
-/**
- * As pendências mais urgentes. "Resolver" leva à tela de pendências: é o
- * destino mais específico que existe hoje, não a pendência individual.
- */
 export function BacklogList() {
   return (
     <>

@@ -1,14 +1,5 @@
-/**
- * O que o calendário tem além do horário: reservas de sala e exceções de turma.
- *
- * Os dois mexem na agenda de uma sala sem mexer na alocação do semestre. A
- * reserva toma faixas de um dia; a exceção diz que, naquele dia, a aula não
- * ocorre ou a turma estará fora — e a sala fica disponível para quem precisar.
- */
-
 import type { Turno } from "../classes/classes-data"
 
-/** As finalidades do glossário, na ordem dele: aula extra, reposição, evento ou outra. */
 export const finalidadesReserva = ["Aula extra", "Reposição", "Evento", "Outra"] as const
 export type FinalidadeReserva = (typeof finalidadesReserva)[number]
 
@@ -17,26 +8,22 @@ export type SituacaoReserva = (typeof situacoesReserva)[number]
 
 export type Reserva = {
   id: string
-  /** ISO `aaaa-mm-dd` — a reserva é sempre de um dia. */
+
   data: string
   sala: string
   turno: Turno
-  /** Faixas do turno, 1-based, como a grade numera. */
+
   faixas: number[]
   responsavel: string
   finalidade: FinalidadeReserva
   participantes: number
   situacao: SituacaoReserva
-  /** Por que foi cancelada; só existe em reserva cancelada. */
+
   motivo?: string
-  /** Como a série foi pedida, quando a reserva não é avulsa. */
+
   serie?: string
 }
 
-/**
- * Reservas do semestre. São o que a tela de Reservas lista no começo da sessão;
- * o que a pessoa registrar aqui entra na mesma lista pela loja da sessão.
- */
 export const reservas: Reserva[] = [
   {
     id: "r1",
@@ -206,17 +193,16 @@ export type TipoExcecao = (typeof tiposExcecao)[number]
 export type Excecao = {
   id: string
   data: string
-  /** Código da turma como se lê na tela ("912C"). */
+
   turma: string
   turno: Turno
   tipo: TipoExcecao
-  /** Faixas 1-based; vazia quando `aTurnoTodo` — é o turno inteiro da turma. */
+
   faixas: number[]
   aTurnoTodo: boolean
   motivo: string
 }
 
-/** Exceções já registradas no semestre. */
 export const excecoes: Excecao[] = [
   {
     id: "e1",

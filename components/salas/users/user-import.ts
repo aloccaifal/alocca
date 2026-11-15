@@ -15,13 +15,6 @@ import {
   type ConfigImportacao,
 } from "../import/spreadsheet"
 
-/**
- * A planilha de contas que a tela de usuários aceita: uma linha por servidor,
- * com o papel de cada um separado por ponto e vírgula. O login é a chave — é ele
- * que diz se a linha cria uma conta ou corrige a que já existe.
- */
-
-/** "alocação; mapeamento" → ["alocação", "mapeamento"], sem repetição. */
 function papeisDaCelula(valor: string): string[] {
   const vistos = new Set<string>()
   for (const parte of valor.split(/[;|,]/)) {
@@ -42,25 +35,19 @@ const SITUACAO_POR_TEXTO: Record<string, boolean> = {
   "0": false,
 }
 
-/**
- * Vazia entra como ativo; o que não se reconhece devolve `null` — chutar ativo
- * reativava conta desligada por um erro de digitação na planilha.
- */
 function situacaoDaCelula(valor: string): boolean | null {
   const chave = textoPl(valor).toLowerCase()
   if (!chave) return true
   return SITUACAO_POR_TEXTO[chave] ?? null
 }
 
-/** A linha lida: `ativo` é `null` quando a situação escrita não se entende. */
 type LinhaUsuario = Omit<RegistroUsuario, "ativo"> & {
   ativo: boolean | null
   situacao: string
 }
 
-/** O que impede a linha, antes de olhar o conjunto. Vazio quando a linha presta. */
 function motivoLinha(l: LinhaUsuario, i: number, todas: LinhaUsuario[]): string {
-  // sem direito sobre a Administração nenhuma linha entra: a prévia diz por quê
+
   if (!pode(AREA_ADMIN, "A")) return "Seu papel não permite alterar Administração"
   if (!l.nome) return "Nome não informado"
   if (!l.login) return "Usuário não informado"
@@ -136,8 +123,6 @@ export function configUsuarios(): ConfigImportacao<LinhaUsuario> {
       const problema = motivoLinha(l, i, todas)
       if (problema) return { problema }
 
-      // nem o conjunto pode ficar sem quem altere a Administração: olha só o que
-      // seria gravado, porque linha com problema fica de fora
       const escreviveis = todas
         .filter((x, j) => !motivoLinha(x, j, todas))
         .map((x) => ({
@@ -167,7 +152,7 @@ export function configUsuarios(): ConfigImportacao<LinhaUsuario> {
           nome: l.nome,
           login: l.login,
           ramal: l.ramal,
-          // o papel cadastrado é o que vale: a planilha pode vir com outra caixa
+
           papeis: l.papeis.map(
             (p) =>
               papeisAtuais().find((e) => normalizarTitulo(e.nome) === normalizarTitulo(p))

@@ -7,11 +7,6 @@ import {
   type Turma,
 } from "./classes-data"
 
-/**
- * Regra da tela, pura: buscar, filtrar, ordenar. Paginar vem de
- * `../paginacao-logica`, que as duas telas de tabela já usam.
- */
-
 export type ColunaOrdenavel =
   | "codigo"
   | "curso"
@@ -24,7 +19,7 @@ export type ColunaOrdenavel =
 export type Ordem = { coluna: ColunaOrdenavel; direcao: "asc" | "desc" }
 
 export type FiltroTurmas = {
-  /** Texto livre do campo "Buscar turma, curso ou sala". */
+
   termo: string
   curso: string | FiltroNeutro
   turno: string | FiltroNeutro
@@ -33,10 +28,6 @@ export type FiltroTurmas = {
 
 const colador = new Intl.Collator("pt-BR")
 
-/**
- * Busca não deve exigir acento nem caixa certa: quem digita "quimica" ou
- * "911c" quer a mesma linha que "Química" e "911C" mostram.
- */
 function normaliza(texto: string): string {
   return texto
     .normalize("NFD")
@@ -66,11 +57,6 @@ export function filtrarTurmas(
   )
 }
 
-/**
- * Ordem de gravidade, não alfabética: quem ordena por situação quer ver primeiro
- * o que impede o mapa de ser divulgado — falta sala, depois não se sabe o
- * tamanho, depois a sala errada.
- */
 const ordemSituacao: Record<Situacao, number> = {
   "sem-sala": 0,
   "sem-estimativa": 1,
@@ -79,17 +65,11 @@ const ordemSituacao: Record<Situacao, number> = {
   alocada: 4,
 }
 
-/**
- * `null` é a ordem do fixture — a do protótipo. O que não tem valor (turma sem
- * sala, sem estimativa) vai para o fim nos dois sentidos: "—" não é zero, e não
- * deve se fingir de começo do alfabeto.
- */
 export function emOrdem(turmas: Turma[], ordem: Ordem | null): Turma[] {
   if (!ordem) return turmas
 
   const sinal = ordem.direcao === "asc" ? 1 : -1
 
-  /** Turno é o do dia letivo, não o alfabético. */
   if (ordem.coluna === "turno") {
     return [...turmas].sort(
       (a, b) =>
@@ -108,8 +88,6 @@ export function emOrdem(turmas: Turma[], ordem: Ordem | null): Turma[] {
 
   const numerica = ordem.coluna === "alunos" || ordem.coluna === "cadeiras"
 
-  /** Recebe a coluna por parâmetro: assim o switch fecha o union e o compilador
-   *  vê que toda coluna tem chave. */
   const chave = (
     t: Turma,
     coluna: ColunaOrdenavel,
@@ -125,8 +103,7 @@ export function emOrdem(turmas: Turma[], ordem: Ordem | null): Turma[] {
         return t.alunos ?? null
       case "cadeiras":
         return cadeirasDaTurma(t)
-      // Turno e situação têm ordem própria (a do dia letivo, a de quem precisa
-      // de sala) e saem antes de chegar aqui; null só fecha o union.
+
       default:
         return null
     }
@@ -142,7 +119,6 @@ export function emOrdem(turmas: Turma[], ordem: Ordem | null): Turma[] {
   })
 }
 
-/** Terceiro clique na mesma coluna devolve a ordem natural, como em Pendências. */
 export function proximaOrdem(
   ordem: Ordem | null,
   coluna: ColunaOrdenavel,
@@ -152,7 +128,6 @@ export function proximaOrdem(
   return null
 }
 
-/** "21 turmas" / "1 turma" — o número vem de dados, o texto também. */
 export function rotuloTotalTurmas(quantidade: number): string {
   return quantidade === 1 ? "1 turma" : `${quantidade} turmas`
 }

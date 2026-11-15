@@ -19,30 +19,14 @@ import {
 import { BrandLockup } from "./brand-lockup"
 import { isActiveNav, navGroups, navTop, type NavGroup } from "./nav-model"
 
-/**
- * O item ativo do protótipo é verde (sidebar-primary); o shadcn usa
- * sidebar-accent. Sobrescrever por className deixa components/ui intacto.
- */
 const ATIVO =
   "data-[active=true]:bg-sidebar-primary data-[active=true]:text-sidebar-primary-foreground"
 
-/**
- * Menu lateral escuro de 16rem (Figma 234:433). variant="sidebar" e
- * collapsible="offcanvas" já são o default do components/ui/sidebar; o
- * colapso offcanvas é o que vira drawer no mobile.
- *
- * `groups` tem default para navGroups: é a costura de teste da regra do badge
- * e, depois, o ponto onde um menu filtrado por papel entraria.
- */
 export function AppSidebar({ groups = navGroups }: { groups?: NavGroup[] }) {
   const pathname = usePathname()
   const { isMobile, setOpenMobile } = useSidebar()
   const TopIcon = navTop.icon
 
-  /**
-   * Navegar não fecha o drawer: nada no vendored sidebar chama setOpenMobile no
-   * clique de um item, então o menu ficaria cobrindo a página depois do goto.
-   */
   const fecharDrawer = () => {
     if (isMobile) setOpenMobile(false)
   }

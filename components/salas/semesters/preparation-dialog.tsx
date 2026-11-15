@@ -31,11 +31,6 @@ import {
 import { registrosHerdaveis, revisarHeranca, type RegistroHerdado } from "./semester-logic";
 import { confirmarPreparacao } from "./semester-store";
 
-/**
- * Preparar o semestre que vem: o que já estava certo no semestre anterior entra, e
- * o que não pode entrar fica de fora com o motivo escrito. Nada é escolhido por
- * você — cada registro aparece marcado, e desmarcar é seu.
- */
 export function PreparationDialog({
   destino,
   origem,
@@ -226,7 +221,6 @@ export function PreparationDialog({
   );
 }
 
-/** Chip de contagem por grupo, usado na linha do semestre preparado. */
 export function HerancaChip({ heranca }: { heranca: Semestre["heranca"] }) {
   if (!heranca) return null;
   const total = Object.values(heranca.escolhas).reduce((n, lista) => n + lista.length, 0);

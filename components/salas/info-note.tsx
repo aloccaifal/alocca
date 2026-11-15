@@ -4,11 +4,6 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 
-/**
- * O (i) que explica um termo: um círculo com a letra, apagado até quem passe
- * por ele. Serve para o que nem todo mundo define igual — os textos vivem em
- * home-data.ts, revise os que estiverem errados.
- */
 export function InfoNote({
   assunto,
   texto,

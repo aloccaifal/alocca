@@ -3,49 +3,37 @@ import { gradeDaTurma, type AulaGrade } from "./detail-logic"
 import type { Dia } from "./detail-data"
 import type { AulaManual, Turma, Turno } from "./classes-data"
 
-/**
- * Regra de incluir, alterar e excluir uma aula da grade (RN03), pura: a tela
- * monta a proposta, esta conferência diz se ela pode existir e onde ela vai
- * parar. Nada aqui escreve — quem guarda é a loja da aba.
- */
-
 export type { AulaManual }
 
 export type PropostaAula = AulaManual & {
   turno: Turno
-  /** Nome do dia, como a grade escreve: "Quarta". */
+
   dia: Dia
-  /** Períodos escolhidos (1ª, 2ª…), a mesma numeração da grade. */
+
   faixas: number[]
-  /** Faixa da aula em edição — ela mesma não é conflito consigo mesma. */
+
   substituindo?: string
 }
 
 export type ConferenciaAula = {
-  /** Texto escrito do impedimento. null = pode salvar. */
+
   bloqueio: string | null
-  /** grade = entra na grade da semana; sem-sala = espera sala em Encaixes. */
+
   destino: "grade" | "sem-sala"
-  /** O que a pessoa precisa saber antes de salvar. null = nada a dizer. */
+
   aviso: string | null
 }
 
-/** Uma faixa da semana tem nome: "Quarta-2". É também a chave da ocupação. */
 export function chaveFaixa(dia: string, periodo: number): string {
   return `${dia}-${periodo}`
 }
 
-/**
- * Onde a aula acontece, dito pela própria célula: renomear uma disciplina tem de
- * escrever de novo cada faixa dela sem perder o lugar que ela tinha.
- */
 export function localDaCelula(aula: AulaGrade): string {
   if (aula.tipo === "fora") return "fora"
   if (aula.tipo === "laboratorio") return aula.sala ?? "referencia"
   return "referencia"
 }
 
-/** As faixas onde uma disciplina acontece — alterar ou excluir muda todas elas. */
 export function faixasDaDisciplina(turma: Turma, disciplina: string): AulaGrade[] {
   return gradeDaTurma(turma).filter(
     (a) => a.tipo !== "vaga" && a.disciplina === disciplina,
@@ -75,10 +63,6 @@ export function conferirAula({
       aviso: null,
     }
 
-  /*
-    Fora do turno da turma não há grade para escrever: a aula existe, mas fica
-    sem sala até Encaixes. É o contraturno do protótipo.
-  */
   if (proposta.turno !== turma.turno)
     return {
       bloqueio: null,
@@ -101,11 +85,6 @@ export function conferirAula({
       }
   }
 
-  /*
-    A sala de referência é uma só por turno e as turmas se repartem nela: se
-    outra turma já está com a sala naquela faixa, a aula nova não tem onde
-    acontecer — entra como aula sem sala, não em cima da outra.
-  */
   if (proposta.local === "referencia" && turma.sala) {
     const ocupados = horariosOcupados(turma.sala, turma, turmas)
     const tomadas = proposta.faixas.filter((p) =>

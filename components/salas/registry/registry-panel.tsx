@@ -28,12 +28,6 @@ const ABAS: { valor: Aba; rotulo: string }[] = [
   { valor: "catalogo", rotulo: "Catálogo de vistoria" },
 ];
 
-/**
- * O cadastro do campus. Tudo que as outras telas lêem nasce aqui: salas e blocos,
- * cursos, faixas de horário, o catálogo que a vistoria percorre e as disciplinas
- * que não ocupam sala. Por isso a tela é a primeira do semestre — e por isso cada
- * recusa aqui é escrita na tela, não silenciosa.
- */
 export function RegistryPanel({ abaInicial = "salas" }: { abaInicial?: string }) {
   const aviso = useAvisoCadastro();
   const turmas = useTurmas();

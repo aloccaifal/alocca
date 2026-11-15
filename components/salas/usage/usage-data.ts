@@ -1,7 +1,3 @@
-/**
- * Textos do "(i)" da tela de uso. Ficam aqui porque descrevem a conta, não a
- * tela: quem lê o número precisa poder conferir como ele foi feito.
- */
 export const explicacoesUso = {
   taxaUso:
     "Quanto tempo a sala tem uso: faixas de horário com aula, uso fixo ou reserva divididas pelas faixas de horário da semana (90 por sala, nos três turnos). Turma fora da sala e aula vaga contam como faixa livre.",
@@ -13,7 +9,6 @@ export const explicacoesUso = {
     "A quantidade de alunos considerada da turma é menor que metade da capacidade da sala alocada: sobram cadeiras que fariam falta a turmas maiores. Não impede a alocação, só sinaliza.",
 } as const
 
-/** Os dois tipos de sala que a tela separa. */
 export const tiposSala = ["Sala convencional", "Laboratório"] as const
 export type TipoSala = (typeof tiposSala)[number]
 

@@ -45,14 +45,6 @@ import {
   turnos,
 } from "./backlog-data"
 
-/**
- * Painel de pendências (Figma 170:2): chips por tipo, filtros de curso e turno,
- * tabela ordenável e paginação. Estado tudo local — não há URL de filtro ainda,
- * e `paginaDe` ajusta a página ao tamanho do conjunto em vez de um efeito que
- * corrige estado depois do render.
- */
-
-/** Larguras da grade do protótipo: 259 / 455 / 214 / 92 / 107 de 1126. */
 const colunas: {
   id: ColunaOrdenavel | null
   rotulo: string
@@ -72,7 +64,6 @@ const tomBadge: Record<"erro" | "alerta", string> = {
   alerta: "border-warning-border bg-warning-bg text-warning",
 }
 
-/** Badge do tipo na coluna Tipo: raio 6, 12px/600, sólido (erro) ou âmbar. */
 function TypeTag({ tipo }: { tipo: TipoPendenciaId }) {
   return (
     <Badge
@@ -95,10 +86,6 @@ export function BacklogPanel() {
   const [porPagina, setPorPagina] = useState(tamanhosPagina[0])
   const [pagina, setPagina] = useState(1)
 
-  /**
-   * Curso e turno primeiro, e sem o chip: é o que faz o número de cada chip
-   * dizer "quantas você veria se clicasse aqui", não o total eterno do semestre.
-   */
   const porCursoEturno = useMemo(
     () => filtrarPorCursoETurno(pendencias, curso, turno),
     [curso, turno],
@@ -134,14 +121,7 @@ export function BacklogPanel() {
             setPagina(1)
           }}
           aria-label="Filtrar por tipo de pendência"
-          /*
-            spacing={0} — o default — faz o vendored jogar
-            data-[spacing=0]:rounded-none nos itens, que é a regra do controle
-            segmentado: cantos internos quadrados, externos em rounded-md. Ela
-            tem um seletor de atributo a mais que .rounded-full, então ganha da
-            pílula do protótipo por especificidade. Dar um espaçamento real tira
-            o data-spacing="0" da frente e as pílulas acontecem sozinhas.
-          */
+
           spacing={1.5}
           className="flex-wrap"
         >
@@ -192,12 +172,6 @@ export function BacklogPanel() {
         </div>
       </div>
 
-      {/*
-        Largura mínima, não grade fixa: com table-fixed as colunas espremem e o
-        badge — que não quebra linha — sangra por cima do texto em tela estreita.
-        Em auto layout as larguras de abaixo são desejo, e o wrapper do Table já
-        tem overflow-x-auto: a tabela rola dentro do card, a página não.
-      */}
       <Table className="min-w-[860px]">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
@@ -244,11 +218,7 @@ export function BacklogPanel() {
               <TableCell className="px-3">
                 <TypeTag tipo={p.tipo} />
               </TableCell>
-              {/*
-                A linha inteira não pode virar link: <tr> não aceita <a> por
-                dentro. O alvo clicável é o nome da turma — que é o que a pessoa
-                lê primeiro — e o "Resolver" da última coluna.
-              */}
+
               <TableCell className="px-3 whitespace-normal">
                 <Link
                   href={hrefTratar}
@@ -310,11 +280,6 @@ export function BacklogPanel() {
   )
 }
 
-/**
- * Chip de filtro por tipo: pílula de 30px, ponto de cor quando o tipo tem tom,
- * contagem em pílula própria. O tipo é controlado, então o estado "on" do
- * ToggleGroupItem é sempre o item escolhido.
- */
 function FilterChip({
   id,
   rotulo,
@@ -325,7 +290,7 @@ function FilterChip({
   id: string
   rotulo: string
   quantidade: number
-  /** `undefined` = "Todas", que não tem ponto de cor. */
+
   ponto?: "erro" | "alerta"
   ativo: boolean
 }) {
@@ -335,8 +300,7 @@ function FilterChip({
       aria-label={`${rotulo} (${quantidade})`}
       className={cn(
         "h-auto gap-1.5 rounded-full py-[5px] pr-1.5 pl-3 text-sm font-semibold",
-        // O vendored toggle pinta data-[state=on] com accent; aqui o escolhido
-        // é o verde primário, e o não escolhido fica em secondary.
+
         "bg-secondary text-foreground hover:bg-accent",
         "data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary",
       )}
@@ -354,8 +318,7 @@ function FilterChip({
       <span
         className={cn(
           "rounded-full px-1.5 text-xs font-semibold tabular-nums",
-          // Sobre o verde o número é branco sobre branco translúcido; sobre o
-          // cinza, branco sólido — as duas leituras do protótipo.
+
           ativo ? "bg-white/20 text-white" : "bg-card text-muted-foreground",
         )}
       >

@@ -26,11 +26,6 @@ import { useSalas } from "./registry-store";
 import { explicacoesCadastro } from "./registry-data";
 import { alternarItemVistoria, criarItemVistoria, renomearItemVistoria, useCatalogo } from "./registry-store";
 
-/**
- * Itens que a vistoria confere em cada sala. Tirar um item do formulário não apaga
- * o que já foi vistoriado: ele continua no histórico das salas, só deixa de ser
- * perguntado na próxima vistoria.
- */
 export function CatalogTab({ onImportar }: { onImportar: () => void }) {
   const catalogo = useCatalogo();
   const salas = useSalas();

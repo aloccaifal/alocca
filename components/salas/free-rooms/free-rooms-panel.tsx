@@ -45,7 +45,6 @@ import { useOcupacaoViva } from "../calendar/occupancy-sources";
 
 const tamanhosPagina = [10, 25, 50];
 
-/** O que a faixa é, dito de uma vez — é a coluna "por que está livre". */
 const rotuloMotivo: Record<TipoCelula, string> = {
   livre: "livre",
   aula: "aula",
@@ -67,11 +66,6 @@ function motivosDasCelulas(celulas: CelulaOcupacao[]): string {
   return vistos.join(", ")
 }
 
-/**
- * Salas livres: a pergunta é "onde cabe a aula neste dia e nestas faixas".
- * A resposta vem da mesma ocupação que a Agenda mostra, então a sala que a
- * Agenda mostra tomada não aparece aqui como livre.
- */
 export function FreeRoomsPanel({
   dataInicial,
   turnoInicial = "Manhã",
@@ -81,9 +75,9 @@ export function FreeRoomsPanel({
 }) {
   const turmas = useTurmas();
   const blocos = useBlocos();
-  /* Só o que ainda está no formulário de vistoria pode ser pedido. */
+
   const itensVistoria = useCatalogo().filter((i) => i.ativo).map((i) => i.nome);
-  /* Assina as lojas de ocupação: o que uma delas escreve re-renderiza esta tela. */
+
   useOcupacaoViva();
   const [data, setData] = useState(dataInicial ?? "2026-04-15");
   const [turno, setTurno] = useState<Turno>((turnoInicial as Turno) ?? "Manhã");
@@ -97,11 +91,6 @@ export function FreeRoomsPanel({
   const semAula = diaSemAulaNa(data);
   const cadeiras = participantes ? Number(participantes) : null;
 
-  /*
-   * Calculado a cada render, não memoizado: a resposta depende das lojas de
-   * ocupação, que a tela lê por fora do closure. Memoizar aqui é o que deixaria
-   * a lista velha quando alguém reservasse ou encaixasse uma sala.
-   */
   const resultado = salasLivresEm({
     data,
     turno,
@@ -110,7 +99,6 @@ export function FreeRoomsPanel({
     filtro: { cadeiras, bloco, tipo: "", itens },
   });
 
-  /* A que comporta o pedido vem primeiro; entre as que comportam, a menor que serve. */
   const ordenadas = useMemo(
     () =>
       [...resultado.livres].sort((a, b) => {

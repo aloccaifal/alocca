@@ -13,28 +13,17 @@ import {
   tipos,
 } from "@/components/salas/backlog/backlog-data"
 
-/**
- * Conteúdo da tela Início. Hoje é fixture: os números do protótipo (Figma
- * 107:2) moram aqui para que trocar por API real seja mexer só neste arquivo,
- * como já acontece com header-data.ts.
- *
- * O que são pendências não é copiado daqui: a lista completa vive em
- * pendencias/pendencias-data.ts, e os motivos, a lista resumida e o total são
- * derivados de lá. Dois fixtures do mesmo domínio sempre acabam discordando.
- */
-
-/** Tom semântico: define cor de tile, borda e número. */
 export type Tom = "erro" | "alerta" | "ok"
 
 export type Kpi = {
   id: string
   valor: number
-  /** Complemento miúdo ao lado do número, ex.: "de 21". */
+
   sufixo?: string
   rotulo: string
   tom: Tom
   icone: LucideIcon
-  /** Texto do (i). Nosso texto — o protótipo só desenha o affordance. */
+
   explicacao: string
 }
 
@@ -42,20 +31,20 @@ export type Motivo = { rotulo: string; quantidade: number; tom: Tom }
 
 export type Pendencia = {
   id: string
-  /** Ex.: "911C". */
+
   turma: string
-  /** Motivo curto, depois do "·". */
+
   motivo: string
   detalhe: string
 }
 
 export type Etapa = {
   rotulo: string
-  /** Linha miúda à direita, ex.: "22 de 25 salas vistoriadas". */
+
   valor: string
   atual?: number
   total?: number
-  /** Etapa sem contagem (importação): barra cheia. */
+
   concluida?: boolean
 }
 
@@ -105,14 +94,12 @@ export const kpis: Kpi[] = [
   },
 ]
 
-/** Uma linha por tipo do protótipo, com a contagem que a lista completa dá. */
 export const motivos: Motivo[] = tipos.map((tipo) => ({
   rotulo: tipo.rotulo,
   quantidade: pendenciasCompletas.filter((p) => p.tipo === tipo.id).length,
   tom: tipo.tom,
 }))
 
-/** As cinco mais urgentes, na ordem em que a tela de pendências as mostra. */
 export const pendencias: Pendencia[] = pendenciasCompletas.slice(0, 5).map((p) => ({
   id: p.id,
   turma: p.turma,
@@ -120,7 +107,6 @@ export const pendencias: Pendencia[] = pendenciasCompletas.slice(0, 5).map((p) =
   detalhe: p.detalhe,
 }))
 
-/** Total de pendências e quantas ficam fora desta lista resumida. */
 export const pendenciasTotal = pendenciasCompletas.length
 export const pendenciasOmitidas = pendenciasTotal - pendencias.length
 
@@ -159,7 +145,6 @@ export const mapa = {
   ] satisfies Mudanca[],
 }
 
-/** Destinos reais. O que não tem rota não vira botão (decisão da tela). */
 export const hrefs = {
   verMapa: "/salas/mapa",
   verPendencias: "/alocacao/pendencias",

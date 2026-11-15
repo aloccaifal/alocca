@@ -16,11 +16,6 @@ export const metadata: Metadata = {
   title: "Pendências",
 }
 
-/**
- * Tela Pendências do semestre (Figma 170:2): título com o (i), a ação de
- * divulgar o mapa e o painel de filtros + tabela. Os dados são fixture — ver
- * pendencias-data.ts.
- */
 export default function BacklogPage() {
   return (
     <div className="flex flex-1 flex-col gap-5 px-7 py-6">
@@ -37,14 +32,6 @@ export default function BacklogPage() {
             </p>
           </div>
 
-          {/*
-            O protótipo desenha a ação; divulgar o mapa é escrever versão nova e
-            notificar quem consome — não existe serviço para isso ainda. Sai
-            aria-disabled, não disabled: <button disabled> sai da ordem de tab,
-            e o motivo só abriria no mouse. Assim o botão continua focável e o
-            tooltip abre no foco, para quem não usa ponteiro. Clicar não faz
-            nada porque não há handler — o que é exatamente o ponto.
-          */}
           <Tooltip>
             <TooltipTrigger asChild>
               <Button

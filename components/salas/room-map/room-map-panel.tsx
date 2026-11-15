@@ -67,10 +67,6 @@ function AcaoIndisponivel({
   );
 }
 
-/**
- * Mapa de salas: o documento que o campus consulta. Uma linha por sala; o que
- * muda entre um turno e outro é a célula, não a tela.
- */
 export function RoomMapPanel() {
   const turmas = useTurmas();
   const blocos = useBlocos();
@@ -88,7 +84,6 @@ export function RoomMapPanel() {
     turno || "todos os turnos",
   ].join(" · ");
 
-  /** As linhas da tabela, com a cabeça de bloco intercalada quando se vê tudo. */
   const linhasRender = useMemo(() => {
     const saida: Array<
       | { tipo: "bloco"; chave: string; nome: string }
@@ -178,7 +173,7 @@ export function RoomMapPanel() {
               aria-label="Turno"
             >
               {[TODAS, ...ordemTurno].map((opcao) => {
-                /* "Todos" é o filtro neutro: guarda vazio, não a palavra. */
+
                 const valor = opcao === TODAS ? "" : opcao;
                 return (
                   <button

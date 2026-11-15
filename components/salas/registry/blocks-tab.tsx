@@ -39,11 +39,6 @@ import {
   useSalas,
 } from "./registry-store";
 
-/**
- * Blocos do campus. A sigla abre o código de cada sala, por isso não se muda e
- * o bloco que tem sala cadastrada não se exclui: as salas ficariam sem
- * localização, e o mapa perderia o agrupamento.
- */
 export function BlocksTab({ onImportar }: { onImportar: () => void }) {
   const blocos = useBlocos();
   const salas = useSalas();

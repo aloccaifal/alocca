@@ -11,21 +11,15 @@ import {
   semestresAtuais,
 } from "./semester-store"
 
-/**
- * O que o semestre em preparação pode herdar do anterior, e o que não pode.
- * A regra que importa é a da sala: desativada, indisponível nas datas do semestre
- * novo, ou já tomada por outro uso escolhido — o registro fica de fora com o motivo.
- */
-
 export type RegistroHerdado = {
   chave: GrupoHeranca
-  /** Código da sala, quando o registro é de uma sala. */
+
   sala?: string
   turno?: string
   curso?: string
-  /** Disciplina, atividade ou turma — o que a tela mostra como identidade. */
+
   nome: string
-  /** Texto que a tela mostra ao lado da escolha. */
+
   detalhe: string
 }
 
@@ -46,7 +40,7 @@ export function registrosHerdaveis({
   usos: UsoFixo[]
   destinacoes: Destinacao[]
   disciplinasFora: string[]
-  /** A sala de referência só passa adiante dentro do ano letivo do técnico. */
+
   mesmoAnoLetivo: boolean
 }): Record<GrupoHeranca, RegistroHerdado[]> {
   const registros: Record<GrupoHeranca, RegistroHerdado[]> = {
@@ -105,7 +99,6 @@ export function registrosHerdaveis({
   return registros
 }
 
-/** O que entra no semestre novo e o que fica de fora, com o motivo que a tela mostra. */
 export function revisarHeranca(
   selecionados: RegistroHerdado[],
   { inicio, fim, salas }: { inicio: string; fim: string; salas: Sala[] },
@@ -150,14 +143,11 @@ export function revisarHeranca(
   return { aceitos, recusas }
 }
 
-/** O semestre anterior ao código pedido, se estiver cadastrado. */
 export function semestreAnterior(codigo: string, semestres: { codigo: string }[]): string | null {
   const indice = indiceSemestre(codigo)
   const anterior = semestres.find((s) => indiceSemestre(s.codigo) === indice - 1)
   return anterior?.codigo ?? null
 }
-
-/* --------------------------------------------------- dias sem aula por planilha */
 
 export type LinhaDiaSemAula = { data: string | null; motivo: string }
 

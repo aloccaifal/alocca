@@ -31,11 +31,6 @@ import { alterarCurso, alternarCurso, criarCurso, useBlocos, useCursos } from ".
 
 const NIVEIS: NivelCurso[] = ["Técnico integrado", "Subsequente", "PROEJA", "Superior"];
 
-/**
- * Cursos do campus. O bloco de referência é o que pesa na ordem das sugestões de
- * sala; desativar um curso que ainda tem turma no semestre é recusado — a turma
- * ficaria sem curso na alocação.
- */
 export function CoursesTab({ onImportar }: { onImportar: () => void }) {
   const cursos = useCursos();
   const blocos = useBlocos();

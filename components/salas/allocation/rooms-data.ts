@@ -1,44 +1,29 @@
-/**
- * Salas do campus, usos fixos e destinações — o que a tela de alocação precisa
- * para escolher sala. Os códigos, blocos, andares, cadeiras e itens de vistoria
- * são os mesmos do protótipo navegável, para que as sugestões batam com as que
- * ele mostra.
- *
- * Onde a sala está ocupada não é cadastro aqui: vem das grades das próprias
- * turmas (ver `faixasOcupasDe` em ./logica). Uma sala só aparece ocupada em um
- * horário se houver turma com aquela sala de referência nesse horário.
- */
-
 export type SituacaoSala = "Ativa" | "Desativada"
 export type TipoSala = "Sala convencional" | "Laboratório"
 
 export type Sala = {
   codigo: string
-  /** Prefixo do código: BPRI, BINF… */
+
   bloco: string
   andar: string
   tipo: TipoSala
-  /** null = capacidade nunca medida; a tela diz "capacidade desconhecida". */
+
   cadeiras: number | null
   situacao: SituacaoSala
-  /** item da vistoria → true quando funciona. */
+
   itens: Record<string, boolean>
-  /** Data da última vistoria; null = nunca vistoriada. */
+
   vistoria: string | null
-  /** Janela em ISO `aaaa-mm-dd`, a mesma forma em que o cadastro a escreve. */
+
   indisponivel: { de: string; ate: string; motivo: string } | null
-  /**
-   * Nome do laboratório como o horário oficial o escreve. É o que permite ligar
-   * o texto do PDF à sala cadastrada; em sala convencional fica vazio.
-   */
+
   lab: string | null
-  /** O que a última vistoria contou de cada item. Vazio enquanto ninguém mediu. */
+
   medicao: Record<string, MedicaoItem>
-  /** O que quem vistoriou escreveu sobre a sala. */
+
   observacoes: string
 }
 
-/** A contagem de um item na vistoria: o que estava presente e o estado de cada unidade. */
 export type MedicaoItem = {
   total: number
   problema: number
@@ -63,13 +48,8 @@ export const itensVistoria = [
   "Computador do docente",
 ]
 
-/** Abaixo disso, a sala tem sobra de cadeiras (mesma régua do protótipo). */
 export const limiteSobra = 0.5
 
-/**
- * Data que o passo de confirmação traz pronta: o começo da semana letiva em que
- * o mapa entra em vigor. Trocar sala é sempre "a partir de", nunca retroativo.
- */
 export const dataPadraoTroca = "2026-04-20"
 
 type SalaNova = {
@@ -81,11 +61,6 @@ type SalaNova = {
   lab?: string | null
 }
 
-/**
- * Toda sala começa igual: convencional, ativa, com projetor, ar, quadro e
- * tomadas funcionando, vistoriada em 02/03/2026. O que diverge vem no extra —
- * é por isso que a lista abaixo só escreve a exceção, nunca a sala inteira.
- */
 function sala(codigo: string, cadeiras: number | null, extra: SalaNova): Sala {
   const [bloco, andar] = codigo.split("-")
   return {
@@ -99,7 +74,7 @@ function sala(codigo: string, cadeiras: number | null, extra: SalaNova): Sala {
     vistoria: extra.vistoria === undefined ? "02/03/2026" : extra.vistoria,
     indisponivel: extra.indisponivel ?? null,
     lab: extra.lab ?? null,
-    // A vistoria que originou esta sala contou as unidades que a sala tem de cada item.
+
     medicao: Object.fromEntries(
       Object.entries(extra.itens ?? DEFAULT_ITENS).map(([nome, funciona]) => [
         nome,
@@ -115,7 +90,6 @@ function sala(codigo: string, cadeiras: number | null, extra: SalaNova): Sala {
   }
 }
 
-/** Unidades de cada item em uma sala padrão do campus. */
 const QUANTIDADE_PADRAO_DO_ITEM: Record<string, number> = {
   Projetor: 1,
   "Ar-condicionado": 2,
@@ -163,7 +137,6 @@ export const salas: Sala[] = [
 
 export const salasPorCodigo = new Map(salas.map((s) => [s.codigo, s]))
 
-/** Atividade que ocupa a sala o turno inteiro, independentemente de turma. */
 export const usosFixos: { sala: string; turno: string; atividade: string }[] = [
   { sala: "BPRI-1-21", turno: "Manhã", atividade: "Sala de projetos e monitoria" },
   { sala: "BPRI-1-21", turno: "Tarde", atividade: "Sala de projetos e monitoria" },
@@ -174,7 +147,6 @@ export const usosFixos: { sala: string; turno: string; atividade: string }[] = [
   { sala: "BEDI-1-02", turno: "Noite", atividade: "Pré-vestibular comunitário" },
 ]
 
-/** Sala prometida a um curso: outra turma pode usá-la, mas não é sugestão. */
 export const destinacoes: { sala: string; turno: string; curso: string }[] = [
   { sala: "BINF-T-02", turno: "Noite", curso: "Sistemas para Internet" },
   { sala: "BINF-1-05", turno: "Noite", curso: "Sistemas para Internet" },

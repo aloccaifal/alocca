@@ -4,15 +4,6 @@ import { useSyncExternalStore } from "react"
 
 import { primeiroNome, saudacaoPorHora } from "./logic"
 
-/**
- * O relógio local é um sistema externo, então é lido com useSyncExternalStore:
- * - `new Date()` fica fora do render, que é onde o Next 16 recusa valores
- *   instáveis ("unstable value" no prerender de Client Component);
- * - getServerSnapshot devolve -1 porque o servidor não conhece o fuso de quem
- *   abre — o primeiro render mostra só o nome, e a saudação entra na hidratação,
- *   sem mismatch.
- * Reavaliar a cada minuto também faz a saudação trocar sozinha no virar da hora.
- */
 const UM_MINUTO = 60_000
 
 function inscrever(notificar: () => void) {

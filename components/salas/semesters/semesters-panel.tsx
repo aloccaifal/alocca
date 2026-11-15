@@ -59,17 +59,11 @@ type Par = { semestre: Semestre } | null;
 type Confirmacao = { semestre: Semestre } | null;
 type Preparo = { semestre: Semestre } | null;
 
-/** O dia da semana em uma palavra: "Segunda", não "segunda-feira". */
 function diaCurto(iso: string) {
   const nome = nomeDiaSemana(iso).split("-")[0];
   return nome.charAt(0).toUpperCase() + nome.slice(1);
 }
 
-/**
- * Os semestres do campus. O de trabalho é o que as telas usam; o que está em
- * preparação é o próximo, e é dele que a preparação trata — trazendo o que já
- * estava certo e deixando de fora o que a sala não permite.
- */
 export function SemestersPanel() {
   const aviso = useAvisoSemestre();
   const semestres = useSemestres();
@@ -306,10 +300,6 @@ export function SemestersPanel() {
   );
 }
 
-/**
- * Marcar um dia sem aula: a data e o motivo. A recusa da regra aparece na própria
- * janela — "a sala fica livre" só faz sentido depois que o dia existe.
- */
 function DiaSemAulaDialog({ onFechar }: { onFechar: () => void }) {
   const [data, setData] = useState("");
   const [motivo, setMotivo] = useState("");

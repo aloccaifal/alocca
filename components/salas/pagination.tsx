@@ -16,14 +16,6 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 
-/**
- * Rodapé de tabela paginada: linhas por página, faixa exibida, navegação e
- * "Página x de y". O que cada tela faz com o número escolhido é de quem chama
- * — em geral setar a página e voltar para a 1 quando muda o tamanho.
- *
- * `children` vai para a ponta esquerda da mesma faixa (Pendências não tem nada
- * ali; Turmas põe o botão de colunas).
- */
 export function Pagination({
   porPagina,
   opcoes,
@@ -36,13 +28,13 @@ export function Pagination({
 }: {
   porPagina: number
   opcoes: number[]
-  /** Mudou quantas linhas cabem numa página. */
+
   onPorPagina: (quantidade: number) => void
-  /** Mudou a página exibida. */
+
   onPagina: (pagina: number) => void
   paginaAtual: number
   totalPaginas: number
-  /** "1–10 de 15"; ausente quando não há nada listado. */
+
   faixa?: string | null
   children?: React.ReactNode
 }) {

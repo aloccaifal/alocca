@@ -8,18 +8,14 @@ import { DATA_HOJE } from "./calendar-data"
 import { rotuloData, rotuloFaixas } from "./calendar-logic"
 import { excecoes as excecoesFixture, type Excecao } from "./occupancy-data"
 
-/**
- * A aula sai da sala de referência só naquela data e volta depois.
- * `de` é a sala que a aula teria no horário oficial; `para`, a que a recebe.
- */
 export type TrocaPontual = {
   id: string
-  /** Código da turma como se lê na tela. */
+
   turma: string
   disciplina: string
   data: string
   turno: Turno
-  /** Faixas 1-based que trocam de sala. */
+
   faixas: number[]
   de: string
   para: string
@@ -27,17 +23,16 @@ export type TrocaPontual = {
   desfeita: boolean
 }
 
-/** A aula muda de dia, de turno ou de faixa — em outra data, não sempre. */
 export type Remanejamento = {
   id: string
   turma: string
   disciplina: string
-  /** Origem: a faixa do horário oficial que fica vaga. */
+
   data: string
   turno: Turno
   faixa: number
   sala: string
-  /** Destino. */
+
   dataDestino: string
   turnoDestino: Turno
   faixaDestino: number
@@ -47,11 +42,11 @@ export type Remanejamento = {
 }
 
 type Estado = {
-  /** Exceções do semestre: as do arquivo mais as escritas nesta sessão. */
+
   excecoes: Excecao[]
   trocas: TrocaPontual[]
   remanejamentos: Remanejamento[]
-  /** Ids de exceção desfeitas — a exceção do fixture não some, ela é desfeita. */
+
   excecoesDesfeitas: string[]
   aviso: string | null
 }
@@ -97,10 +92,6 @@ export function useAvisoEventualidade(): string | null {
   return useSyncExternalStore(assinar, () => estado, () => inicial).aviso
 }
 
-/**
- * As exceções que valem: o que está no arquivo, o que foi escrito aqui, menos o
- * que foi desfeito. É a lista que a agenda e a ocupação consultam.
- */
 export function excecoesAtuais(): Excecao[] {
   return estado.excecoes.filter((e) => !estado.excecoesDesfeitas.includes(e.id))
 }
@@ -123,11 +114,6 @@ export function avisoEventualidadeAtual(): string | null {
 
 export type ResultadoEventualidade = { ok: true } | { ok: false; motivo: string }
 
-/**
- * Faixas do turno que outra eventualidade da mesma turma já ocupa naquela data.
- * Uma ocorrência tem no máximo uma eventualidade: é isso que impede a grade de
- * mostrar duas explicações para a mesma faixa.
- */
 function faixasTomadas(
   turma: string,
   data: string,
@@ -151,10 +137,6 @@ function faixasTomadas(
   return [...tomadas]
 }
 
-/**
- * O que já aconteceu não se reescreve: antes de hoje a agenda é só consulta.
- * As três telas que escrevem eventualidade usam a mesma régua.
- */
 function dataPassada(data: string): ResultadoEventualidade | null {
   if (data < DATA_HOJE) {
     return {

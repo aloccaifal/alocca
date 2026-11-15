@@ -33,25 +33,6 @@ import { SidebarTrigger } from "@/components/ui/sidebar"
 import { semestre, usuario } from "./header-data"
 import { crumbsFor } from "./nav-model"
 
-/**
- * Topo de toda tela interna (Figma 107:127 / card 235:669): fundo
- * background/92 com blur, border-b, trilha à esquerda; à direita o semestre de
- * trabalho e o menu do usuário. Medidas: 67px de altura, padding horizontal
- * 28, gap 16.
- *
- * Os degraus de grupo são texto, não link: /alocacao e /salas ainda não têm
- * página, e um link que dá 404 é pior que o texto. Os degraus abaixo do grupo,
- * quando têm página, são link — é por eles que se volta à lista ou à tela do
- * registro sem passar pelo menu.
- *
- * O papel aparece escrito, não como escolha: cada conta tem um papel só, com as
- * permissões dele. Trocar papel é ação de quem administra (tela Usuários e
- * papéis), não do usuário logado.
- *
- * Os controles da direita somem em telas estreitas (a pill do semestre tem
- * 416px e o bloco do usuário 192px — juntos não cabem em 390px). O protótipo
- * não tem tela mobile do cabeçalho, então isso é decisão minha.
- */
 export function AppHeader() {
   const crumbs = crumbsFor(usePathname())
   const [semestreAtual, setSemestreAtual] = useState(semestre.atual)
@@ -87,10 +68,7 @@ export function AppHeader() {
       <div className="ml-auto flex shrink-0 items-center gap-3">
         <Select value={semestreAtual} onValueChange={setSemestreAtual}>
           <SelectTrigger
-            // O SelectTrigger desenha o ChevronDown dele DEPOIS dos children;
-            // no Figma ele fica entre o valor e a linha miúda. Esconde-se o
-            // dele (svg filho direto) e usa-se o de baixo, que está aninhado.
-            // size default já é h-9 (36px), que é o valor do Figma.
+
             className="w-auto gap-2 rounded-lg border-input bg-card px-3 text-sm [&>svg]:hidden"
             aria-label="Semestre de trabalho"
           >
@@ -107,12 +85,7 @@ export function AppHeader() {
               ano letivo do técnico: {semestre.anoLetivoTecnico}
             </span>
           </SelectTrigger>
-          {/*
-            position="popper": o default do componente é "item-aligned", que
-            sobrepõe o item selecionado ao gatilho e, sem conseguir medir, cai no
-            canto superior esquerdo da viewport. "popper" ancora abaixo do
-            gatilho, como o DropdownMenu já faz.
-          */}
+
           <SelectContent position="popper" align="end">
             {semestre.opcoes.map((opcao) => (
               <SelectItem key={opcao} value={opcao}>
@@ -157,10 +130,7 @@ export function AppHeader() {
                 Meu perfil
               </Link>
             </DropdownMenuItem>
-            {/*
-              Sem sessão não há o que encerrar: por enquanto "Sair" leva à tela
-              de entrada. Trocar por signOut() quando o better-auth existir.
-            */}
+
             <DropdownMenuItem asChild variant="destructive">
               <Link href="/login">
                 <LogOut />

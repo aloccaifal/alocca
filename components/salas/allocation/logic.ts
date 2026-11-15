@@ -6,21 +6,12 @@ import { limiteSobra, type Sala } from "./rooms-data"
 import { rotuloData } from "../calendar/calendar-logic"
 import { salasAtuais } from "../registry/registry-store"
 
-/**
- * Regra da tela de alocação, pura: dada a turma, os filtros e as outras turmas,
- * quais salas servem, em que ordem, e por que algumas ficaram fora.
- *
- * A ocupação de uma sala não vem de cadastro à parte — é o que as grades das
- * outras turmas do mesmo turno dizem: se outra turma tem aquela sala de
- * referência em um horário, a sala está tomada naquele horário.
- */
-
 export type FiltroSalas = {
-  /** "" = todos os blocos. */
+
   bloco: string
-  /** null = qualquer capacidade. */
+
   cadeiras: number | null
-  /** Itens de vistoria que precisam estar funcionando. */
+
   itens: string[]
 }
 
@@ -32,19 +23,19 @@ export const filtroSalasPadrao: FiltroSalas = {
 
 export type CandidataSala = {
   sala: Sala
-  /** Faixas da turma em que a sala está livre. */
+
   livres: number
-  /** Aulas da turma que acontecem na sala de referência. */
+
   total: number
   doBloco: boolean
   cabe: boolean
-  /** Menos alunos do que metade das cadeiras: sobra de sala. */
+
   sobra: boolean
-  /** A sala é do curso — não um impedimento, um ponto a favor. */
+
   destinada: boolean
-  /** A turma usava esta sala antes desta sessão — merece ser dita na tela. */
+
   anterior: boolean
-  /** Vazio = entra nas sugestões. Cada item é um motivo de estar fora. */
+
   fora: string[]
 }
 
@@ -54,11 +45,6 @@ export function defeitosDaSala(sala: Sala): string[] {
     .map(([nome]) => nome)
 }
 
-/**
- * Quantas aulas da turma acontecem na sala de referência e quantas ficam em
- * laboratório ou fora da sala. É o que a tela escreve antes de listar sala: nem
- * toda aula da grade compete por sala.
- */
 export function contarAulasDaTurma(turma: Turma): {
   naSala: number
   foraDaSala: number
@@ -74,11 +60,6 @@ function blocoCodigoDoCurso(curso: string): string {
   return (porCurso[curso] ?? cursoPadrao).blocoCodigo
 }
 
-/**
- * Horários em que outra turma do mesmo turno já ocupa a sala. É a mesma régua
- * que a alocação usa para contar faixa livre e que a grade usa para dizer se a
- * aula nova tem onde acontecer.
- */
 export function horariosOcupados(
   codigo: string,
   turma: Turma,
@@ -96,11 +77,6 @@ export function horariosOcupados(
   return ocupados
 }
 
-/**
- * Candidatas a sala de referência da turma, já na ordem de exibição: primeiro as
- * sem impedimento, depois — quando alguém pede "Todas as salas" — as que têm,
- * cada uma com o motivo escrito.
- */
 export function salasParaTurma(
   turma: Turma,
   filtro: FiltroSalas,
@@ -124,7 +100,7 @@ export function salasParaTurma(
       const tomadas = aulasNaSala.filter((a) =>
         ocupados.has(`${a.dia}-${a.periodo}`),
       ).length
-      /* O que a sessão registrou em Usos fixos vale antes de sugerir a sala. */
+
       const destinacao = destinacoesAtuais().find(
         (d) => d.sala === s.codigo && d.turno === turma.turno,
       )
@@ -176,11 +152,6 @@ export function contarSugestoes(candidatas: CandidataSala[]) {
   return { sugestoes, fora: candidatas.length - sugestoes.length }
 }
 
-/**
- * O que a mudança de sala alcança a partir de uma data. Reserva, exceção e
- * encaixe ainda não existem no sistema, então nada é afetado — a tela diz isso
- * em vez de inventar uma lista de impactos.
- */
 export function usosAfetados(): string[] {
   return []
 }

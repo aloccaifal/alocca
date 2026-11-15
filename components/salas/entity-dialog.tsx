@@ -28,22 +28,14 @@ export type CampoFormulario = {
   tipo?: "texto" | "numero" | "select"
   valor?: string
   opcoes?: { valor: string; rotulo: string }[]
-  /** Campo que pode ficar vazio — o rótulo diz, e a validação não reclama. */
+
   opcional?: boolean
-  /** Campo mostrado e não editável: o código que identifica o registro. */
+
   bloqueado?: boolean
   dica?: string
   ajuda?: string
 }
 
-/**
- * Formulário de cadastro igual para todas as entidades: campos descritos, um
- * botão de salvar que só grava quando o cadastro aceita, e o motivo da recusa
- * escrito na tela — a pessoa corrige sem fechar e abrir de novo.
- *
- * `onSalvar` devolve `null` quando gravou — aí a caixa fecha — ou a frase que
- * explica o que falta, e ela fica na tela.
- */
 export function EntityDialog({
   titulo,
   descricao,

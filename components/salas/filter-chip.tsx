@@ -1,10 +1,5 @@
 import { cn } from "cn";
 
-/**
- * Filtro de visão única — "Todas", "Pendentes", "Com defeito" — com quantas
- * coisas cada uma mostra. Uma ligada por vez. A contagem fica apagada para não
- * disputar com o rótulo, e passa a ter a cor do texto quando a visão liga.
- */
 export function FilterChip({
   rotulo,
   quantidade,
@@ -12,7 +7,7 @@ export function FilterChip({
   onClick,
 }: {
   rotulo: string;
-  /** Quantas linhas essa visão tem; omitido quando não há contagem. */
+
   quantidade?: number;
   ativo: boolean;
   onClick: () => void;

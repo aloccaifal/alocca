@@ -12,11 +12,6 @@ export const metadata: Metadata = {
   title: "Reservas",
 }
 
-/**
- * Tela Reservas (protótipo `TELAS.reservas`). Os parâmetros vêm de outras telas:
- * `?nova=1&sala=&data=&turno=&faixas=` abre o formulário com a faixa que a
- * pessoa acabou de ver livre; `?reserva=` abre uma reserva para alterar.
- */
 export default async function BookingsPage({
   searchParams,
 }: {

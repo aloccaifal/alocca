@@ -33,13 +33,6 @@ import {
 } from "./store";
 import type { Turma } from "./classes-data";
 
-/**
- * Os três diálogos que escrevem no que a turma é: quantos alunos ela tem, que
- * sala uma disciplina usa, e o que a disciplina se chama. Cada um guarda um dado
- * que já existe na loja da aba — nada aqui pede um serviço que não existe.
- */
-
-/** Vale para todas as aulas da disciplina, não só a faixa escolhida. */
 function Notice({ children }: { children: ReactNode }) {
   return (
     <p className="rounded-[10px] border border-warning-border bg-warning-bg px-3 py-2 text-[13px] text-warning">
@@ -99,10 +92,6 @@ export function EstimateDialog({
   )
 }
 
-/**
- * Sala só desta disciplina. A sala de referência continua a resposta padrão:
- * escolher de novo a sala da turma é o que desfaz o ajuste.
- */
 export function RoomAdjustDialog({
   turma,
   disciplina,
@@ -209,10 +198,6 @@ export function RoomAdjustDialog({
   )
 }
 
-/**
- * O que a disciplina é: nome e docente. Renomear vale para todas as faixas dela;
- * excluir libera cada faixa, que volta a ser aula vaga.
- */
 export function SubjectDialog({
   turma,
   disciplina,

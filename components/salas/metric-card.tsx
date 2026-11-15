@@ -4,11 +4,6 @@ import type { LucideIcon } from "lucide-react";
 import { InfoNote } from "@/components/salas/info-note";
 import { cn } from "cn";
 
-/**
- * O cartão de número do topo das telas: um ícone, o valor e o que o valor
- * significa. Quando o número leva a uma tela, o cartão inteiro é o link — é
- * assim que se chega à lista que ele resume.
- */
 export function MetricCard({
   valor,
   rotulo,
@@ -20,7 +15,7 @@ export function MetricCard({
 }: {
   valor: string | number;
   rotulo: string;
-  /** O que o número é, no "(i)": "taxa de uso". */
+
   assunto: string;
   explicacao: string;
   icone: LucideIcon;

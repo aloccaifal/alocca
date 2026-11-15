@@ -68,22 +68,16 @@ const tamanhosPagina = [10, 25, 50];
 type Coluna = "sala" | "turno" | "detalhe";
 type Ordem = { coluna: Coluna; direcao: "asc" | "desc" };
 
-/** Clicar de novo inverte; clicar uma terceira vez volta à ordem do arquivo. */
 function proximaOrdem(atual: Ordem | null, coluna: Coluna): Ordem | null {
   if (!atual || atual.coluna !== coluna) return { coluna, direcao: "asc" };
   if (atual.direcao === "asc") return { coluna, direcao: "desc" };
   return null;
 }
 
-/** O que as duas tabelas têm em comum: sala, turno e o que foi reservado nela. */
 type LinhaUso = { sala: string; turno: Turno; detalhe: string };
 
 const emOrdemTurno = (turno: string) => ordemTurno.indexOf(turno as Turno);
 
-/**
- * Uma das duas listas: sala, turno e o que ocupa, com busca, ordenação e
- * paginação iguais nas duas — a pessoa compara os lados sem trocar de gesto.
- */
 function UseTable({
   titulo,
   descricao,
@@ -101,10 +95,10 @@ function UseTable({
   explicacao: string;
   assunto: string;
   rotuloDetalhe: string;
-  /** O que a linha é, no botão de remover: "uso fixo", "destinação". */
+
   rotuloRemover: string;
   linhas: LinhaUso[];
-  /** Quantos existem antes dos filtros — a contagem do cabeçalho é "de M". */
+
   total: number;
   vazio: [string, string];
   onRemover: (linha: LinhaUso) => void;
@@ -225,11 +219,6 @@ function UseTable({
   );
 }
 
-/**
- * Registro das duas coisas: a sala e o turno valem para o semestre inteiro. A
- * sala que é referência de uma turma nesse turno é recusada na hora — tirar a
- * sala de uma turma sem que ela tenha sido realocada não é o que esta tela faz.
- */
 function NewUseDialog({
   tipo,
   turmas,
@@ -358,11 +347,6 @@ function NewUseDialog({
   );
 }
 
-/**
- * Usos fixos e destinações (protótipo `TELAS.usos`): turnos inteiros de salas
- * reservados no semestre. O que é registrado aqui sai das sugestões de alocação
- * e das salas livres de Encaixes — é a mesma loja que aquelas telas lêem.
- */
 export function FixedUsesPanel() {
   const blocos = useBlocos();
   const turmas = useTurmas();
@@ -444,11 +428,7 @@ export function FixedUsesPanel() {
           ) : null}
 
           <div className="ml-auto flex items-center gap-2.5">
-            {/*
-              Importar por planilha é ler arquivo e conciliar linha a linha — não
-              há serviço que faça isso ainda. aria-disabled mantém o botão focável
-              para o motivo abrir no teclado.
-            */}
+
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button

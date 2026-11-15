@@ -4,11 +4,6 @@ import { mapa } from "@/components/salas/home-data"
 
 import { pluralMudancas } from "./logic"
 
-/**
- * Estado do mapa: versão divulgada, o que ainda não foi divulgado e o diff da
- * última versão. "Versões" ficaria aqui, mas não há rota de histórico — saiu
- * da tela em vez de virar botão morto.
- */
 export function RoomMapCard() {
   return (
     <div className="flex flex-col">

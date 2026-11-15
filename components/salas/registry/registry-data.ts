@@ -1,14 +1,3 @@
-/**
- * O que o campus tem cadastrado antes de alguém mexer na tela: cursos, itens do
- * catálogo de vistoria e disciplinas que acontecem fora da sala. As salas e os
- * blocos continuam em `../allocation/rooms-data`; esta arquivo traz só o que a
- * alocação não carregava porque só o cadastro usa.
- *
- * Os siglas, níveis e listas vêm do protótipo navegável (`dados.js`); o bloco de
- * referência de cada curso é o mesmo que `porCurso` já usa para ordenar as
- * sugestões de sala, para as duas telas não mostrarem blocos diferentes.
- */
-
 import { porCurso } from "../classes/detail-data"
 import { itensVistoria } from "../allocation/rooms-data"
 
@@ -18,15 +7,15 @@ export type Curso = {
   sigla: string
   nome: string
   nivel: NivelCurso
-  /** Sigla do bloco onde o curso tem suas aulas práticas; null = sem bloco. */
+
   bloco: string | null
-  /** Curso desativado não aparece em destinação nem em importação nova. */
+
   inativo: boolean
 }
 
 export type ItemVistoria = {
   nome: string
-  /** Item fora do formulário não aparece na vistoria, mas o histórico fica. */
+
   ativo: boolean
 }
 
@@ -50,10 +39,6 @@ const SIGLA_DO_CURSO: Record<string, string> = {
   Letras: "LET",
 }
 
-/**
- * O cadastro é a lista do protótipo; o bloco de referência vem do que a própria
- * alocação usa hoje (`porCurso`), então as duas telas concordam.
- */
 export const cursosCadastro: Curso[] = Object.keys(SIGLA_DO_CURSO).map((nome) => ({
   sigla: SIGLA_DO_CURSO[nome],
   nome,
@@ -67,7 +52,6 @@ export const catalogoInicial: ItemVistoria[] = itensVistoria.map((nome) => ({
   ativo: true,
 }))
 
-/** Aulas que não usam a sala de referência da turma (protótipo `D.disciplinasFora`). */
 export const disciplinasForaIniciais = ["Educação Física", "Arte", "Estudo das Artes"]
 
 export const explicacoesCadastro = {

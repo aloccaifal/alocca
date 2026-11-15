@@ -39,7 +39,6 @@ import {
 } from "./fits-logic";
 import { encaixarAula, soltarAula, useAvisoEncaixe, useSalasDadas } from "./fits-store";
 
-/** Uma aula da lista da esquerda: o que ela é, quando acontece e o que tem hoje. */
 function ClassRow({
   aula,
   selecionada,
@@ -81,10 +80,6 @@ function ClassRow({
   );
 }
 
-/**
- * Uma sala que pode receber a aula: a posição, o que a sala é, o que cada
- * critério disse dela e o botão que dá a sala a ela — só naquela faixa.
- */
 function RoomRow({
   posicao,
   candidata,
@@ -162,17 +157,12 @@ function RoomRow({
   );
 }
 
-/**
- * Encaixes (protótipo `telas-alocacao.js`): a lista de aulas que esperam sala à
- * esquerda, as salas que podem recebê-las à direita. Dar a sala não mexe no
- * resto da grade da turma — a sala vale só naquelas faixas.
- */
 export function FitsPanel({ aulaInicial }: { aulaInicial?: string }) {
   const turmas = useTurmas();
   const salasDadas = useSalasDadas();
   const aviso = useAvisoEncaixe();
   const blocos = useBlocos();
-  /* Só o que ainda está no formulário de vistoria pode ser pedido. */
+
   const itensVistoria = useCatalogo().filter((i) => i.ativo).map((i) => i.nome);
 
   const [termo, setTermo] = useState("");
@@ -187,7 +177,6 @@ export function FitsPanel({ aulaInicial }: { aulaInicial?: string }) {
     [turmas, salasDadas],
   );
 
-  /* Busca e turno formam a base; o motivo filtra a base — é dele a contagem do chip. */
   const base = useMemo(
     () =>
       aulas.filter(
@@ -201,16 +190,11 @@ export function FitsPanel({ aulaInicial }: { aulaInicial?: string }) {
   );
   const lista = base.filter((a) => !motivo || a.motivo === motivo);
 
-  /*
-    A aula pedida no link fica aberta mesmo quando o filtro a esconde — quem clicou
-    "Encaixar" na tela da turma quer ver aquela aula, não a primeira da lista.
-  */
   const atual =
     aulas.find((a) => a.id === selecionada) ??
     lista.find((a) => !a.sala) ??
     lista[0];
 
-  /* São ~26 salas por aula; calcular direto custa menos que manter o memo à prova de bala. */
   const candidatas = atual
     ? salasParaEncaixe(atual, filtro, turmas, salasDadas)
     : { lista: [], total: 0 };
@@ -387,7 +371,6 @@ export function FitsPanel({ aulaInicial }: { aulaInicial?: string }) {
                   </div>
                 </div>
 
-                {/* A aula pode precisar de projetor, ar ou computador funcionando. */}
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   {itensVistoria.map((item) => (
                     <label key={item} className="flex items-center gap-1.5 text-[13px]">

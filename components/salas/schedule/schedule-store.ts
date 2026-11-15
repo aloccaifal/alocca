@@ -8,12 +8,6 @@ import type { MudancaHorario } from "../classes/store"
 
 import { importacoesHorario, versaoHorarioDivulgada, type ImporteHorario, type VersaoHorario } from "./schedule-data"
 
-/**
- * As importações do horário oficial na sessão. Cada importação grava uma versão
- * com o que ela mudou — é a lista que a tela "Nova versão do horário" mostra antes
- * de alguém confiar na grade nova.
- */
-
 type Estado = {
   importes: ImporteHorario[]
   versoes: VersaoHorario[]
@@ -57,7 +51,6 @@ export function useAvisoHorario(): string | null {
   return useSyncExternalStore(assinar, pegar, pegarServidor).aviso
 }
 
-/** A versão mais recente — é dela que a tela de mudanças fala. */
 export function ultimaVersao(): VersaoHorario {
   return estado.versoes[0]
 }

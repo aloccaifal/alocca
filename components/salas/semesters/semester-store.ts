@@ -11,11 +11,6 @@ import {
   type Semestre,
 } from "./semester-data"
 
-/**
- * Os semestres e os dias sem aula em uma loja só: a grade, a agenda e as reservas
- * perguntam ao calendário, e o calendário responde a partir daqui.
- */
-
 type Estado = {
   semestres: Semestre[]
   diasSemAula: DiaSemAula[]
@@ -49,10 +44,8 @@ function pegarServidor() {
   return inicial
 }
 
-/** Datas ISO ordenam como texto; o comparador diz isso em vez de deixar subtender. */
 const ordemIso = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
-/** O que a loja responde: gravou (com o aviso) ou recusou (com o motivo). */
 export type Resultado = { ok: boolean; aviso: string; motivo: string }
 const ok = (aviso: string): Resultado => ({ ok: true, aviso, motivo: "" })
 const nao = (motivo: string): Resultado => ({ ok: false, aviso: "", motivo })
@@ -77,14 +70,12 @@ export function semestreAtual(codigo: string): Semestre | undefined {
   return estado.semestres.find((s) => s.codigo === codigo)
 }
 
-/** "2026.1" → número que cresce com o tempo: serve para saber quem é o anterior. */
 export function indiceSemestre(codigo: string): number {
   if (!/^\d{4}\.[12]$/.test(codigo)) return Number.NaN
   const [ano, metade] = codigo.split(".").map(Number)
   return ano * 2 + metade
 }
 
-/** Os semestres que podem formar o ano letivo com este: o anterior e o seguinte, ainda sem par. */
 export function paresDisponiveis(codigo: string, semestres = estado.semestres): Semestre[] {
   const indice = indiceSemestre(codigo)
   return semestres.filter(
@@ -92,7 +83,6 @@ export function paresDisponiveis(codigo: string, semestres = estado.semestres): 
   )
 }
 
-/** O que impede excluir o semestre — vazio quando pode. */
 export function motivoNaoExcluir(s: Semestre): string {
   if (s.codigo === SEMESTRE_DE_TRABALHO || s.situacao === "Semestre de trabalho")
     return "É o semestre de trabalho."
@@ -210,8 +200,6 @@ function publicarSemestres(semestres: Semestre[], aviso: string): Resultado {
   publicar({ ...estado, semestres, aviso })
   return ok(aviso)
 }
-
-/* ------------------------------------------------------------ dias sem aula */
 
 export function marcarDiaSemAula(data: string, motivo: string): Resultado {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return nao("A data se escreve 2026-05-04.")

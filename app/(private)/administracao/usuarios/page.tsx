@@ -9,11 +9,6 @@ export const metadata: Metadata = {
   title: "Usuários e papéis",
 }
 
-/**
- * Tela Usuários e papéis (protótipo `TELAS.usuarios` e `TELAS.papeis`, grupo
- * Administração): as contas com acesso, o papel de cada uma e a matriz que define
- * o que cada papel pode fazer em cada área.
- */
 export default function UsersPage({
   searchParams,
 }: {

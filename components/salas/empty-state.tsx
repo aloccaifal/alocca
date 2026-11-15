@@ -1,11 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import { CircleCheck } from "lucide-react";
 
-/**
- * Estado vazio de tabela e lista: o ícone, o que não existe e o que fazer para
- * existir. Toda tabela vazia do sistema é este bloco — nunca uma frase solta no
- * meio do card.
- */
 export function EmptyState({
   titulo,
   texto,

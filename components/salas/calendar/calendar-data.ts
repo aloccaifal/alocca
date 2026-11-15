@@ -1,29 +1,14 @@
-/**
- * Dados do calendário letivo.
- *
- * As telas de Salas (Agenda, Salas livres, Reservas, Mapa, Uso) todas respondem
- * à pergunta "o que acontece nesta sala, neste dia, nesta faixa". O que decide a
- * resposta, além do horário e da alocação, é o calendário: os dias em que não há
- * aula e a data de referência a partir da qual se escreve "hoje".
- */
-
-/** O "hoje" do protótipo. Antes dele a agenda é só consulta; depois, se escreve. */
 export const DATA_HOJE = "2026-04-15"
 
-/** O calendário aceita o semestre do protótipo: 09/02/2026 a 10/07/2026. */
 export const PRIMEIRO_DIA_LETIVO = "2026-02-09"
 export const ULTIMO_DIA_LETIVO = "2026-07-10"
 
 export type DiaSemAula = {
-  /** ISO `aaaa-mm-dd`. */
+
   data: string
   motivo: string
 }
 
-/**
- * Feriados e pontos facultativos do semestre. Na data, a sala fica livre para
- * reserva, mas não há aula regular.
- */
 export const diasSemAula: DiaSemAula[] = [
   { data: "2026-02-16", motivo: "Carnaval" },
   { data: "2026-02-17", motivo: "Carnaval" },
@@ -33,7 +18,6 @@ export const diasSemAula: DiaSemAula[] = [
   { data: "2026-06-04", motivo: "Corpus Christi" },
 ]
 
-/** Textos do "(i)" de cada tela, uma frase por conceito. */
 export const explicacoesSalas = {
   agenda:
     "Cada faixa vem do horário oficial e da alocação do semestre. O que for diferente só naquele dia — aula que não ocorre, turma fora, troca de sala — é eventualidade, e se registra aqui.",

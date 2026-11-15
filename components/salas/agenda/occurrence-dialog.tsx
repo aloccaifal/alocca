@@ -68,10 +68,6 @@ function descricaoDaCelula(celula: CelulaOcupacao): string {
   }
 }
 
-/**
- * A ocorrência de uma sala numa faixa de um dia. É a única tela onde se desmente
- * o horário sem mexer nele: o que for registrado aqui vale só naquela data.
- */
 export function OccurrenceDialog({
   sala,
   turno,
@@ -114,7 +110,6 @@ export function OccurrenceDialog({
     faixas: String(periodo),
   });
 
-  /* Só entram as salas livres na faixa pedida — a pessoa não escolhe às cegas. */
   const candidatas = (
     tipo === "troca"
       ? salasLivresEm({ data, turno, faixas: [periodo], turmas }).livres
@@ -126,11 +121,7 @@ export function OccurrenceDialog({
         }).livres
   )
     .map((l) => l.sala.codigo)
-    /*
-     * Na troca a aula não pode ir para a sala de onde ela sai. No remanejamento a
-     * própria sala é candidato: no outro dia, ou em outra faixa, ela pode estar
-     * livre — e é para ela que a turma costuma voltar.
-     */
+
     .filter((codigo) => tipo !== "troca" || codigo !== sala);
 
   function salvar(): void {
@@ -290,7 +281,7 @@ export function OccurrenceDialog({
                       setDestino((d) => ({
                         ...d,
                         data: e.target.value,
-                        /* A sala escolhida vale para a data escolhida: mudou o dia, reescolhe. */
+
                         sala: "",
                       }))
                     }

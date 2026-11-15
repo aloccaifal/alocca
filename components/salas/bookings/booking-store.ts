@@ -33,7 +33,6 @@ export function useAvisoReserva(): string | null {
   return useSyncExternalStore(assinar, () => estado, () => inicial).aviso
 }
 
-/** O que a reserva é fora do React — a ocupação de uma sala lê daqui. */
 export function reservasAtuais(): Reserva[] {
   return estado.reservas
 }
@@ -49,17 +48,8 @@ function proximoNumero(): number {
   return Math.max(0, ...numeros) + 1
 }
 
-/**
- * Cria uma reserva por data pedida. Uma série não é um registro único: são
- * reservas avulsas que compartilham o rótulo da série, porque cada dia tem de
- * poder ser cancelado sozinho.
- */
 export function criarReservas(propostas: Omit<Reserva, "id">[]): Reserva[] {
-  /*
-   * O número começa uma vez só e sobe por proposta: a loja ainda não foi
-   * publicada, então recalcular por proposta daria o mesmo id a todas — e
-   * cancelar ou alterar uma pegaria a série inteira.
-   */
+
   let numero = proximoNumero()
   const criadas = propostas.map((proposta) => ({ ...proposta, id: `r${numero++}` }))
   publicar({

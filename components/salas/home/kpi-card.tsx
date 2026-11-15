@@ -6,7 +6,6 @@ import { SectionCard } from "@/components/salas/section-card"
 import { InfoNote } from "@/components/salas/info-note"
 import { tomTile } from "./tone"
 
-/** Card de número: tile de ícone, valor grande, rótulo e o (i). */
 export function KpiCard({ kpi }: { kpi: Kpi }) {
   const Icone = kpi.icone
 

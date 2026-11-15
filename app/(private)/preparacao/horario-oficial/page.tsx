@@ -10,10 +10,6 @@ export const metadata: Metadata = {
   title: "Horário oficial",
 }
 
-/**
- * Tela Horário oficial (protótipo `TELAS.horario`): importar o horário publicado e
- * conferir, na aba ao lado, o que a nova versão mudou na grade do semestre.
- */
 export default function SchedulePage({
   searchParams,
 }: {

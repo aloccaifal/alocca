@@ -14,11 +14,6 @@ import {
 } from "@/components/ui/input-group"
 import { Input } from "@/components/ui/input"
 
-/**
- * Formulário de entrada da tela de login (Figma "Entrada", nó 108:2).
- * O envio ainda não autentica: a transição mantém o botão travado enquanto
- * o entrar() do better-auth não chega.
- */
 export function LoginForm() {
   const [mostrarSenha, setMostrarSenha] = useState(false)
   const [enviando, startTransition] = useTransition()

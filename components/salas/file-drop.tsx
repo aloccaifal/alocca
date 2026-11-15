@@ -6,12 +6,6 @@ import { cn } from "cn";
 
 import { Button } from "@/components/ui/button";
 
-/**
- * A área de soltar arquivo: borda tracejada, fundo na cor suave da marca, o que
- * arrastar escrito no centro e, abaixo, o mesmo "escolher arquivo" para quem não
- * arrasta. O arquivo escolhido não aparece aqui — quem chama mostra o nome no
- * rodapé do card, junto do botão que lê o arquivo.
- */
 export function FileDrop({
   rotulo,
   dica,
@@ -19,9 +13,9 @@ export function FileDrop({
   onArquivo,
   className,
 }: {
-  /** O que a pessoa arrasta, em uma frase: "Arraste o PDF do horário oficial aqui". */
+
   rotulo: string;
-  /** O que o arquivo precisa ser, embaixo do botão. */
+
   dica: string;
   aceito?: string;
   onArquivo: (arquivo: File | undefined) => void;

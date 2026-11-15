@@ -1,14 +1,3 @@
-/**
- * Matéria-prima da tela de detalhe da turma (Figma 111:2).
- *
- * O protótipo desenha UMA turma (912C) com grade, docentes e origem. As outras
- * vinte não têm frame. Em vez de deixar a tela metade vazia, a grade nasce de um
- * template por turno — o mesmo desenho de 30 horários que o protótipo mostra —
- * onde o que muda por curso é a disciplina profissional e o laboratório dela.
- * Tudo aqui é fixture declarada: trocar pelo horário oficial importado é
- * substituir este arquivo, não a tela.
- */
-
 import type { Turno } from "./classes-data"
 
 export const dias = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta"] as const
@@ -16,10 +5,6 @@ export type Dia = (typeof dias)[number]
 
 export type AulaNoTurno = { periodo: number; horario: string }
 
-/**
- * Horários por turno. Manhã é a do protótipo (1ª · 7h00 … 6ª · 11h30); tarde e
- * noite seguem o mesmo intervalo de 50 min com o recreio no lugar da 4ª aula.
- */
 export const horariosPorTurno: Record<Turno, AulaNoTurno[]> = {
   Manhã: [
     { periodo: 1, horario: "7h00" },
@@ -47,12 +32,6 @@ export const horariosPorTurno: Record<Turno, AulaNoTurno[]> = {
   ],
 }
 
-/**
- * Grade do turno em tokens, [dia][aula]. `PROFISSIONAL` é a disciplina do curso
- * no laboratório dele; `FORA` acontece fora da sala; `VAGA` é horário livre — a
- * 912C do protótipo tem exatamente um, na quinta 6ª, e dá as 29 aulas da semana
- * que a própria tela mostra.
- */
 export const gradeModelo: Record<Turno, ("PROFISSIONAL" | "FORA" | "VAGA" | string)[][]> = {
   Manhã: [
     ["Biologia", "Biologia", "Língua Inglesa", "Língua Inglesa", "PROFISSIONAL", "PROFISSIONAL"],
@@ -77,17 +56,11 @@ export const gradeModelo: Record<Turno, ("PROFISSIONAL" | "FORA" | "VAGA" | stri
   ],
 }
 
-/**
- * O que varia por curso: a disciplina profissional, o laboratório, o bloco
- * mostrado na tela e o prefixo da sala que conta como "bloco de referência"
- * na hora de sugerir sala.
- */
 export const porCurso: Record<
   string,
   { profissional: string; laboratorio: string; bloco: string; blocoCodigo: string }
 > = {
-  // Os três primeiros vêm do protótipo: Programação Web em BINF-1-02 e o bloco
-  // de Informática são da 912C (111:2).
+
   "Desenvolvimento de Sistemas": {
     profissional: "Programação Web",
     laboratorio: "BINF-1-02",
@@ -132,7 +105,6 @@ export const porCurso: Record<
   },
 }
 
-/** Fallback para curso que aparecer sem cadastro aqui. */
 export const cursoPadrao = {
   profissional: "Projeto Integrador",
   laboratorio: "BPRI-1-24",
@@ -142,7 +114,6 @@ export const cursoPadrao = {
 
 export const disciplinaForaDaSala = "Educação Física"
 
-/** Docente por disciplina — os nomes são os que o protótipo escreve em 111:2. */
 export const docentePorDisciplina: Record<string, string> = {
   Biologia: "Tânia Rocha",
   Sociologia: "Sílvia Moura",
@@ -161,10 +132,6 @@ export const docentePorDisciplina: Record<string, string> = {
   "Projeto Integrador": "Paula Reis",
 }
 
-/**
- * O que o protótipo mostra para a 912C e não dá para as outras: turma de origem
- * e a data da última alteração na estimativa. Ausente = a tela não inventa.
- */
 export const extrasPorTurma: Record<
   string,
   { turmaOrigem?: string; estimativaAlteradaEm?: string }
@@ -181,11 +148,6 @@ export const explicacaoDetalheTurma =
 export const explicacaoEstimativa =
   "Contagem que a secretaria trouxe da chamada, com a data em que foi alterada. Antes dela, o que existe é a estimativa de ingresso."
 
-/**
- * Por que cada ação da tela ainda não faz nada. Só sobram aqui as que dependem de
- * serviço que não existe: histórico, cadastro de turma e Encaixes. O resto —
- * grade, sala de disciplina, disciplina e estimativa — já se escreve na própria tela.
- */
 export const motivosAcao = {
   historico:
     "O histórico de versões do mapa ainda não existe; a tela mostra a versão atual.",

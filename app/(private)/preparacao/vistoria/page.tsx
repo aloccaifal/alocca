@@ -10,10 +10,6 @@ export const metadata: Metadata = {
   title: "Vistoria",
 }
 
-/**
- * Tela Vistoria (protótipo `TELAS.vistoria`): o campus medido sala por sala, bloco
- * por bloco. A capacidade que a alocação usa nasce aqui.
- */
 export default function InspectionPage() {
   return (
     <div className="flex flex-1 flex-col gap-5 px-7 py-6">

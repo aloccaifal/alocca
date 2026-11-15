@@ -65,28 +65,16 @@ import {
 } from "./classes-data";
 import { useTurmas } from "./store";
 
-/**
- * Painel de turmas (Figma 110:2): busca livre, filtros de curso/turno/situação,
- * tabela ordenável com colunas que se escondem, paginação. Estado tudo local —
- * não há URL de filtro nem preferência guardada, então esconder coluna volta ao
- * recarregar.
- */
-
 type ColunaId = ColunaOrdenavel | "acoes";
 
-/**
- * Cada coluna declara a própria célula. Não é capricho: com o seletor de
- * colunas, header e corpo precisam sumir juntos, e a única forma de garantir
- * isso é os dois nascerem da mesma lista.
- */
 const colunas: {
   id: ColunaId;
   rotulo: string;
-  /** `null` = não ordena (Ações). */
+
   ordenavel: ColunaOrdenavel | null;
-  /** `false` = sempre visível; as demais entram em "Mostrar colunas". */
+
   opcional: boolean;
-  /** Largura na proporção do protótipo (1126px de conteúdo). */
+
   classe: string;
   celula: (turma: Turma) => ReactNode;
 }[] = [
@@ -98,11 +86,7 @@ const colunas: {
     classe: "w-[10.5%]",
     celula: (t) => (
       <>
-        {/*
-          O código é o link de verdade — o que o teclado alcança e o leitor de
-          tela anuncia. A linha inteira também abre (ver TableRow), mas o link
-          fica: trocar link por onClick é o que tira a tabela do teclado.
-        */}
+
         <Link
           href={rotaDetalhe(t)}
           className="block font-bold text-foreground underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none"
@@ -188,10 +172,7 @@ const colunas: {
     opcional: false,
     classe: "w-[11%]",
     celula: (t) => (
-      /*
-        Alocar e Trocar sala levam ao detalhe da turma, onde a sala de
-        referência se define. O que a tela ainda não faz é gravar.
-      */
+
       <Link
         href={rotaDetalhe(t)}
         className={buttonVariants({
@@ -205,7 +186,6 @@ const colunas: {
   },
 ];
 
-/** Rota do detalhe — um ponto só para o link da lista e para qualquer outro. */
 export function rotaDetalhe(turma: Turma) {
   return `/alocacao/turmas/${turma.id}`;
 }
@@ -265,9 +245,7 @@ export function ClassesPanel() {
   };
 
   return (
-    // O painel desenha tooltips — o (i) da coluna, o motivo de cada ação — então
-    // é ele quem provê o contexto. Depender de a página lembrar de embrulhar
-    // seria um acoplamento invisível.
+
     <TooltipProvider delayDuration={200}>
       <SectionCard>
         <div className="flex flex-col gap-4 px-6 pt-5 pb-4">
@@ -290,7 +268,6 @@ export function ClassesPanel() {
               />
             </div>
 
-            {/* Ordem dos filtros como no protótipo: turno antes de curso. */}
             <FilterSelect
               rotulo="Filtrar por turno"
               legenda="Todos os turnos"
@@ -329,12 +306,6 @@ export function ClassesPanel() {
           </div>
         </div>
 
-        {/*
-          Largura mínima, não grade fixa: com table-fixed as colunas espremem e
-          o badge de situação — que não quebra linha — sangra sobre o texto em
-          tela estreita. O wrapper do Table já tem overflow-x-auto: a tabela rola
-          dentro do card, a página não.
-        */}
         <Table className="min-w-[900px]">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
@@ -374,8 +345,7 @@ export function ClassesPanel() {
                         )}
                       </button>
                       {coluna.id === "alunos" ? (
-                        // O (i) fica ao lado do botão de ordenar, nunca dentro
-                        // dele: botão dentro de botão é HTML inválido.
+
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <button
@@ -405,12 +375,7 @@ export function ClassesPanel() {
 
           <TableBody>
             {paginaResultado.itens.map((t) => (
-              /*
-                A linha inteira leva ao detalhe: quem olha a tabela não tem por
-                que adivinhar que só o código responde. O link do código continua
-                lá — é dele o papel para teclado e leitor de tela; a linha é
-                atalho para quem clica.
-              */
+
               <TableRow
                 key={t.id}
                 onClick={() => router.push(rotaDetalhe(t))}
@@ -464,11 +429,7 @@ export function ClassesPanel() {
           totalPaginas={paginaResultado.totalPaginas}
           faixa={faixa}
         >
-          {/*
-            O protótipo põe o seletor de colunas na ponta esquerda do rodapé.
-            Turma fica fora da lista: é como se identifica a linha, escondê-la
-            deixaria a tabela sem sujeito.
-          */}
+
           <Popover>
             <PopoverTrigger asChild>
               <Button variant="outline" size="sm" className="bg-background">

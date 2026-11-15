@@ -9,11 +9,6 @@ export const metadata: Metadata = {
   title: "Salas livres",
 }
 
-/**
- * Tela Salas livres (protótipo `TELAS.busca`): a sala para uma data e faixas.
- * `?data=` e `?turno=` chegam de outra tela — a Agenda manda para cá quem quer
- * ver o que está livre naquele dia.
- */
 export default async function FreeRoomsPage({
   searchParams,
 }: {

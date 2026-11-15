@@ -8,10 +8,6 @@ export const metadata: Metadata = {
   title: "Uso e aproveitamento",
 }
 
-/**
- * Tela Uso e aproveitamento (protótipo `TELAS.indicadores`): taxa de uso e
- * aproveitamento por sala, mais as turmas que pedem sala menor ou maior.
- */
 export default function UsagePage() {
   return (
     <div className="flex flex-1 flex-col gap-5 px-7 py-6">

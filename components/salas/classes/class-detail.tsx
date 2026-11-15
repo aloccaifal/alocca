@@ -69,26 +69,12 @@ import {
   type Turno,
 } from "./classes-data";
 
-/**
- * Detalhe da turma (Figma 111:2): dados da sala de referência, grade da semana,
- * aulas sem sala e disciplinas com sala. A grade se escreve nesta tela — cada
- * faixa é um botão que abre o diálogo da aula. O que ainda não tem rota atrás de
- * si está presente, focável e explicado.
- */
-
-/*
- * Tinta da célula. O turno é a tinta da aula na sala de referência — é o que faz
- * a grade se ler de longe: verde pálido de manhã, laranja de tarde, lilás de
- * noite. Laboratório/fora da sala é azul; aula vaga é o âmbar forte, porque é
- * buraco que precisa ser preenchido.
- */
 const tintaReferencia: Record<Turno, string> = {
   "Manhã": "bg-grade-manha",
   Tarde: "bg-grade-tarde",
   Noite: "bg-grade-noite",
 };
 
-/** "Incluir aula" sem faixa: o diálogo abre vazio, a pessoa escolhe o horário. */
 const NOVA = "nova" as const;
 
 const tomDaCelula: Record<Exclude<AulaGrade["tipo"], "referencia">, string> = {
@@ -173,10 +159,6 @@ function LessonCell({
       ? tintaReferencia[turno]
       : tomDaCelula[aula.tipo];
 
-  /*
-    A faixa é o botão: clicar nela é a mesma coisa que pedir para mexer naquela
-    aula. O motivo escrito no title é o que o protótipo diz em cada caso.
-  */
   return (
     <button
       type="button"
@@ -204,11 +186,7 @@ function LessonCell({
 }
 
 export function ClassDetail({ turma: turmaDoFixture }: { turma: Turma }) {
-  /*
-    A sala de referência muda nesta sessão quando alguém aloca a turma; o fixture
-    é só o ponto de partida. Ler a loja é o que faz a tela mostrar a sala que a
-    pessoa acabou de escolher.
-  */
+
   const todas = useTurmas();
   const turma = todas.find((t) => t.id === turmaDoFixture.id) ?? turmaDoFixture;
   const aviso = useAviso();
@@ -216,23 +194,13 @@ export function ClassDetail({ turma: turmaDoFixture }: { turma: Turma }) {
   const grade = gradeDaTurma(turma);
   const disciplinas = disciplinasDaTurma(turma);
   const semSala = aulasSemSalaDaTurma(turma);
-  /* Sala que a sessão já deu a uma aula sem sala, dada em Encaixes. */
+
   const salasDadas = useSalasDadas();
   const horarios = horariosPorTurno[turma.turno];
 
-  /*
-    A faixa cuja aula está em edição, ou a sentinela NOVA para "Incluir aula" sem
-    faixa. Montar o diálogo só quando há abertura é o que faz ele abrir sempre
-    com a faixa clicada, nunca com a aula anterior na memória.
-  */
   const [aberta, setAberta] = useState<AulaGrade | typeof NOVA | null>(null);
   const aulaAberta = aberta === NOVA ? null : aberta;
 
-  /*
-    O que a pessoa escolheu ajustar nos dados da turma: quantos alunos, a sala de
-    uma disciplina, ou a própria disciplina. Um aberto por vez — cada diálogo
-    escreve num dado diferente.
-  */
   const [estimativaAberta, setEstimativaAberta] = useState(false);
   const [ajusteDe, setAjusteDe] = useState<string | null>(null);
   const [disciplinaEmEdicao, setDisciplinaEmEdicao] = useState<string | null>(null);
@@ -241,10 +209,7 @@ export function ClassDetail({ turma: turmaDoFixture }: { turma: Turma }) {
     <TooltipProvider>
       <div className="flex flex-col gap-6">
         {aviso ? (
-          /*
-            O que a última ação fez, escrito uma vez na tela que recebe a pessoa.
-            Some ao fechar — não é estado permanente da turma.
-          */
+
           <div
             role="status"
             className="flex items-start justify-between gap-3 rounded-xl border border-info-border bg-info-bg px-4 py-3 text-sm text-info"
@@ -301,11 +266,7 @@ export function ClassDetail({ turma: turmaDoFixture }: { turma: Turma }) {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                {/*
-                  Item desativado com o motivo escrito: dentro de menu, tooltip
-                  não abre no teclado, então o motivo fica visível na própria
-                  lista.
-                */}
+
                 <DropdownMenuItem disabled className="flex-col items-start gap-0.5">
                   <span>Excluir turma</span>
                   <span className="text-xs text-muted-foreground">
@@ -314,10 +275,7 @@ export function ClassDetail({ turma: turmaDoFixture }: { turma: Turma }) {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            {/*
-              Sala tem destino: a troca acontece na tela de alocação, que mostra as
-              salas que servem e por que servem.
-            */}
+
             <Link
               href={`/alocacao/turmas/${turma.id}/alocar`}
               className={buttonVariants({ variant: "default" })}
@@ -513,11 +471,7 @@ export function ClassDetail({ turma: turmaDoFixture }: { turma: Turma }) {
                       {salasDadas[aula.id] ?? "sem sala"}
                     </TableCell>
                     <TableCell>
-                      {/*
-                        Encaixes é a tela que dá sala a esta aula. O link leva com a
-                        faixa já aberta: quem pediu para encaixar não precisa
-                        procurar a aula de novo na lista.
-                      */}
+
                       <Link
                         href={`/alocacao/encaixes?aula=${aula.id}`}
                         className={buttonVariants({ variant: "outline", size: "sm" })}

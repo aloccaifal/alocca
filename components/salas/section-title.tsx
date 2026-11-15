@@ -2,12 +2,6 @@ import type { ReactNode } from "react"
 
 import { InfoNote } from "@/components/salas/info-note"
 
-/**
- * Cabeçalho de card: o título do que o card mostra, o que ele é em uma frase e,
- * à direita, o que a pessoa pode fazer ali. Todo card do sistema abre assim,
- * então o espaçamento é um só. `info` põe o (i) ao lado do título, para o card
- * cujo título é um termo que nem todo mundo define igual.
- */
 export function SectionTitle({
   titulo,
   descricao,

@@ -17,11 +17,6 @@ import { Separator } from "@/components/ui/separator";
 
 import { type Papel, type Usuario } from "./user-data";
 
-/**
- * Os papéis de uma conta. Marca e desmarca; a conta soma o que os papéis
- * permitem. Ninguém fica sem papel — sem papel não há o que somar, e a pessoa
- * entraria no sistema para não ver nada.
- */
 export function EditRolesDialog({
   usuario,
   papeis,
@@ -30,7 +25,7 @@ export function EditRolesDialog({
 }: {
   usuario: Usuario;
   papeis: Papel[];
-  /** Devolve `null` quando gravou, ou o motivo que fica na tela. */
+
   onSalvar: (papeis: string[], ativo: boolean) => string | null;
   onFechar: () => void;
 }) {

@@ -9,11 +9,6 @@ export const metadata: Metadata = {
   title: "Cadastros",
 }
 
-/**
- * Tela Cadastros (protótipo `TELAS.salas` e irmãs, grupo Preparação): salas,
- * blocos, cursos, faixas de horário, disciplinas fora da sala e catálogo da
- * vistoria, com importação por planilha em cada aba que tem lista grande.
- */
 export default function RegistryPage({
   searchParams,
 }: {

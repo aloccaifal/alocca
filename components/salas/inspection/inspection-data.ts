@@ -1,7 +1,3 @@
-/**
- * O que cada número da vistoria quer dizer, escrito para quem está com a sala na
- * frente e o formulário no celular.
- */
 export const explicacoesVistoria = {
   lista:
     "Sala vistoriada é sala com capacidade conhecida. Sem a medida, a alocação escolhe sala pelo que estava cadastrado antes, não pelo que a sala tem hoje.",

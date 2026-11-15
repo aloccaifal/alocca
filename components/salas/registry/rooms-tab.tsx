@@ -82,7 +82,6 @@ type Coluna =
   "codigo" | "bloco" | "andar" | "tipo" | "cadeiras" | "vistoria" | "situacao";
 type Ordem = { coluna: Coluna; direcao: "asc" | "desc" };
 
-/** Coluna que a pessoa pode ligar e desligar; código e ações ficam sempre. */
 const COLUNAS_OPCIONAIS: { coluna: Coluna; rotulo: string }[] = [
   { coluna: "bloco", rotulo: "Bloco" },
   { coluna: "andar", rotulo: "Andar" },
@@ -104,11 +103,6 @@ function proximaOrdem(atual: Ordem | null, coluna: Coluna): Ordem | null {
 
 const comparador = new Intl.Collator("pt-BR");
 
-/**
- * Salas cadastradas: o que a alocação usa para escolher sala, com o que a vistoria
- * mediu e a janela em que a sala está em obra. Clicar na linha abre a sala — é de
- * lá que se altera tipo, situação e indisponibilidade.
- */
 export function RoomsTab({ onImportar }: { onImportar: () => void }) {
   const salas = useSalas();
   const blocos = useBlocos();
@@ -425,7 +419,6 @@ function ChipSituacao({ sala }: { sala: Sala }) {
   return <StatusChip>Desativada</StatusChip>;
 }
 
-/** Nova sala: o código é montado na tela, e a recusa aparece antes de gravar. */
 function NewRoomDialog({
   blocos,
   onFechar,
@@ -484,11 +477,6 @@ function NewRoomDialog({
   );
 }
 
-/**
- * A sala em uma caixa: o que ela é, o que a vistoria mediu, quem a usa como
- * referência e o que se escreve sobre ela. Desativar e mudar tipo são recusados
- * enquanto houver turma usando a sala — o cadastro não desfaz alocação de ninguém.
- */
 function RoomDetailDialog({
   sala,
   turmas,
@@ -707,11 +695,6 @@ function Dado({ rotulo, valor }: { rotulo: string; valor: React.ReactNode }) {
   );
 }
 
-/**
- * Registrar a obra antes de ela começar: a tela mostra o que a janela atinge —
- * aulas que viram pendência e reservas que precisam trocar de sala — enquanto a
- * pessoa ainda escolhe as datas.
- */
 function IndisponibilidadeDialog({
   sala,
   onFechar,

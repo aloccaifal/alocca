@@ -10,11 +10,6 @@ import {
 
 import { TODAS } from "./filter-neutral"
 
-/**
- * Select de filtro com opção neutra. Curso, turno e situação são o mesmo
- * controle sobre conjuntos diferentes — um componente a menos de diferença
- * entre eles. Quem chama decide o que fazer com o valor; aqui só o controle.
- */
 export function FilterSelect({
   rotulo,
   legenda,
@@ -23,16 +18,13 @@ export function FilterSelect({
   rotuloDe,
   onChange,
 }: {
-  /** Nome acessível do gatilho, ex.: "Filtrar por curso". */
+
   rotulo: string
-  /** Rótulo da opção que desliga o filtro, ex.: "Todos os cursos". */
+
   legenda: string
   valor: string
   opcoes: string[]
-  /**
-   * Quando o valor que filtra não é o que se lê na tela — situação filtra por
-   * "sem-sala" e mostra "Sem sala". Identidade por omissão.
-   */
+
   rotuloDe?: (valor: string) => string
   onChange: (valor: string) => void
 }) {

@@ -1,16 +1,11 @@
 import { cn } from "cn";
 
-/**
- * Trilha numerada de um assistente que acontece na própria tela — selecionar,
- * conferir, gravar. O passo já percorrido e o passo atual levam o círculo na cor
- * da marca; o que ainda vem fica apagado, sem círculo colorido.
- */
 export function WizardSteps({
   etapas,
   atual,
 }: {
   etapas: string[];
-  /** Índice do passo em curso; os anteriores contam como feitos. */
+
   atual: number;
 }) {
   return (

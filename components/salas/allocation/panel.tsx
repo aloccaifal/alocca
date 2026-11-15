@@ -53,17 +53,14 @@ import {
   salasParaTurma,
 } from "./logic";
 
-/** Janela do semestre letivo em que uma troca de sala pode valer. */
 const dataMinima = "2026-02-09";
 const dataMaxima = "2026-07-10";
 
-/** "2026-04-20" → "20/04/2026". O campo é ISO; a tela lê em dias. */
 function dataPorExtenso(iso: string): string {
   const [ano, mes, dia] = iso.split("-");
   return `${dia}/${mes}/${ano}`;
 }
 
-/** O que a turma ocupa em cada semestre: técnico tem ano letivo de dois semestres. */
 function valePara(turma: Turma): string {
   return turma.nivel === "Técnico"
     ? "2026.1 e 2026.2 (ano letivo do técnico)"
@@ -84,7 +81,7 @@ function Step({
       className={cn(
         "flex items-center gap-2 text-[13px] font-semibold",
         estado === "espera" ? "text-muted-foreground" : "text-foreground",
-        // Traço entre um passo e o anterior, como no protótipo.
+
         estado !== undefined &&
           numero > 1 &&
           "before:mr-1 before:h-px before:w-6 before:bg-border before:content-['']",
@@ -106,11 +103,6 @@ function Step({
   );
 }
 
-/**
- * Uma sala candidata, na ordem em que o sistema a pôs: a posição na lista, o que
- * a sala é, o que cada critério disse sobre ela e, quando ela ficou de fora, o
- * motivo escrito — sala que some sem explicação não é escolha, é sorte.
- */
 function RoomCard({
   posicao,
   candidata,
@@ -199,7 +191,7 @@ function RoomCard({
       >
         Escolher
       </Button>
-      {/* A sala atual da turma não aparece aqui; o resto é escolha de quem vê. */}
+
       <span className="sr-only">
         {turma.sala ? `Sala atual: ${turma.sala}.` : "Turma sem sala."}
       </span>
@@ -207,21 +199,13 @@ function RoomCard({
   );
 }
 
-/**
- * Alocação da turma (Figma 112:2): a pessoa escolhe a sala de referência e, quando
- * a turma já tem sala, a data em que a troca vale. Confirmar muda o estado da
- * sessão; o recado do que mudou é lido na tela da turma.
- */
 export function AllocationPanel({ turma: turmaDoFixture }: { turma: Turma }) {
   const router = useRouter();
   const turmas = useTurmas();
   const blocos = useBlocos();
-  /* Só o que ainda está no formulário de vistoria entra no filtro. */
+
   const itensVistoria = useCatalogo().filter((i) => i.ativo).map((i) => i.nome);
-  /*
-    Sala atual é a da sessão, não a do arquivo: quem trocou a sala e voltou aqui
-    vê a sala nova como ponto de partida.
-  */
+
   const turma =
     useTurmas().find((t) => t.id === turmaDoFixture.id) ?? turmaDoFixture;
 
@@ -456,7 +440,6 @@ export function AllocationPanel({ turma: turmaDoFixture }: { turma: Turma }) {
             </SectionCard>
           </div>
 
-          {/* Por que estas salas, nesta ordem. */}
           <aside>
             <SectionCard>
               <div className="border-b px-5 py-4">
@@ -509,10 +492,6 @@ export function AllocationPanel({ turma: turmaDoFixture }: { turma: Turma }) {
           </aside>
         </div>
 
-        {/*
-          Passo 3: nada muda antes de a pessoa ver de onde sai, para onde vai,
-          desde quando, e o que a mudança alcança.
-        */}
         <Dialog
           open={escolhida !== null}
           onOpenChange={(aberto) => !aberto && setEscolhida(null)}
@@ -641,7 +620,7 @@ export function AllocationPanel({ turma: turmaDoFixture }: { turma: Turma }) {
               </Button>
               <Button
                 onClick={salvar}
-                // Acima da capacidade só grava com a confirmação lida.
+
                 disabled={acima && !assumeAcima}
               >
                 {turma.sala ? "Confirmar troca" : "Salvar alocação"}

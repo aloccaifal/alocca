@@ -1,11 +1,3 @@
-/**
- * Regras da tela de Encaixes.
- *
- * Uma aula sem sala precisa de sala só naquelas faixas de horário — não no turno
- * inteiro. É aqui que se decide quais salas podem recebê-la, o que deixa uma
- * sala de fora e em que ordem elas aparecem.
- */
-
 import type { Sala } from "../allocation/rooms-data"
 import { defeitosDaSala } from "../allocation/logic"
 import { horariosPorTurno } from "../classes/detail-data"
@@ -21,11 +13,11 @@ import {
 } from "./fits-data"
 
 export type FiltroEncaixe = {
-  /** Sigla do bloco; "" = todos os blocos. */
+
   bloco: string
-  /** Só salas com cadeiras para a quantidade de alunos da aula. */
+
   cabe: boolean
-  /** Itens que a aula precisa encontrar funcionando na sala. */
+
   itens: string[]
 }
 
@@ -37,44 +29,39 @@ export const filtroEncaixePadrao: FiltroEncaixe = {
 
 export type CandidataEncaixe = {
   sala: Sala
-  /** O que a capacidade da sala diz sobre a quantidade de alunos da aula. */
+
   capacidade: "comporta" | "acima" | "desconhecida"
-  /** Itens de vistoria com defeito — a sala está livre, mas a tela avisa. */
+
   defeitos: string[]
-  /** Curso a quem a sala está destinada no turno, quando está. */
+
   destinacao: string | null
 }
 
 export type CandidatasEncaixe = {
-  /** Salas que passam pelos filtros, na ordem de exibição. */
+
   lista: CandidataEncaixe[]
-  /** Salas livres naquelas faixas antes dos filtros — a tela mostra "de N". */
+
   total: number
 }
 
-/** A aula é dita pelo código da turma, ou pelo próprio nome quando não há turma. */
 export function nomeDaAula(aula: AulaSemSalaBase): string {
   return aula.turma ?? aula.nome ?? aula.disciplina
 }
 
-/** "1ª e 2ª" — como o protótipo escreve faixas seguidas. */
 function rotuloFaixas(faixas: number[]): string {
   return faixas.map((f) => `${f}ª`).join(" e ")
 }
 
-/** "quinta-feira, 1ª e 2ª aula da tarde" — o mesmo texto da tela de pendências. */
 export function rotuloQuando(aula: AulaSemSalaBase): string {
   return `${aula.dia.toLowerCase()}-feira, ${rotuloFaixas(aula.faixas)} aula da ${aula.turno.toLowerCase()}`
 }
 
-/** Cada aula tem 50 minutos; o fim é o que falta para a tela dizer a faixa inteira. */
 function fimDaFaixa(horario: string): string {
   const [hora, minuto] = horario.split("h").map(Number)
   const total = hora * 60 + minuto + 50
   return `${Math.floor(total / 60)}h${String(total % 60).padStart(2, "0")}`
 }
 
-/** "7h50 às 8h40" para cada faixa da aula. */
 export function horariosDaAula(aula: AulaSemSalaBase): string {
   return aula.faixas
     .map((faixa) => {
@@ -85,16 +72,11 @@ export function horariosDaAula(aula: AulaSemSalaBase): string {
     .join("; ")
 }
 
-/** Alunos considerados: os da própria aula, senão os da turma dela. */
 export function alunosDaAula(aula: AulaSemSalaBase, turmas: Turma[]): number | null {
   if (aula.alunos !== null) return aula.alunos
   return turmaDaAula(aula, turmas)?.alunos ?? null
 }
 
-/**
- * As aulas sem sala que a tela lista: as que o horário já anunciou e as que a
- * pessoa escreveu nesta sessão, cada uma com a sala que a sessão já deu a ela.
- */
 export function aulasParaEncaixe(
   turmas: Turma[],
   salasDadas: Record<string, string>,
@@ -119,11 +101,6 @@ export function aulasParaEncaixe(
   }))
 }
 
-/**
- * Faixas ocupadas de uma sala num turno: as aulas das turmas que a têm como
- * referência e os encaixes já dados a outras aulas — uma sala não recebe duas
- * aulas na mesma faixa.
- */
 function faixasOcupadas(
   codigo: string,
   turno: string,
@@ -147,11 +124,6 @@ function faixasOcupadas(
   return ocupadas
 }
 
-/**
- * Salas que podem receber a aula: ativas, disponíveis, do tipo que a aula
- * precisa, sem uso fixo no turno e livres em todas as faixas dela. A ordem põe
- * primeiro a cuja capacidade chega mais perto da quantidade de alunos.
- */
 export function salasParaEncaixe(
   aula: AulaSemSalaBase & { sala?: string | null },
   filtro: FiltroEncaixe,
@@ -208,7 +180,6 @@ export function salasParaEncaixe(
   return { lista, total: candidatas.length }
 }
 
-/** Nome do bloco para a tela, a partir da sigla que o fixture usa. */
 export function nomeDoBloco(sigla: string): string {
   return blocosAtuais()[sigla] ?? sigla
 }

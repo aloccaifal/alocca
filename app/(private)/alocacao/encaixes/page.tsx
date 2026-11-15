@@ -9,11 +9,6 @@ export const metadata: Metadata = {
   title: "Encaixes",
 }
 
-/**
- * Tela Encaixes (protótipo `telas-alocacao.js`): a lista de aulas sem sala e as
- * salas que podem recebê-las. `?aula=` abre uma aula específica — é assim que o
- * "Encaixar" da tela da turma chega aqui com a aula já escolhida.
- */
 export default async function FitsPage({
   searchParams,
 }: {

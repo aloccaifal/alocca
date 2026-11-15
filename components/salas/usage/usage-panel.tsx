@@ -54,7 +54,6 @@ function proximaOrdem(atual: Ordem | null, coluna: Coluna): Ordem | null {
   return null;
 }
 
-/** O número como se lê na tela: 0,4 → "40%". */
 export function porcentagem(valor: number): string {
   return `${Math.round(valor * 100)}%`
 }
@@ -78,15 +77,11 @@ function BarraUso({ valor }: { valor: number }) {
   );
 }
 
-/**
- * Uso e aproveitamento: os números que mostram sala sobrando e turma em sala
- * pequena demais. Vêm da mesma semana típica que a Agenda mostra.
- */
 export function UsagePanel() {
   const salas = useSalas();
   const blocos = useBlocos();
   const turmas = useTurmas();
-  /* Assina as lojas de ocupação: o que uma delas escreve re-renderiza esta tela. */
+
   useOcupacaoViva();
   const [tipo, setTipo] = useState<TipoSala>("Sala convencional");
   const [bloco, setBloco] = useState("");
@@ -94,11 +89,6 @@ export function UsagePanel() {
   const [porPagina, setPorPagina] = useState(tamanhosPagina[0]);
   const [pagina, setPagina] = useState(1);
 
-  /*
-   * Calculado a cada render, não memoizado: os indicadores vêm das lojas de
-   * ocupação, que o cálculo lê por fora do closure. Memoizar deixaria a tela com
-   * o número de antes de alguém reservar, encaixar ou dar uso fixo a uma sala.
-   */
   const linhas = salas
     .filter(
       (s) => s.situacao === "Ativa" && s.tipo === tipo && (!bloco || s.bloco === bloco),

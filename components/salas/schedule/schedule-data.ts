@@ -1,11 +1,5 @@
 import type { MudancaHorario } from "../classes/store"
 
-/**
- * O que já foi importado neste semestre e o que a última versão do horário mudou.
- * Os arquivos e as mudanças são os do protótipo: são o histórico que a tela mostra
- * antes de qualquer importação desta sessão.
- */
-
 export type ImporteHorario = {
   arquivo: string
   cursoTurno: string
@@ -30,7 +24,6 @@ export type VersaoHorario = {
   mudancas: MudancaHorario[]
 }
 
-/** A versão 2 do horário de Desenvolvimento de Sistemas, como o protótipo a recebeu. */
 export const versaoHorarioDivulgada: VersaoHorario = {
   versao: 2,
   em: "03/03/2026",

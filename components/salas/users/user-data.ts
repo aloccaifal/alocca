@@ -1,12 +1,3 @@
-/*
- * Papéis, permissões e usuários do sistema.
- *
- * A matriz é `área × papel`: cada célula diz o que quem tem aquele papel pode
- * fazer naquela área — nada, consultar, ou consultar e alterar. Quem tem mais de
- * um papel soma as permissões. É a mesma matriz que o resto do sistema consulta
- * antes de deixar escrever, por isso ela mora aqui e não em cada tela.
- */
-
 export type NivelPermissao = "" | "C" | "CA"
 
 export const ROTULO_PERMISSAO: Record<NivelPermissao, string> = {
@@ -19,14 +10,13 @@ export type Papel = { nome: string; descricao: string }
 
 export type Usuario = {
   nome: string
-  /** Login da conta institucional, sempre minúsculo. */
+
   login: string
   ramal: string
   papeis: string[]
   ativo: boolean
 }
 
-/** As áreas da matriz, na ordem em que aparecem na tela. */
 export const AREAS = [
   "Semestres",
   "Cadastros",
@@ -38,7 +28,6 @@ export const AREAS = [
   "Administração",
 ]
 
-/** O papel que ninguém perde: sem ele não haveria quem recuperasse o acesso. */
 export const PAPEL_ADMIN = "Administrador"
 export const AREA_ADMIN = "Administração"
 
@@ -95,10 +84,6 @@ export const usuariosIniciais: Usuario[] = [
   },
 ]
 
-/**
- * `permissoes[área][papel]`. A célula de `Administrador` em `Administração` é a
- * única fixa — ver `celulaFixa`.
- */
 export const permissoesIniciais: Record<
   string,
   Record<string, NivelPermissao>
@@ -117,10 +102,8 @@ export const permissoesIniciais: Record<
   [AREA_ADMIN]: { alocação: "", mapeamento: "", [PAPEL_ADMIN]: "CA" },
 }
 
-/** A conta desta demonstração — a mesma que o cabeçalho mostra. */
 export const LOGIN_USUARIO_LOGADO = "paulo.lima"
 
-/** Iniciais do círculo do avatar: primeira e última palavra. */
 export function iniciaisNome(nome: string): string {
   const partes = nome.trim().split(/\s+/).filter(Boolean)
   if (!partes.length) return ""
@@ -129,16 +112,10 @@ export function iniciaisNome(nome: string): string {
   return `${primeira}${ultima}`.toUpperCase()
 }
 
-/** Um e muitos em uma frase: "1 usuário", "3 usuários". */
 export function qtd(n: number, singular: string, plural: string): string {
   return `${n} ${n === 1 ? singular : plural}`
 }
 
-/**
- * A célula que não se muda: o papel Administrador sempre pode alterar a
- * Administração. Sem essa trava, um descuido deixava o campus sem ninguém capaz
- * de devolver o acesso a quem ficou de fora.
- */
 export function celulaFixa(area: string, papel: string): boolean {
   return area === AREA_ADMIN && papel === PAPEL_ADMIN
 }

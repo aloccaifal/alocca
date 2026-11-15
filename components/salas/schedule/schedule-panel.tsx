@@ -63,11 +63,6 @@ const TOM_POR_TIPO: Record<string, Tom> = {
 
 const ETAPAS = ["Selecionar planilha", "Conferir prévia"];
 
-/**
- * O horário que a coordenação publica. A importação acontece na própria tela, em
- * duas etapas: trazer o arquivo e conferir linha por linha antes de gravar. A
- * segunda aba é a conferência da versão nova contra a grade que estava valendo.
- */
 export function SchedulePanel({
   abaInicial = "importacao",
 }: {
@@ -104,11 +99,6 @@ export function SchedulePanel({
   );
 }
 
-/**
- * Etapa 1: o arquivo entra pela área de soltar, ou pelo exemplo, e nada é lido na
- * grade. Etapa 2: a prévia mostra o que seria incluído, o que atualiza o que já
- * existe e, em vermelho, o que não pode ser gravado — só as linhas válidas entram.
- */
 function ImportacaoTab() {
   const cfg = configHorarioOficial();
   const importes = useImportesHorario();
@@ -346,7 +336,6 @@ function ImportacaoTab() {
   );
 }
 
-/** Uma linha da prévia: o que a planilha diz e o veredito do cadastro. */
 function LinhaPreview({
   cfg,
   conferida,
@@ -387,10 +376,6 @@ function LinhaPreview({
   );
 }
 
-/**
- * O que a última versão mudou. Cada linha diz o que estava e o que passou a estar;
- * o que virou conflito tem caminho para Encaixes, porque é lá que se resolve sala.
- */
 function ChangesTab() {
   const versao = ultimaVersao();
   const [tipo, setTipo] = useState<TipoMudanca | "">("");

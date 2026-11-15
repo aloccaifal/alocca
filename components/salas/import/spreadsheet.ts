@@ -1,20 +1,6 @@
-/**
- * Importação por planilha, em CSV.
- *
- * O motor é um só para todos os cadastros: cada cadastro descreve as colunas que
- * espera (`campos`), como ler uma linha bruta (`ler`), o que torna uma linha
- * gravável (`validar`) e como escrevê-la (`gravar`). A tela só mostra: nada entra
- * no cadastro antes da conferência, e linha com problema não é gravada — nem
- * arrasta as válidas junto.
- *
- * Lê CSV (separador vírgula ou ponto e vírgula, aspas duplas, BOM) e escreve a
- * planilha modelo no mesmo formato, para a pessoa baixar, preencher e trazer de
- * volta sem precisar de outro programa.
- */
-
 export type CampoPlanilha = {
   chave: string
-  /** Título da coluna como ele aparece na linha 1 da planilha. */
+
   titulo: string
   obrigatorio?: boolean
   instrucao?: string
@@ -29,22 +15,22 @@ export type LinhaValidada = {
 
 export type ConfigImportacao<L> = {
   titulo: string
-  /** Nome do arquivo modelo gerado. */
+
   arquivoModelo: string
-  /** O que identifica o registro, na frase de ajuda: "o código da sala". */
+
   chave?: string
   instrucoes: string[]
   campos: CampoPlanilha[]
-  /** Linhas brutas do exemplo, para a tela ensinar o formato sem arquivo. */
+
   exemplo: Record<string, string | number>[]
   ler(bruta: Record<string, string>): L
   validar(linha: L, indice: number, todas: L[]): LinhaValidada
   colunas: string[]
-  /** O que cada coluna da prévia mostra, já em texto. */
+
   celulas(linha: L): string[]
-  /** `arquivo` é o nome do que foi enviado — quem grava versão precisa dele. */
+
   gravar(linhas: L[], arquivo: string): void
-  /** Frases curtas sobre o conjunto, mostradas acima da prévia. */
+
   resumo?(validas: L[]): string[]
 }
 
@@ -56,7 +42,6 @@ export type ResultadoLeitura =
   | { linhas: LinhaPlanilha[]; erro?: undefined }
   | { erro: string; linhas?: undefined }
 
-/** Título comparado sem acento, sem o que está entre parênteses e sem asterisco. */
 export function normalizarTitulo(valor: unknown): string {
   return String(valor ?? "")
     .toLowerCase()
@@ -72,7 +57,6 @@ export function textoPl(valor: unknown): string {
   return valor == null ? "" : String(valor).trim()
 }
 
-/** Número de planilha aceita vírgula decimal; vazio é ausência, "abc" é problema. */
 export function numeroPl(valor: unknown): number | null {
   const s = textoPl(valor)
   if (!s) return null
@@ -80,7 +64,6 @@ export function numeroPl(valor: unknown): number | null {
   return Number.isFinite(n) ? n : Number.NaN
 }
 
-/** dd/mm/aaaa ou aaaa-mm-dd; o que não é data vira a palavra "inválida". */
 export function dataPl(valor: unknown): string | null {
   const s = textoPl(valor)
   if (!s) return null
@@ -103,24 +86,17 @@ export function turnoPl(valor: unknown): string | null {
 
 const DIAS_NORMALIZADOS = ["segunda", "terca", "quarta", "quinta", "sexta"]
 
-/** "quarta-feira", "Quarta", "quarta feira" → 3, 0-based como no resto do sistema. */
 export function diaPl(valor: unknown): number {
   const s = normalizarTitulo(valor).replace("-feira", "").replace(" feira", "")
   return DIAS_NORMALIZADOS.indexOf(s)
 }
 
-/** Linha repetida dentro da própria planilha: a tela aponta a linha anterior. */
 export function repetidaAntes<L>(todas: L[], indice: number, chave: (l: L) => string): number {
   const k = chave(todas[indice])
   for (let i = 0; i < indice; i++) if (chave(todas[i]) === k) return i + 2
   return 0
 }
 
-/**
- * Parser de CSV sem dependência: aspas duplas escapadas duplicando-as, campo
- * pulando linha dentro de aspas, separador escolhido na primeira linha (o
- * Excel brasileiro salva com ponto e vírgula).
- */
 export function parseCsv(texto: string, separador?: string): string[][] {
   const textoLimpo = texto.replace(/^\uFEFF/, "")
   const sep = separador ?? (primeiroLinha(textoLimpo).split(";").length > primeiroLinha(textoLimpo).split(",").length ? ";" : ",")
@@ -174,7 +150,6 @@ function primeiroLinha(texto: string): string {
   return texto.replace(/^\uFEFF/, "").split(/\r?\n/)[0] ?? ""
 }
 
-/** Casa os títulos da planilha com os campos esperados e monta as linhas. */
 export function lerPlanilha<L>(
   texto: string,
   cfg: ConfigImportacao<L>,
@@ -206,7 +181,6 @@ export function lerPlanilha<L>(
   return { linhas }
 }
 
-/** Confere todas as linhas e separa o que pode ser gravado do que tem problema. */
 export function conferirLinhas<L>(
   cfg: ConfigImportacao<L>,
   linhas: LinhaPlanilha[],
@@ -223,11 +197,6 @@ export function linhasValidas<L>(conferidas: LinhaConferida<L>[]): L[] {
   return conferidas.filter((c) => !c.resultado.problema).map((c) => c.linha)
 }
 
-/**
- * A planilha modelo: títulos e as linhas de exemplo, nada mais. Instrução em CSV
- * seria linha a apagar antes de subir — ela fica na própria tela, ao lado do
- * botão que baixa o arquivo.
- */
 export function planilhaModelo<L>(cfg: ConfigImportacao<L>): string {
   const tituloColuna = (c: CampoPlanilha) => `${c.titulo}${c.obrigatorio ? " *" : ""}`
   return [

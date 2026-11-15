@@ -1,11 +1,3 @@
-/**
- * Regras da reserva de sala.
- *
- * Reservar é tomar faixas de um dia numa sala que tem dono. A conferência é o
- * que diz se dá: ela lê a mesma ocupação que a Agenda mostra, então a reserva
- * nunca promete uma faixa que a grade já mostrou tomada.
- */
-
 import { salaAtual } from "../registry/registry-store"
 import type { Turma, Turno } from "../classes/classes-data"
 import { PRIMEIRO_DIA_LETIVO, ULTIMO_DIA_LETIVO } from "../calendar/calendar-data"
@@ -29,9 +21,8 @@ export const rotuloModoDatas: Record<ModoDatas, string> = {
   avulsas: "Datas avulsas",
 }
 
-/** Toda semana, no mesmo dia da semana, até a data pedida (inclusive). */
 export function datasDaSerie(desde: string, ate: string): string[] {
-  /* Período ao contrário não é série de uma data: é pedido impossível. */
+
   if (ate < desde) return []
   const out: string[] = []
   for (let d = desde; d <= ate; d = somarDias(d, 7)) {
@@ -41,11 +32,6 @@ export function datasDaSerie(desde: string, ate: string): string[] {
   return out
 }
 
-/**
- * Data ISO (`aaaa-mm-dd`) ordena como texto porque é zero-padronada. O comparador
- * existe para dizer isso em código: `sort()` sozinho ordena qualquer coisa como
- * string, o que estaria errado para número.
- */
 export const ordemIso = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
 export function datasPedidas({
@@ -66,9 +52,9 @@ export function datasPedidas({
 
 export type ConferenciaData = {
   data: string
-  /** O que impede a reserva naquela data, faixa por faixa. */
+
   conflitos: string[]
-  /** Motivo do dia sem aula, quando a data é um. */
+
   semAula: string | null
 }
 
@@ -81,16 +67,11 @@ export type AvisoConferencia = {
 export type ConferenciaReserva = {
   datas: ConferenciaData[];
   avisos: AvisoConferencia[]
-  /** Datas em que a sala está de fato livre — são as que viram reserva. */
+
   livres: string[]
   podeSalvar: boolean
 }
 
-/**
- * Confere a reserva antes de escrever: fim de semana, sala indisponível, aula,
- * uso fixo e outra reserva no mesmo lugar. O que sobra é a sala livre — e é
- * disso que a tela fala com a pessoa.
- */
 export function conferirReserva(
   {
     sala,
@@ -105,7 +86,7 @@ export function conferirReserva(
     faixas: number[]
     datas: string[]
     participantes: number
-    /** Ao alterar, a reserva conferida não briga consigo mesma. */
+
     ignorarId?: string
   },
   turmas: Turma[],
@@ -293,7 +274,6 @@ export const filtroReservaPadrao: FiltroReserva = {
   situacao: "Ativa",
 }
 
-/** A lista da tela: busca, período, turno, finalidade e situação. */
 export function reservasFiltradas(
   filtro: FiltroReserva,
   reservas = reservasAtuais(),

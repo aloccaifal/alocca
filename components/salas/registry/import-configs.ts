@@ -21,12 +21,6 @@ import {
   type ConfigImportacao,
 } from "../import/spreadsheet"
 
-/**
- * As planilhas que o cadastro aceita. Cada uma descreve colunas, lê a linha bruta
- * e diz o que aconteceria com ela — inclusive o que não pode, com o motivo que a
- * pessoa lê na prévia antes de confirmar.
- */
-
 const TIPO_POR_TEXTO: Record<string, TipoSala> = {
   "sala convencional": "Sala convencional",
   laboratorio: "Laboratório",

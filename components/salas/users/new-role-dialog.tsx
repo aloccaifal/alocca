@@ -4,11 +4,6 @@ import { EntityDialog } from "@/components/salas/entity-dialog";
 
 import { criarPapel, papeisAtuais } from "./user-store";
 
-/**
- * Criar papel. Ninguém começa do zero: a pessoa escolhe de quem copiar e ajusta
- * o resto na matriz. O nome não se repete porque papel repetido é permissão
- * ambígua — ninguém saberia qual dos dois vale.
- */
 export function NewRoleDialog({ onFechar }: { onFechar: () => void }) {
   return (
     <EntityDialog

@@ -41,7 +41,6 @@ import {
 
 const tamanhosPagina = [10, 25, 50];
 
-/** O que a linha pode mostrar ou não; sala e ação ficam sempre. */
 const COLUNAS_OPCIONAIS = [
   { coluna: "cadeiras", rotulo: "Cadeiras" },
   { coluna: "defeitos", rotulo: "Itens com defeito" },
@@ -59,11 +58,6 @@ function proximaOrdem(atual: Ordem, coluna: Coluna): Ordem {
   return null;
 }
 
-/**
- * O campus medido bloco por bloco, sala por sala. A capacidade que a alocação usa
- * vem da vistoria, então a tela abre com o que ainda falta medir em cada bloco —
- * escolher o bloco acima filtra a lista abaixo.
- */
 export function InspectionPanel() {
   const salas = useSalas();
   const blocos = useBlocos();

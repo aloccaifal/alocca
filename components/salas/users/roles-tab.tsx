@@ -55,18 +55,16 @@ import {
 } from "./user-store";
 
 const NIVELS: NivelPermissao[] = ["", "C", "CA"];
-/** Radix não aceita item com valor vazio: "Sem acesso" entra por este nome. */
+
 const SEM_ACESSO = "nenhum";
 const valorNaLista = (n: NivelPermissao) => n || SEM_ACESSO;
 const nivelDaLista = (v: string): NivelPermissao =>
   v === SEM_ACESSO ? "" : (v as NivelPermissao);
 
-/** O tom do selo acompanha o tamanho do acesso, não a área. */
 function tomDoNivel(nivel: NivelPermissao) {
   return nivel === "CA" ? "ok" : nivel === "C" ? "info" : ("neutro" as const);
 }
 
-/** O fundo do seletor diz o que a célula vale, sem precisar abrir a lista. */
 function fundoDoNivel(nivel: NivelPermissao): string {
   return nivel === "CA"
     ? "bg-success-bg"
@@ -75,11 +73,6 @@ function fundoDoNivel(nivel: NivelPermissao): string {
       : "bg-card";
 }
 
-/**
- * Papéis e o que cada um pode fazer em cada área. A matriz é a fonte do que o
- * sistema deixa alterar: mexer aqui muda o que a pessoa consegue fazer na hora,
- * sem precisar sair e voltar.
- */
 export function RolesTab() {
   const papeis = usePapeis();
   const permissoes = usePermissoes();
@@ -251,13 +244,6 @@ export function RolesTab() {
   );
 }
 
-/**
- * Excluir papel só quando ninguém o tem: papel com usuário é a pessoa perdendo o
- * acesso sem saber por quê. O motivo da recusa fica escrito na caixa.
- *
- * A caixa desmonta junto com a linha, então o foco não volta sozinho: ele volta
- * para o botão que a abriu, senão quem usa teclado perde o lugar na tabela.
- */
 function ConfirmarExclusao({
   papel,
   gatilho,

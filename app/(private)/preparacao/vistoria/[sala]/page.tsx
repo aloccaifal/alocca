@@ -6,10 +6,6 @@ export const metadata: Metadata = {
   title: "Vistoria da sala",
 }
 
-/**
- * Uma sala por vez (protótipo `TELAS.vistoriar`). A sala é resolvida na loja do
- * cadastro, então sala cadastrada nesta sessão tem a mesma tela que sala do fixture.
- */
 export default async function RoomInspectionPage({
   params,
 }: {

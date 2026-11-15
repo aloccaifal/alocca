@@ -1,12 +1,3 @@
-/**
- * O que a agenda tem além da grade.
- *
- * A grade mostra faixa por faixa. Esta lista diz, na ordem em que aconteceram,
- * o que de diferente existe naquele dia: o feriado, a sala em obra, a turma que
- * estará fora, a aula que não ocorre, a troca, o remanejamento e a reserva. É o
- * que a pessoa lê para saber se o dia está tranquilo antes de abrir a grade.
- */
-
 import type { Sala } from "../allocation/rooms-data"
 import type { Turma } from "../classes/classes-data"
 import type { Tom } from "../status-chip"
@@ -29,31 +20,21 @@ export type EventualidadeDoDia = {
   tipo: string
   texto: string
   tom: Tom
-  /**
-   * Salas que este evento toca. A tela da semana mostra uma sala por vez e
-   * filtra por isto — por texto não dá: a remanejamento precisa aparecer tanto
-   * na sala de onde a aula sai quanto na em que ela chega.
-   */
+
   salas: string[]
-  /** O que a pessoa pode desfazer daqui, se puder. */
+
   desfazer?: { tipo: "excecao" | "troca" | "remanejamento"; id: string }
 }
 
-/**
- * O que já aconteceu não se reescreve: o que toca só datas passadas não oferece
- * desfazer. A loja recusa a escrita; a tela não oferece o botão que seria recusado.
- */
 function podeDesfazer(...datas: string[]): boolean {
   return datas.every((d) => d >= DATA_HOJE)
 }
 
-/** Sala de referência da turma, pelo código que a agenda mostra. */
 function salaDaTurma(turma: string, turmas: Turma[]): string[] {
   const sala = turmas.find((t) => t.codigo === turma)?.sala
   return sala ? [sala] : []
 }
 
-/** Salas que a agenda desenha: as ativas, no bloco pedido. */
 export function salasDaAgenda({ bloco = "" }: { bloco?: string } = {}): Sala[] {
   return salasAtuais().filter((s) => s.situacao === "Ativa" && (!bloco || s.bloco === bloco))
 }
@@ -133,7 +114,7 @@ export function eventualidadesDoDia(
       tipo: "Remanejamento de aula",
       texto: `${rem.turma} · ${rem.disciplina} · de ${rotuloDataCurta(rem.data)}, ${rem.faixa}ª para ${rotuloDataCurta(rem.dataDestino)}, ${rem.faixaDestino}ª (${rem.salaDestino})`,
       tom: rem.desfeita ? "neutro" : "info",
-      /* A aula saiu de uma sala e entrou em outra: as duas têm de ver o evento. */
+
       salas: [rem.sala, rem.salaDestino],
       desfazer:
         rem.desfeita || !podeDesfazer(rem.data, rem.dataDestino)

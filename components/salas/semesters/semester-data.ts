@@ -1,32 +1,23 @@
-/**
- * Os semestres do campus e o que se herda de um para o outro.
- *
- * O semestre de trabalho é o que as telas usam hoje; o semestre em preparação é o
- * próximo a entrar, e a preparação dele é o que evita refazer à mão o que já estava
- * certo: salas de referência, usos fixos, destinações, disciplinas fora da sala e
- * vistorias.
- */
-
 export type SituacaoSemestre = "Em preparação" | "Semestre de trabalho" | "Encerrado"
 
 export type Semestre = {
-  /** "2026.1" — o código é o que se lê em toda tela. */
+
   codigo: string
-  /** ISO `aaaa-mm-dd`. */
+
   inicio: string
   fim: string
-  /** "2026.1/2026.2" quando os dois semestres formam o ano letivo do técnico. */
+
   ano: string | null
   situacao: SituacaoSemestre
-  /** O que foi confirmado na preparação deste semestre; null = ainda não preparada. */
+
   heranca: HerancaSemestre | null
 }
 
 export type HerancaSemestre = {
   origem: string
-  /** Registro escolhido em cada grupo, pelo rótulo que a tela mostra. */
+
   escolhas: Record<string, string[]>
-  /** O que ficou de fora, e por quê. */
+
   recusas: { registro: string; motivo: string }[]
   em: string
 }
@@ -40,7 +31,6 @@ export const semestresIniciais: Semestre[] = [
   { codigo: "2025.1", inicio: "2025-02-10", fim: "2025-07-11", ano: "2025.1/2025.2", situacao: "Encerrado", heranca: null },
 ]
 
-/** O que se herda, na ordem em que a preparação apresenta. */
 export const gruposHeranca = [
   { chave: "turmas", rotulo: "Salas de referência do técnico" },
   { chave: "usosFixos", rotulo: "Usos fixos não letivos" },

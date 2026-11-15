@@ -16,16 +16,9 @@ import {
 import { turmas as turmasDoFixture, type AulaManual, type Turma, type Turno } from "./classes-data"
 import type { Dia } from "./detail-data"
 
-/**
- * Estado de turmas da aba aberta. O fixture é o ponto de partida; o que a pessoa
- * faz nesta sessão — dar sala a uma turma, trocar a sala — vive aqui e aparece
- * em toda tela que ler a loja. Recarregar a página volta ao fixture: não existe
- * backend, e fingir persistência seria pior que dizer o que é.
- */
-
 type Estado = {
   turmas: Turma[]
-  /** Recado da última ação, mostrado uma vez na tela que recebe a pessoa. */
+
   aviso: string | null
 }
 
@@ -48,7 +41,6 @@ function pegar() {
   return estado
 }
 
-/** Na servidor o estado é sempre o fixture — é o que sai no HTML prerenderizado. */
 function pegarServidor() {
   return inicial
 }
@@ -61,12 +53,10 @@ export function useAviso(): string | null {
   return useSyncExternalStore(assinar, pegar, pegarServidor).aviso
 }
 
-/** O recado atual, fora do React — para quem precisa ler sem estar numa tela. */
 export function avisoAtual(): string | null {
   return estado.aviso
 }
 
-/** As turmas como estão agora, fora do React — para quem valida uma planilha. */
 export function turmasAtuais(): Turma[] {
   return estado.turmas
 }
@@ -82,10 +72,6 @@ export function turmaPorId(id: string): Turma | undefined {
   return estado.turmas.find((t) => t.id === id)
 }
 
-/**
- * Devolve ao fixture e limpa o recado. Existe porque o estado é da aba aberta:
- * sem isto, uma troca feita num teste mudaria o teste seguinte.
- */
 export function resetarTurmas() {
   publicar(inicial)
 }
@@ -94,10 +80,6 @@ export function limparAviso() {
   if (estado.aviso !== null) publicar({ ...estado, aviso: null })
 }
 
-/**
- * Dá (ou troca) a sala de referência da turma e diz o que aconteceu. Cadeiras
- * não se guardam aqui: vêm do cadastro da sala nova.
- */
 export function definirSala(turmaId: string, sala: string, aPartirDe: string): boolean {
   const atual = estado.turmas.find((t) => t.id === turmaId)
   if (!atual) return false
@@ -119,18 +101,11 @@ export function definirSala(turmaId: string, sala: string, aPartirDe: string): b
   return true
 }
 
-/** "quinta-feira, 6ª aula da noite" — como a própria tela escreve um horário. */
 function quandoAula(proposta: PropostaAula): string {
   const faixas = proposta.faixas.map((f) => `${f}ª`).join(" e ")
   return `${proposta.dia.toLowerCase()}-feira, ${faixas} aula da ${proposta.turno.toLowerCase()}`
 }
 
-/**
- * Escreve a aula na grade da turma. A conferência decide onde ela para: na
- * grade do turno, ou na lista de aulas sem sala quando é de contraturno ou a
- * sala já estava tomada naquela faixa. Recusa sem escrever quando a turma já
- * ocupa aquele horário.
- */
 export function salvarAula(turmaId: string, proposta: PropostaAula): boolean {
   const atual = estado.turmas.find((t) => t.id === turmaId)
   if (!atual) return false
@@ -195,7 +170,6 @@ export function salvarAula(turmaId: string, proposta: PropostaAula): boolean {
   return true
 }
 
-/** Tira a aula da faixa: o horário não some, fica como aula vaga. */
 export function excluirAula(turmaId: string, chave: string): boolean {
   const atual = estado.turmas.find((t) => t.id === turmaId)
   if (!atual) return false
@@ -208,10 +182,6 @@ export function excluirAula(turmaId: string, chave: string): boolean {
   return true
 }
 
-/**
- * Diz quantos alunos a turma deve ter. É o número que a sala tem de sentar, não
- * uma contagem fechada de matrícula — por isso continua se chamando estimativa.
- */
 export function definirEstimativa(turmaId: string, alunos: number): boolean {
   const atual = estado.turmas.find((t) => t.id === turmaId)
   if (!atual) return false
@@ -225,10 +195,6 @@ export function definirEstimativa(turmaId: string, alunos: number): boolean {
   return true
 }
 
-/**
- * Sala e quantidade só desta disciplina. "referencia" devolve a disciplina ao
- * grupo: o ajuste deixa de existir em vez de guardar a sala de novo.
- */
 export function ajustarSalaDaDisciplina(
   turmaId: string,
   disciplina: string,
@@ -253,11 +219,6 @@ export function ajustarSalaDaDisciplina(
   return true
 }
 
-/**
- * Muda a chave de um mapa da turma. Com o nome igual o ajuste fica onde está —
- * trocar só o docente não pode apagar a sala que a disciplina já usa.
- * Chamar com `para` vazio é como a exclusão descarta a chave.
- */
 function renomear<V>(
   map: Record<string, V> | undefined,
   de: string,
@@ -271,11 +232,6 @@ function renomear<V>(
   return proximo
 }
 
-/**
- * Renomeia uma disciplina e troca o docente dela em todas as faixas onde ela
- * aparece. O que foi escrito por disciplina — sala, quantidade, docente — vai
- * junto para o nome novo, senão o ajuste sobrevive à disciplina.
- */
 export function alterarDisciplina(
   turmaId: string,
   disciplina: string,
@@ -324,7 +280,6 @@ export function alterarDisciplina(
   return true
 }
 
-/** Tira a disciplina da grade toda: as faixas dela ficam vagas e a sala libera. */
 export function excluirDisciplina(turmaId: string, disciplina: string): boolean {
   const atual = estado.turmas.find((t) => t.id === turmaId)
   if (!atual) return false
@@ -350,20 +305,16 @@ export function excluirDisciplina(turmaId: string, disciplina: string): boolean 
   return true
 }
 
-
-/* ------------------------------------------------- horário oficial importado */
-
-/** Uma aula como a planilha do horário oficial a descreve. */
 export type AulaDoHorario = {
   curso: string
   codigo: string
   turno: Turno
   dia: Dia
-  /** Faixa do turno, 1-based — é como a grade numera. */
+
   faixa: number
   disciplina: string
   docente: string
-  /** Código do laboratório, "fora", ou vazio para a sala de referência da turma. */
+
   local: string
 }
 
@@ -378,12 +329,6 @@ export type MudancaHorario = {
 const quandoFaixa = (aula: { dia: Dia; faixa: number; turno: Turno }) =>
   `${aula.dia.toLowerCase()} · ${aula.faixa}ª aula da ${aula.turno.toLowerCase()}`
 
-/**
- * Escreve o horário oficial na grade. Turma que não existe entra sem estimativa
- * de alunos — é a pendência "sem estimativa", não um zero inventado. Turma que já
- * existe tem a faixa escrita por cima, e o que havia antes vira registro na lista
- * de mudanças: foi isso que mudou no horário do semestre.
- */
 export function aplicarHorarioOficial(aulas: AulaDoHorario[]): {
   turmas: string[]
   mudancas: MudancaHorario[]
@@ -447,10 +392,6 @@ export function aplicarHorarioOficial(aulas: AulaDoHorario[]): {
       })
     }
 
-    /*
-      Duas turmas que usam a mesma sala de referência no mesmo dia e faixa é o
-      conflito que o mapa não pode divulgar: entra na lista para ir a Encaixes.
-    */
     if (!aula.local && turma.sala) {
       const outra = turmas.find(
         (t) =>
