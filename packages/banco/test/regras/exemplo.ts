@@ -51,19 +51,31 @@ export const DADOS_DE_EXEMPLO = `
 `
 
 /**
+ * Um banco novo com as migrações e os dados de exemplo. O autor das gravações
+ * fica sendo o usuário 1, na sessão inteira.
+ */
+export async function bancoComDadosDeExemplo() {
+  const banco = await bancoDeTeste()
+  await banco.cliente.exec(DADOS_DE_EXEMPLO)
+  return banco
+}
+
+/**
  * Prepara o banco do arquivo de teste: um banco novo com as migrações e os
  * dados de exemplo, e uma transação por teste, desfeita no fim. Assim cada
  * teste começa dos mesmos dados e não depende da ordem dos outros.
  *
  * O autor das gravações é o usuário 1. Um teste pode trocar o autor com
  * `set_config`; a troca também é desfeita com a transação.
+ *
+ * Não serve para testar o que abre a própria transação, como o `comAutor`: o
+ * fim dessa transação encerraria a do teste.
  */
 export function usarBancoDeExemplo() {
   let banco: Banco
 
   beforeAll(async () => {
-    banco = await bancoDeTeste()
-    await banco.cliente.exec(DADOS_DE_EXEMPLO)
+    banco = await bancoComDadosDeExemplo()
   })
   beforeEach(async () => {
     await banco.cliente.exec("begin")
@@ -76,6 +88,10 @@ export function usarBancoDeExemplo() {
   })
 
   return {
+    /** O banco pelo Drizzle, para testar as consultas do pacote. */
+    get orm() {
+      return banco.db
+    },
     /** Roda um ou mais comandos SQL. */
     exec: async (comando: string) => {
       await banco.cliente.exec(comando)

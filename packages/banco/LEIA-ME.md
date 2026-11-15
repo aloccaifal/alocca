@@ -4,7 +4,7 @@ Schema do Drizzle, migrações e acesso ao banco (PostgreSQL 18). O modelo de re
 
 ## Situação
 
-**Fase 3 (testes de regra de negócio), 15/11/2026.**
+**Fase 4 (acesso a dados), 15/11/2026.** O app já pode ler e gravar pelo pacote (seção [Acesso a dados](#acesso-a-dados)). As telas continuam com os dados de exemplo até a fase 7.
 - **Paridade:** as migrações criam o mesmo banco que o `03-esquema.sql` da modelagem, e o teste `test/paridade.test.ts` prova isso a cada execução.
 - **Regras:** os 47 testes de regra de negócio do 05-banco rodam aqui, em `test/regras/`.
 - **Schema:** as 38 tabelas do modelo e as 3 do Better Auth (`sessao`, `conta` e `verificacao`), com os 17 tipos enumerados, as 64 chaves estrangeiras do modelo, os `check`, os índices e as colunas calculadas.
@@ -14,7 +14,7 @@ Schema do Drizzle, migrações e acesso ao banco (PostgreSQL 18). O modelo de re
   - as 5 visões e `uso_da_sala`;
   - a carga inicial (turnos e configuração).
 - **Relações:** prontas para as consultas relacionais (`db.query`).
-- **Próximo passo (fase 4):** a camada de acesso a dados, com `comAutor`, as consultas das visões e de `uso_da_sala`, e a validação.
+- **Próximo passo (fase 5):** a autenticação, com o Better Auth e o administrador inicial.
 
 ## Comandos
 
@@ -29,6 +29,7 @@ Na raiz do repositório:
 | `pnpm db:conferir` | Confere se as migrações e os snapshots estão coerentes (`drizzle-kit check`) |
 | `pnpm db:estudio` | Abre o Drizzle Studio |
 | `pnpm test:banco` | Testes do banco no PGlite (PostgreSQL 18 embutido, sem Docker), com a paridade com o modelo |
+| `pnpm test:banco:postgres` | Testes no PostgreSQL do Docker: a disputa entre duas gravações e o cliente do app. Pulados se o banco não estiver de pé |
 
 Copie `.env.example` para `.env` antes de usar o banco local.
 
@@ -64,8 +65,98 @@ pnpm db:migrar
 | `src/schema/visoes.ts` | As 5 visões, só declaradas (`.existing()`) para consulta com tipos |
 | `src/schema/comum.ts` | Colunas repetidas: `id`, `criado_em`, `atualizado_em` |
 | `src/relacoes.ts` | Relações do Drizzle 1.0 para `db.query` |
+| `src/cliente.ts` | O banco do app (`banco()`), só no servidor |
+| `src/transacao.ts` | `comAutor`, `travarSalas` e `conferirConflito` |
+| `src/consultas.ts` | Consultas das visões e de `uso_da_sala` |
+| `src/erros.ts` | Tradução das recusas do banco (`traduzirRecusa`) |
+| `src/validacao.ts` | Esquemas Zod de cada tabela, em `@aloca/banco/validacao` |
+| `src/tipos.ts` | `Executor`, `Transacao` e `Data` |
 
 Cada tabela exporta dois tipos: o da linha lida (`Semestre`) e o da inclusão (`NovoSemestre`).
+
+## Acesso a dados
+
+O pacote tem três entradas:
+
+| Entrada | O que tem | Onde pode ser usada |
+|---|---|---|
+| `@aloca/banco` | O banco, a gravação com autor, as consultas e a tradução das recusas | Só no servidor. O `server-only` faz o build recusar a importação num componente de cliente |
+| `@aloca/banco/validacao` | Os esquemas Zod e o `z` com mensagens em português | Servidor e formulários das telas |
+| `@aloca/banco/schema` | As tabelas e os tipos | Servidor e tipos nas telas |
+
+### Ler
+
+```ts
+import { banco, capacidadeDasSalas, schema, usosDaSala } from "@aloca/banco"
+
+const salas = await banco().query.sala.findMany({ with: { bloco: true } })
+const capacidades = await capacidadeDasSalas(banco(), [1, 2])
+const usos = await usosDaSala(banco(), salaId, "2026-04-27", "2026-05-01")
+```
+
+- **`banco()`:** cria o pool na primeira chamada, pelo `DATABASE_URL`, e devolve sempre o mesmo. As conexões usam o fuso `America/Maceio`.
+- **Datas:**
+  - `date` chega como texto `aaaa-mm-dd`, sem fuso;
+  - `timestamptz` chega como `Date`.
+- **Consultas prontas:** `capacidadeDasSalas` (RN09, RN10), `defeitosDasSalas` (RN13), `quantidadeConsideradaDasAulas` e `quantidadeConsideradaDasTurmas` (RN15, RN16), `aulasForaDaSala` (RN32) e `usosDaSala` (RN52).
+
+### Gravar
+
+Toda gravação passa por `comAutor`, porque o gatilho de histórico recusa a gravação sem autor (RNF013). Quando a gravação põe uso numa sala, ela trava as salas e confere o conflito antes de gravar (RN31, RNF012):
+
+```ts
+import { banco, comAutor, conferirConflito, schema, travarSalas } from "@aloca/banco"
+
+await comAutor(banco(), usuarioId, async (tx) => {
+  await travarSalas(tx, [salaId])
+  await conferirConflito(tx, { salaId, data, faixaIds })
+  await tx.insert(schema.reserva).values(dados)
+})
+```
+
+- **`comAutor(db, usuarioId, gravar, { detalhe })`:**
+  - abre a transação e informa o autor, que vale só dentro dela;
+  - se `gravar` lançar erro, nada fica gravado.
+- **`travarSalas(tx, ids)`:**
+  - trava as salas até o fim da transação, sempre em ordem de id, para duas gravações não se esperarem uma à outra;
+  - lança `SalaInexistente` se faltar alguma.
+- **`conferirConflito(tx, { salaId, data, faixaIds, ignorar })`:**
+  - lança `ConflitoDeUso` com os usos que impedem a gravação;
+  - `ignorar` tira da conta os usos do próprio registro que está sendo alterado.
+- **Por que travar:** `test/postgres/concorrencia.test.ts` mostra os dois casos. Sem a trava, duas gravações ao mesmo tempo põem dois usos na mesma sala e faixa. Com a trava, a segunda espera a primeira e acusa o conflito.
+
+### Validar
+
+```ts
+import { validacao } from "@aloca/banco/validacao"
+
+const formulario = validacao.sala.inclusao.pick({ blocoId: true, codigo: true, andar: true, tipo: true })
+const dados = formulario.parse(entrada) // o código da sala sai em maiúsculas
+```
+
+- **De onde vêm os esquemas:** do schema do Drizzle (`drizzle-orm/zod`). Os campos, os tipos e os valores dos enums vêm de lá. Por cima, cada campo ganha as regras que o banco também confere, com mensagem em português.
+- **Escolha dos campos:** cada formulário escolhe os seus campos com `.pick()`.
+- **Regras entre campos** (o fim depois do início, as colunas de cada tipo de eventualidade) ficam no banco e voltam pela tradução das recusas.
+- **Importação:** use `createInsertSchema` importado direto de `drizzle-orm/zod`. Pelo `createSchemaFactory({ zodInstance })`, os enums perdem o tipo e viram `string`.
+
+### Traduzir as recusas
+
+```ts
+import { traduzirRecusa } from "@aloca/banco"
+
+try {
+  await comAutor(banco(), usuarioId, (tx) => tx.insert(schema.sala).values(dados))
+} catch (erro) {
+  const recusa = traduzirRecusa(erro)
+  if (recusa) return { erro: recusa.mensagem } // "Já existe uma sala com esse código." (RN06)
+  throw erro
+}
+```
+
+- **O mapa:** `MOTIVOS` traduz pelo nome da restrição. Nas chaves estrangeiras, a mensagem diz onde o registro ainda é usado, como "ainda é usado em reservas". A do bloco tem mensagem própria, da RN08.
+- **O que não é recusa de regra:** devolve `null`, como uma falha de conexão. Nesse caso, deixe o erro seguir.
+- **Restrição nova:** precisa de tradução. O teste `erros.test.ts` reprova enquanto ela não estiver em `MOTIVOS`.
+- **Restrição com `on delete restrict`:** o PostgreSQL usa o código `23001`, e não o `23503` das outras chaves estrangeiras. A tradução trata os dois.
 
 ## Convenções do schema
 
@@ -117,6 +208,12 @@ As migrações ficam em `drizzle/`, uma pasta por migração. A ordem importa:
   - **Dados de exemplo:** os dados e os ids ficam em `regras/exemplo.ts`. São os mesmos dos testes da modelagem, tirados do protótipo.
   - **Independência:** cada teste roda numa transação desfeita no fim (`usarBancoDeExemplo`). Por isso começa sempre dos mesmos dados e não depende da ordem dos outros.
   - **Prova:** quebrar uma regra nas migrações faz falhar o teste dela. Isso foi conferido em seis regras na fase 3.
+- **`acesso-a-dados/`:** a camada de acesso a dados, no PGlite:
+  - `comAutor`, as travas e a conferência de conflito;
+  - as consultas;
+  - a tradução de cada tipo de recusa e a cobrança de que toda restrição do banco tem tradução;
+  - a validação, inclusive a volta completa: o que ela aceita, o banco grava.
+- **`postgres/`** (`pnpm test:banco:postgres`): a disputa entre duas gravações, com e sem a trava, e o cliente do app (datas, fuso e pool único), num banco temporário do PostgreSQL do Docker.
 - **`paridade.test.ts`:** sobe um banco com `test/referencia/03-esquema.sql` e outro com as migrações, e compara o catálogo do PostgreSQL dos dois, parte por parte:
   - colunas, restrições, índices e sequências;
   - enums, funções, visões, gatilhos e extensões;
