@@ -111,26 +111,28 @@ export function UsersPanel({ abaInicial }: { abaInicial?: string }) {
           </p>
         </div>
 
-        {aba === "usuarios" ? (
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setImportando(true)}
-            >
-              <Upload />
-              Importar planilha
-            </Button>
-            <Button type="button" onClick={abrirNovo}>
+        {podeEditar ? (
+          aba === "usuarios" ? (
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setImportando(true)}
+              >
+                <Upload />
+                Importar planilha
+              </Button>
+              <Button type="button" onClick={abrirNovo}>
+                <Plus />
+                Novo usuário
+              </Button>
+            </div>
+          ) : (
+            <Button type="button" onClick={() => setNovoPapel(true)}>
               <Plus />
-              Novo usuário
+              Novo papel
             </Button>
-          </div>
-        ) : podeEditar ? (
-          <Button type="button" onClick={() => setNovoPapel(true)}>
-            <Plus />
-            Novo papel
-          </Button>
+          )
         ) : null}
       </div>
 
@@ -141,7 +143,7 @@ export function UsersPanel({ abaInicial }: { abaInicial?: string }) {
         </TabsList>
 
         <TabsContent value="usuarios">
-          <UsersTab onEditarPapeis={setEditando} />
+          <UsersTab podeEditar={podeEditar} onEditarPapeis={setEditando} />
         </TabsContent>
 
         <TabsContent value="papeis">

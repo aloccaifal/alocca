@@ -53,8 +53,10 @@ function Avatar({ nome }: { nome: string }) {
  * fazer em cada área, por isso aparece escrito na linha — e é aqui que se troca.
  */
 export function UsersTab({
+  podeEditar,
   onEditarPapeis,
 }: {
+  podeEditar: boolean;
   onEditarPapeis: (usuario: Usuario) => void;
 }) {
   const usuarios = useUsuarios();
@@ -75,7 +77,10 @@ export function UsersTab({
       if (ordem.coluna === "papeis")
         return compararTexto(a.papeis.join(" "), b.papeis.join(" ")) * sinal;
       if (ordem.coluna === "situacao")
-        return Number(a.ativo) - Number(b.ativo) || compararTexto(a.nome, b.nome);
+        return (
+          ((a.ativo ? 0 : 1) - (b.ativo ? 0 : 1)) * sinal ||
+          compararTexto(a.nome, b.nome)
+        );
       if (ordem.coluna === "login")
         return compararTexto(a.login, b.login) * sinal;
       return compararTexto(a.nome, b.nome) * sinal;
@@ -179,14 +184,16 @@ export function UsersTab({
                   </TableCell>
                 )}
                 <TableCell className="text-right">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => onEditarPapeis(u)}
-                  >
-                    Editar papéis
-                  </Button>
+                  {podeEditar ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onEditarPapeis(u)}
+                    >
+                      Editar papéis
+                    </Button>
+                  ) : null}
                 </TableCell>
               </TableRow>
             ))}

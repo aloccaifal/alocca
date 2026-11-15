@@ -84,7 +84,10 @@ export function RolesTab() {
   const papeis = usePapeis();
   const permissoes = usePermissoes();
   const podeEditar = usePode(AREA_ADMIN, "A");
-  const [confirmacao, setConfirmacao] = useState<Papel | null>(null);
+  const [confirmacao, setConfirmacao] = useState<{
+    papel: Papel;
+    gatilho: HTMLButtonElement;
+  } | null>(null);
 
   return (
     <>
@@ -221,7 +224,9 @@ export function RolesTab() {
                           type="button"
                           variant="destructive"
                           size="sm"
-                          onClick={() => setConfirmacao(p)}
+                          onClick={(e) =>
+                            setConfirmacao({ papel: p, gatilho: e.currentTarget })
+                          }
                         >
                           Excluir
                         </Button>
@@ -237,7 +242,8 @@ export function RolesTab() {
 
       {confirmacao ? (
         <ConfirmarExclusao
-          papel={confirmacao}
+          papel={confirmacao.papel}
+          gatilho={confirmacao.gatilho}
           onFechar={() => setConfirmacao(null)}
         />
       ) : null}
@@ -248,19 +254,29 @@ export function RolesTab() {
 /**
  * Excluir papel só quando ninguém o tem: papel com usuário é a pessoa perdendo o
  * acesso sem saber por quê. O motivo da recusa fica escrito na caixa.
+ *
+ * A caixa desmonta junto com a linha, então o foco não volta sozinho: ele volta
+ * para o botão que a abriu, senão quem usa teclado perde o lugar na tabela.
  */
 function ConfirmarExclusao({
   papel,
+  gatilho,
   onFechar,
 }: {
   papel: Papel;
+  gatilho: HTMLButtonElement;
   onFechar: () => void;
 }) {
   const bloqueio = motivoNaoExcluirPapel(papel.nome);
 
   return (
     <Dialog open onOpenChange={(aberto) => !aberto && onFechar()}>
-      <DialogContent>
+      <DialogContent
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          gatilho.focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>Excluir o papel {papel.nome}?</DialogTitle>
           <DialogDescription>

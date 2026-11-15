@@ -1,6 +1,8 @@
 import { AREA_ADMIN } from "./user-data"
 import {
+  contasApos,
   importarUsuarios,
+  motivoSemQuemAlteraAdmin,
   papeisAtuais,
   pode,
   usuariosAtuais,
@@ -29,8 +31,7 @@ function papeisDaCelula(valor: string): string[] {
   return [...vistos]
 }
 
-const ATIVO_POR_TEXTO: Record<string, boolean> = {
-  "": true,
+const SITUACAO_POR_TEXTO: Record<string, boolean> = {
   ativo: true,
   sim: true,
   "true": true,
@@ -41,7 +42,44 @@ const ATIVO_POR_TEXTO: Record<string, boolean> = {
   "0": false,
 }
 
-export function configUsuarios(): ConfigImportacao<RegistroUsuario> {
+/**
+ * Vazia entra como ativo; o que não se reconhece devolve `null` — chutar ativo
+ * reativava conta desligada por um erro de digitação na planilha.
+ */
+function situacaoDaCelula(valor: string): boolean | null {
+  const chave = textoPl(valor).toLowerCase()
+  if (!chave) return true
+  return SITUACAO_POR_TEXTO[chave] ?? null
+}
+
+/** A linha lida: `ativo` é `null` quando a situação escrita não se entende. */
+type LinhaUsuario = Omit<RegistroUsuario, "ativo"> & {
+  ativo: boolean | null
+  situacao: string
+}
+
+/** O que impede a linha, antes de olhar o conjunto. Vazio quando a linha presta. */
+function motivoLinha(l: LinhaUsuario, i: number, todas: LinhaUsuario[]): string {
+  // sem direito sobre a Administração nenhuma linha entra: a prévia diz por quê
+  if (!pode(AREA_ADMIN, "A")) return "Seu papel não permite alterar Administração"
+  if (!l.nome) return "Nome não informado"
+  if (!l.login) return "Usuário não informado"
+  if (!/^[a-z0-9._-]+$/.test(l.login)) return "Usuário com caracteres inválidos"
+  if (!l.papeis.length) return "Nenhum papel na linha"
+  if (l.ativo === null) return `Situação “${l.situacao}” não reconhecida`
+
+  const repetido = repetidaAntes(todas, i, (x) => x.login)
+  if (repetido) return `Usuário repetido na planilha (linha ${repetido})`
+
+  const existentes = papeisAtuais().map((p) => p.nome)
+  const desconhecido = l.papeis.find(
+    (p) => !existentes.some((e) => normalizarTitulo(e) === normalizarTitulo(p)),
+  )
+  if (desconhecido) return `Papel ${desconhecido} não cadastrado`
+  return ""
+}
+
+export function configUsuarios(): ConfigImportacao<LinhaUsuario> {
   return {
     titulo: "Importar usuários por planilha",
     arquivoModelo: "modelo_usuarios.csv",
@@ -91,25 +129,26 @@ export function configUsuarios(): ConfigImportacao<RegistroUsuario> {
       login: textoPl(b.login).toLowerCase(),
       ramal: textoPl(b.ramal),
       papeis: papeisDaCelula(textoPl(b.papeis)),
-      ativo: ATIVO_POR_TEXTO[textoPl(b.situacao).toLowerCase()] ?? true,
+      situacao: textoPl(b.situacao),
+      ativo: situacaoDaCelula(b.situacao),
     }),
     validar: (l, i, todas) => {
-      // sem direito sobre a Administração nenhuma linha entra: a prévia diz por quê
-      if (!pode(AREA_ADMIN, "A")) return { problema: "Seu papel não permite alterar Administração" }
-      if (!l.nome) return { problema: "Nome não informado" }
-      if (!l.login) return { problema: "Usuário não informado" }
-      if (!/^[a-z0-9._-]+$/.test(l.login))
-        return { problema: "Usuário com caracteres inválidos" }
-      if (!l.papeis.length) return { problema: "Nenhum papel na linha" }
+      const problema = motivoLinha(l, i, todas)
+      if (problema) return { problema }
 
-      const repetido = repetidaAntes(todas, i, (x) => x.login)
-      if (repetido) return { problema: `Usuário repetido na planilha (linha ${repetido})` }
-
-      const existentes = papeisAtuais().map((p) => p.nome)
-      const desconhecido = l.papeis.find(
-        (p) => !existentes.some((e) => normalizarTitulo(e) === normalizarTitulo(p)),
-      )
-      if (desconhecido) return { problema: `Papel ${desconhecido} não cadastrado` }
+      // nem o conjunto pode ficar sem quem altere a Administração: olha só o que
+      // seria gravado, porque linha com problema fica de fora
+      const escreviveis = todas
+        .filter((x, j) => !motivoLinha(x, j, todas))
+        .map((x) => ({
+          nome: x.nome,
+          login: x.login,
+          ramal: x.ramal,
+          papeis: x.papeis,
+          ativo: x.ativo === true,
+        }))
+      const bloqueio = motivoSemQuemAlteraAdmin(contasApos(escreviveis))
+      if (bloqueio) return { problema: bloqueio }
 
       const ja = usuariosAtuais().some((u) => u.login === l.login)
       return { acao: ja ? "atualiza" : "inclui", nota: ja ? "já tinha conta" : "" }
@@ -120,7 +159,7 @@ export function configUsuarios(): ConfigImportacao<RegistroUsuario> {
       l.login,
       l.ramal,
       l.papeis.join("; "),
-      l.ativo ? "Ativo" : "Inativo",
+      l.ativo === null ? l.situacao : l.ativo ? "Ativo" : "Inativo",
     ],
     gravar: (linhas) => {
       importarUsuarios(
@@ -134,7 +173,7 @@ export function configUsuarios(): ConfigImportacao<RegistroUsuario> {
               papeisAtuais().find((e) => normalizarTitulo(e.nome) === normalizarTitulo(p))
                 ?.nome ?? p,
           ),
-          ativo: l.ativo,
+          ativo: l.ativo ?? true,
         })),
       )
     },

@@ -44,6 +44,10 @@ function escolher(gatilho: string, opcao: string) {
 
 const aviso = () => document.querySelector("[role=status]")?.textContent ?? "";
 
+/** Marina assume o Administrador: só assim dá para mexer no acesso de Paulo. */
+const outraComAdmin = () =>
+  salvarPapeis("marina.costa", ["alocação", "Administrador"], true);
+
 describe("a lista de usuários", () => {
   it("mostra cada conta com login, ramal, papéis e situação", () => {
     painel();
@@ -60,6 +64,19 @@ describe("a lista de usuários", () => {
     painel();
     expect(linha("Paulo Henrique Lima").textContent).toContain("PL");
     expect(linha("Marina Costa").textContent).toContain("MC");
+  });
+
+  it("ordena por situação: ativos primeiro, e os desligados no segundo clique", () => {
+    painel();
+    const primeiraLinha = () =>
+      document.querySelector("tbody tr")?.textContent ?? "";
+    const botao = () => screen.getByRole("button", { name: "Situação" });
+
+    fireEvent.click(botao());
+    expect(primeiraLinha()).toContain("Ativo");
+
+    fireEvent.click(botao());
+    expect(primeiraLinha()).toContain("Inativo");
   });
 
   it("troca os papéis de uma conta e avisa que gravou", () => {
@@ -210,6 +227,7 @@ describe("a matriz de permissões", () => {
   });
 
   it("mostra a matriz só para consulta para quem vê Administração mas não altera", () => {
+    outraComAdmin();
     criarPapel({ nome: "consulta", descricao: "Enxerga, não muda.", base: "nada" });
     definirPermissao("Administração", "consulta", "C");
     salvarPapeis("paulo.lima", ["consulta"], true);
@@ -225,7 +243,51 @@ describe("a matriz de permissões", () => {
     expect(screen.getAllByText("Consultar").length).toBeGreaterThan(0);
   });
 
+  it("esconde o que a conta não pode fazer, na aba de usuários também", () => {
+    outraComAdmin();
+    criarPapel({ nome: "consulta", descricao: "Enxerga, não muda.", base: "nada" });
+    definirPermissao("Administração", "consulta", "C");
+    salvarPapeis("paulo.lima", ["consulta"], true);
+    painel();
+
+    expect(screen.queryByRole("button", { name: "Novo usuário" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Importar planilha" })).toBeNull();
+    expect(screen.queryAllByRole("button", { name: "Editar papéis" })).toHaveLength(0);
+    // a lista continua vista: quem consulta lê as contas
+    expect(screen.getByText("Paulo Henrique Lima")).toBeTruthy();
+  });
+
+  it("recusa tirar de todas as contas o acesso a Administração", () => {
+    painel();
+    fireEvent.click(
+      within(linha("Paulo Henrique Lima")).getByRole("button", { name: "Editar papéis" }),
+    );
+    const caixa = screen.getByRole("dialog", { name: "Papéis de Paulo Henrique Lima" });
+    fireEvent.click(within(caixa).getByRole("checkbox", { name: /^Administrador/ }));
+    fireEvent.click(within(caixa).getByRole("button", { name: "Salvar" }));
+
+    expect(
+      screen.getByText(
+        "Nenhuma conta restaria ativa e com papel para alterar a Administração.",
+      ),
+    ).toBeTruthy();
+    expect(usuariosAtuais().find((u) => u.login === "paulo.lima")?.papeis).toContain(
+      "Administrador",
+    );
+  });
+
+  it("libera tirar o papel quando outra conta fica com o acesso", () => {
+    outraComAdmin();
+    expect(
+      salvarPapeis("paulo.lima", ["alocação"], true).ok,
+    ).toBe(true);
+    expect(usuariosAtuais().find((u) => u.login === "paulo.lima")?.papeis).toEqual([
+      "alocação",
+    ]);
+  });
+
   it("fecha a tela para quem não tem nenhum acesso a administração", () => {
+    outraComAdmin();
     salvarPapeis("paulo.lima", ["mapeamento"], true);
     painel();
 

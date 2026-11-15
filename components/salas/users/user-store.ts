@@ -2,6 +2,8 @@
 
 import { useSyncExternalStore } from "react"
 
+import { normalizarTitulo } from "../import/spreadsheet"
+
 import {
   AREA_ADMIN,
   LOGIN_USUARIO_LOGADO,
@@ -151,6 +153,37 @@ function motivoPapeis(papeis: string[]): string {
   return ""
 }
 
+/** Contas que conseguiriam alterar a Administração: ativas e com papel que pode. */
+function contasQueAlteraAdmin(usuarios: Usuario[]): Usuario[] {
+  return usuarios.filter(
+    (u) =>
+      u.ativo &&
+      u.papeis.some((p) => (estado.permissoes[AREA_ADMIN]?.[p] ?? "").includes("A")),
+  )
+}
+
+/**
+ * O que não se pode fazer: deixar o campus sem nenhuma conta ativa capaz de
+ * alterar a Administração. A célula fixa já não basta quando o último com o
+ * direito perde o papel — depois disso ninguém devolve o acesso a ninguém.
+ */
+export function motivoSemQuemAlteraAdmin(usuarios: Usuario[]): string {
+  return contasQueAlteraAdmin(usuarios).length
+    ? ""
+    : "Nenhuma conta restaria ativa e com papel para alterar a Administração."
+}
+
+/** Como as contas ficariam se estes registros fossem gravados sobre as atuais. */
+export function contasApos(registros: RegistroUsuario[]): Usuario[] {
+  const usuarios = [...estado.usuarios]
+  for (const registro of registros) {
+    const indice = usuarios.findIndex((u) => u.login === registro.login)
+    if (indice < 0) usuarios.push({ ...registro })
+    else usuarios[indice] = { ...usuarios[indice], ...registro }
+  }
+  return usuarios
+}
+
 function publicarUsuarios(usuarios: Usuario[], aviso: string): Resultado {
   publicar({ ...estado, usuarios, aviso })
   return ok(aviso)
@@ -203,15 +236,14 @@ export function salvarPapeis(
   if (sem) return sem
   const alvo = estado.usuarios.find((u) => u.login === login)
   if (!alvo) return nao(`O usuário ${login} não está cadastrado.`)
-  const motivo = motivoPapeis(papeis)
+  const resultantes = estado.usuarios.map((u) =>
+    u.login === login ? { ...u, papeis: [...papeis], ativo } : u,
+  )
+  const motivo =
+    motivoPapeis(papeis) || motivoSemQuemAlteraAdmin(resultantes)
   if (motivo) return nao(motivo)
 
-  return publicarUsuarios(
-    estado.usuarios.map((u) =>
-      u.login === login ? { ...u, papeis: [...papeis], ativo } : u,
-    ),
-    `Papéis de ${alvo.nome} salvos.`,
-  )
+  return publicarUsuarios(resultantes, `Papéis de ${alvo.nome} salvos.`)
 }
 
 function publicarPermissoes(
@@ -262,7 +294,9 @@ export function criarPapel(dados: {
   if (sem) return sem
   const nome = dados.nome.trim()
   if (!nome) return nao("Informe o nome.")
-  if (estado.papeis.some((p) => p.nome.toLowerCase() === nome.toLowerCase()))
+  if (
+    estado.papeis.some((p) => normalizarTitulo(p.nome) === normalizarTitulo(nome))
+  )
     return nao(`Já existe um papel com o nome ${nome}.`)
 
   const copiarDe = dados.base.startsWith("papel:")
@@ -344,24 +378,21 @@ export type RegistroUsuario = {
 export function importarUsuarios(registros: RegistroUsuario[]): {
   incluidos: number
   atualizados: number
+  motivo?: string
 } {
   const sem = semDireito()
-  if (sem) return { incluidos: 0, atualizados: 0 }
+  if (sem) return { incluidos: 0, atualizados: 0, motivo: sem.motivo }
 
-  let incluidos = 0
-  let atualizados = 0
-  const usuarios = [...estado.usuarios]
+  // nada entra se a planilha deixasse o campus sem quem devolvesse o acesso
+  const bloqueio = motivoSemQuemAlteraAdmin(contasApos(registros))
+  if (bloqueio) return { incluidos: 0, atualizados: 0, motivo: bloqueio }
 
-  for (const registro of registros) {
-    const indice = usuarios.findIndex((u) => u.login === registro.login)
-    if (indice < 0) {
-      incluidos++
-      usuarios.push({ ...registro })
-    } else {
-      atualizados++
-      usuarios[indice] = { ...usuarios[indice], ...registro }
-    }
-  }
+  const antes = estado.usuarios
+  const usuarios = contasApos(registros)
+  const atualizados = registros.filter((r) =>
+    antes.some((u) => u.login === r.login),
+  ).length
+  const incluidos = usuarios.length - antes.length
 
   publicar({
     ...estado,

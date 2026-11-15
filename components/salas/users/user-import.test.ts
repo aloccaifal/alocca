@@ -43,7 +43,7 @@ describe("a planilha de usuários", () => {
 
   it("diz que atualiza quem já tinha conta", () => {
     const conferidas = conferir(
-      [CABECALHO, "Paulo Lima,paulo.lima,2131,alocação,ativo"].join("\n"),
+      [CABECALHO, "Marina Costa,marina.costa,2134,alocação,ativo"].join("\n"),
     );
     expect(conferidas[0].resultado.acao).toBe("atualiza");
     expect(conferidas[0].resultado.nota).toBe("já tinha conta");
@@ -70,6 +70,29 @@ describe("a planilha de usuários", () => {
       ].join("\n"),
     );
     expect(conferidas[1].resultado.problema).toContain("repetido na planilha");
+  });
+
+  it("barra situação que não reconhece, em vez de chutar ativo", () => {
+    const conferidas = conferir(
+      [CABECALHO, "Ana Ribeiro,ana.ribeiro,2145,alocação,desativado"].join("\n"),
+    );
+    expect(conferidas[0].resultado.problema).toContain("não reconhecida");
+
+    // vazia continua entrando como ativo
+    const vazia = conferir(
+      [CABECALHO, "Ana Ribeiro,ana.ribeiro,2145,alocação,"].join("\n"),
+    );
+    expect(vazia[0].resultado.problema).toBeUndefined();
+    expect(vazia[0].linha.ativo).toBe(true);
+  });
+
+  it("barra a planilha que deixaria o campus sem quem altere a Administração", () => {
+    const conferidas = conferir(
+      [CABECALHO, "Paulo Lima,paulo.lima,2130,alocação,inativo"].join("\n"),
+    );
+    expect(conferidas[0].resultado.problema).toContain(
+      "Nenhuma conta restaria ativa e com papel para alterar a Administração",
+    );
   });
 
   it("aceita o nome do papel em outra caixa e grava o nome cadastrado", () => {
