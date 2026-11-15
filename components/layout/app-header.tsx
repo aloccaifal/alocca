@@ -32,9 +32,11 @@ import { SidebarTrigger } from "@/components/ui/sidebar"
 
 import { semestre, usuario } from "./header-data"
 import { crumbsFor } from "./nav-model"
+import { useTurmas } from "../classes/store"
 
 export function AppHeader() {
-  const crumbs = crumbsFor(usePathname())
+  const turmas = useTurmas()
+  const crumbs = crumbsFor(usePathname(), turmas)
   const [semestreAtual, setSemestreAtual] = useState(semestre.atual)
 
   return (
