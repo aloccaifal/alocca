@@ -12,6 +12,7 @@ import { Criterion } from "@/components/shared/criterion";
 import { Notice } from "@/components/shared/notice";
 import { InfoNote } from "@/components/shared/info-note";
 import { FilterSelect } from "@/components/shared/filter-select";
+import { ItensSelect } from "@/components/shared/itens-select";
 import { StatusChip } from "@/components/shared/status-chip";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -356,28 +357,12 @@ export function AllocationPanel({ turma: turmaDoFixture }: { turma: Turma }) {
                       className="h-9 w-[90px] bg-background px-2.5"
                     />
                   </label>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    {itensVistoria.map((item) => (
-                      <label
-                        key={item}
-                        className="flex items-center gap-1.5 text-[13px]"
-                      >
-                        <Checkbox
-                          checked={filtro.itens.includes(item)}
-                          onCheckedChange={(marcado) =>
-                            setFiltro((f) => ({
-                              ...f,
-                              itens:
-                                marcado === true
-                                  ? [...f.itens, item]
-                                  : f.itens.filter((i) => i !== item),
-                            }))
-                          }
-                        />
-                        {item}
-                      </label>
-                    ))}
-                  </div>
+                  <ItensSelect
+                    rotulo="Itens de vistoria em funcionamento"
+                    itens={itensVistoria}
+                    valores={filtro.itens}
+                    onChange={(itens) => setFiltro((f) => ({ ...f, itens }))}
+                  />
                   {temFiltro ? (
                     <Button
                       variant="ghost"

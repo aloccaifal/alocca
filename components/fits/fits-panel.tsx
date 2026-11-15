@@ -9,6 +9,7 @@ import { Notice } from "@/components/shared/notice";
 import { Criterion } from "@/components/shared/criterion";
 import { StatusChip } from "@/components/shared/status-chip";
 import { FilterSelect } from "@/components/shared/filter-select";
+import { ItensSelect } from "@/components/shared/itens-select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -200,6 +201,7 @@ export function FitsPanel({ aulaInicial }: { aulaInicial?: string }) {
     : { lista: [], total: 0 };
 
   const pendentes = aulas.filter((a) => !a.sala).length;
+  const temFiltro = filtro.bloco !== "" || filtro.cabe || filtro.itens.length > 0;
 
   return (
     <TooltipProvider delayDuration={200}>
@@ -371,24 +373,22 @@ export function FitsPanel({ aulaInicial }: { aulaInicial?: string }) {
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  {itensVistoria.map((item) => (
-                    <label key={item} className="flex items-center gap-1.5 text-[13px]">
-                      <Checkbox
-                        checked={filtro.itens.includes(item)}
-                        onCheckedChange={(marcado) =>
-                          setFiltro((f) => ({
-                            ...f,
-                            itens:
-                              marcado === true
-                                ? [...f.itens, item]
-                                : f.itens.filter((i) => i !== item),
-                          }))
-                        }
-                      />
-                      {item}
-                    </label>
-                  ))}
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <ItensSelect
+                    rotulo="Itens de vistoria em funcionamento"
+                    itens={itensVistoria}
+                    valores={filtro.itens}
+                    onChange={(itens) => setFiltro((f) => ({ ...f, itens }))}
+                  />
+                  {temFiltro ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setFiltro(filtroEncaixePadrao)}
+                    >
+                      Limpar filtros
+                    </Button>
+                  ) : null}
                 </div>
               </div>
 
