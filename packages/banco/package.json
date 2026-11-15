@@ -8,7 +8,8 @@
     ".": "./src/index.ts",
     "./schema": "./src/schema/index.ts",
     "./validacao": "./src/validacao.ts",
-    "./erros": "./src/erros.ts"
+    "./erros": "./src/erros.ts",
+    "./autenticacao": "./src/autenticacao-index.ts"
   },
   "scripts": {
     "gerar": "drizzle-kit generate",
@@ -17,9 +18,11 @@
     "conferir": "drizzle-kit check",
     "estudio": "drizzle-kit studio",
     "test": "vitest run",
-    "test:postgres": "vitest run --config vitest.postgres.config.ts"
+    "test:postgres": "vitest run --config vitest.postgres.config.ts",
+    "administrador": "tsx --conditions=react-server scripts/administrador-inicial.ts"
   },
   "dependencies": {
+    "better-auth": "^1.7.19",
     "drizzle-orm": "1.0.0-rc.5",
     "pg": "^8.23.1",
     "server-only": "0.0.1",
@@ -29,9 +32,9 @@
     "@electric-sql/pglite": "0.5.16",
     "@types/node": "^24",
     "@types/pg": "^8.23.1",
-    "better-auth": "^1.7.19",
     "dotenv": "^18.0.10",
     "drizzle-kit": "1.0.0-rc.5",
+    "tsx": "^4.23.15",
     "typescript": "^5",
     "vitest": "^5.1.0"
   }
