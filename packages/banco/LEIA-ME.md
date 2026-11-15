@@ -4,7 +4,9 @@ Schema do Drizzle, migrações e acesso ao banco (PostgreSQL 18). O modelo de re
 
 ## Situação
 
-**Fase 2 (migrações e conferência com o modelo), 14/11/2026.** As migrações criam o mesmo banco que o `03-esquema.sql` da modelagem, e o teste `test/paridade.test.ts` prova isso a cada execução.
+**Fase 3 (testes de regra de negócio), 15/11/2026.**
+- **Paridade:** as migrações criam o mesmo banco que o `03-esquema.sql` da modelagem, e o teste `test/paridade.test.ts` prova isso a cada execução.
+- **Regras:** os 47 testes de regra de negócio do 05-banco rodam aqui, em `test/regras/`.
 - **Schema:** as 38 tabelas do modelo e as 3 do Better Auth (`sessao`, `conta` e `verificacao`), com os 17 tipos enumerados, as 64 chaves estrangeiras do modelo, os `check`, os índices e as colunas calculadas.
 - **Migrações próprias:**
   - restrições de exclusão;
@@ -12,7 +14,7 @@ Schema do Drizzle, migrações e acesso ao banco (PostgreSQL 18). O modelo de re
   - as 5 visões e `uso_da_sala`;
   - a carga inicial (turnos e configuração).
 - **Relações:** prontas para as consultas relacionais (`db.query`).
-- **Próximo passo (fase 3):** trazer para cá os 47 testes de regra de negócio do 05-banco.
+- **Próximo passo (fase 4):** a camada de acesso a dados, com `comAutor`, as consultas das visões e de `uso_da_sala`, e a validação.
 
 ## Comandos
 
@@ -98,6 +100,23 @@ As migrações ficam em `drizzle/`, uma pasta por migração. A ordem importa:
 
 ## Testes
 
+- **`regras/`:** os 47 testes de regra de negócio, um arquivo por área, na ordem do modelo:
+
+  | Arquivo | Testes | O que confere |
+  |---|---|---|
+  | `tempo.test.ts` | 3 | Semestres |
+  | `academica.test.ts` | 5 | Turmas, disciplinas fora da sala e quantidade de alunos |
+  | `campus.test.ts` | 8 | Salas, blocos, capacidade, defeitos e indisponibilidades |
+  | `alocacao.test.ts` | 5 | Vigência da sala de cada aula, trava das salas e configuração |
+  | `reservas.test.ts` | 6 | Um uso por faixa, cópias da reserva nas faixas e cancelamento |
+  | `eventualidades.test.ts` | 4 | Uma ativa por ocorrência, desfazer e colunas de cada tipo |
+  | `agenda.test.ts` | 8 | O que `uso_da_sala` devolve em cada situação |
+  | `acesso.test.ts` | 8 | Histórico com autor e usuários |
+
+  - **Nome dos testes:** cada um traz a regra que confere, como RN31 ou decisão 16.
+  - **Dados de exemplo:** os dados e os ids ficam em `regras/exemplo.ts`. São os mesmos dos testes da modelagem, tirados do protótipo.
+  - **Independência:** cada teste roda numa transação desfeita no fim (`usarBancoDeExemplo`). Por isso começa sempre dos mesmos dados e não depende da ordem dos outros.
+  - **Prova:** quebrar uma regra nas migrações faz falhar o teste dela. Isso foi conferido em seis regras na fase 3.
 - **`paridade.test.ts`:** sobe um banco com `test/referencia/03-esquema.sql` e outro com as migrações, e compara o catálogo do PostgreSQL dos dois, parte por parte:
   - colunas, restrições, índices e sequências;
   - enums, funções, visões, gatilhos e extensões;
@@ -108,7 +127,9 @@ As migrações ficam em `drizzle/`, uma pasta por migração. A ordem importa:
 - **`schema.test.ts`:** o schema TS igual ao banco, mais as consultas relacionais.
 - **`autenticacao.test.ts`:** os fluxos do Better Auth.
 - **Autor das gravações:** o gatilho de histórico recusa qualquer gravação sem `app.usuario_id`. Nos testes, `criarAutor` cria o primeiro usuário como autor da própria inclusão, e `definirAutor` troca o autor. Na aplicação, quem faz isso é o `comAutor` (fase 4).
-- **Motivo da recusa:** `recusa(gravacao, trecho)` confere que o banco recusou pelo motivo certo, como o nome da restrição.
+- **Motivo da recusa:** `recusa(gravacao, trecho)` confere que o banco recusou pelo motivo certo.
+  - **Nome de restrição:** é procurado entre aspas, para `vistoria_check` não casar com `vistoria_check2`.
+  - **Comando SQL dentro de uma transação:** use `recusaComando`. Ele desfaz só o comando recusado, e o teste pode seguir.
 
 ## Decisões da prova de conceito
 
