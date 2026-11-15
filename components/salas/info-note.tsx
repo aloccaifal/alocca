@@ -1,5 +1,3 @@
-import { Info } from "lucide-react"
-
 import {
   Tooltip,
   TooltipContent,
@@ -7,9 +5,9 @@ import {
 } from "@/components/ui/tooltip"
 
 /**
- * O (i) que aparece ao lado de cada número. O protótipo desenha o affordance
- * mas não escreve o texto — os textos vivem em home-data.ts, revise os que
- * estiverem errados.
+ * O (i) que explica um termo: um círculo com a letra, apagado até quem passe
+ * por ele. Serve para o que nem todo mundo define igual — os textos vivem em
+ * home-data.ts, revise os que estiverem errados.
  */
 export function InfoNote({
   assunto,
@@ -24,13 +22,14 @@ export function InfoNote({
         <button
           type="button"
           aria-label={`O que é: ${assunto}`}
-          className="inline-grid size-4 shrink-0 place-items-center rounded-full text-muted-foreground outline-hidden hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+          className="inline-grid size-4 shrink-0 place-items-center rounded-full border border-muted-foreground bg-background text-[10px] leading-none font-semibold text-muted-foreground outline-hidden hover:border-foreground hover:bg-foreground hover:text-background focus-visible:ring-2 focus-visible:ring-ring/60"
         >
-          <Info className="size-4" />
+          <span aria-hidden>i</span>
         </button>
       </TooltipTrigger>
-      <TooltipContent side="top" className="max-w-64 text-[13px]">
-        {texto}
+      <TooltipContent side="top" className="w-80 text-sm">
+        <b className="font-semibold text-foreground">{assunto}</b>
+        <p>{texto}</p>
       </TooltipContent>
     </Tooltip>
   )

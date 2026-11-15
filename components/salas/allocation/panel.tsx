@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Check } from "lucide-react";
 import { cn } from "cn";
+import { rotuloData } from "@/components/salas/calendar/calendar-logic";
 
 import { SectionCard } from "@/components/salas/section-card";
 import { Criterion } from "@/components/salas/criterion";
@@ -37,13 +38,12 @@ import { cursoPadrao, porCurso } from "../classes/detail-data";
 import { disciplinasDaTurma } from "../classes/detail-logic";
 import { definirSala, useTurmas } from "../classes/store";
 import type { Turma } from "../classes/classes-data";
+import { dataPadraoTroca, explicacoesAlocacao } from "./rooms-data";
 import {
-  blocos,
-  dataPadraoTroca,
-  explicacoesAlocacao,
-  itensVistoria,
-  salasPorCodigo,
-} from "./rooms-data";
+  salaAtual,
+  useBlocos,
+  useCatalogo,
+} from "../registry/registry-store";
 import {
   type CandidataSala,
   contarAulasDaTurma,
@@ -122,6 +122,7 @@ function RoomCard({
   turma: Turma;
   onEscolher: () => void;
 }) {
+  const blocos = useBlocos();
   const { sala, livres, total, doBloco, cabe, sobra, destinada, anterior, fora } =
     candidata;
   const sugestao = fora.length === 0;
@@ -214,6 +215,9 @@ function RoomCard({
 export function AllocationPanel({ turma: turmaDoFixture }: { turma: Turma }) {
   const router = useRouter();
   const turmas = useTurmas();
+  const blocos = useBlocos();
+  /* Só o que ainda está no formulário de vistoria entra no filtro. */
+  const itensVistoria = useCatalogo().filter((i) => i.ativo).map((i) => i.nome);
   /*
     Sala atual é a da sessão, não a do arquivo: quem trocou a sala e voltou aqui
     vê a sala nova como ponto de partida.
@@ -246,7 +250,7 @@ export function AllocationPanel({ turma: turmaDoFixture }: { turma: Turma }) {
           ?.disciplina
       : undefined;
 
-  const escolhidaSala = escolhida ? salasPorCodigo.get(escolhida) : undefined;
+  const escolhidaSala = escolhida ? salaAtual(escolhida) : undefined;
   const acima =
     escolhidaSala !== undefined &&
     escolhidaSala.cadeiras !== null &&
@@ -619,8 +623,8 @@ export function AllocationPanel({ turma: turmaDoFixture }: { turma: Turma }) {
 
               {escolhidaSala?.indisponivel ? (
                 <Notice tom="atencao" titulo="Sala indisponível no período">
-                  De {escolhidaSala.indisponivel.de} a{" "}
-                  {escolhidaSala.indisponivel.ate}:{" "}
+                  De {rotuloData(escolhidaSala.indisponivel.de)} a{" "}
+                  {rotuloData(escolhidaSala.indisponivel.ate)}:{" "}
                   {escolhidaSala.indisponivel.motivo}.
                 </Notice>
               ) : null}

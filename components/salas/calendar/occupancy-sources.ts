@@ -2,15 +2,16 @@
 
 import { useReservas } from "../bookings/booking-store"
 import { useSalasDadas } from "../fits/fits-store"
+import { useBlocos, useCatalogo, useSalas } from "../registry/registry-store"
 import { useDestinacoes, useUsosFixos } from "../uses/uses-store"
 import { useExcecoes, useRemanejamentos, useTrocas } from "./eventuality-store"
 
 /**
- * A ocupação de uma sala é calculada na hora a partir de cinco lojas: turmas,
- * usos fixos e destinações, encaixes dados e eventualidades da agenda. Quem
- * desenha a grade assina aqui — é o que faz a tela recalcular quando alguém
- * escreve em qualquer uma delas, em vez de mostrar a grade de quando a página
- * abriu.
+ * A ocupação de uma sala é calculada na hora a partir de seis lojas: turmas,
+ * usos fixos e destinações, encaixes dados, eventualidades da agenda, reservas e
+ * o cadastro de salas. Quem desenha a grade assina aqui — é o que faz a tela
+ * recalcular quando alguém escreve em qualquer uma delas, em vez de mostrar a
+ * grade de quando a página abriu.
  *
  * Devolve a assinatura do que está nas lojas. Quem guarda resultado em `useMemo`
  * põe a assinatura nas dependências: sem ela, o React re-renderiza mas o memo
@@ -24,6 +25,9 @@ export function useOcupacaoViva(): string {
   const trocas = useTrocas()
   const remanejamentos = useRemanejamentos()
   const reservas = useReservas()
+  const salas = useSalas()
+  const blocos = useBlocos()
+  const catalogo = useCatalogo()
 
   return [
     usos.map((u) => `${u.sala}/${u.turno}`).join(","),
@@ -35,5 +39,9 @@ export function useOcupacaoViva(): string {
     trocas.map((t) => `${t.id}${t.desfeita ? "!" : ""}`).join(","),
     remanejamentos.map((r) => `${r.id}${r.desfeita ? "!" : ""}`).join(","),
     reservas.map((r) => `${r.id}${r.situacao}`).join(","),
+    /* Desativar sala, medir capacidade ou tirar item do formulário também muda ocupação. */
+    salas.map((s) => `${s.codigo}:${s.situacao}:${s.cadeiras ?? "?"}`).join(","),
+    Object.keys(blocos).join(","),
+    catalogo.map((i) => `${i.nome}${i.ativo ? "" : "!"}`).join(","),
   ].join("|")
 }

@@ -232,3 +232,27 @@
       var(--primary) 100%
     );
 }
+/*
+ * Impressão do formulário de vistoria (preparação): a folha é o que a pessoa
+ * leva para o campus, então na hora de imprimir só ela existe — o resto da
+ * tela, inclusive a casca do diálogo, sai da página.
+ */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  [data-print-form],
+  [data-print-form] * {
+    visibility: visible;
+  }
+
+  [data-print-form] {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+  }
+}

@@ -2,7 +2,9 @@ import { gradeDaTurma } from "../classes/detail-logic"
 import { cursoPadrao, porCurso } from "../classes/detail-data"
 import type { Turma } from "../classes/classes-data"
 import { destinacoesAtuais, usosFixosAtuais } from "../uses/uses-store"
-import { limiteSobra, salas, type Sala } from "./rooms-data"
+import { limiteSobra, type Sala } from "./rooms-data"
+import { rotuloData } from "../calendar/calendar-logic"
+import { salasAtuais } from "../registry/registry-store"
 
 /**
  * Regra da tela de alocação, pura: dada a turma, os filtros e as outras turmas,
@@ -107,7 +109,7 @@ export function salasParaTurma(
   const quantidade = turma.alunos ?? null
   const aulasNaSala = gradeDaTurma(turma).filter((a) => a.tipo === "referencia")
 
-  return salas
+  return salasAtuais()
     .filter(
       (s) =>
         s.situacao === "Ativa" &&
@@ -135,7 +137,9 @@ export function salasParaTurma(
       if (destinacao && destinacao.curso !== turma.curso)
         fora.push(`destinada a ${destinacao.curso}`)
       if (s.indisponivel)
-        fora.push(`indisponível de ${s.indisponivel.de} a ${s.indisponivel.ate}`)
+        fora.push(
+          `indisponível de ${rotuloData(s.indisponivel.de)} a ${rotuloData(s.indisponivel.ate)}`,
+        )
 
       const livres = aulasNaSala.length - tomadas
       if (!livres) fora.push("sem nenhuma faixa de horário livre")

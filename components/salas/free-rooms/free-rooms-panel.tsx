@@ -23,7 +23,7 @@ import {
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "cn";
 
-import { blocos, itensVistoria } from "../allocation/rooms-data";
+import { useBlocos, useCatalogo } from "../registry/registry-store";
 import { defeitosDaSala } from "../allocation/logic";
 import { horariosPorTurno } from "../classes/detail-data";
 import { turnos, type Turno } from "../classes/classes-data";
@@ -80,6 +80,9 @@ export function FreeRoomsPanel({
   turnoInicial?: string
 }) {
   const turmas = useTurmas();
+  const blocos = useBlocos();
+  /* Só o que ainda está no formulário de vistoria pode ser pedido. */
+  const itensVistoria = useCatalogo().filter((i) => i.ativo).map((i) => i.nome);
   /* Assina as lojas de ocupação: o que uma delas escreve re-renderiza esta tela. */
   useOcupacaoViva();
   const [data, setData] = useState(dataInicial ?? "2026-04-15");

@@ -42,7 +42,8 @@ import {
 } from "@/components/ui/dialog";
 
 import { TODAS } from "../filter-neutral";
-import { blocos, explicacoesAlocacao, salas } from "../allocation/rooms-data";
+import { explicacoesAlocacao } from "../allocation/rooms-data";
+import { useBlocos, useSalas } from "../registry/registry-store";
 import { faixaPaginacao, paginaDe } from "../pagination-logic";
 import {
   cursos,
@@ -238,7 +239,8 @@ function NewUseDialog({
   turmas: Turma[];
   onFechar: () => void;
 }) {
-  const ativas = salas.filter((s) => s.situacao === "Ativa");
+  const ativas = useSalas().filter((s) => s.situacao === "Ativa");
+  const blocos = useBlocos();
   const [sala, setSala] = useState(ativas[0].codigo);
   const [turno, setTurno] = useState<Turno>("Manhã");
   const [atividade, setAtividade] = useState("");
@@ -362,6 +364,7 @@ function NewUseDialog({
  * e das salas livres de Encaixes — é a mesma loja que aquelas telas lêem.
  */
 export function FixedUsesPanel() {
+  const blocos = useBlocos();
   const turmas = useTurmas();
   const usos = useUsosFixos();
   const destinacoes = useDestinacoes();

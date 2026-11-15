@@ -40,7 +40,7 @@ export function FilterSelect({
     <Select value={valor} onValueChange={onChange}>
       <SelectTrigger
         size="sm"
-        className="h-9 w-auto gap-2 rounded-lg bg-background px-3"
+        className="h-9 w-auto gap-2 rounded-lg bg-card px-3"
         aria-label={rotulo}
       >
         <SelectValue />

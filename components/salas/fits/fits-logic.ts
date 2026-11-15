@@ -6,11 +6,12 @@
  * sala de fora e em que ordem elas aparecem.
  */
 
-import { blocos, salas, type Sala } from "../allocation/rooms-data"
+import type { Sala } from "../allocation/rooms-data"
 import { defeitosDaSala } from "../allocation/logic"
 import { horariosPorTurno } from "../classes/detail-data"
 import { gradeDaTurma } from "../classes/detail-logic"
 import type { Turma } from "../classes/classes-data"
+import { blocosAtuais, salasAtuais } from "../registry/registry-store"
 import { destinacaoDaSala, usoFixoDaSala } from "../uses/uses-store"
 import {
   aulasSemSala,
@@ -160,7 +161,7 @@ export function salasParaEncaixe(
   const alunos = alunosDaAula(aula, turmas)
   const laboratorio = /laborat/i.test(aula.disciplina)
 
-  const candidatas = salas
+  const candidatas = salasAtuais()
     .filter((s) => {
       if (s.situacao !== "Ativa" || s.indisponivel) return false
       if (usoFixoDaSala(s.codigo, aula.turno)) return false
@@ -209,5 +210,5 @@ export function salasParaEncaixe(
 
 /** Nome do bloco para a tela, a partir da sigla que o fixture usa. */
 export function nomeDoBloco(sigla: string): string {
-  return blocos[sigla] ?? sigla
+  return blocosAtuais()[sigla] ?? sigla
 }

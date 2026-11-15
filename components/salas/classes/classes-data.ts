@@ -8,7 +8,8 @@
  * contradizer as pendências de 170:2, que citam várias dessas turmas.
  */
 
-import { limiteSobra, salasPorCodigo } from "../allocation/rooms-data"
+import { limiteSobra } from "../allocation/rooms-data"
+import { salaAtual } from "../registry/registry-store"
 import type { Dia } from "./detail-data"
 
 export type Turno = "Manhã" | "Tarde" | "Noite"
@@ -365,7 +366,7 @@ export const turnos = ordemTurno.filter((t) => turmas.some((x) => x.turno === t)
  */
 export function cadeirasDaTurma(turma: Turma): number | null {
   if (!turma.sala) return null
-  return salasPorCodigo.get(turma.sala)?.cadeiras ?? null
+  return salaAtual(turma.sala)?.cadeiras ?? null
 }
 
 /**

@@ -1,13 +1,13 @@
-import type { Metadata } from "next"
+import { TooltipProvider } from "@/components/ui/tooltip";
 
-export const metadata: Metadata = {
-  title: "Semestres",
-}
+import { SemestersPanel } from "@/components/salas/semesters/semesters-panel";
 
-export default function SemestersPage() {
+export default function SemestresPage() {
   return (
-    <div className="flex flex-1 flex-col gap-4 p-7">
-      <h1 className="text-[34px] leading-tight font-semibold">Semestres</h1>
+    <div className="flex flex-1 flex-col gap-5 px-7 py-6">
+      <TooltipProvider>
+        <SemestersPanel />
+      </TooltipProvider>
     </div>
-  )
+  );
 }

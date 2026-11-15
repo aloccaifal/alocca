@@ -23,7 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-import { salas } from "../allocation/rooms-data";
+import { useSalas } from "../registry/registry-store";
 import { chaveFaixa, conferirAula, type PropostaAula } from "./lesson-editor";
 import { dias, docentePorDisciplina, horariosPorTurno } from "./detail-data";
 import type { Dia } from "./detail-data";
@@ -37,10 +37,6 @@ import { ordemTurno, type Turma, type Turno } from "./classes-data";
  * um cartaz para olhar. A conferência roda a cada mudança: a pessoa lê o que a
  * aula dela vai ser antes de salvar, não depois de dar errado.
  */
-
-const laboratorios = salas.filter(
-  (s) => s.tipo === "Laboratório" && s.situacao === "Ativa",
-)
 
 /** O que a célula clicada diz sobre a aula que ela guarda. */
 function propostaDe(aula: AulaGrade | null, turma: Turma): PropostaAula {
@@ -122,6 +118,9 @@ export function LessonDialog({
   disciplinas: string[]
   onFechar: () => void
 }) {
+  const laboratorios = useSalas().filter(
+    (s) => s.tipo === "Laboratório" && s.situacao === "Ativa",
+  )
   const [proposta, setProposta] = useState<PropostaAula>(() =>
     propostaDe(aula, turma),
   );

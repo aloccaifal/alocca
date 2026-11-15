@@ -4,14 +4,14 @@ import { cn } from "cn"
 import { Card } from "@/components/ui/card"
 
 /**
- * Card desta tela: raio 14px e sombra de duas camadas, como no protótipo.
- * O Card base traz gap-6/py-6/pb-6 que aqui só atrapalham.
+ * Card desta tela: borda, raio 12px e sombra leve — o Card base já é exatamente
+ * isso. O que aqui só atrapalha é o gap-6/py-6/pb-6 que o Card traz por padrão.
  */
 export function SectionCard({ className, ...props }: ComponentProps<typeof Card>) {
   return (
     <Card
       className={cn(
-        "gap-0 overflow-hidden rounded-[14px] p-0 shadow-[0_1px_3px_rgba(0,0,0,0.10),0_1px_2px_rgba(0,0,0,0.10)]",
+        "gap-0 overflow-hidden p-0 shadow-sm",
         className,
       )}
       {...props}

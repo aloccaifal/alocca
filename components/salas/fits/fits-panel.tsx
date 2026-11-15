@@ -16,7 +16,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "cn";
 
 import { TODAS } from "../filter-neutral";
-import { blocos, itensVistoria } from "../allocation/rooms-data";
+import { useBlocos, useCatalogo } from "../registry/registry-store";
 import { turnos } from "../classes/classes-data";
 import { useTurmas } from "../classes/store";
 import {
@@ -98,6 +98,7 @@ function RoomRow({
   onEncaixar: () => void;
   onSoltar: () => void;
 }) {
+  const blocos = useBlocos();
   const { sala, capacidade, defeitos, destinacao } = candidata;
 
   return (
@@ -170,6 +171,9 @@ export function FitsPanel({ aulaInicial }: { aulaInicial?: string }) {
   const turmas = useTurmas();
   const salasDadas = useSalasDadas();
   const aviso = useAvisoEncaixe();
+  const blocos = useBlocos();
+  /* Só o que ainda está no formulário de vistoria pode ser pedido. */
+  const itensVistoria = useCatalogo().filter((i) => i.ativo).map((i) => i.nome);
 
   const [termo, setTermo] = useState("");
   const [turno, setTurno] = useState<string>(TODAS);

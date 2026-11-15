@@ -7,7 +7,7 @@
 
 import type { Turno } from "../classes/classes-data"
 import { dias, type Dia } from "../classes/detail-data"
-import { diasSemAula } from "./calendar-data"
+import { diasSemAulaAtuais } from "../semesters/semester-store"
 
 const DIAS_LONGOS = [
   "segunda-feira",
@@ -33,6 +33,11 @@ const MESES = [
   "novembro",
   "dezembro",
 ]
+
+/** "2026-04-15" → "quarta-feira". */
+export function nomeDiaSemana(iso: string): string {
+  return DIAS_LONGOS[indiceDoDia(iso)]
+}
 
 function paraData(iso: string) {
   return new Date(`${iso}T12:00:00`)
@@ -78,7 +83,7 @@ export function nomeDoDia(iso: string): Dia | null {
 }
 
 export function diaSemAulaNa(iso: string) {
-  return diasSemAula.find((d) => d.data === iso) ?? null
+  return diasSemAulaAtuais().find((d) => d.data === iso) ?? null
 }
 
 /** Segunda-feira da semana da data. */
@@ -103,12 +108,6 @@ export function proximoDiaLetivo(iso: string, passo: number): string {
   const indice = indiceDoDia(nova)
   if (indice <= 4) return nova
   return somarDias(nova, passo > 0 ? 7 - indice : -(indice - 4))
-}
-
-/** 06/04/2026 → 2026-04-06. A vistoria guarda a janela de obra em data brasileira. */
-export function isoDeDataBr(dataBr: string): string {
-  const [dia, mes, ano] = dataBr.split("/")
-  return `${ano}-${mes}-${dia}`
 }
 
 /** 15/04/2026 — como o protótipo escreve data em tabela e cabeçalho. */

@@ -23,7 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-import { salas, salasPorCodigo } from "../allocation/rooms-data";
+import { salaAtual, useSalas } from "../registry/registry-store";
 import { gradeDaTurma } from "./detail-logic";
 import {
   ajustarSalaDaDisciplina,
@@ -120,7 +120,8 @@ export function RoomAdjustDialog({
   )
 
   const quantidade = alunos === "" ? (turma.alunos ?? 0) : Number(alunos)
-  const cadeiras = sala === "referencia" ? undefined : salasPorCodigo.get(sala)?.cadeiras
+  const salas = useSalas();
+  const cadeiras = sala === "referencia" ? undefined : salaAtual(sala)?.cadeiras
   const acima = cadeiras != null && quantidade > cadeiras
 
   return (

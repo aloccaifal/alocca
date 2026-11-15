@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it } from "vitest"
 import { turmas } from "../classes/classes-data"
 import { aulasSemSala } from "../fits/fits-data"
 import { encaixarAula, resetarEncaixes } from "../fits/fits-store"
+import { registrarIndisponibilidade, resetarCadastro } from "../registry/registry-store"
+import { marcarDiaSemAula, resetarSemestres } from "../semesters/semester-store"
 import { resetarUsos } from "../uses/uses-store"
 import {
   desfazerExcecao,
@@ -25,6 +27,8 @@ afterEach(() => {
   resetarEncaixes()
   resetarUsos()
   resetarEventualidades()
+  resetarCadastro()
+  resetarSemestres()
 })
 
 describe("ocupação de uma sala num dia", () => {
@@ -72,6 +76,25 @@ describe("ocupação de uma sala num dia", () => {
     const grade = ocupacaoDaSala("BELE-1-02", "Manhã", "2026-04-10", turmas)
     expect(grade.every((c) => c.tipo === "indisponivel")).toBe(true)
     expect(grade[0].detalhe).toBe("Pintura")
+  })
+
+  it("applies the unavailability window the registry wrote, in ISO dates", () => {
+    registrarIndisponibilidade("BPRI-1-03", {
+      de: "2026-04-06",
+      ate: "2026-04-17",
+      motivo: "Reforma da rede elétrica",
+    })
+    const grade = ocupacaoDaSala("BPRI-1-03", "Manhã", QUARTA, turmas)
+    expect(grade.every((c) => c.tipo === "indisponivel")).toBe(true)
+    expect(grade[0].detalhe).toBe("Reforma da rede elétrica")
+  })
+
+  it("treats a day marked in the semester screen as a day without class", () => {
+    marcarDiaSemAula(QUINTA, "Suspensão de provas")
+    const grade = ocupacaoDaSala("BPRI-1-24", "Manhã", QUINTA, turmas)
+    expect(grade.every((c) => c.tipo === "sem-aula" && c.texto === "Suspensão de provas")).toBe(
+      true,
+    )
   })
 
   it("moves the class to the other room only on that date", () => {

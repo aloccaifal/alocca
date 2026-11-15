@@ -5,7 +5,7 @@ import {
   diaLetivo,
   diaSemAulaNa,
   indiceDoDia,
-  isoDeDataBr,
+  nomeDiaSemana,
   nomeDoDia,
   proximoDiaLetivo,
   rotuloData,
@@ -50,8 +50,9 @@ describe("datas do calendário", () => {
     expect(rotuloDataLonga("2026-04-15")).toBe("quarta-feira, 15 de abril de 2026")
   })
 
-  it("reads a date written the Brazilian way", () => {
-    expect(isoDeDataBr("06/04/2026")).toBe("2026-04-06")
+  it("names the day of the week", () => {
+    expect(nomeDiaSemana("2026-04-15")).toBe("quarta-feira")
+    expect(nomeDiaSemana("2026-05-01")).toBe("sexta-feira")
   })
 
   it("tells what already happened", () => {

@@ -7,9 +7,10 @@
  * lojas que as telas de turma, de uso fixo e de encaixe, em vez de um resumo.
  */
 
-import { salas, type Sala } from "../allocation/rooms-data"
+import type { Sala } from "../allocation/rooms-data"
 import { ordemTurno, type Turma, type Turno } from "../classes/classes-data"
 import { quantidadeDaTurma } from "../classes/detail-logic"
+import { salasAtuais } from "../registry/registry-store"
 import { destinacaoDaSala, usoFixoDaSala } from "../uses/uses-store"
 
 export type CelulaMapa = {
@@ -56,7 +57,7 @@ export function linhasDoMapa({
   curso?: string
   turmas: Turma[]
 }): LinhaMapa[] {
-  return salas
+  return salasAtuais()
     .filter((s) => s.situacao === "Ativa" && (!bloco || s.bloco === bloco))
     .map((sala) => ({
       sala,

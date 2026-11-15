@@ -8,17 +8,17 @@
  * troca ou remanejamento registrado na agenda, reserva e indisponibilidade.
  */
 
-import { salas, salasPorCodigo, type Sala } from "../allocation/rooms-data"
+import type { Sala } from "../allocation/rooms-data"
 import { horariosPorTurno } from "../classes/detail-data"
 import { gradeDaTurma } from "../classes/detail-logic"
 import type { Turma, Turno } from "../classes/classes-data"
 import { aulasParaEncaixe } from "../fits/fits-logic"
 import { salasDadasAtuais } from "../fits/fits-store"
+import { salaAtual, salasAtuais } from "../registry/registry-store"
 import { destinacaoDaSala, usoFixoDaSala } from "../uses/uses-store"
 import {
   diaLetivo,
   diaSemAulaNa,
-  isoDeDataBr,
   nomeDoDia,
   rotuloDataCurta,
 } from "./calendar-logic"
@@ -94,7 +94,7 @@ export function ocupacaoDaSala(
   const celulas = horariosPorTurno[turno].map((a) => celula(a.periodo))
   const dia = nomeDoDia(data)
   const semAula = diaSemAulaNa(data)
-  const sala = salasPorCodigo.get(codigo)
+  const sala = salaAtual(codigo)
   const janela = sala?.indisponivel
 
   const aplicarReservas = () => {
@@ -120,7 +120,7 @@ export function ocupacaoDaSala(
    * dois retornos antecipados abaixo.
    */
   const aplicarIndisponibilidade = () => {
-    if (!janela || data < isoDeDataBr(janela.de) || data > isoDeDataBr(janela.ate)) return
+    if (!janela || data < janela.de || data > janela.ate) return
     for (const c of celulas) {
       c.tipo = "indisponivel"
       c.texto = "Sala indisponível"
@@ -391,7 +391,7 @@ export function salasLivresEm(
   const livres: SalaLivre[] = []
   const fora: { sala: Sala; motivo: string }[] = []
 
-  for (const sala of salas) {
+  for (const sala of salasAtuais()) {
     const celulas = ocupacaoDaSala(sala.codigo, turno, data, turmas).filter((c) =>
       faixas.includes(c.periodo),
     )

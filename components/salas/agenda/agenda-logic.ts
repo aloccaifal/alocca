@@ -7,12 +7,11 @@
  * que a pessoa lê para saber se o dia está tranquilo antes de abrir a grade.
  */
 
-import { salas, type Sala } from "../allocation/rooms-data"
+import type { Sala } from "../allocation/rooms-data"
 import type { Turma } from "../classes/classes-data"
 import type { Tom } from "../status-chip"
 import {
   diaSemAulaNa,
-  isoDeDataBr,
   rotuloDataCurta,
   rotuloFaixas,
 } from "../calendar/calendar-logic"
@@ -23,6 +22,7 @@ import {
   trocasAtuais,
 } from "../calendar/eventuality-store"
 import { reservasAtuais } from "../bookings/booking-store"
+import { salasAtuais } from "../registry/registry-store"
 
 export type EventualidadeDoDia = {
   id: string
@@ -55,14 +55,14 @@ function salaDaTurma(turma: string, turmas: Turma[]): string[] {
 
 /** Salas que a agenda desenha: as ativas, no bloco pedido. */
 export function salasDaAgenda({ bloco = "" }: { bloco?: string } = {}): Sala[] {
-  return salas.filter((s) => s.situacao === "Ativa" && (!bloco || s.bloco === bloco))
+  return salasAtuais().filter((s) => s.situacao === "Ativa" && (!bloco || s.bloco === bloco))
 }
 
 function indisponivelNaData(sala: Sala, data: string): boolean {
   if (!sala.indisponivel) return false
   return (
-    data >= isoDeDataBr(sala.indisponivel.de) &&
-    data <= isoDeDataBr(sala.indisponivel.ate)
+    data >= sala.indisponivel.de &&
+    data <= sala.indisponivel.ate
   )
 }
 
@@ -83,7 +83,7 @@ export function eventualidadesDoDia(
     })
   }
 
-  for (const sala of salas) {
+  for (const sala of salasAtuais()) {
     if (sala.situacao !== "Ativa" || !indisponivelNaData(sala, data)) continue
     out.push({
       id: `indisp-${sala.codigo}`,

@@ -25,7 +25,25 @@ export type Sala = {
   itens: Record<string, boolean>
   /** Data da última vistoria; null = nunca vistoriada. */
   vistoria: string | null
+  /** Janela em ISO `aaaa-mm-dd`, a mesma forma em que o cadastro a escreve. */
   indisponivel: { de: string; ate: string; motivo: string } | null
+  /**
+   * Nome do laboratório como o horário oficial o escreve. É o que permite ligar
+   * o texto do PDF à sala cadastrada; em sala convencional fica vazio.
+   */
+  lab: string | null
+  /** O que a última vistoria contou de cada item. Vazio enquanto ninguém mediu. */
+  medicao: Record<string, MedicaoItem>
+  /** O que quem vistoriou escreveu sobre a sala. */
+  observacoes: string
+}
+
+/** A contagem de um item na vistoria: o que estava presente e o estado de cada unidade. */
+export type MedicaoItem = {
+  total: number
+  problema: number
+  naoVerificado: number
+  observacao: string
 }
 
 export const blocos: Record<string, string> = {
@@ -60,6 +78,7 @@ type SalaNova = {
   itens?: Record<string, boolean>
   vistoria?: string | null
   indisponivel?: { de: string; ate: string; motivo: string } | null
+  lab?: string | null
 }
 
 /**
@@ -76,15 +95,39 @@ function sala(codigo: string, cadeiras: number | null, extra: SalaNova): Sala {
     tipo: extra.tipo ?? "Sala convencional",
     cadeiras,
     situacao: extra.situacao ?? "Ativa",
-    itens: extra.itens ?? {
-      Projetor: true,
-      "Ar-condicionado": true,
-      "Quadro branco": true,
-      Tomadas: true,
-    },
+    itens: extra.itens ?? DEFAULT_ITENS,
     vistoria: extra.vistoria === undefined ? "02/03/2026" : extra.vistoria,
     indisponivel: extra.indisponivel ?? null,
+    lab: extra.lab ?? null,
+    // A vistoria que originou esta sala contou as unidades que a sala tem de cada item.
+    medicao: Object.fromEntries(
+      Object.entries(extra.itens ?? DEFAULT_ITENS).map(([nome, funciona]) => [
+        nome,
+        {
+          total: QUANTIDADE_PADRAO_DO_ITEM[nome] ?? 1,
+          problema: funciona ? 0 : (QUANTIDADE_PADRAO_DO_ITEM[nome] ?? 1),
+          naoVerificado: 0,
+          observacao: "",
+        },
+      ]),
+    ),
+    observacoes: "",
   }
+}
+
+/** Unidades de cada item em uma sala padrão do campus. */
+const QUANTIDADE_PADRAO_DO_ITEM: Record<string, number> = {
+  Projetor: 1,
+  "Ar-condicionado": 2,
+  "Quadro branco": 1,
+  Tomadas: 6,
+}
+
+const DEFAULT_ITENS: Record<string, boolean> = {
+  Projetor: true,
+  "Ar-condicionado": true,
+  "Quadro branco": true,
+  Tomadas: true,
 }
 
 const comDefeito = (nome: string) => ({ [nome]: false })
@@ -104,9 +147,9 @@ export const salas: Sala[] = [
   sala("BPRI-T-01", 35, { situacao: "Desativada" }),
   sala("BPRI-T-05", 50, {}),
   sala("BINF-T-02", 40, {}),
-  sala("BINF-1-02", 40, { tipo: "Laboratório" }),
-  sala("BINF-1-03", 30, { tipo: "Laboratório" }),
-  sala("BINF-1-04", 30, { tipo: "Laboratório" }),
+  sala("BINF-1-02", 40, { tipo: "Laboratório", lab: "LAB. 1-02 (40)" }),
+  sala("BINF-1-03", 30, { tipo: "Laboratório", lab: "LAB 1-03 (30)" }),
+  sala("BINF-1-04", 30, { tipo: "Laboratório", lab: "LAB. 1-04 (30)" }),
   sala("BINF-1-05", 40, {}),
   sala("BINF-1-07", 30, {}),
   sala("BQUI-1-08", null, { vistoria: null }),
@@ -114,7 +157,7 @@ export const salas: Sala[] = [
   sala("BQUI-2-04", 36, {}),
   sala("BEDI-T-06", 36, {}),
   sala("BEDI-1-02", 40, { itens: { ...comDefeito("Projetor"), "Ar-condicionado": true, "Quadro branco": true, Tomadas: true } }),
-  sala("BELE-1-02", 40, { indisponivel: { de: "06/04/2026", ate: "17/04/2026", motivo: "Pintura" } }),
+  sala("BELE-1-02", 40, { indisponivel: { de: "2026-04-06", ate: "2026-04-17", motivo: "Pintura" } }),
   sala("BELE-T-04", 40, {}),
 ]
 

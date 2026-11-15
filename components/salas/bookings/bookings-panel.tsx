@@ -36,7 +36,7 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "cn";
 
-import { salas } from "../allocation/rooms-data";
+import { useSalas } from "../registry/registry-store";
 import { horariosPorTurno } from "../classes/detail-data";
 import { turnos, type Turma, type Turno } from "../classes/classes-data";
 import { useTurmas } from "../classes/store";
@@ -70,7 +70,6 @@ import {
 import { faixaPaginacao, paginaDe } from "../pagination-logic";
 
 const tamanhosPagina = [10, 25, 50];
-const salasAtivas = salas.filter((s) => s.situacao === "Ativa");
 
 /** O formulário aberto: uma reserva nova, ou a que se está a alterar. */
 type Formulario = { modo: "nova" } | { modo: "editar"; reserva: Reserva };
@@ -138,6 +137,8 @@ function BookingForm({
   turmas: Turma[];
   onFechar: () => void;
 }) {
+  /* A sala desativada no cadastro sai da lista enquanto a tela está aberta. */
+  const salasAtivas = useSalas().filter((s) => s.situacao === "Ativa");
   const [sala, setSala] = useState(
     reserva?.sala ?? prefill?.sala ?? "BPRI-1-11",
   );

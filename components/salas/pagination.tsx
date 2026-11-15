@@ -50,9 +50,10 @@ export function Pagination({
   const naUltima = paginaAtual >= totalPaginas
 
   return (
-    <div className="flex flex-wrap items-center justify-end gap-x-2.5 gap-y-2 border-t px-4 py-2.5">
-      {children ? <div className="mr-auto flex items-center gap-2.5">{children}</div> : null}
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 border-t px-4 py-2.5">
+      <div className="flex items-center gap-2.5">{children}</div>
 
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
       <span className="text-[13px] text-muted-foreground">Linhas por página</span>
       <Select
         value={String(porPagina)}
@@ -60,7 +61,7 @@ export function Pagination({
       >
         <SelectTrigger
           size="sm"
-          className="h-8 w-[61px] gap-1 rounded-lg bg-background px-2.5"
+          className="h-8 w-[61px] gap-1 rounded-lg bg-card px-2.5"
           aria-label="Linhas por página"
         >
           <SelectValue />
@@ -118,6 +119,7 @@ export function Pagination({
       <span className="text-[13px] text-muted-foreground">
         Página {paginaAtual} de {totalPaginas}
       </span>
+      </div>
     </div>
   )
 }
@@ -142,7 +144,7 @@ function PageButton({
       disabled={desabilitada}
       aria-label={rotulo}
       onClick={() => onClick(para)}
-      className="bg-background"
+      className="bg-card"
     >
       {children}
     </Button>

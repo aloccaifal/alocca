@@ -16,10 +16,10 @@ export function Notice({
   children: ReactNode
 }) {
   const tons = {
-    critico: "border-destructive-border bg-destructive-bg text-destructive",
-    atencao: "border-warning-border bg-warning-bg text-warning",
-    info: "border-info-border bg-info-bg text-info",
-    ok: "border-success-border bg-success-bg text-success",
+    critico: "border-destructive-border bg-card text-destructive",
+    atencao: "border-warning-border bg-warning-bg text-[#6B4100]",
+    info: "border-info-border bg-info-bg text-[#18497F]",
+    ok: "border-success-border bg-success-bg text-[#14512F]",
   }
   const Icone =
     tom === "ok"
@@ -36,9 +36,9 @@ export function Notice({
         tons[tom],
       )}
     >
-      <Icone className="mt-0.5 size-[18px] shrink-0" aria-hidden />
+      <Icone className="mt-[3px] size-4 shrink-0" aria-hidden />
       <div className="grid gap-0.5">
-        {titulo ? <b className="font-semibold">{titulo}</b> : null}
+        {titulo ? <b className="font-medium">{titulo}</b> : null}
         <span>{children}</span>
       </div>
     </div>
