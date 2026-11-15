@@ -91,6 +91,7 @@ const colunas: {
           {t.codigo}
         </Link>
         {t.ingresso ? <StatusChip tom="info">ingresso</StatusChip> : null}
+        {t.manual ? <StatusChip tom="neutro">incluída manualmente</StatusChip> : null}
       </>
     ),
   },

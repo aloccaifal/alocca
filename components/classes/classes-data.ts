@@ -64,6 +64,10 @@ export type Turma = {
   qtdDisciplina?: Record<string, number>
 
   docentes?: Record<string, string>
+
+  manual?: boolean
+
+  vagas?: number
 }
 
 export const turmas: Turma[] = [

@@ -7,6 +7,7 @@ import {
   definirEstimativa,
   excluirAula,
   excluirDisciplina,
+  incluirTurma,
   resetarTurmas,
   salvarAula,
   turmaPorId,
@@ -165,5 +166,84 @@ describe("excluirDisciplina", () => {
     const grade = gradeDaTurma(turmaPorId("912c-manha")!)
     expect(grade.filter((a) => a.disciplina === "Biologia")).toHaveLength(0)
     expect(avisoAtual()).toContain("Biologia")
+  })
+})
+
+describe("incluirTurma", () => {
+  beforeEach(resetarTurmas)
+
+  it("adds the class at the end and says what comes next", () => {
+    const r = incluirTurma({
+      codigo: "914C",
+      curso: "Desenvolvimento de Sistemas",
+      turno: "Manhã",
+      alunos: 38,
+      ingresso: true,
+      vagas: 40,
+    })
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    const nova = turmaPorId(r.id)!
+    expect(nova.codigo).toBe("914C")
+    expect(nova.alunos).toBe(38)
+    expect(nova.vagas).toBe(40)
+    expect(nova.manual).toBe(true)
+    expect(avisoAtual()).toBe("Turma 914C incluída. Agora inclua as aulas dela.")
+  })
+
+  it("refuses a code the semester already has, whatever the case", () => {
+    const r = incluirTurma({
+      codigo: "912c",
+      curso: "Desenvolvimento de Sistemas",
+      turno: "Manhã",
+      ingresso: false,
+    })
+    expect(r).toEqual({
+      ok: false,
+      motivo:
+        "Já existe a turma 912C (Desenvolvimento de Sistemas, Manhã) neste semestre. O nome não pode se repetir (RN07).",
+    })
+  })
+
+  it("refuses an estimate that is not above zero", () => {
+    const r = incluirTurma({
+      codigo: "915C",
+      curso: "Química",
+      turno: "Tarde",
+      alunos: 0,
+      ingresso: false,
+    })
+    expect(r).toEqual({
+      ok: false,
+      motivo: "A estimativa de alunos deve ser um número maior que zero.",
+    })
+  })
+
+  it("asks for the vacancies of an entering class", () => {
+    const r = incluirTurma({
+      codigo: "916C",
+      curso: "Química",
+      turno: "Tarde",
+      ingresso: true,
+    })
+    expect(r).toEqual({
+      ok: false,
+      motivo: "Informe as vagas ofertadas da turma de ingresso.",
+    })
+  })
+
+  it("leaves a class without estimate out of the vacancies and into the pendências", () => {
+    const r = incluirTurma({
+      codigo: "917C",
+      curso: "Química",
+      turno: "Noite",
+      ingresso: false,
+    })
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    const nova = turmaPorId(r.id)!
+    expect(nova.alunos).toBeUndefined()
+    expect(nova.vagas).toBeUndefined()
+    expect(nova.sala).toBeUndefined()
   })
 })
