@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import { use } from "react"
+import { Suspense } from "react"
 
 import { InfoNote } from "@/components/shared/info-note"
 import { RegistryPanel } from "@/components/registry/registry-panel"
@@ -14,8 +14,6 @@ export default function RegistryPage({
 }: {
   searchParams: Promise<{ aba?: string }>
 }) {
-  const { aba } = use(searchParams)
-
   return (
     <div className="flex flex-1 flex-col gap-5 px-7 py-6">
       <div className="flex flex-wrap items-start justify-between gap-5">
@@ -30,7 +28,15 @@ export default function RegistryPage({
         </div>
       </div>
 
-      <RegistryPanel abaInicial={aba} />
+      {/*
+       * O searchParams só chega na requisição. Até lá, o painel na aba padrão
+       * segura o lugar, igual à tela aberta sem ?aba, para não piscar.
+       */}
+      <Suspense fallback={<RegistryPanel />}>
+        {searchParams.then(({ aba }) => (
+          <RegistryPanel abaInicial={aba} />
+        ))}
+      </Suspense>
     </div>
   )
 }

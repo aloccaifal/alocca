@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { Suspense } from "react"
 
 import { InfoNote } from "@/components/shared/info-note"
 import { SchedulePanel } from "@/components/agenda/agenda-panel"
@@ -11,16 +12,11 @@ export const metadata: Metadata = {
   title: "Agenda acadêmica",
 }
 
-export default async function AcademicCalendarPage({
+export default function AcademicCalendarPage({
   searchParams,
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>
 }) {
-  const { data, turno } = await searchParams
-  const turnoValido = turnos.find((t) => t === turno) as Turno | undefined
-
-  const dataValida = typeof data === "string" && isDataIso(data) ? data : undefined
-
   return (
     <div className="flex flex-1 flex-col gap-5 px-7 py-6">
       <div className="flex flex-wrap items-start justify-between gap-5">
@@ -35,10 +31,25 @@ export default async function AcademicCalendarPage({
         </div>
       </div>
 
-      <SchedulePanel
-        dataInicial={dataValida}
-        turnoInicial={turnoValido}
-      />
+      {/*
+       * O searchParams só chega na requisição. Até lá, a agenda no dia e turno
+       * padrão segura o lugar, igual à tela aberta sem filtro, para não piscar.
+       */}
+      <Suspense fallback={<SchedulePanel />}>
+        {searchParams.then(({ data, turno }) => {
+          const turnoValido = turnos.find((t) => t === turno) as Turno | undefined
+
+          const dataValida =
+            typeof data === "string" && isDataIso(data) ? data : undefined
+
+          return (
+            <SchedulePanel
+              dataInicial={dataValida}
+              turnoInicial={turnoValido}
+            />
+          )
+        })}
+      </Suspense>
     </div>
   )
 }
