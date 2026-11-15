@@ -13,7 +13,13 @@ import {
   gradeDaTurma,
   quantidadeDaDisciplina,
 } from "./detail-logic"
-import { turmas as turmasDoFixture, type AulaManual, type Turma, type Turno } from "./classes-data"
+import {
+  turmas as turmasDoFixture,
+  type AulaManual,
+  type Turma,
+  type Turno,
+} from "./classes-data"
+import { registrarMudancaMapa } from "../allocation/versoes-store"
 import type { Dia } from "./detail-data"
 
 type Estado = {
@@ -91,6 +97,11 @@ export function definirSala(turmaId: string, sala: string, aPartirDe: string): b
   }
 
   const antes = atual.sala
+  registrarMudancaMapa({
+    onde: `${atual.codigo} · ${atual.turno}`,
+    antes: antes ?? "sem turma",
+    depois: sala,
+  })
   substituirTurma(
     turmaId,
     nova,
