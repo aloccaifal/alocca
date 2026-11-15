@@ -8,7 +8,7 @@ const { router, signIn } = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({ useRouter: () => router }))
 vi.mock("@/lib/auth-cliente", () => ({ authCliente: { signIn } }))
 
-import { LoginForm, mensagemDeEntrada } from "./login-form"
+import { destinoDepoisDeEntrar, LoginForm, mensagemDeEntrada } from "./login-form"
 
 const ENTROU = { data: { user: { id: "1" } }, error: null }
 const RECUSOU = (status: number, message?: string) => ({ data: null, error: { status, message } })
@@ -123,6 +123,14 @@ describe("LoginForm: entrada pelo Better Auth", () => {
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"))
   })
 
+  it("não segue barra invertida, que o navegador leria como outro site (%5C no endereço)", async () => {
+    window.history.replaceState(null, "", "/login?de=%2F%5Cexemplo.com")
+    render(<LoginForm />)
+    preencherEEntrar("paulo.lima", "senha-do-paulo")
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"))
+  })
+
   it("mostra o erro, não sai da tela e deixa tentar de novo", async () => {
     signIn.username.mockResolvedValue(RECUSOU(401, "Invalid username or password"))
     render(<LoginForm />)
@@ -132,6 +140,31 @@ describe("LoginForm: entrada pelo Better Auth", () => {
     expect(router.replace).not.toHaveBeenCalled()
     // O alerta pode aparecer um instante antes de a transição terminar.
     await waitFor(() => expect((screen.getByRole("button", { name: "Entrar" }) as HTMLButtonElement).disabled).toBe(false))
+  })
+})
+
+describe("LoginForm: falhas de rede", () => {
+  it("sem conexão, mostra o aviso e deixa tentar de novo", async () => {
+    signIn.username.mockRejectedValue(new TypeError("Failed to fetch"))
+    render(<LoginForm />)
+    preencherEEntrar("paulo.lima", "senha-do-paulo")
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(/falar com o servidor/)
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+})
+
+describe("destinoDepoisDeEntrar", () => {
+  const ORIGEM = "http://localhost:3000"
+
+  it("aceita página do sistema, com busca e âncora", () => {
+    expect(destinoDepoisDeEntrar("/alocacao/turmas?aba=2#lista", ORIGEM)).toBe("/alocacao/turmas?aba=2#lista")
+  })
+
+  it("recusa endereços que o navegador leria como outro site", () => {
+    for (const de of ["//exemplo.com", "/\\exemplo.com", "/\texemplo.com", "/\t/exemplo.com", "https://exemplo.com", "exemplo.com", "", null]) {
+      expect(destinoDepoisDeEntrar(de, ORIGEM), JSON.stringify(de)).toBe("/")
+    }
   })
 })
 

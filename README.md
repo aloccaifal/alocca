@@ -69,7 +69,9 @@ O banco de desenvolvimento roda no Docker, com a mesma imagem da implantação (
    pnpm db:administrador --nome "Nome Completo" --login nome.sobrenome --email nome.sobrenome@ifal.edu.br
    ```
 
-   A senha é gerada e aparece uma vez só. Entre com ela e troque-a no Perfil (menu da conta, no canto de cima). Os próximos usuários são incluídos pela Administração.
+   A senha é gerada e aparece uma vez só. Entre com ela e troque-a no Perfil (menu da conta, no canto de cima).
+
+   Por enquanto, só o administrador inicial entra. A tela Administração > Usuários ainda usa dados de exemplo e não grava no banco; ela é ligada na fase 7 do plano do banco, pelo `incluirUsuario` de `@aloca/banco/autenticacao`. Em desenvolvimento, cada pessoa da equipe cria o próprio administrador no seu banco local.
 
 O banco fica em `localhost:5432` (banco, usuário e senha `aloca`), já com as tabelas, as regras, os três turnos e a configuração. Para ver as tabelas e os dados no navegador:
 

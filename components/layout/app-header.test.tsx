@@ -16,7 +16,10 @@ import { AppHeader, type UsuarioDoCabecalho } from "./app-header"
 
 const PAULO: UsuarioDoCabecalho = { nome: "Paulo Henrique Lima", iniciais: "PL", papel: "Administrador" }
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.clearAllMocks()
+})
 
 /** SidebarTrigger usa useSidebar; sem provider, o header nem renderiza. */
 const renderHeader = (ui: ReactNode) => render(<SidebarProvider>{ui}</SidebarProvider>)
@@ -97,5 +100,19 @@ describe("AppHeader", () => {
 
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login"))
     expect(signOut).toHaveBeenCalledOnce()
+  })
+
+  it("stays on the page and warns when signing out fails", async () => {
+    signOut.mockResolvedValueOnce({ data: null, error: { status: 500 } } as never)
+    path.value = "/"
+    renderHeader(<AppHeader usuario={PAULO} />)
+    const gatilho = screen.getByRole("button", { name: "Menu da conta de Paulo Henrique Lima" })
+    fireEvent.pointerDown(gatilho, { button: 0, ctrlKey: false })
+    fireEvent.click(gatilho)
+
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Sair" }))
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Não foi possível sair. Tente de novo.")
+    expect(router.replace).not.toHaveBeenCalled()
   })
 })

@@ -8,16 +8,29 @@ import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { authCliente } from "@/lib/auth-cliente"
 
-/** O mínimo do Better Auth (TAMANHO_MINIMO_DA_SENHA, em @aloca/banco/autenticacao). */
+/**
+ * Os limites do Better Auth (TAMANHO_MINIMO_DA_SENHA e TAMANHO_MAXIMO_DA_SENHA,
+ * em @aloca/banco/autenticacao, que só roda no servidor).
+ */
 const MINIMO = 8
+const MAXIMO = 128
 
 type Aviso = { tipo: "erro" | "ok"; texto: string }
 
 /** Confere a senha nova antes de enviar. Devolve a mensagem do problema, ou null. */
 export function problemaNaSenhaNova(nova: string, confirmacao: string) {
-  if (nova.length < MINIMO) return `A senha nova precisa ter pelo menos ${MINIMO} caracteres.`
+  if (nova.length < MINIMO || nova.length > MAXIMO) return `A senha nova precisa ter de ${MINIMO} a ${MAXIMO} caracteres.`
   if (nova !== confirmacao) return "A confirmação não é igual à senha nova."
   return null
+}
+
+/** Mensagem do erro que o Better Auth devolve, pelo código, e não pelo status (400 serve a vários). */
+export function mensagemDaTroca(erro: { code?: string }) {
+  if (erro.code === "INVALID_PASSWORD") return "A senha atual não confere."
+  if (erro.code === "PASSWORD_TOO_SHORT" || erro.code === "PASSWORD_TOO_LONG") {
+    return `A senha nova precisa ter de ${MINIMO} a ${MAXIMO} caracteres.`
+  }
+  return "Não foi possível trocar a senha agora. Tente de novo."
 }
 
 /** Troca a própria senha pelo Better Auth. As outras sessões do usuário são encerradas. */
@@ -39,16 +52,19 @@ export function TrocarSenhaForm() {
     setAviso(null)
 
     startTransition(async () => {
-      const { error } = await authCliente.changePassword({
-        currentPassword: atual,
-        newPassword: nova,
-        revokeOtherSessions: true,
-      })
-      if (error) {
-        setAviso({
-          tipo: "erro",
-          texto: error.status === 400 ? "A senha atual não confere." : "Não foi possível trocar a senha agora. Tente de novo.",
+      try {
+        const { error } = await authCliente.changePassword({
+          currentPassword: atual,
+          newPassword: nova,
+          revokeOtherSessions: true,
         })
+        if (error) {
+          setAviso({ tipo: "erro", texto: mensagemDaTroca(error) })
+          return
+        }
+      } catch {
+        // Sem rede, o pedido falha em vez de devolver { error }.
+        setAviso({ tipo: "erro", texto: "Não foi possível falar com o servidor. Confira a conexão e tente de novo." })
         return
       }
       formulario.reset()
@@ -64,7 +80,7 @@ export function TrocarSenhaForm() {
       </Field>
       <Field className="gap-1.5">
         <FieldLabel htmlFor="senhaNova">Senha nova</FieldLabel>
-        <Input id="senhaNova" name="senhaNova" type="password" autoComplete="new-password" minLength={MINIMO} required />
+        <Input id="senhaNova" name="senhaNova" type="password" autoComplete="new-password" minLength={MINIMO} maxLength={MAXIMO} required />
       </Field>
       <Field className="gap-1.5">
         <FieldLabel htmlFor="confirmacao">Confirme a senha nova</FieldLabel>

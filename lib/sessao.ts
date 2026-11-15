@@ -31,7 +31,9 @@ export function iniciais(nome: string) {
  */
 export const usuarioAtual = cache(async (): Promise<UsuarioDaSessao> => {
   const sessao = await autenticacao().api.getSession({ headers: await headers() })
-  if (!sessao) redirect("/login")
+  // A sessão de usuário desativado não vale, mesmo que tenha sido criada no instante
+  // em que ele era desativado (RN46). O `ativo` vem do banco a cada requisição.
+  if (!sessao || !sessao.user.ativo) redirect("/login")
 
   const id = Number(sessao.user.id)
   return {

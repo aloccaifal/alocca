@@ -61,7 +61,7 @@ describe("incluirUsuario", () => {
     const { usuario: paulo } = await incluirPrimeiroAdministrador(banco.db, PAULO)
 
     await expect(incluirUsuario(banco.db, paulo.id, { ...ANA, login: "ana souza" })).rejects.toThrow(/O login tem de 3 a 30/)
-    await expect(incluirUsuario(banco.db, paulo.id, { ...ANA, senha: "curta" })).rejects.toThrow(/pelo menos 8/)
+    await expect(incluirUsuario(banco.db, paulo.id, { ...ANA, senha: "curta" })).rejects.toThrow(/de 8 a 128/)
     await expect(incluirUsuario(banco.db, paulo.id, { ...ANA, email: "ana.souza" })).rejects.toThrow(/e-mail válido/)
   })
 

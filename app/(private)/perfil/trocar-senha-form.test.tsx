@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 const { changePassword } = vi.hoisted(() => ({ changePassword: vi.fn() }))
 vi.mock("@/lib/auth-cliente", () => ({ authCliente: { changePassword } }))
 
-import { problemaNaSenhaNova, TrocarSenhaForm } from "./trocar-senha-form"
+import { mensagemDaTroca, problemaNaSenhaNova, TrocarSenhaForm } from "./trocar-senha-form"
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -35,7 +35,7 @@ describe("TrocarSenhaForm", () => {
   it("não envia senha curta nem confirmação diferente", () => {
     render(<TrocarSenhaForm />)
     trocar("senha-gerada", "curta")
-    expect(screen.getByRole("alert").textContent).toMatch(/pelo menos 8/)
+    expect(screen.getByRole("alert").textContent).toMatch(/de 8 a 128/)
 
     trocar("senha-gerada", "senha-escolhida", "outra-coisa")
     expect(screen.getByRole("alert").textContent).toBe("A confirmação não é igual à senha nova.")
@@ -43,16 +43,34 @@ describe("TrocarSenhaForm", () => {
   })
 
   it("avisa quando a senha atual não confere", async () => {
-    changePassword.mockResolvedValue({ data: null, error: { status: 400, message: "Invalid password" } })
+    changePassword.mockResolvedValue({ data: null, error: { status: 400, code: "INVALID_PASSWORD", message: "Invalid password" } })
     render(<TrocarSenhaForm />)
     trocar("errada-errada", "senha-escolhida")
 
     await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("A senha atual não confere."))
   })
+
+  it("sem conexão, mostra o aviso em vez de quebrar a tela", async () => {
+    changePassword.mockRejectedValue(new TypeError("Failed to fetch"))
+    render(<TrocarSenhaForm />)
+    trocar("senha-gerada", "senha-escolhida")
+
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/falar com o servidor/))
+  })
 })
 
 describe("problemaNaSenhaNova", () => {
-  it("aceita a senha com 8 caracteres e confirmação igual", () => {
+  it("aceita de 8 a 128 caracteres, com confirmação igual", () => {
     expect(problemaNaSenhaNova("12345678", "12345678")).toBeNull()
+    expect(problemaNaSenhaNova("x".repeat(128), "x".repeat(128))).toBeNull()
+    expect(problemaNaSenhaNova("x".repeat(129), "x".repeat(129))).toMatch(/de 8 a 128/)
+  })
+})
+
+describe("mensagemDaTroca", () => {
+  it("distingue a senha atual errada da senha nova fora do tamanho, que vêm com o mesmo status 400", () => {
+    expect(mensagemDaTroca({ code: "INVALID_PASSWORD" })).toBe("A senha atual não confere.")
+    expect(mensagemDaTroca({ code: "PASSWORD_TOO_LONG" })).toMatch(/de 8 a 128/)
+    expect(mensagemDaTroca({ code: "OUTRO" })).toMatch(/Tente de novo/)
   })
 })

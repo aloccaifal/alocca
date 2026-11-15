@@ -65,6 +65,31 @@ describe("entrada", () => {
     expect(Number(sessao?.user.id)).toBe(administradorId)
   })
 
+  it("entra pelo e-mail cadastrado com maiúsculas", async () => {
+    const ana = await incluirUsuario(banco.db, administradorId, {
+      nome: "Ana Ribeiro",
+      login: "ana.ribeiro",
+      email: "  Ana.Ribeiro@IFAL.edu.br ",
+      senha: "senha-da-ana",
+    })
+    expect(ana.email).toBe("ana.ribeiro@ifal.edu.br")
+
+    const resposta = await auth.api.signInEmail({ body: { email: "ANA.RIBEIRO@ifal.edu.br", password: "senha-da-ana" } })
+    expect(Number(resposta.user.id)).toBe(ana.id)
+  })
+
+  it("recusa no cadastro a senha que o Better Auth não aceitaria na entrada (mais de 128)", async () => {
+    await expect(
+      incluirUsuario(banco.db, administradorId, {
+        nome: "Senha Longa",
+        login: "senha.longa",
+        email: "senha.longa@ifal.edu.br",
+        senha: "x".repeat(129),
+      }),
+    ).rejects.toThrow(/de 8 a 128/)
+    await expect(redefinirSenha(banco.db, administradorId, administradorId, "x".repeat(129))).rejects.toThrow(/de 8 a 128/)
+  })
+
   it("entra pelo e-mail", async () => {
     const resposta = await auth.api.signInEmail({ body: { email: "paulo.lima@ifal.edu.br", password: "senha-do-paulo" } })
     expect(resposta.user.email).toBe("paulo.lima@ifal.edu.br")

@@ -47,9 +47,24 @@ export function AppHeader({ usuario }: { usuario: UsuarioDoCabecalho | null }) {
   const crumbs = crumbsFor(usePathname())
   const router = useRouter()
   const [semestreAtual, setSemestreAtual] = useState(semestre.atual)
+  const [erroAoSair, setErroAoSair] = useState(false)
 
+  /**
+   * Só vai para o login se a sessão foi mesmo encerrada. Senão, a pessoa veria o
+   * login com a sessão ainda aberta, o que é perigoso num computador compartilhado.
+   */
   async function sair() {
-    await authCliente.signOut()
+    setErroAoSair(false)
+    try {
+      const { error } = await authCliente.signOut()
+      if (error) {
+        setErroAoSair(true)
+        return
+      }
+    } catch {
+      setErroAoSair(true)
+      return
+    }
     router.replace("/login")
     router.refresh()
   }
@@ -111,6 +126,12 @@ export function AppHeader({ usuario }: { usuario: UsuarioDoCabecalho | null }) {
             ))}
           </SelectContent>
         </Select>
+
+        {erroAoSair ? (
+          <p role="alert" className="text-xs text-destructive">
+            Não foi possível sair. Tente de novo.
+          </p>
+        ) : null}
 
         {usuario ? (
           <DropdownMenu>

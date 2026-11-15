@@ -18,6 +18,7 @@ import { type BancoDoApp, banco, criarBanco } from "../../src/cliente"
 import { usosDaSala } from "../../src/consultas"
 import { reserva, reservaFaixa, semestre, usoFixo } from "../../src/schema"
 import { comAutor, ConflitoDeUso, conferirConflito, travarSalas } from "../../src/transacao"
+import { desativarUsuario, incluirUsuario, UsuarioRecusado } from "../../src/usuarios"
 import type { Transacao } from "../../src/tipos"
 import { DADOS_DE_EXEMPLO } from "../regras/exemplo"
 
@@ -163,6 +164,36 @@ describe.skipIf(!disponivel)("no PostgreSQL do Docker", () => {
       .filter((u) => u.faixaHorarioId === 1)
       .map((u) => u.tipo)
     expect(tipos.sort()).toEqual(["reserva", "uso_fixo"])
+  })
+
+  it("dois administradores que desativam um ao outro ao mesmo tempo: só um consegue", async () => {
+    // Papel com permissão de alterar a Administração, dado ao usuário 1 e a um segundo usuário.
+    const segundo = await comAutor(db, 1, async (tx) => {
+      const { rows } = await tx.execute<{ id: number }>(
+        sql`insert into papel (nome) values ('Administrador') returning id`,
+      )
+      await tx.execute(sql`insert into permissao (papel_id, area, nivel) values (${rows[0].id}, 'administracao', 'consultar_e_alterar')`)
+      await tx.execute(sql`insert into usuario_papel (usuario_id, papel_id) values (1, ${rows[0].id})`)
+      return rows[0].id
+    })
+    const ana = await incluirUsuario(db, 1, {
+      nome: "Ana Souza",
+      login: "ana.souza",
+      email: "ana.souza@ifal.edu.br",
+      senha: "senha-da-ana",
+      papelIds: [segundo],
+    })
+
+    const resultados = await Promise.allSettled([desativarUsuario(db, 1, ana.id), desativarUsuario(db, ana.id, 1)])
+
+    expect(resultados.filter((r) => r.status === "fulfilled")).toHaveLength(1)
+    const recusada = resultados.find((r) => r.status === "rejected") as PromiseRejectedResult
+    expect(recusada.reason).toBeInstanceOf(UsuarioRecusado)
+    const { rows } = await db.pool.query<{ ativos: number }>(
+      "select count(*)::int as ativos from usuario where id in (1, $1) and ativo",
+      [ana.id],
+    )
+    expect(rows[0].ativos).toBe(1)
   })
 
   it("o cliente lê date como texto, timestamptz como Date, e usa o fuso do campus", async () => {

@@ -10,7 +10,7 @@
 import { hashPassword } from "better-auth/crypto"
 import { and, count, eq, inArray, ne, sql } from "drizzle-orm"
 
-import { REGRAS_DO_LOGIN, TAMANHO_MINIMO_DA_SENHA } from "./autenticacao"
+import { REGRAS_DO_LOGIN, TAMANHO_MAXIMO_DA_SENHA, TAMANHO_MINIMO_DA_SENHA } from "./autenticacao"
 import { type AreaSistema, areaSistema, conta, type NivelPermissao, papel, permissao, sessao, usuario, usuarioPapel } from "./schema"
 import { comAutor } from "./transacao"
 import type { Executor, Transacao } from "./tipos"
@@ -56,9 +56,19 @@ function conferirDados(dados: DadosDoUsuario) {
 }
 
 function conferirSenha(senha: string) {
-  if (senha.length < TAMANHO_MINIMO_DA_SENHA) {
-    throw new UsuarioRecusado(`A senha precisa ter pelo menos ${TAMANHO_MINIMO_DA_SENHA} caracteres.`)
+  if (senha.length < TAMANHO_MINIMO_DA_SENHA || senha.length > TAMANHO_MAXIMO_DA_SENHA) {
+    throw new UsuarioRecusado(
+      `A senha precisa ter de ${TAMANHO_MINIMO_DA_SENHA} a ${TAMANHO_MAXIMO_DA_SENHA} caracteres.`,
+    )
   }
+}
+
+/**
+ * O e-mail como o Better Auth procura na entrada: sem espaços nas pontas e em
+ * minúsculas. Gravado de outro jeito, a entrada pelo e-mail não acha a conta.
+ */
+export function normalizarEmail(email: string) {
+  return email.trim().toLowerCase()
 }
 
 /** Grava o usuário, a credencial e os papéis, dentro de uma transação que já tem o autor. */
@@ -67,7 +77,7 @@ async function gravarUsuario(tx: Transacao, dados: DadosDoUsuario, hash: string,
     nome: dados.nome.trim(),
     login: normalizarLogin(dados.login),
     loginExibicao: dados.login.trim(),
-    email: dados.email.trim(),
+    email: normalizarEmail(dados.email),
     ramal: dados.ramal?.trim() || null,
   }
   const [novo] =
@@ -136,6 +146,11 @@ export async function incluirPrimeiroAdministrador(db: Executor, dados: Omit<Dad
  */
 export async function desativarUsuario(db: Executor, autorId: number, usuarioId: number) {
   return comAutor(db, autorId, async (tx) => {
+    // Uma desativação por vez no sistema todo, até o fim da transação. Sem isso, dois
+    // administradores que desativam um ao outro ao mesmo tempo contariam o outro como
+    // ativo, e o sistema ficaria sem administrador.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('aloca:desativar_usuario'))`)
+
     const [alterado] = await tx.update(usuario).set({ ativo: false }).where(eq(usuario.id, usuarioId)).returning()
     if (!alterado) throw new UsuarioRecusado("Usuário não encontrado.")
 

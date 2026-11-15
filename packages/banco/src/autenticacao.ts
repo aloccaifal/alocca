@@ -38,6 +38,12 @@ export const REGRAS_DO_LOGIN = {
 /** Tamanho mínimo da senha, o padrão do Better Auth. */
 export const TAMANHO_MINIMO_DA_SENHA = 8
 
+/**
+ * Tamanho máximo da senha, o padrão do Better Auth. Senha maior é recusada na
+ * entrada; por isso o serviço de usuários também a recusa ao gravar.
+ */
+export const TAMANHO_MAXIMO_DA_SENHA = 128
+
 export interface OpcoesDaAutenticacao {
   /** Segredo que assina os cookies (`BETTER_AUTH_SECRET`). */
   segredo: string
@@ -58,6 +64,7 @@ export function criarAutenticacao(db: Executor, opcoes: OpcoesDaAutenticacao) {
       enabled: true,
       disableSignUp: true,
       minPasswordLength: TAMANHO_MINIMO_DA_SENHA,
+      maxPasswordLength: TAMANHO_MAXIMO_DA_SENHA,
     },
     advanced: {
       // id numérico gerado pelo banco. validateSchema: false porque o modelo não tem

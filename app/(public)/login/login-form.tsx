@@ -31,11 +31,22 @@ export function mensagemDeEntrada(erro: ErroDeEntrada) {
   return "Não foi possível entrar agora. Tente de novo em instantes."
 }
 
-/** Para onde ir depois de entrar: a página pedida antes do login, se for do próprio sistema. */
-function destinoDepoisDeEntrar() {
-  const de = new URLSearchParams(window.location.search).get("de")
-  return de?.startsWith("/") && !de.startsWith("//") ? de : "/"
+/**
+ * Para onde ir depois de entrar: a página pedida antes do login, só se for do
+ * próprio sistema. O destino é interpretado como URL contra a origem atual,
+ * porque o navegador lê `/\exemplo.com` e `/<tab>/exemplo.com` como outro site.
+ */
+export function destinoDepoisDeEntrar(de: string | null, origem: string) {
+  if (!de?.startsWith("/") || /[\\\u0000-\u001f\u007f]/.test(de)) return "/"
+  try {
+    const url = new URL(de, origem)
+    return url.origin === origem ? url.pathname + url.search + url.hash : "/"
+  } catch {
+    return "/"
+  }
 }
+
+const SEM_CONEXAO = "Não foi possível falar com o servidor. Confira a conexão e tente de novo."
 
 export function LoginForm() {
   const router = useRouter()
@@ -51,15 +62,22 @@ export function LoginForm() {
     setErro(null)
 
     startTransition(async () => {
-      // Com @, entra pelo e-mail; sem, pelo login.
-      const { error } = usuario.includes("@")
-        ? await authCliente.signIn.email({ email: usuario, password: senha })
-        : await authCliente.signIn.username({ username: usuario, password: senha })
-      if (error) {
-        setErro(mensagemDeEntrada(error))
+      try {
+        // Com @, entra pelo e-mail; sem, pelo login.
+        const { error } = usuario.includes("@")
+          ? await authCliente.signIn.email({ email: usuario, password: senha })
+          : await authCliente.signIn.username({ username: usuario, password: senha })
+        if (error) {
+          setErro(mensagemDeEntrada(error))
+          return
+        }
+      } catch {
+        // Sem rede, o pedido falha em vez de devolver { error }.
+        setErro(SEM_CONEXAO)
         return
       }
-      router.replace(destinoDepoisDeEntrar())
+      const de = new URLSearchParams(window.location.search).get("de")
+      router.replace(destinoDepoisDeEntrar(de, window.location.origin))
       router.refresh()
     })
   }
