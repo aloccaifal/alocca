@@ -35,12 +35,18 @@ export function mensagemDeEntrada(erro: ErroDeEntrada) {
  * Para onde ir depois de entrar: a página pedida antes do login, só se for do
  * próprio sistema. O destino é interpretado como URL contra a origem atual,
  * porque o navegador lê `/\exemplo.com` e `/<tab>/exemplo.com` como outro site.
+ *
+ * O caminho que sai da normalização é conferido de novo: `/.//exemplo.com`
+ * vira `//exemplo.com`, que o roteador também lê como outro site.
  */
 export function destinoDepoisDeEntrar(de: string | null, origem: string) {
   if (!de?.startsWith("/") || /[\\\u0000-\u001f\u007f]/.test(de)) return "/"
   try {
     const url = new URL(de, origem)
-    return url.origin === origem ? url.pathname + url.search + url.hash : "/"
+    const caminho = url.pathname + url.search + url.hash
+    const doSistema =
+      url.origin === origem && !caminho.startsWith("//") && new URL(caminho, origem).origin === origem
+    return doSistema ? caminho : "/"
   } catch {
     return "/"
   }

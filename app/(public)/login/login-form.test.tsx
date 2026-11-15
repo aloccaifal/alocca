@@ -131,6 +131,14 @@ describe("LoginForm: entrada pelo Better Auth", () => {
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"))
   })
 
+  it("não segue ponto que a normalização transforma em outro site (/.//exemplo.com)", async () => {
+    window.history.replaceState(null, "", "/login?de=%2F.%2F%2Fexemplo.com")
+    render(<LoginForm />)
+    preencherEEntrar("paulo.lima", "senha-do-paulo")
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"))
+  })
+
   it("mostra o erro, não sai da tela e deixa tentar de novo", async () => {
     signIn.username.mockResolvedValue(RECUSOU(401, "Invalid username or password"))
     render(<LoginForm />)
@@ -165,6 +173,17 @@ describe("destinoDepoisDeEntrar", () => {
     for (const de of ["//exemplo.com", "/\\exemplo.com", "/\texemplo.com", "/\t/exemplo.com", "https://exemplo.com", "exemplo.com", "", null]) {
       expect(destinoDepoisDeEntrar(de, ORIGEM), JSON.stringify(de)).toBe("/")
     }
+  })
+
+  it("recusa o que vira // depois da normalização dos pontos", () => {
+    for (const de of ["/.//exemplo.com", "/a/..//exemplo.com", "/%2e//exemplo.com", "/./././/exemplo.com?x=1"]) {
+      expect(destinoDepoisDeEntrar(de, ORIGEM), de).toBe("/")
+    }
+  })
+
+  it("mantém o caminho do sistema que passa pela normalização", () => {
+    expect(destinoDepoisDeEntrar("/alocacao/./turmas", ORIGEM)).toBe("/alocacao/turmas")
+    expect(destinoDepoisDeEntrar("/salas/../alocacao/turmas", ORIGEM)).toBe("/alocacao/turmas")
   })
 })
 
