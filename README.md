@@ -136,10 +136,13 @@ pnpm db:migrar
 | `pnpm test` | Vitest em modo de observação: telas (jsdom) e banco (Node) |
 | `pnpm exec vitest run` | Os mesmos testes, uma vez |
 | `pnpm test:banco` | Só os testes do banco, inclusive a paridade com o modelo |
+| `pnpm test:banco:postgres` | Testes no PostgreSQL do Docker, como a disputa entre duas gravações na mesma sala. Precisa do `pnpm db:subir`; sem ele, os testes são pulados |
 | `pnpm db:conferir` | Coerência das migrações (`drizzle-kit check`) |
 | `pnpm exec playwright test` | Playwright. Por enquanto, a pasta `tests/` tem só o exemplo que vem com ele |
 
-Os testes do banco rodam no PGlite, um PostgreSQL 18 embutido, sem Docker. Eles criam bancos novos com as migrações reais.
+Os testes do banco rodam no PGlite, um PostgreSQL 18 embutido, sem Docker. Eles criam bancos novos com as migrações reais. Os do `test:banco:postgres` criam um banco temporário no PostgreSQL do Docker e o apagam no fim, sem tocar no banco `aloca`.
+
+Como usar o banco no código (ler, gravar com autor, validar e traduzir as recusas): [`packages/banco/LEIA-ME.md`](packages/banco/LEIA-ME.md#acesso-a-dados).
 
 **No CI**, cada PR para a `main` roda:
 - o Playwright (`.github/workflows/playwright.yml`);

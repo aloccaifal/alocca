@@ -6,7 +6,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./schema": "./src/schema/index.ts"
+    "./schema": "./src/schema/index.ts",
+    "./validacao": "./src/validacao.ts",
+    "./erros": "./src/erros.ts"
   },
   "scripts": {
     "gerar": "drizzle-kit generate",
@@ -14,11 +16,14 @@
     "migrar": "drizzle-kit migrate",
     "conferir": "drizzle-kit check",
     "estudio": "drizzle-kit studio",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:postgres": "vitest run --config vitest.postgres.config.ts"
   },
   "dependencies": {
     "drizzle-orm": "1.0.0-rc.5",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "server-only": "0.0.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.16",
