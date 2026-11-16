@@ -9,6 +9,7 @@ import { SectionTitle } from "@/components/shared/section-title";
 import { Notice } from "@/components/shared/notice";
 import { StatusChip } from "@/components/shared/status-chip";
 import { FilterSelect } from "@/components/shared/filter-select";
+import { ExportarMapaDialog } from "@/components/room-map/exportar-dialog";
 import {
   AvisoVersaoMapa,
   MarcarVersaoButton,
@@ -19,7 +20,7 @@ import {
   useVersaoDivulgada,
   useVersoesMapa,
 } from "@/components/allocation/versoes-store";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -28,12 +29,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "cn";
 
 import { useBlocos } from "../registry/registry-store";
@@ -52,32 +48,6 @@ import {
 
 const tamanhosPagina = [25, 50, 100];
 
-function AcaoIndisponivel({
-  rotulo,
-  motivo,
-  icone: Icone,
-  variante = "outline",
-}: {
-  rotulo: string;
-  motivo: string;
-  icone: typeof Download;
-  variante?: "outline" | "default";
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button type="button" variant={variante} aria-disabled>
-          <Icone />
-          {rotulo}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" className="max-w-64 text-[13px]">
-        {motivo}
-      </TooltipContent>
-    </Tooltip>
-  );
-}
-
 export function RoomMapPanel() {
   const turmas = useTurmas();
   const blocos = useBlocos();
@@ -85,6 +55,7 @@ export function RoomMapPanel() {
   const [curso, setCurso] = useState("");
   const [turno, setTurno] = useState("");
   const [porPagina, setPorPagina] = useState(tamanhosPagina[0]);
+  const [exportando, setExportando] = useState(false);
   const divulgada = useVersaoDivulgada();
   const versoes = useVersoesMapa();
   const mudancasPendentes = useMudancasPendentes();
@@ -135,6 +106,15 @@ export function RoomMapPanel() {
 
         <AvisoVersaoMapa />
 
+        {exportando ? (
+          <ExportarMapaDialog
+            turmas={turmas}
+            filtros={{ bloco, curso, turno }}
+            versao={divulgada}
+            onFechar={() => setExportando(false)}
+          />
+        ) : null}
+
         <SectionCard>
           <SectionTitle
             titulo="Mapa de salas"
@@ -150,21 +130,24 @@ export function RoomMapPanel() {
             info={{ assunto: "mapa", texto: explicacoesSalas.mapa }}
             acao={
               <div className="flex flex-wrap items-center gap-2">
-                <AcaoIndisponivel
-                  rotulo="Versões"
-                  icone={History}
-                  motivo="As versões marcadas estão listadas no fim do mapa; a tela com o detalhe de cada uma ainda não existe."
-                />
-                <AcaoIndisponivel
-                  rotulo="Placas das salas"
-                  icone={DoorOpen}
-                  motivo="A placa de porta sai de um serviço de impressão que ainda não existe nesta versão."
-                />
-                <AcaoIndisponivel
-                  rotulo="Exportar"
-                  icone={Download}
-                  motivo="Ainda não existe exportação de arquivo no sistema: sem o serviço de arquivos, exportar fica desativado."
-                />
+                <Link
+                  href="/salas/mapa/versoes"
+                  className={cn(buttonVariants({ variant: "outline" }))}
+                >
+                  <History />
+                  Versões
+                </Link>
+                <Link
+                  href="/salas/mapa/placas"
+                  className={cn(buttonVariants({ variant: "outline" }))}
+                >
+                  <DoorOpen />
+                  Placas das salas
+                </Link>
+                <Button type="button" variant="outline" onClick={() => setExportando(true)}>
+                  <Download />
+                  Exportar
+                </Button>
                 <MarcarVersaoButton />
               </div>
             }

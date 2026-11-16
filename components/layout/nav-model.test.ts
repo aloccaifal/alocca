@@ -106,6 +106,19 @@ describe("crumbsFor", () => {
     ])
   })
 
+  it("names a screen below the map by its own label", () => {
+    expect(crumbsFor("/salas/mapa/versoes")).toEqual([
+      { label: "Salas" },
+      { label: "Mapa de salas", href: "/salas/mapa" },
+      { label: "Versões" },
+    ])
+    expect(crumbsFor("/salas/mapa/placas")).toEqual([
+      { label: "Salas" },
+      { label: "Mapa de salas", href: "/salas/mapa" },
+      { label: "Placas" },
+    ])
+  })
+
   it("names a class added at runtime by its code, not by the route slug", () => {
     const manual: Turma = {
       id: "m22-914c",

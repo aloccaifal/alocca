@@ -119,16 +119,20 @@ export function crumbsFor(pathname: string, turmas: Turma[] = turmasFixture): Cr
 
   const itemComVolta = { label: item.label, href: item.href }
   const registro = `/${parts.slice(0, 3).join("/")}`
+  const subrotulos: Record<string, string> = {
+    alocar: "Alocação",
+    versoes: "Versões",
+    placas: "Placas",
+  }
   if (parts.length === 3) {
     const ultimo = parts[parts.length - 1]
     return [
       { label: group.label },
       itemComVolta,
-      { label: codigoDaTurma(ultimo, turmas) ?? capitalize(ultimo) },
+      { label: subrotulos[ultimo] ?? codigoDaTurma(ultimo, turmas) ?? capitalize(ultimo) },
     ]
   }
 
-  const subrotulos: Record<string, string> = { alocar: "Alocação" }
   const ultimo = parts[parts.length - 1]
   return [
     { label: group.label },
