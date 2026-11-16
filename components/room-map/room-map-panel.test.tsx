@@ -56,11 +56,18 @@ describe("RoomMapPanel", () => {
 
   it("keeps the actions that need a service focusable and aria-disabled", () => {
     render(<RoomMapPanel />)
-    for (const nome of ["Versões", "Placas das salas", "Exportar"]) {
+    for (const nome of ["Placas das salas", "Exportar"]) {
       const botao = screen.getByRole("button", { name: nome }) as HTMLButtonElement
       expect(botao.disabled).toBe(false)
       expect(botao.getAttribute("aria-disabled")).toBe("true")
     }
+  })
+
+  it("links the versions screen", () => {
+    render(<RoomMapPanel />)
+    expect(screen.getByRole("link", { name: "Versões" }).getAttribute("href")).toBe(
+      "/salas/mapa/versoes",
+    )
   })
 
   it("marks the next version as published and lists it among the versions", () => {

@@ -19,7 +19,7 @@ import {
   useVersaoDivulgada,
   useVersoesMapa,
 } from "@/components/allocation/versoes-store";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -150,11 +150,13 @@ export function RoomMapPanel() {
             info={{ assunto: "mapa", texto: explicacoesSalas.mapa }}
             acao={
               <div className="flex flex-wrap items-center gap-2">
-                <AcaoIndisponivel
-                  rotulo="Versões"
-                  icone={History}
-                  motivo="As versões marcadas estão listadas no fim do mapa; a tela com o detalhe de cada uma ainda não existe."
-                />
+                <Link
+                  href="/salas/mapa/versoes"
+                  className={cn(buttonVariants({ variant: "outline" }))}
+                >
+                  <History />
+                  Versões
+                </Link>
                 <AcaoIndisponivel
                   rotulo="Placas das salas"
                   icone={DoorOpen}
