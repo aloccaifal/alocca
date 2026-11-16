@@ -56,11 +56,23 @@ describe("RoomMapPanel", () => {
 
   it("keeps the actions that need a service focusable and aria-disabled", () => {
     render(<RoomMapPanel />)
-    for (const nome of ["Placas das salas", "Exportar"]) {
+    for (const nome of ["Placas das salas"]) {
       const botao = screen.getByRole("button", { name: nome }) as HTMLButtonElement
       expect(botao.disabled).toBe(false)
       expect(botao.getAttribute("aria-disabled")).toBe("true")
     }
+  })
+
+  it("opens the export dialog naming the file the operator gets", () => {
+    render(<RoomMapPanel />)
+    fireEvent.click(screen.getByRole("button", { name: "Exportar" }))
+    expect(screen.getByRole("heading", { name: "Exportar o mapa de salas" })).toBeTruthy()
+    expect(screen.getByText(/Versão 3 · semestre 2026\.1/)).toBeTruthy()
+    expect(screen.getByText("mapa_salas_2026.1.pdf")).toBeTruthy()
+    expect(
+      screen.getByText(/Mapa completo \(\d+ salas, todos os blocos e turnos\)/),
+    ).toBeTruthy()
+    expect(screen.getByText(/Só o filtro atual \(nenhum filtro aplicado\)/)).toBeTruthy()
   })
 
   it("links the versions screen", () => {

@@ -9,6 +9,7 @@ import { SectionTitle } from "@/components/shared/section-title";
 import { Notice } from "@/components/shared/notice";
 import { StatusChip } from "@/components/shared/status-chip";
 import { FilterSelect } from "@/components/shared/filter-select";
+import { ExportarMapaDialog } from "@/components/room-map/exportar-dialog";
 import {
   AvisoVersaoMapa,
   MarcarVersaoButton,
@@ -85,6 +86,7 @@ export function RoomMapPanel() {
   const [curso, setCurso] = useState("");
   const [turno, setTurno] = useState("");
   const [porPagina, setPorPagina] = useState(tamanhosPagina[0]);
+  const [exportando, setExportando] = useState(false);
   const divulgada = useVersaoDivulgada();
   const versoes = useVersoesMapa();
   const mudancasPendentes = useMudancasPendentes();
@@ -135,6 +137,15 @@ export function RoomMapPanel() {
 
         <AvisoVersaoMapa />
 
+        {exportando ? (
+          <ExportarMapaDialog
+            turmas={turmas}
+            filtros={{ bloco, curso, turno }}
+            versao={divulgada}
+            onFechar={() => setExportando(false)}
+          />
+        ) : null}
+
         <SectionCard>
           <SectionTitle
             titulo="Mapa de salas"
@@ -162,11 +173,10 @@ export function RoomMapPanel() {
                   icone={DoorOpen}
                   motivo="A placa de porta sai de um serviço de impressão que ainda não existe nesta versão."
                 />
-                <AcaoIndisponivel
-                  rotulo="Exportar"
-                  icone={Download}
-                  motivo="Ainda não existe exportação de arquivo no sistema: sem o serviço de arquivos, exportar fica desativado."
-                />
+                <Button type="button" variant="outline" onClick={() => setExportando(true)}>
+                  <Download />
+                  Exportar
+                </Button>
                 <MarcarVersaoButton />
               </div>
             }

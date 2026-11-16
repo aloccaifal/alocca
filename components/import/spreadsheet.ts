@@ -209,6 +209,6 @@ export function planilhaModelo<L>(cfg: ConfigImportacao<L>): string {
     .join("\n")
 }
 
-function csvCell(valor: string): string {
+export function csvCell(valor: string): string {
   return /[";\n,]/.test(valor) ? `"${valor.replace(/"/g, '""')}"` : valor
 }
