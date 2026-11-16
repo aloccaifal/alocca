@@ -38,17 +38,17 @@ export function AppHeader() {
   const [semestreAtual, setSemestreAtual] = useState(semestre.atual)
 
   return (
-    <header className="flex h-[67px] shrink-0 items-center gap-4 border-b bg-background/92 px-7 backdrop-blur">
+    <header className="flex min-h-[67px] shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b bg-background/92 px-7 py-2 backdrop-blur">
       <SidebarTrigger className="-ms-2 shrink-0" />
 
-      <Breadcrumb>
+      <Breadcrumb className="min-w-0">
         <BreadcrumbList>
           {crumbs.map(({ label, href }, index) => {
             const last = index === crumbs.length - 1
             return (
               <Fragment key={`${href ?? ""}${label}`}>
                 {index > 0 ? <BreadcrumbSeparator /> : null}
-                <BreadcrumbItem>
+                <BreadcrumbItem className="whitespace-nowrap">
                   {last ? (
                     <BreadcrumbPage>{label}</BreadcrumbPage>
                   ) : href ? (
