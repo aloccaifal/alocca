@@ -164,8 +164,18 @@ describe("salasParaEncaixe", () => {
       { ...filtroEncaixePadrao, itens: ["Ar-condicionado"] },
       turmas,
     )
-    expect(lista.every((c) => c.sala.itens["Ar-condicionado"] !== false)).toBe(true)
+    expect(lista.every((c) => c.sala.itens["Ar-condicionado"] === true)).toBe(true)
     expect(codigos(lista)).not.toContain("BPRI-1-07")
+  })
+
+  it("drops a room that does not have the equipment at all", () => {
+    const fisica = aula("aula-912c-fisica")
+    const { lista } = salasParaEncaixe(
+      fisica,
+      { ...filtroEncaixePadrao, itens: ["Computador do docente"] },
+      turmas,
+    )
+    expect(lista.every((c) => c.sala.itens["Computador do docente"] === true)).toBe(true)
   })
 
   it("takes a room out of the list once another class of the same slot took it", () => {

@@ -1,15 +1,12 @@
 import type { Metadata } from "next"
-import { Plus, Upload } from "lucide-react"
 
 import { InfoNote } from "@/components/shared/info-note"
 import { ClassesPanel } from "@/components/classes/panel"
 import { explicacaoTurmas } from "@/components/classes/classes-data"
-import { Button } from "@/components/ui/button"
+import { ImportarEstimativasButton } from "@/components/classes/importar-estimativas-button"
+import { NovaTurmaButton } from "@/components/classes/nova-turma-button"
 import {
-  Tooltip,
-  TooltipContent,
   TooltipProvider,
-  TooltipTrigger,
 } from "@/components/ui/tooltip"
 
 export const metadata: Metadata = {
@@ -35,41 +32,8 @@ export default function ClassesPage() {
           </div>
 
           <div className="flex items-center gap-2.5">
-
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  aria-disabled
-                  variant="outline"
-                  className="aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
-                >
-                  <Upload />
-                  Importar estimativas de alunos
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom" className="max-w-64 text-[13px]">
-                Ainda não há importação de planilha: sem o serviço que lê as
-                estimativas do SISU, o botão fica desativado.
-              </TooltipContent>
-            </Tooltip>
-
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  aria-disabled
-                  className="aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-primary"
-                >
-                  <Plus />
-                  Incluir turma
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom" className="max-w-64 text-[13px]">
-                Incluir turma é abrir o diálogo de cadastro, que ainda não existe
-                no sistema.
-              </TooltipContent>
-            </Tooltip>
+            <ImportarEstimativasButton />
+            <NovaTurmaButton />
           </div>
         </div>
 

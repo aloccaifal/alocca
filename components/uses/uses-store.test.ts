@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it } from "vitest"
 
 import { turmas } from "../classes/classes-data"
 import {
+  destinacaoDaSala,
   destinacoesAtuais,
+  importarUsos,
   registrarDestinacao,
   registrarUsoFixo,
   removerDestinacao,
@@ -79,5 +81,34 @@ describe("uses store", () => {
     resetarUsos()
     expect(usoFixoDaSala("BPRI-1-03", "Manhã")).toBeUndefined()
     expect(usosFixosAtuais()).toHaveLength(7)
+  })
+
+  it("writes a fixed use straight from the sheet", () => {
+    const n = importarUsos([
+      { tipo: "uso", sala: "BPRI-1-03", turno: "Manhã", atividade: "Robótica", curso: "" },
+    ])
+    expect(n).toBe(1)
+    expect(usoFixoDaSala("BPRI-1-03", "Manhã")?.atividade).toBe("Robótica")
+    expect(avisoUsoAtual()).toBe("Usos fixos e destinações atualizados pela planilha.")
+  })
+
+  it("takes the shift away from whatever the room had before", () => {
+    expect(usoFixoDaSala("BPRI-1-21", "Manhã")).toBeTruthy()
+    importarUsos([
+      { tipo: "destinacao", sala: "BPRI-1-21", turno: "Manhã", atividade: "", curso: "Química" },
+    ])
+    expect(usoFixoDaSala("BPRI-1-21", "Manhã")).toBeUndefined()
+    expect(destinacaoDaSala("BPRI-1-21", "Manhã")?.curso).toBe("Química")
+  })
+
+  it("applies every row of the sheet in one go", () => {
+    const n = importarUsos([
+      { tipo: "uso", sala: "BPRI-1-03", turno: "Manhã", atividade: "Robótica", curso: "" },
+      { tipo: "uso", sala: "BPRI-1-03", turno: "Tarde", atividade: "Coral", curso: "" },
+      { tipo: "destinacao", sala: "BPRI-1-04", turno: "Noite", atividade: "", curso: "Letras" },
+    ])
+    expect(n).toBe(3)
+    expect(usosFixosAtuais()).toHaveLength(9)
+    expect(destinacoesAtuais()).toHaveLength(8)
   })
 })

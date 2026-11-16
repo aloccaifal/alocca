@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, Search, Trash2, Upload } from "lucide-react";
 import { SectionCard } from "@/components/shared/section-card";
 import { SectionTitle } from "@/components/shared/section-title";
 import { FilterSelect } from "@/components/shared/filter-select";
+import { ImportDialog } from "@/components/import/import-dialog";
 import { Pagination } from "@/components/shared/pagination";
 import { Notice } from "@/components/shared/notice";
 import { Button } from "@/components/ui/button";
@@ -27,10 +28,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
-  Tooltip,
-  TooltipContent,
   TooltipProvider,
-  TooltipTrigger,
 } from "@/components/ui/tooltip";
 import {
   Dialog,
@@ -53,6 +51,7 @@ import {
   type Turno,
 } from "../classes/classes-data";
 import { useTurmas } from "../classes/store";
+import { configUsos } from "./uses-import";
 import {
   registrarDestinacao,
   registrarUsoFixo,
@@ -95,10 +94,8 @@ function UseTable({
   explicacao: string;
   assunto: string;
   rotuloDetalhe: string;
-
   rotuloRemover: string;
   linhas: LinhaUso[];
-
   total: number;
   vazio: [string, string];
   onRemover: (linha: LinhaUso) => void;
@@ -358,6 +355,7 @@ export function FixedUsesPanel() {
   const [turno, setTurno] = useState<string>(TODAS);
   const [bloco, setBloco] = useState<string>(TODAS);
   const [novo, setNovo] = useState<"uso" | "destinacao" | null>(null);
+  const [importando, setImportando] = useState(false);
 
   const passa = (sala: string, turnoDaLinha: string, detalhe: string) =>
     (!termo ||
@@ -428,24 +426,10 @@ export function FixedUsesPanel() {
           ) : null}
 
           <div className="ml-auto flex items-center gap-2.5">
-
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  aria-disabled
-                  variant="outline"
-                  className="aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
-                >
-                  <Upload />
-                  Importar planilha
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom" className="max-w-64 text-[13px]">
-                Ainda não há importação de planilha: sem o serviço que lê e
-                concilia as linhas, o botão fica desativado.
-              </TooltipContent>
-            </Tooltip>
+            <Button type="button" variant="outline" onClick={() => setImportando(true)}>
+              <Upload />
+              Importar planilha
+            </Button>
             <Button type="button" onClick={() => setNovo("uso")}>
               Novo uso fixo
             </Button>
@@ -483,6 +467,13 @@ export function FixedUsesPanel() {
         </div>
 
         {novo ? <NewUseDialog tipo={novo} turmas={turmas} onFechar={() => setNovo(null)} /> : null}
+        {importando ? (
+          <ImportDialog
+            cfg={configUsos(turmas)}
+            onFechar={() => setImportando(false)}
+            onGravado={() => setImportando(false)}
+          />
+        ) : null}
       </div>
     </TooltipProvider>
   );

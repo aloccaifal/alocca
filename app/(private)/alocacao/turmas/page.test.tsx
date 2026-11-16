@@ -1,9 +1,27 @@
-import { cleanup, render, screen } from "@testing-library/react"
-import { afterEach, describe, expect, it } from "vitest"
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
+
+const push = vi.fn()
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push, replace: vi.fn(), prefetch: vi.fn(), back: vi.fn() }),
+  usePathname: () => "/alocacao/turmas",
+}))
 
 import ClassesPage from "./page"
+import { resetarTurmas } from "@/components/classes/store"
 
 afterEach(cleanup)
+beforeEach(() => {
+  push.mockClear()
+  resetarTurmas()
+})
+
+/* Radix Select: pointer capture e scrollIntoView não existem no jsdom. */
+beforeAll(() => {
+  HTMLElement.prototype.hasPointerCapture = vi.fn(() => false)
+  HTMLElement.prototype.releasePointerCapture = vi.fn()
+  HTMLElement.prototype.scrollIntoView = vi.fn()
+})
 
 const renderPagina = () => render(<ClassesPage />)
 
@@ -18,20 +36,30 @@ describe("ClassesPage", () => {
     ).toBeTruthy()
   })
 
-  it("keeps the two unavailable actions focusable and marked aria-disabled", () => {
+  it("opens the sheet import for the estimates", () => {
     renderPagina()
-    for (const nome of [
-      "Importar estimativas de alunos",
-      "Incluir turma",
-    ]) {
-      const botao = screen.getByRole("button", {
-        name: nome,
-      }) as HTMLButtonElement
-      // disabled de verdade tiraria o botão da ordem de tab, e o motivo no
-      // tooltip só existiria para quem usa mouse.
-      expect(botao.disabled).toBe(false)
-      expect(botao.getAttribute("aria-disabled")).toBe("true")
-    }
+    fireEvent.click(
+      screen.getByRole("button", { name: "Importar estimativas de alunos" }),
+    )
+    expect(
+      screen.getByText("Importar estimativas de alunos por planilha"),
+    ).toBeTruthy()
+  })
+
+  it("opens the form to add a class and takes you to the new class", () => {
+    renderPagina()
+    fireEvent.click(screen.getByRole("button", { name: "Incluir turma" }))
+    fireEvent.change(screen.getByLabelText("Nome"), {
+      target: { value: "914C" },
+    })
+    fireEvent.click(screen.getByLabelText("Curso"))
+    fireEvent.click(
+      screen.getByRole("option", { name: "Desenvolvimento de Sistemas" }),
+    )
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Incluir turma" }).at(-1)!,
+    )
+    expect(push).toHaveBeenCalledWith("/alocacao/turmas/m22-914c")
   })
 
   it("shows the table with the classes it has", () => {

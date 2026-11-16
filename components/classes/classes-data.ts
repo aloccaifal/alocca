@@ -64,6 +64,10 @@ export type Turma = {
   qtdDisciplina?: Record<string, number>
 
   docentes?: Record<string, string>
+
+  manual?: boolean
+
+  vagas?: number
 }
 
 export const turmas: Turma[] = [
@@ -301,8 +305,8 @@ export const turmas: Turma[] = [
 
 export const turmasTotal = turmas.length
 
-export function codigoDaTurma(id: string): string | undefined {
-  return turmas.find((t) => t.id === id)?.codigo
+export function codigoDaTurma(id: string, lista: Turma[] = turmas): string | undefined {
+  return lista.find((t) => t.id === id)?.codigo
 }
 
 const colador = new Intl.Collator("pt-BR")

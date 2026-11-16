@@ -34,6 +34,7 @@ import { SidebarTrigger } from "@/components/ui/sidebar"
 
 import { semestre } from "./header-data"
 import { crumbsFor } from "./nav-model"
+import { use} from "../classes/store"
 
 /** Quem entrou, como o cabeçalho mostra. */
 export interface UsuarioDoCabecalho {

@@ -113,4 +113,46 @@ describe("FitsPanel", () => {
       ),
     ).toBeNull()
   })
+
+  it("keeps the vistoria filter folded until asked, with one group inside", () => {
+    renderPainel()
+    expect(screen.getByText("Qualquer item de vistoria")).toBeTruthy()
+    expect(screen.queryByText("Em funcionamento")).toBeNull()
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Itens de vistoria em funcionamento" }),
+    )
+    expect(screen.getByText("Em funcionamento")).toBeTruthy()
+    expect(screen.getByRole("checkbox", { name: "Projetor" })).toBeTruthy()
+  })
+
+  it("shows a picked item as a chip that fits back out", () => {
+    renderPainel()
+    fireEvent.click(
+      screen.getByRole("button", { name: "Itens de vistoria em funcionamento" }),
+    )
+    fireEvent.click(screen.getByRole("checkbox", { name: "Ar-condicionado" }))
+
+    expect(screen.getByRole("button", { name: "Tirar Ar-condicionado" })).toBeTruthy()
+    expect(screen.getByText("Limpar filtros")).toBeTruthy()
+
+    fireEvent.click(screen.getByRole("button", { name: "Tirar Ar-condicionado" }))
+    expect(screen.queryByRole("button", { name: "Tirar Ar-condicionado" })).toBeNull()
+    expect(screen.getByText("Qualquer item de vistoria")).toBeTruthy()
+  })
+
+  it("offers the filter reset only while a filter is on", () => {
+    renderPainel()
+    expect(screen.queryByText("Limpar filtros")).toBeNull()
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Itens de vistoria em funcionamento" }),
+    )
+    fireEvent.click(screen.getByRole("checkbox", { name: "Projetor" }))
+    fireEvent.click(document.body)
+    expect(screen.getByText("Limpar filtros")).toBeTruthy()
+
+    fireEvent.click(screen.getByText("Limpar filtros"))
+    expect(screen.getByText("Qualquer item de vistoria")).toBeTruthy()
+  })
 })

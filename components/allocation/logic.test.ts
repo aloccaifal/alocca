@@ -85,6 +85,16 @@ describe("salasParaTurma", () => {
       turmas,
     )
     expect(comAr.map((c) => c.sala.codigo)).not.toContain("BPRI-1-07")
+    expect(comAr.every((c) => c.sala.itens["Ar-condicionado"] === true)).toBe(true)
+
+    const comComputador = salasParaTurma(
+      a912,
+      { ...filtroSalasPadrao, itens: ["Computador do docente"] },
+      turmas,
+    )
+    expect(
+      comComputador.every((c) => c.sala.itens["Computador do docente"] === true),
+    ).toBe(true)
   })
 
   it("reports what broke in the inspection", () => {

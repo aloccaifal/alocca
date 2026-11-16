@@ -15,7 +15,6 @@ export function FileDrop({
 }: {
 
   rotulo: string;
-
   dica: string;
   aceito?: string;
   onArquivo: (arquivo: File | undefined) => void;

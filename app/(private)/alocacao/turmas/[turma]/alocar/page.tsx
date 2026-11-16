@@ -1,7 +1,6 @@
 import type { Metadata } from "next"
-import { notFound } from "next/navigation"
 
-import { AllocationPanel } from "@/components/allocation/panel"
+import { AlocacaoTurmaRota } from "@/components/classes/turma-rotas"
 import { turmas } from "@/components/classes/classes-data"
 
 export function generateStaticParams() {
@@ -28,13 +27,10 @@ export default async function AlocacaoTurmaPage({
   params: Promise<{ turma: string }>
 }) {
   const { turma: slug } = await params
-  const turma = turmas.find((t) => t.id === slug)
-
-  if (!turma) notFound()
 
   return (
     <div className="flex flex-1 flex-col px-7 py-6">
-      <AllocationPanel turma={turma} />
+      <AlocacaoTurmaRota slug={slug} />
     </div>
   )
 }

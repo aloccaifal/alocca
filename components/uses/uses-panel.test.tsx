@@ -136,4 +136,23 @@ describe("FixedUsesPanel", () => {
     render(<FixedUsesPanel />)
     expect(celulas()).toContain("Semana da engenharia")
   })
+
+  it("imports the example sheet and writes it into the tables", () => {
+    render(<FixedUsesPanel />)
+    fireEvent.click(screen.getByRole("button", { name: "Importar planilha" }))
+    expect(
+      screen.getByText("Importar usos fixos e destinações por planilha"),
+    ).toBeTruthy()
+
+    fireEvent.click(screen.getByRole("button", { name: "Usar a planilha de exemplo" }))
+    fireEvent.click(screen.getByRole("button", { name: "Validar planilha" }))
+    fireEvent.click(screen.getByRole("button", { name: /Gravar \d+ linhas? válidas?/ }))
+
+    expect(
+      destinacoesAtuais().find((d) => d.sala === "BINF-1-05" && d.turno === "Noite")?.curso,
+    ).toBe("Desenvolvimento de Sistemas")
+    expect(
+      usosFixosAtuais().find((u) => u.sala === "BPRI-1-21" && u.turno === "Manhã")?.atividade,
+    ).toBe("Sala de projetos e monitoria")
+  })
 })

@@ -1,7 +1,6 @@
 import type { Metadata } from "next"
-import { notFound } from "next/navigation"
 
-import { ClassDetail } from "@/components/classes/class-detail"
+import { ClassDetailRota } from "@/components/classes/turma-rotas"
 import { turmas } from "@/components/classes/classes-data"
 
 export function generateStaticParams() {
@@ -24,13 +23,10 @@ export default async function DetalheTurmaPage({
   params: Promise<{ turma: string }>
 }) {
   const { turma: slug } = await params
-  const turma = turmas.find((t) => t.id === slug)
-
-  if (!turma) notFound()
 
   return (
     <div className="flex flex-1 flex-col px-7 py-6">
-      <ClassDetail turma={turma} />
+      <ClassDetailRota slug={slug} />
     </div>
   )
 }

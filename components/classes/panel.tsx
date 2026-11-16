@@ -70,11 +70,8 @@ type ColunaId = ColunaOrdenavel | "acoes";
 const colunas: {
   id: ColunaId;
   rotulo: string;
-
   ordenavel: ColunaOrdenavel | null;
-
   opcional: boolean;
-
   classe: string;
   celula: (turma: Turma) => ReactNode;
 }[] = [
@@ -94,6 +91,7 @@ const colunas: {
           {t.codigo}
         </Link>
         {t.ingresso ? <StatusChip tom="info">ingresso</StatusChip> : null}
+        {t.manual ? <StatusChip tom="neutro">incluída manualmente</StatusChip> : null}
       </>
     ),
   },

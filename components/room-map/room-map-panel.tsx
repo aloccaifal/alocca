@@ -2,12 +2,23 @@
 
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
-import { Download, CircleCheck, History, DoorOpen } from "lucide-react";
+import { Download, History, DoorOpen } from "lucide-react";
 
 import { SectionCard } from "@/components/shared/section-card";
 import { SectionTitle } from "@/components/shared/section-title";
 import { Notice } from "@/components/shared/notice";
+import { StatusChip } from "@/components/shared/status-chip";
 import { FilterSelect } from "@/components/shared/filter-select";
+import {
+  AvisoVersaoMapa,
+  MarcarVersaoButton,
+} from "@/components/allocation/marcar-versao-button";
+import {
+  dataEmDia,
+  useMudancasPendentes,
+  useVersaoDivulgada,
+  useVersoesMapa,
+} from "@/components/allocation/versoes-store";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -74,6 +85,9 @@ export function RoomMapPanel() {
   const [curso, setCurso] = useState("");
   const [turno, setTurno] = useState("");
   const [porPagina, setPorPagina] = useState(tamanhosPagina[0]);
+  const divulgada = useVersaoDivulgada();
+  const versoes = useVersoesMapa();
+  const mudancasPendentes = useMudancasPendentes();
 
   const linhas = linhasDoMapa({ bloco, curso, turmas });
   const visiveis = linhas.slice(0, porPagina);
@@ -119,17 +133,27 @@ export function RoomMapPanel() {
           </Notice>
         ) : null}
 
+        <AvisoVersaoMapa />
+
         <SectionCard>
           <SectionTitle
             titulo="Mapa de salas"
-            descricao={`Escopo: ${escopo}`}
+            descricao={`Escopo: ${escopo} · versão ${divulgada} divulgada em ${dataEmDia(
+              versoes[0].data,
+            )} · ${
+              mudancasPendentes.length === 0
+                ? "mapa divulgado em dia"
+                : mudancasPendentes.length === 1
+                  ? "1 mudança ainda não divulgada"
+                  : `${mudancasPendentes.length} mudanças ainda não divulgadas`
+            }`}
             info={{ assunto: "mapa", texto: explicacoesSalas.mapa }}
             acao={
               <div className="flex flex-wrap items-center gap-2">
                 <AcaoIndisponivel
                   rotulo="Versões"
                   icone={History}
-                  motivo="Ainda não existe histórico de versões do mapa no sistema: sem o serviço de versões, não há o que consultar."
+                  motivo="As versões marcadas estão listadas no fim do mapa; a tela com o detalhe de cada uma ainda não existe."
                 />
                 <AcaoIndisponivel
                   rotulo="Placas das salas"
@@ -141,12 +165,7 @@ export function RoomMapPanel() {
                   icone={Download}
                   motivo="Ainda não existe exportação de arquivo no sistema: sem o serviço de arquivos, exportar fica desativado."
                 />
-                <AcaoIndisponivel
-                  rotulo="Marcar versão como divulgada"
-                  icone={CircleCheck}
-                  variante="default"
-                  motivo="Divulgar é um ato com data e responsável: sem o serviço de versões, marcar a versão fica desativado."
-                />
+                <MarcarVersaoButton />
               </div>
             }
           />
@@ -321,6 +340,34 @@ export function RoomMapPanel() {
             <p className="pt-3 text-right text-[12px] text-muted-foreground">
               {linhas.length} {linhas.length === 1 ? "sala" : "salas"} no escopo
             </p>
+
+            <div className="border-t border-border pt-3">
+              <h3 className="text-xs leading-[18px] font-bold tracking-[0.96px] text-muted-foreground uppercase">
+                Versões do mapa
+              </h3>
+              <ul className="mt-1">
+                {versoes.map((v, indice) => (
+                  <li
+                    key={v.versao}
+                    className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-b border-border py-1.5 text-sm last:border-b-0"
+                  >
+                    <span className="flex items-center gap-2">
+                      <b>Versão {v.versao}</b>
+                      {indice === 0 ? <StatusChip tom="ok">vigente</StatusChip> : null}
+                      {v.observacao ? (
+                        <span className="text-muted-foreground">{v.observacao}</span>
+                      ) : null}
+                    </span>
+                    <span className="text-muted-foreground">
+                      {dataEmDia(v.data)} · {v.por} ·{" "}
+                      {v.mudancas.length === 1
+                        ? "1 mudança"
+                        : `${v.mudancas.length} mudanças`}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
         </SectionCard>
       </div>

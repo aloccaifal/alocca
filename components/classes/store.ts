@@ -13,7 +13,13 @@ import {
   gradeDaTurma,
   quantidadeDaDisciplina,
 } from "./detail-logic"
-import { turmas as turmasDoFixture, type AulaManual, type Turma, type Turno } from "./classes-data"
+import {
+  turmas as turmasDoFixture,
+  type AulaManual,
+  type Turma,
+  type Turno,
+} from "./classes-data"
+import { registrarMudancaMapa } from "../allocation/versoes-store"
 import type { Dia } from "./detail-data"
 
 type Estado = {
@@ -80,6 +86,71 @@ export function limparAviso() {
   if (estado.aviso !== null) publicar({ ...estado, aviso: null })
 }
 
+export type NovaTurma = {
+  codigo: string
+  curso: string
+  turno: Turno
+  alunos?: number
+  ingresso: boolean
+  vagas?: number
+}
+
+export type ResultadoInclusao = { ok: true; id: string } | { ok: false; motivo: string }
+
+function slugTurma(codigo: string): string {
+  return codigo
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+}
+
+function novoId(codigo: string): string {
+  const base = `m${estado.turmas.length + 1}-${slugTurma(codigo) || "turma"}`
+  let id = base
+  let sobra = 2
+  while (estado.turmas.some((t) => t.id === id)) {
+    id = `${base}-${sobra}`
+    sobra += 1
+  }
+  return id
+}
+
+export function incluirTurma(nova: NovaTurma): ResultadoInclusao {
+  const codigo = nova.codigo.trim()
+  const repetida = estado.turmas.find(
+    (t) => t.codigo.toLowerCase() === codigo.toLowerCase(),
+  )
+  if (repetida)
+    return {
+      ok: false,
+      motivo: `Já existe a turma ${repetida.codigo} (${repetida.curso}, ${repetida.turno}) neste semestre. O nome não pode se repetir (RN07).`,
+    }
+  if (nova.alunos !== undefined && (!Number.isFinite(nova.alunos) || nova.alunos <= 0))
+    return { ok: false, motivo: "A estimativa de alunos deve ser um número maior que zero." }
+  if (nova.ingresso && (!nova.vagas || nova.vagas <= 0))
+    return { ok: false, motivo: "Informe as vagas ofertadas da turma de ingresso." }
+
+  const id = novoId(codigo)
+  const turma: Turma = {
+    id,
+    codigo,
+    ingresso: nova.ingresso,
+    curso: nova.curso,
+    turno: nova.turno,
+    ...(nova.alunos ? { alunos: nova.alunos } : {}),
+    ...(nova.vagas ? { vagas: nova.vagas } : {}),
+    manual: true,
+  }
+
+  publicar({
+    turmas: [...estado.turmas, turma],
+    aviso: `Turma ${codigo} incluída. Agora inclua as aulas dela.`,
+  })
+  return { ok: true, id }
+}
+
 export function definirSala(turmaId: string, sala: string, aPartirDe: string): boolean {
   const atual = estado.turmas.find((t) => t.id === turmaId)
   if (!atual) return false
@@ -91,6 +162,11 @@ export function definirSala(turmaId: string, sala: string, aPartirDe: string): b
   }
 
   const antes = atual.sala
+  registrarMudancaMapa({
+    onde: `${atual.codigo} · ${atual.turno}`,
+    antes: antes ?? "sem turma",
+    depois: sala,
+  })
   substituirTurma(
     turmaId,
     nova,
