@@ -17,7 +17,7 @@ import {
 } from "lucide-react"
 
 import { pendenciasTotal } from "../backlog/backlog-data"
-import { codigoDaTurma } from "../classes/classes-data"
+import { codigoDaTurma, turmas as turmasFixture, type Turma } from "../classes/classes-data"
 
 export type NavItem = {
   label: string
@@ -102,7 +102,7 @@ export function isActiveNav(href: string, pathname: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`)
 }
 
-export function crumbsFor(pathname: string): Crumb[] {
+export function crumbsFor(pathname: string, turmas: Turma[] = turmasFixture): Crumb[] {
   const parts = pathname.split("/").filter(Boolean)
   if (parts.length === 0) return [{ label: navTop.label }]
 
@@ -129,7 +129,7 @@ export function crumbsFor(pathname: string): Crumb[] {
     return [
       { label: group.label },
       itemComVolta,
-      { label: subrotulos[ultimo] ?? codigoDaTurma(ultimo) ?? capitalize(ultimo) },
+      { label: subrotulos[ultimo] ?? codigoDaTurma(ultimo, turmas) ?? capitalize(ultimo) },
     ]
   }
 
@@ -137,7 +137,7 @@ export function crumbsFor(pathname: string): Crumb[] {
   return [
     { label: group.label },
     itemComVolta,
-    { label: codigoDaTurma(parts[2]) ?? capitalize(parts[2]), href: registro },
+    { label: codigoDaTurma(parts[2], turmas) ?? capitalize(parts[2]), href: registro },
     { label: subrotulos[ultimo] ?? capitalize(ultimo) },
   ]
 }

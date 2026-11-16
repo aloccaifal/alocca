@@ -174,7 +174,7 @@ export function salasParaEncaixe(
     (c) =>
       (!filtro.bloco || c.sala.bloco === filtro.bloco) &&
       (!filtro.cabe || c.sala.cadeiras === null || c.sala.cadeiras >= (alunos ?? 0)) &&
-      filtro.itens.every((item) => c.sala.itens[item] !== false),
+      filtro.itens.every((item) => c.sala.itens[item] === true),
   )
 
   return { lista, total: candidatas.length }

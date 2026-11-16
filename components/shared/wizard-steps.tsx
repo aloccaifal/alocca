@@ -5,7 +5,6 @@ export function WizardSteps({
   atual,
 }: {
   etapas: string[];
-
   atual: number;
 }) {
   return (

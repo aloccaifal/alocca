@@ -152,6 +152,43 @@ export function removerDestinacao(sala: string, turno: Turno) {
   })
 }
 
+export type LinhaUsoImportada = {
+  tipo: "uso" | "destinacao"
+  sala: string
+  turno: Turno
+  atividade: string
+  curso: string
+}
+
+export function importarUsos(linhas: LinhaUsoImportada[]): number {
+  let usos = estado.usos
+  let destinacoes = estado.destinacoes
+
+  for (const linha of linhas) {
+    const k = chave(linha.sala, linha.turno)
+    usos = usos.filter((u) => chave(u.sala, u.turno) !== k)
+    destinacoes = destinacoes.filter((d) => chave(d.sala, d.turno) !== k)
+    if (linha.tipo === "uso") {
+      usos = [
+        ...usos,
+        { sala: linha.sala, turno: linha.turno, atividade: linha.atividade },
+      ]
+    } else {
+      destinacoes = [
+        ...destinacoes,
+        { sala: linha.sala, turno: linha.turno, curso: linha.curso },
+      ]
+    }
+  }
+
+  publicar({
+    usos,
+    destinacoes,
+    aviso: "Usos fixos e destinações atualizados pela planilha.",
+  })
+  return linhas.length
+}
+
 export function resetarUsos() {
   publicar(inicial)
 }

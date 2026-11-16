@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { Suspense } from "react"
 
 import { InfoNote } from "@/components/shared/info-note"
 import { FreeRoomsPanel } from "@/components/free-rooms/free-rooms-panel"
@@ -9,14 +10,11 @@ export const metadata: Metadata = {
   title: "Salas livres",
 }
 
-export default async function FreeRoomsPage({
+export default function FreeRoomsPage({
   searchParams,
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>
 }) {
-  const { data, turno } = await searchParams
-  const turnoValido = turnos.find((t) => t === turno) as Turno | undefined
-
   return (
     <div className="flex flex-1 flex-col gap-5 px-7 py-6">
       <div className="flex flex-wrap items-start justify-between gap-5">
@@ -32,10 +30,22 @@ export default async function FreeRoomsPage({
         </div>
       </div>
 
-      <FreeRoomsPanel
-        dataInicial={typeof data === "string" ? data : undefined}
-        turnoInicial={turnoValido}
-      />
+      {/*
+       * O searchParams só chega na requisição. Até lá, a busca no dia e turno
+       * padrão segura o lugar, igual à tela aberta sem filtro, para não piscar.
+       */}
+      <Suspense fallback={<FreeRoomsPanel />}>
+        {searchParams.then(({ data, turno }) => {
+          const turnoValido = turnos.find((t) => t === turno) as Turno | undefined
+
+          return (
+            <FreeRoomsPanel
+              dataInicial={typeof data === "string" ? data : undefined}
+              turnoInicial={turnoValido}
+            />
+          )
+        })}
+      </Suspense>
     </div>
   )
 }

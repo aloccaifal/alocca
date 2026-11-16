@@ -97,4 +97,22 @@ describe("RoomMapPanel", () => {
     expect(screen.getByText("Versão 4")).toBeTruthy()
     expect(screen.getByText(/mapa divulgado em dia/)).toBeTruthy()
   })
+
+  it("marks the next version as published and lists it among the versions", () => {
+    render(<RoomMapPanel />)
+    expect(screen.getByText(/versão 3 divulgada em 02\/03\/2026/)).toBeTruthy()
+    expect(screen.getByText(/4 mudanças ainda não divulgadas/)).toBeTruthy()
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Marcar versão como divulgada" }),
+    )
+    fireEvent.click(
+      screen.getByRole("button", { name: "Marcar versão 4 como divulgada" }),
+    )
+
+    expect(screen.getByText("Versão 4 registrada como divulgada.")).toBeTruthy()
+    expect(screen.getByText("Versões do mapa")).toBeTruthy()
+    expect(screen.getByText("Versão 4")).toBeTruthy()
+    expect(screen.getByText(/mapa divulgado em dia/)).toBeTruthy()
+  })
 })

@@ -15,7 +15,6 @@ export function MetricCard({
 }: {
   valor: string | number;
   rotulo: string;
-
   assunto: string;
   explicacao: string;
   icone: LucideIcon;

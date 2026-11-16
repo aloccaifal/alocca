@@ -3,8 +3,10 @@
 import { Fragment } from "react"
 import { useState } from "react"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { ChevronDown, LogOut, UserRound } from "lucide-react"
+
+import { authCliente } from "@/lib/auth-cliente"
 
 import {
   Breadcrumb,
@@ -30,12 +32,44 @@ import {
 } from "@/components/ui/select"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 
-import { semestre, usuario } from "./header-data"
+import { semestre } from "./header-data"
 import { crumbsFor } from "./nav-model"
+import { useTurmas } from "../classes/store"
 
-export function AppHeader() {
-  const crumbs = crumbsFor(usePathname())
+/** Quem entrou, como o cabeçalho mostra. */
+export interface UsuarioDoCabecalho {
+  nome: string
+  iniciais: string
+  papel: string
+}
+
+/** `usuario` nulo: a sessão ainda está sendo lida, e o menu da conta espera. */
+export function AppHeader({ usuario }: { usuario: UsuarioDoCabecalho | null }) {
+  const turmas = useTurmas()
+  const crumbs = crumbsFor(usePathname(), turmas)
+  const router = useRouter()
   const [semestreAtual, setSemestreAtual] = useState(semestre.atual)
+  const [erroAoSair, setErroAoSair] = useState(false)
+
+  /**
+   * Só vai para o login se a sessão foi mesmo encerrada. Senão, a pessoa veria o
+   * login com a sessão ainda aberta, o que é perigoso num computador compartilhado.
+   */
+  async function sair() {
+    setErroAoSair(false)
+    try {
+      const { error } = await authCliente.signOut()
+      if (error) {
+        setErroAoSair(true)
+        return
+      }
+    } catch {
+      setErroAoSair(true)
+      return
+    }
+    router.replace("/login")
+    router.refresh()
+  }
 
   return (
     <header className="flex min-h-[67px] shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b bg-background/92 px-7 py-2 backdrop-blur">
@@ -95,50 +129,64 @@ export function AppHeader() {
           </SelectContent>
         </Select>
 
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              aria-label={`Menu da conta de ${usuario.nome}`}
-              className="flex h-[42px] items-center gap-2.5 rounded-lg outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring/50"
-            >
-              <span className="grid size-[34px] shrink-0 place-items-center rounded-full bg-accent text-[13px] font-bold text-sidebar">
-                {usuario.iniciais}
-              </span>
-              <span className="hidden flex-col items-start sm:flex">
-                <span className="text-[13px] font-bold text-foreground">
-                  {usuario.nome}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  papel: {usuario.papelAtual}
-                </span>
-              </span>
-            </button>
-          </DropdownMenuTrigger>
+        {erroAoSair ? (
+          <p role="alert" className="text-xs text-destructive">
+            Não foi possível sair. Tente de novo.
+          </p>
+        ) : null}
 
-          <DropdownMenuContent align="end" className="w-[240px]">
-            <DropdownMenuLabel className="font-normal">
-              <p className="text-sm font-bold">{usuario.nome}</p>
-              <p className="text-xs text-muted-foreground">
-                papel: {usuario.papelAtual}
-              </p>
-            </DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem asChild>
-              <Link href="/perfil">
-                <UserRound />
-                Meu perfil
-              </Link>
-            </DropdownMenuItem>
+        {usuario ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label={`Menu da conta de ${usuario.nome}`}
+                className="flex h-[42px] items-center gap-2.5 rounded-lg outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              >
+                <span className="grid size-[34px] shrink-0 place-items-center rounded-full bg-accent text-[13px] font-bold text-sidebar">
+                  {usuario.iniciais}
+                </span>
+                <span className="hidden flex-col items-start sm:flex">
+                  <span className="text-[13px] font-bold text-foreground">
+                    {usuario.nome}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    papel: {usuario.papel}
+                  </span>
+                </span>
+              </button>
+            </DropdownMenuTrigger>
 
-            <DropdownMenuItem asChild variant="destructive">
-              <Link href="/login">
+            <DropdownMenuContent align="end" className="w-[240px]">
+              <DropdownMenuLabel className="font-normal">
+                <p className="text-sm font-bold">{usuario.nome}</p>
+                <p className="text-xs text-muted-foreground">
+                  papel: {usuario.papel}
+                </p>
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem asChild>
+                <Link href="/perfil">
+                  <UserRound />
+                  Meu perfil
+                </Link>
+              </DropdownMenuItem>
+
+              <DropdownMenuItem variant="destructive" onSelect={sair}>
                 <LogOut />
                 Sair
-              </Link>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          <span
+            aria-label="Carregando a conta"
+            className="flex h-[42px] items-center gap-2.5"
+          >
+            <span className="size-[34px] shrink-0 animate-pulse rounded-full bg-muted" />
+            <span className="hidden h-3 w-28 animate-pulse rounded bg-muted sm:block" />
+          </span>
+        )}
       </div>
     </header>
   )

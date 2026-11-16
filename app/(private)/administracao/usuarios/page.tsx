@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import { use } from "react"
+import { Suspense } from "react"
 
 import { TooltipProvider } from "@/components/ui/tooltip"
 
@@ -14,12 +14,18 @@ export default function UsersPage({
 }: {
   searchParams: Promise<{ aba?: string }>
 }) {
-  const { aba } = use(searchParams)
-
   return (
     <div className="flex flex-1 flex-col gap-5 px-7 py-6">
       <TooltipProvider>
-        <UsersPanel abaInicial={aba} />
+        {/*
+         * O searchParams só chega na requisição. Até lá, o painel na aba padrão
+         * segura o lugar, igual à tela aberta sem ?aba, para não piscar.
+         */}
+        <Suspense fallback={<UsersPanel />}>
+          {searchParams.then(({ aba }) => (
+            <UsersPanel abaInicial={aba} />
+          ))}
+        </Suspense>
       </TooltipProvider>
     </div>
   )

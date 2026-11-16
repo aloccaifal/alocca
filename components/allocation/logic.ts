@@ -93,7 +93,7 @@ export function salasParaTurma(
         s.codigo !== turma.sala &&
         (!filtro.bloco || s.bloco === filtro.bloco) &&
         (filtro.cadeiras === null || (s.cadeiras ?? 0) >= filtro.cadeiras) &&
-        filtro.itens.every((item) => s.itens[item] !== false),
+        filtro.itens.every((item) => s.itens[item] === true),
     )
     .map((s) => {
       const ocupados = horariosOcupados(s.codigo, turma, todasAsTurmas)

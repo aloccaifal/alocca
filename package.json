@@ -9,15 +9,18 @@
     "lint": "eslint",
     "test": "vitest",
     "test:banco": "pnpm --filter @aloca/banco test",
+    "test:banco:postgres": "pnpm --filter @aloca/banco test:postgres",
     "db:subir": "docker compose up -d banco",
     "db:descer": "docker compose down",
     "db:gerar": "pnpm --filter @aloca/banco gerar",
     "db:gerar:sql": "pnpm --filter @aloca/banco gerar:sql",
     "db:migrar": "pnpm --filter @aloca/banco migrar",
     "db:conferir": "pnpm --filter @aloca/banco conferir",
+    "db:administrador": "pnpm --filter @aloca/banco administrador",
     "db:estudio": "pnpm --filter @aloca/banco estudio"
   },
   "dependencies": {
+    "@aloca/banco": "workspace:*",
     "@date-fns/tz": "^1.5.0",
     "@phosphor-icons/react": "^2.1.10",
     "better-auth": "^1.7.19",

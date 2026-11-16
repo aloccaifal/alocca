@@ -17,7 +17,6 @@ export function ColumnsMenu({
 }: {
 
   colunas: { coluna: string; rotulo: string }[];
-
   ocultas: Record<string, boolean>;
   onMudar: (ocultas: Record<string, boolean>) => void;
 }) {

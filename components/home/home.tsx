@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import Link from "next/link"
 import { Map } from "lucide-react"
 
@@ -11,19 +12,22 @@ import { KpiCard } from "./kpi-card"
 import { RoomMapCard } from "./room-map-card"
 import { Reasons } from "./reasons"
 import { BacklogList } from "./backlog-list"
-import { Greeting } from "./greeting"
 
 const TituloSecao =
   "text-base leading-5 font-semibold text-foreground"
 const TituloMiudo =
   "text-xs leading-[18px] font-bold tracking-[0.96px] text-muted-foreground uppercase"
 
-export function Home({ nome }: { nome: string }) {
+/**
+ * `saudacao` é o título com o nome de quem entrou. Vem de fora porque lê a
+ * sessão e chega depois do resto da página (ver app/(private)/page.tsx).
+ */
+export function Home({ saudacao }: { saudacao: ReactNode }) {
   return (
     <TooltipProvider delayDuration={200}>
       <div className="flex flex-1 flex-col gap-5 px-7 py-6">
         <div className="flex flex-wrap items-start justify-between gap-5">
-          <Greeting nome={nome} />
+          {saudacao}
 
           <Button asChild variant="outline">
             <Link href={hrefs.verMapa}>

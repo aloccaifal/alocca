@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { crumbsFor, isActiveNav, navGroups, navTop } from "./nav-model"
+import { turmas, type Turma } from "../classes/classes-data"
 
 const todos = [navTop, ...navGroups.flatMap((g) => g.items)]
 
@@ -115,6 +116,22 @@ describe("crumbsFor", () => {
       { label: "Salas" },
       { label: "Mapa de salas", href: "/salas/mapa" },
       { label: "Placas" },
+    ])
+  })
+
+  it("names a class added at runtime by its code, not by the route slug", () => {
+    const manual: Turma = {
+      id: "m22-914c",
+      codigo: "914C",
+      ingresso: false,
+      curso: "Química",
+      turno: "Noite",
+      manual: true,
+    }
+    expect(crumbsFor("/alocacao/turmas/m22-914c", [...turmas, manual])).toEqual([
+      { label: "Alocação" },
+      { label: "Turmas", href: "/alocacao/turmas" },
+      { label: "914C" },
     ])
   })
 })

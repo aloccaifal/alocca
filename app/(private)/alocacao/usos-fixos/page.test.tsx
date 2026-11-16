@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 
 import FixedUsesPage from "./page"
@@ -24,14 +24,14 @@ describe("FixedUsesPage", () => {
     expect(screen.getByText("Destinações")).toBeTruthy()
   })
 
-  it("keeps the import action focusable and marked aria-disabled", () => {
+  it("opens the sheet import from the toolbar", () => {
     renderPagina()
-    const botao = screen.getByRole("button", {
-      name: "Importar planilha",
-    }) as HTMLButtonElement
-    // disabled de verdade tiraria o botão da ordem de tab, e o motivo no tooltip
-    // só existiria para quem usa mouse.
+    const botao = screen.getByRole("button", { name: "Importar planilha" }) as HTMLButtonElement
     expect(botao.disabled).toBe(false)
-    expect(botao.getAttribute("aria-disabled")).toBe("true")
+
+    fireEvent.click(botao)
+    expect(
+      screen.getByText("Importar usos fixos e destinações por planilha"),
+    ).toBeTruthy()
   })
 })

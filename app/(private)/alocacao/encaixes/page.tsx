@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { Suspense } from "react"
 
 import { InfoNote } from "@/components/shared/info-note"
 import { FitsPanel } from "@/components/fits/fits-panel"
@@ -9,13 +10,11 @@ export const metadata: Metadata = {
   title: "Encaixes",
 }
 
-export default async function FitsPage({
+export default function FitsPage({
   searchParams,
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>
 }) {
-  const { aula } = await searchParams
-
   return (
     <div className="flex flex-1 flex-col gap-5 px-7 py-6">
       <TooltipProvider delayDuration={200}>
@@ -31,7 +30,15 @@ export default async function FitsPage({
           </div>
         </div>
 
-        <FitsPanel aulaInicial={typeof aula === "string" ? aula : undefined} />
+        {/*
+         * O searchParams só chega na requisição. Até lá, a lista sem aula aberta
+         * segura o lugar, igual à tela aberta sem ?aula, para não piscar.
+         */}
+        <Suspense fallback={<FitsPanel />}>
+          {searchParams.then(({ aula }) => (
+            <FitsPanel aulaInicial={typeof aula === "string" ? aula : undefined} />
+          ))}
+        </Suspense>
       </TooltipProvider>
     </div>
   )
