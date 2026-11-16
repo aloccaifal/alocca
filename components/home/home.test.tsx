@@ -1,11 +1,12 @@
 import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 
+import { Greeting } from "./greeting"
 import { Home } from "./home"
 
 afterEach(cleanup)
 
-const renderHome = () => render(<Home nome="Paulo Henrique Lima" />)
+const renderHome = () => render(<Home saudacao={<Greeting nome="Paulo Henrique Lima" />} />)
 
 const hrefDe = (el: HTMLElement | null) =>
   el?.closest("a")?.getAttribute("href") ?? el?.getAttribute("href") ?? null

@@ -70,8 +70,12 @@ export async function criarAutor(banco: Banco, dados = { nome: "Paulo Henrique L
 
 /**
  * Confere que o banco recusou a gravação pelo motivo certo: a mensagem do
- * PostgreSQL (o Drizzle a guarda em `cause`) precisa conter o trecho, como o
- * nome da restrição.
+ * PostgreSQL (o Drizzle a guarda em `cause`) precisa conter o trecho.
+ *
+ * Um nome de restrição ou de índice (só letras minúsculas, números e `_`) é
+ * procurado entre aspas, como o PostgreSQL escreve. Assim, `vistoria_check`
+ * não casa com `vistoria_check2`. Outro texto, como "sem usuário", é procurado
+ * como está.
  */
 export async function recusa(gravacao: PromiseLike<unknown>, trecho: string) {
   const erro = await Promise.resolve(gravacao).then(
@@ -81,7 +85,22 @@ export async function recusa(gravacao: PromiseLike<unknown>, trecho: string) {
   if (erro === null) throw new Error(`deveria ter sido recusado (esperado: ${trecho})`)
   const mensagens: string[] = []
   for (let e: unknown = erro; e instanceof Error; e = e.cause) mensagens.push(e.message)
-  if (!mensagens.some((m) => m.includes(trecho))) {
-    throw new Error(`recusado pelo motivo errado (esperado: ${trecho}): ${mensagens.join(" | ")}`)
+  const procurado = /^[a-z0-9_]+$/.test(trecho) ? `"${trecho}"` : trecho
+  if (!mensagens.some((m) => m.includes(procurado))) {
+    throw new Error(`recusado pelo motivo errado (esperado: ${procurado}): ${mensagens.join(" | ")}`)
+  }
+}
+
+/**
+ * `recusa` para um comando SQL dentro de uma transação. O comando roda depois
+ * de um ponto de salvamento, que é desfeito no fim: a transação continua
+ * usável depois da recusa, e o teste pode seguir.
+ */
+export async function recusaComando(banco: Banco, comando: string, trecho: string) {
+  await banco.cliente.exec("savepoint antes_da_recusa")
+  try {
+    await recusa(banco.cliente.exec(comando), trecho)
+  } finally {
+    await banco.cliente.exec("rollback to savepoint antes_da_recusa")
   }
 }

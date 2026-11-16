@@ -3,6 +3,9 @@
 import { useState, useTransition } from "react"
 import { Eye, EyeOff, Loader2 } from "lucide-react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
+
+import { authCliente } from "@/lib/auth-cliente"
 
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -14,14 +17,74 @@ import {
 } from "@/components/ui/input-group"
 import { Input } from "@/components/ui/input"
 
+/** O erro que o Better Auth devolve na entrada. */
+interface ErroDeEntrada {
+  status: number
+  message?: string
+}
+
+/** Mensagem para quem tentou entrar. A do usuário inativo (403) vem pronta do servidor (RN46). */
+export function mensagemDeEntrada(erro: ErroDeEntrada) {
+  if (erro.status === 401) return "Usuário ou senha incorretos."
+  if (erro.status === 403 && erro.message) return erro.message
+  if (erro.status === 429) return "Muitas tentativas seguidas. Espere um minuto e tente de novo."
+  return "Não foi possível entrar agora. Tente de novo em instantes."
+}
+
+/**
+ * Para onde ir depois de entrar: a página pedida antes do login, só se for do
+ * próprio sistema. O destino é interpretado como URL contra a origem atual,
+ * porque o navegador lê `/\exemplo.com` e `/<tab>/exemplo.com` como outro site.
+ *
+ * O caminho que sai da normalização é conferido de novo: `/.//exemplo.com`
+ * vira `//exemplo.com`, que o roteador também lê como outro site.
+ */
+export function destinoDepoisDeEntrar(de: string | null, origem: string) {
+  if (!de?.startsWith("/") || /[\\\u0000-\u001f\u007f]/.test(de)) return "/"
+  try {
+    const url = new URL(de, origem)
+    const caminho = url.pathname + url.search + url.hash
+    const doSistema =
+      url.origin === origem && !caminho.startsWith("//") && new URL(caminho, origem).origin === origem
+    return doSistema ? caminho : "/"
+  } catch {
+    return "/"
+  }
+}
+
+const SEM_CONEXAO = "Não foi possível falar com o servidor. Confira a conexão e tente de novo."
+
 export function LoginForm() {
+  const router = useRouter()
   const [mostrarSenha, setMostrarSenha] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
   const [enviando, startTransition] = useTransition()
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    startTransition(() => {
-      // TODO(auth): chamar o entrar() do better-auth aqui.
+    const dados = new FormData(event.currentTarget)
+    const usuario = String(dados.get("usuario") ?? "").trim()
+    const senha = String(dados.get("senha") ?? "")
+    setErro(null)
+
+    startTransition(async () => {
+      try {
+        // Com @, entra pelo e-mail; sem, pelo login.
+        const { error } = usuario.includes("@")
+          ? await authCliente.signIn.email({ email: usuario, password: senha })
+          : await authCliente.signIn.username({ username: usuario, password: senha })
+        if (error) {
+          setErro(mensagemDeEntrada(error))
+          return
+        }
+      } catch {
+        // Sem rede, o pedido falha em vez de devolver { error }.
+        setErro(SEM_CONEXAO)
+        return
+      }
+      const de = new URLSearchParams(window.location.search).get("de")
+      router.replace(destinoDepoisDeEntrar(de, window.location.origin))
+      router.refresh()
     })
   }
 
@@ -44,7 +107,7 @@ export function LoginForm() {
           id="usuario"
           name="usuario"
           type="text"
-          placeholder="User/Email"
+          placeholder="Login ou e-mail"
           autoComplete="username"
           className="bg-background"
           required
@@ -87,6 +150,12 @@ export function LoginForm() {
             Esqueci minha senha
           </Link>
       </Field>
+
+      {erro ? (
+        <p role="alert" className="text-sm text-destructive">
+          {erro}
+        </p>
+      ) : null}
 
       <Button type="submit" className="w-full" disabled={enviando}>
         {enviando && <Loader2 className="animate-spin" aria-hidden="true" />}

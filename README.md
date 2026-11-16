@@ -4,7 +4,7 @@ Sistema de Salas do D.A.A do IFAL Campus Maceió: mapeamento, alocação e reser
 
 Next.js 16 com as telas e o servidor no mesmo app, e o banco no pacote `packages/banco` (PostgreSQL 18, Drizzle e Better Auth).
 
-> **Situação:** as telas ainda usam dados de exemplo e não dependem do banco. Elas passam a ler do banco depois, área por área. Para mexer só nas telas, basta a seção [Rodar as telas](#rodar-as-telas).
+> **Situação:** a entrada no sistema já é de verdade, com os usuários do banco. As telas de dados ainda usam dados de exemplo; elas passam a ler do banco depois, área por área. Para entrar, o banco precisa estar de pé e ter um usuário (seção [Banco de dados](#banco-de-dados), passo a passo da primeira vez).
 
 ## Requisitos
 
@@ -23,13 +23,15 @@ Depois de clonar:
 pnpm install
 ```
 
-## Rodar as telas
+## Rodar o app
+
+Com o banco de pé (`pnpm db:subir`):
 
 ```bash
 pnpm dev
 ```
 
-Abra http://localhost:3000.
+Abra http://localhost:3000 e entre com o seu login ou e-mail. Na primeira vez, crie o administrador inicial (passo 4 da primeira vez do banco).
 
 ## Banco de dados
 
@@ -43,6 +45,12 @@ O banco de desenvolvimento roda no Docker, com a mesma imagem da implantação (
    cp .env.example .env
    ```
 
+   Depois, preencha o `BETTER_AUTH_SECRET` do `.env` com o resultado deste comando. Sem ele, a tela de entrada não funciona:
+
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+   ```
+
 2. Suba o banco:
 
    ```bash
@@ -54,6 +62,16 @@ O banco de desenvolvimento roda no Docker, com a mesma imagem da implantação (
    ```bash
    pnpm db:migrar
    ```
+
+4. Crie o administrador inicial, com os seus dados:
+
+   ```bash
+   pnpm db:administrador --nome "Nome Completo" --login nome.sobrenome --email nome.sobrenome@ifal.edu.br
+   ```
+
+   A senha é gerada e aparece uma vez só. Entre com ela e troque-a no Perfil (menu da conta, no canto de cima).
+
+   Por enquanto, só o administrador inicial entra. A tela Administração > Usuários ainda usa dados de exemplo e não grava no banco; ela é ligada na fase 7 do plano do banco, pelo `incluirUsuario` de `@aloca/banco/autenticacao`. Em desenvolvimento, cada pessoa da equipe cria o próprio administrador no seu banco local.
 
 O banco fica em `localhost:5432` (banco, usuário e senha `aloca`), já com as tabelas, as regras, os três turnos e a configuração. Para ver as tabelas e os dados no navegador:
 
@@ -136,10 +154,13 @@ pnpm db:migrar
 | `pnpm test` | Vitest em modo de observação: telas (jsdom) e banco (Node) |
 | `pnpm exec vitest run` | Os mesmos testes, uma vez |
 | `pnpm test:banco` | Só os testes do banco, inclusive a paridade com o modelo |
+| `pnpm test:banco:postgres` | Testes no PostgreSQL do Docker, como a disputa entre duas gravações na mesma sala. Precisa do `pnpm db:subir`; sem ele, os testes são pulados |
 | `pnpm db:conferir` | Coerência das migrações (`drizzle-kit check`) |
 | `pnpm exec playwright test` | Playwright. Por enquanto, a pasta `tests/` tem só o exemplo que vem com ele |
 
-Os testes do banco rodam no PGlite, um PostgreSQL 18 embutido, sem Docker. Eles criam bancos novos com as migrações reais.
+Os testes do banco rodam no PGlite, um PostgreSQL 18 embutido, sem Docker. Eles criam bancos novos com as migrações reais. Os do `test:banco:postgres` criam um banco temporário no PostgreSQL do Docker e o apagam no fim, sem tocar no banco `aloca`.
+
+Como usar o banco no código (ler, gravar com autor, validar e traduzir as recusas): [`packages/banco/LEIA-ME.md`](packages/banco/LEIA-ME.md#acesso-a-dados).
 
 **No CI**, cada PR para a `main` roda:
 - o Playwright (`.github/workflows/playwright.yml`);
