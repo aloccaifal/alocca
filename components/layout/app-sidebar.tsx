@@ -1,5 +1,6 @@
 "use client"
 
+import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 
@@ -19,22 +20,45 @@ import {
 import { BrandLockup } from "./brand-lockup"
 import { isActiveNav, navGroups, navTop, type NavGroup } from "./nav-model"
 
-const ATIVO =
-  "data-[active=true]:bg-sidebar-primary data-[active=true]:text-sidebar-primary-foreground"
+const ITEM =
+  "relative h-10 rounded-xl pl-4 group-data-[collapsible=icon]:rounded-md data-[active=true]:bg-linear-to-r data-[active=true]:from-brand-on-dark-soft/20 data-[active=true]:to-brand-on-dark-soft/5 data-[active=true]:font-bold data-[active=true]:text-sidebar-accent-foreground"
+
+function rotulo(item: { label: string; badge?: number }) {
+  return (item.badge ?? 0) > 0 ? `${item.label} (${item.badge})` : item.label
+}
+
+function MarcaAtiva() {
+  return (
+    <span
+      aria-hidden
+      data-nav-marca
+      className="absolute inset-y-0 left-0 w-1 bg-brand-on-dark-soft"
+    />
+  )
+}
 
 export function AppSidebar({ groups = navGroups }: { groups?: NavGroup[] }) {
   const pathname = usePathname()
   const { isMobile, setOpenMobile } = useSidebar()
   const TopIcon = navTop.icon
+  const ativoInicio = isActiveNav(navTop.href, pathname)
 
   const fecharDrawer = () => {
     if (isMobile) setOpenMobile(false)
   }
 
   return (
-    <Sidebar collapsible="offcanvas">
-      <SidebarHeader className="px-2 pt-4 pb-2">
-        <BrandLockup />
+    <Sidebar collapsible="icon">
+      <SidebarHeader className="items-center px-2 pt-4 pb-2">
+        <BrandLockup className="group-data-[collapsible=icon]:hidden" />
+        <Image
+          src="/marca/simbolo.svg"
+          alt="Aloca"
+          width={208}
+          height={201}
+          unoptimized
+          className="hidden size-8 group-data-[collapsible=icon]:block"
+        />
       </SidebarHeader>
 
       <SidebarContent>
@@ -43,10 +67,12 @@ export function AppSidebar({ groups = navGroups }: { groups?: NavGroup[] }) {
             <SidebarMenuItem>
               <SidebarMenuButton
                 asChild
-                isActive={isActiveNav(navTop.href, pathname)}
-                className={ATIVO}
+                isActive={ativoInicio}
+                className={ITEM}
+                tooltip={navTop.label}
               >
                 <Link href={navTop.href} onClick={fecharDrawer}>
+                  {ativoInicio ? <MarcaAtiva /> : null}
                   <TopIcon />
                   <span>{navTop.label}</span>
                 </Link>
@@ -69,15 +95,17 @@ export function AppSidebar({ groups = navGroups }: { groups?: NavGroup[] }) {
                     <SidebarMenuButton
                       asChild
                       isActive={active}
-                      className={active ? ATIVO : undefined}
+                      className={ITEM}
+                      tooltip={rotulo(item)}
                     >
                       <Link href={item.href} onClick={fecharDrawer}>
+                        {active ? <MarcaAtiva /> : null}
                         <Icon />
                         <span>{item.label}</span>
                       </Link>
                     </SidebarMenuButton>
                     {(item.badge ?? 0) > 0 ? (
-                      <SidebarMenuBadge className="bg-destructive text-white">
+                      <SidebarMenuBadge className="top-1/2! rounded-full bg-destructive font-bold text-white -translate-y-1/2">
                         {item.badge}
                       </SidebarMenuBadge>
                     ) : null}
