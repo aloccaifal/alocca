@@ -15,6 +15,10 @@ afterEach(cleanup)
 /** Sidebar exige o provider (useSidebar); sem ele, ela nem renderiza. */
 const renderSidebar = (ui: ReactNode) => render(<SidebarProvider>{ui}</SidebarProvider>)
 
+/** Recolhida é o estado em que a barra vira trilho de ícones. */
+const renderRecolhida = (ui: ReactNode) =>
+  render(<SidebarProvider defaultOpen={false}>{ui}</SidebarProvider>)
+
 const buttons = () =>
   [...document.querySelectorAll('[data-slot="sidebar-menu-button"]')]
 
@@ -46,6 +50,31 @@ describe("AppSidebar", () => {
     path.value = "/alocacao/turmas/911C"
     renderSidebar(<AppSidebar />)
     expect(activeLabels()).toEqual(["Turmas"])
+  })
+
+  it("collapses to the icon rail, not off-canvas", () => {
+    path.value = "/"
+    renderRecolhida(<AppSidebar />)
+    expect(
+      document.querySelector('[data-slot="sidebar"]')?.getAttribute("data-collapsible"),
+    ).toBe("icon")
+  })
+
+  it("names every item in a tooltip, so the rail is not blind", () => {
+    path.value = "/"
+    renderRecolhida(<AppSidebar />)
+    expect(buttons().length).toBe(15)
+    expect(buttons().every((b) => b.hasAttribute("data-state"))).toBe(true)
+  })
+
+  it("puts the brand bar on the active item only", () => {
+    path.value = "/alocacao/pendencias"
+    renderSidebar(<AppSidebar />)
+    const bars = document.querySelectorAll("[data-nav-marca]")
+    expect(bars.length).toBe(1)
+    expect(bars[0]?.closest('[data-slot="sidebar-menu-button"]')?.textContent).toBe(
+      "Pendências",
+    )
   })
 
   it("shows one badge in the menu: the pendências count from the fixture", () => {
