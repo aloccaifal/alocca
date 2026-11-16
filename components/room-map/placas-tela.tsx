@@ -2,9 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { ArrowLeft, FileText, Printer, Search } from "lucide-react"
+import { ArrowLeft, Download, Printer, Search } from "lucide-react"
 
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -34,7 +33,6 @@ export function PlacasTela({
   turmas,
   encaixes,
   semestre,
-  anoLetivo,
   versao,
   data,
 }: {
@@ -42,7 +40,6 @@ export function PlacasTela({
   turmas: Turma[]
   encaixes: Record<string, string>
   semestre: string
-  anoLetivo: string
   versao: number
   data: string
 }) {
@@ -83,10 +80,12 @@ export function PlacasTela({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-xl font-semibold">Placas das salas</h1>
-          <p className="text-sm text-muted-foreground">
+      <div className="flex flex-wrap items-start justify-between gap-5">
+        <div className="flex flex-col">
+          <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.24px]">
+            Placas das salas
+          </h1>
+          <p className="max-w-[620px] pt-1 text-sm text-muted-foreground">
             Horário de cada sala para imprimir e afixar na porta: disciplina, docente e turma em
             cada faixa de horário. Sai em PDF, uma sala por página, em preto e branco.
           </p>
@@ -104,23 +103,19 @@ export function PlacasTela({
             onClick={() => setExportando(true)}
             disabled={listaParaExportar.length === 0}
           >
-            <Printer />
+            <Download />
             Exportar todas as placas
           </Button>
-          <Button
-            size="sm"
-            onClick={() => atual && setImpressao([atual])}
-            disabled={!atual}
-          >
-            <FileText />
+          <Button size="sm" onClick={() => atual && setImpressao([atual])} disabled={!atual}>
+            <Download />
             Exportar esta placa
           </Button>
         </div>
       </div>
 
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(240px,300px)_minmax(0,1fr)]">
         <SectionCard>
-          <div className="flex flex-col gap-3 p-4">
+          <div className="flex flex-col gap-3 border-b px-4 pb-3.5 pt-4">
             <label className="flex flex-col gap-1.5 text-xs font-medium">
               Bloco
               <select
@@ -146,13 +141,15 @@ export function PlacasTela({
               />
             </label>
             <p className="text-xs text-muted-foreground">{filtradas.length} salas</p>
+          </div>
+          <div className="p-2">
             {filtradas.length === 0 ? (
               <div className="rounded-md border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
                 <p>Nenhuma sala</p>
                 <p className="text-xs">Mude o bloco ou a busca.</p>
               </div>
             ) : (
-              <ul className="flex max-h-[420px] flex-col gap-1 overflow-y-auto">
+              <ul className="grid max-h-[420px] gap-0.5 overflow-y-auto">
                 {filtradas.map((s) => {
                   const turnos = turnosPorSala.get(s.codigo) ?? []
                   return (
@@ -160,13 +157,13 @@ export function PlacasTela({
                       <button
                         type="button"
                         onClick={() => setEscolhida(s.codigo)}
-                        aria-current={atual?.codigo === s.codigo ? "true" : undefined}
-                        className={`flex w-full flex-col items-start rounded-md border px-3 py-2 text-left text-sm hover:bg-muted ${
-                          atual?.codigo === s.codigo ? "border-primary bg-muted" : "border-transparent"
+                        aria-pressed={atual?.codigo === s.codigo}
+                        className={`grid w-full gap-0.5 rounded-md px-2.5 py-2 text-left text-sm hover:bg-muted ${
+                          atual?.codigo === s.codigo ? "bg-accent text-accent-foreground" : ""
                         }`}
                       >
-                        <span className="font-medium">{s.codigo}</span>
-                        <span className="text-xs text-muted-foreground">
+                        <b className="font-mono">{s.codigo}</b>
+                        <span className="text-[12.5px] text-muted-foreground">
                           {turnos.length
                             ? `aulas: ${turnos.map((t) => t.toLowerCase()).join(", ")}`
                             : "sem aulas no semestre"}
@@ -186,24 +183,25 @@ export function PlacasTela({
             descricao="Como sai no PDF: uma página por sala, em paisagem, em preto e branco."
             acao={
               atual ? (
-                <Badge variant="outline">{nomeDoArquivoDaPlaca(atual.codigo, semestre)}</Badge>
+                <span className="font-mono text-[13px] text-muted-foreground">
+                  {nomeDoArquivoDaPlaca(atual.codigo, semestre)}
+                </span>
               ) : null
             }
           />
-          <div className="bg-neutral-200/60 p-4">
+          <div className="placa-previa overflow-auto bg-muted p-4">
             {atual ? (
               <PlacaDaSala
                 sala={atual}
                 turmas={turmas}
                 encaixes={encaixes}
                 semestre={semestre}
-                anoLetivo={anoLetivo}
                 versao={versao}
                 data={data}
               />
             ) : (
               <div className="rounded-md border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
-                Escolha uma sala.
+                Escolha uma sala
               </div>
             )}
           </div>
@@ -292,7 +290,6 @@ export function PlacasTela({
               turmas={turmas}
               encaixes={encaixes}
               semestre={semestre}
-              anoLetivo={anoLetivo}
               versao={versao}
               data={data}
             />
@@ -302,3 +299,4 @@ export function PlacasTela({
     </div>
   )
 }
+

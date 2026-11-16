@@ -15,7 +15,6 @@ const props = {
   turmas: fixture,
   encaixes: {},
   semestre: "2026.1",
-  anoLetivo: "2026.1/2026.2",
   versao: 3,
   data: "15/11/2026",
 }
@@ -87,3 +86,4 @@ describe("PlacasTela", () => {
     )
   })
 })
+

@@ -5,6 +5,8 @@ import { dias, docentePorDisciplina, horariosPorTurno } from "../classes/detail-
 import { aulasSemSala } from "../fits/fits-data"
 import { usoFixoDaSala } from "../uses/uses-store"
 
+const DURACAO_DA_AULA = 50
+
 export type CelulaPlaca = {
   disciplina: string
   sub: string
@@ -13,10 +15,13 @@ export type CelulaPlaca = {
   span: number
 }
 
+export type CelulaDaLinha = { tipo: "livre" } | { tipo: "bloco"; celula: CelulaPlaca } | null
+
 export type LinhaPlaca = {
   periodo: number
-  horario: string
-  celulas: (CelulaPlaca | null)[]
+  inicio: string
+  fim: string
+  celulas: CelulaDaLinha[]
 }
 
 type Ocorrencia = {
@@ -29,6 +34,27 @@ type Ocorrencia = {
 
 const faixaDe = (periodo: number, total: number) =>
   periodo >= 1 && periodo <= total ? periodo - 1 : -1
+
+export function horarioDe(horario: string): string {
+  return horario.replace("h", ":")
+}
+
+export function fimDaFaixa(horario: string): string {
+  const [hora, minuto] = horario.split("h").map(Number)
+  const total = hora * 60 + minuto + DURACAO_DA_AULA
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`
+}
+
+export function rotuloDoIntervalo(anterior: Turno, proximo: Turno): string {
+  const faixasAnteriores = horariosPorTurno[anterior]
+  const fim = fimDaFaixa(faixasAnteriores[faixasAnteriores.length - 1].horario)
+  const inicio = horarioDe(horariosPorTurno[proximo][0].horario)
+  const [fh, fm] = fim.split(":").map(Number)
+  const [ih, im] = inicio.split(":").map(Number)
+  return fh * 60 + fm < ih * 60 + im
+    ? `Intervalo entre turnos · ${fim} às ${inicio}`
+    : "Intervalo entre turnos"
+}
 
 export function ocorrenciasDaSala(
   sala: Sala,
@@ -107,11 +133,11 @@ export function linhasDaPlaca({
   const grade = ocorrenciasDaSala(sala, turno, turmas, encaixes)
 
   const porDia = grade.map((dia) => {
-    const celulas: (CelulaPlaca | null)[] = []
+    const celulas: CelulaDaLinha[] = []
     let dono: { celula: CelulaPlaca; chave: string } | null = null
     for (const ocorrencia of dia) {
       if (!ocorrencia) {
-        celulas.push(null)
+        celulas.push({ tipo: "livre" })
         dono = null
         continue
       }
@@ -127,7 +153,7 @@ export function linhasDaPlaca({
         fixo: ocorrencia.fixo,
         span: 1,
       }
-      celulas.push(celula)
+      celulas.push({ tipo: "bloco", celula })
       dono = { celula, chave: ocorrencia.chave }
     }
     return celulas
@@ -135,7 +161,8 @@ export function linhasDaPlaca({
 
   return horarios.map((faixa, indice) => ({
     periodo: faixa.periodo,
-    horario: faixa.horario,
+    inicio: horarioDe(faixa.horario),
+    fim: fimDaFaixa(faixa.horario),
     celulas: porDia.map((dia) => dia[indice]),
   }))
 }
@@ -161,4 +188,3 @@ export function nomeDoArquivoDaPlaca(codigo: string, semestre: string): string {
 export function nomeDoArquivoDasPlacas(semestre: string, bloco?: string): string {
   return `placas_${semestre}${bloco ? `_${bloco}` : ""}.pdf`
 }
-

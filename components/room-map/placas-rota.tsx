@@ -19,9 +19,9 @@ export function PlacasRota() {
       turmas={turmas}
       encaixes={encaixes}
       semestre={semestre.atual}
-      anoLetivo={semestre.anoLetivoTecnico}
       versao={versao}
       data={dataEmDia(new Date().toISOString().slice(0, 10))}
     />
   )
 }
+

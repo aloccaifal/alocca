@@ -3,13 +3,12 @@ import { Building2 } from "lucide-react"
 import { blocos, type Sala } from "../allocation/rooms-data"
 import { ordemTurno, type Turma } from "../classes/classes-data"
 import { dias } from "../classes/detail-data"
-import { linhasDaPlaca } from "./placa-logica"
+import { linhasDaPlaca, rotuloDoIntervalo } from "./placa-logica"
 
 function descricaoDaSala(sala: Sala): string {
-  const partes = [blocos[sala.bloco] ?? sala.bloco]
-  if (sala.andar) partes.push(String(sala.andar))
+  const partes = [blocos[sala.bloco] ?? sala.bloco, sala.andar]
   if (sala.tipo === "Laboratório") partes.push("Laboratório")
-  if (sala.cadeiras) partes.push(`${sala.cadeiras} cadeiras`)
+  if (sala.cadeiras != null) partes.push(`${sala.cadeiras} cadeiras`)
   return partes.filter(Boolean).join(" · ")
 }
 
@@ -18,7 +17,6 @@ export function PlacaDaSala({
   turmas,
   encaixes,
   semestre,
-  anoLetivo,
   versao,
   data,
 }: {
@@ -26,102 +24,114 @@ export function PlacaDaSala({
   turmas: Turma[]
   encaixes: Record<string, string>
   semestre: string
-  anoLetivo: string
   versao: number
   data: string
 }) {
   return (
-    <article className="mx-auto w-full max-w-[1080px] border border-black bg-white p-6 text-black">
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-black pb-3">
-        <div className="flex items-center gap-3">
-          <span className="flex size-11 shrink-0 items-center justify-center border border-black">
-            <Building2 className="size-6" aria-hidden />
-          </span>
-          <div>
-            <p className="text-[11px] font-semibold uppercase">IFAL · Campus Maceió</p>
-            <h3 className="text-[26px] font-semibold leading-tight">{sala.codigo}</h3>
-            <p className="text-[11px]">{descricaoDaSala(sala)}</p>
-          </div>
+    <article className="placa-doc placa-de">
+      <header className="placa-de-cab">
+        <span className="placa-de-logo">
+          <Building2 size={24} aria-hidden />
+        </span>
+        <div className="placa-de-id">
+          <span className="placa-de-inst">IFAL · Campus Maceió</span>
+          <h3 className="placa-de-titulo">{sala.codigo}</h3>
+          <p>{descricaoDaSala(sala)}</p>
         </div>
-        <div className="text-right">
-          <p className="text-[10px] uppercase">Semestre</p>
-          <p className="text-lg font-semibold">{semestre}</p>
-          <p className="text-[10px]">ano letivo {anoLetivo}</p>
+        <div className="placa-de-sem">
+          <span>Semestre</span>
+          <b>{semestre}</b>
         </div>
       </header>
 
-      <table className="mt-3 w-full border-collapse text-[11px]">
+      <table className="placa-de-grade">
         <thead>
           <tr>
-            <th colSpan={2} className="w-[110px] border border-black bg-neutral-100 p-1">
+            <th className="placa-de-canto" colSpan={2}>
               <span className="sr-only">Horário</span>
             </th>
             {dias.map((dia) => (
-              <th key={dia} className="border border-black bg-neutral-100 px-2 py-1 text-center">
-                {dia}
-              </th>
+              <th key={dia}>{dia}</th>
             ))}
           </tr>
         </thead>
-        {ordemTurno.map((turno, indice) => {
-          const linhas = linhasDaPlaca({ sala, turno, turmas, encaixes })
-          return (
-            <tbody key={turno}>
-              {indice > 0 ? (
-                <tr>
-                  <td
-                    colSpan={6}
-                    className="border border-black bg-neutral-100 px-2 py-0.5 text-center text-[10px] uppercase"
-                  >
-                    Intervalo entre turnos
-                  </td>
-                </tr>
-              ) : null}
-              {linhas.map((linha) => (
-                <tr key={linha.periodo}>
-                  {linha.periodo === 1 ? (
-                    <th
-                      rowSpan={linhas.length}
-                      className="w-6 border border-black bg-neutral-100 px-1 align-middle"
-                    >
-                      <span className="text-[10px] font-semibold">{turno}</span>
-                    </th>
-                  ) : null}
-                  <th className="w-[64px] border border-black px-1 py-1 text-left font-normal">
-                    <span className="block text-[10px] font-semibold">{linha.periodo}ª</span>
-                    <span className="block text-[10px]">{linha.horario}</span>
-                  </th>
-                  {linha.celulas.map((celula, dia) =>
-                    celula ? (
-                      <td
-                        key={dia}
-                        rowSpan={celula.span > 1 ? celula.span : undefined}
-                        className="border border-black p-1 align-top"
-                      >
-                        <span className="block text-[11px] font-semibold">{celula.disciplina}</span>
-                        {celula.docente ? (
-                          <span className="block text-[10px]">{celula.docente}</span>
-                        ) : null}
-                        <span className="block text-[9px]">{celula.sub}</span>
-                      </td>
-                    ) : null,
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          )
-        })}
+        <tbody>
+          {ordemTurno.map((turno, indiceTurno) => (
+            <FragmentoDeTurno
+              key={turno}
+              turno={turno}
+              intervalo={
+                indiceTurno > 0 ? rotuloDoIntervalo(ordemTurno[indiceTurno - 1], turno) : null
+              }
+              linhas={linhasDaPlaca({ sala, turno, turmas, encaixes })}
+            />
+          ))}
+        </tbody>
       </table>
 
-      <footer className="mt-3 flex flex-wrap items-end justify-between gap-2 border-t-2 border-black pt-2 text-[10px]">
+      <footer className="placa-de-rodape">
         <span>
           Gerada em {data} · mapa de salas, versão {versao}
         </span>
-        <span className="flex items-center gap-1">
-          <Building2 className="size-3" aria-hidden />
+        <span className="placa-de-marca">
+          <Building2 size={14} aria-hidden />
           Sistema de Salas · D.A.A
         </span>
       </footer>
     </article>
+  )
+}
+
+function FragmentoDeTurno({
+  turno,
+  intervalo,
+  linhas,
+}: {
+  turno: string
+  intervalo: string | null
+  linhas: ReturnType<typeof linhasDaPlaca>
+}) {
+  return (
+    <>
+      {intervalo ? (
+        <tr className="placa-de-intervalo">
+          <td colSpan={7}>
+            <span>{intervalo}</span>
+          </td>
+        </tr>
+      ) : null}
+      {linhas.map((linha) => (
+        <tr key={`${turno}-${linha.periodo}`}>
+          {linha.periodo === 1 ? (
+            <th className="placa-de-turno" rowSpan={linhas.length}>
+              <span>{turno}</span>
+            </th>
+          ) : null}
+          <th className="placa-de-hora">
+            <b>{linha.periodo}ª</b>
+            {linha.inicio}
+            <br />
+            {linha.fim}
+          </th>
+          {linha.celulas.map((celula, dia) => {
+            if (celula === null) return null
+            const span = celula.tipo === "bloco" && celula.celula.span > 1 ? celula.celula.span : undefined
+            if (celula.tipo === "livre") {
+              return <td key={dia} className="placa-de-livre" rowSpan={span} />
+            }
+            const { disciplina, docente, sub, fixo } = celula.celula
+            return (
+              <td key={dia} rowSpan={span}>
+                <div className={fixo ? "placa-de-bloco placa-de-fixo" : "placa-de-bloco"}>
+                  <b>{disciplina}</b>
+                  {docente ? <span>{docente}</span> : null}
+                  <small>{sub}</small>
+                </div>
+              </td>
+            )
+          })}
+        </tr>
+      ))}
+    </>
   )
 }
