@@ -29,12 +29,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "cn";
 
 import { useBlocos } from "../registry/registry-store";
@@ -52,32 +47,6 @@ import {
 } from "./map-logic";
 
 const tamanhosPagina = [25, 50, 100];
-
-function AcaoIndisponivel({
-  rotulo,
-  motivo,
-  icone: Icone,
-  variante = "outline",
-}: {
-  rotulo: string;
-  motivo: string;
-  icone: typeof Download;
-  variante?: "outline" | "default";
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button type="button" variant={variante} aria-disabled>
-          <Icone />
-          {rotulo}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" className="max-w-64 text-[13px]">
-        {motivo}
-      </TooltipContent>
-    </Tooltip>
-  );
-}
 
 export function RoomMapPanel() {
   const turmas = useTurmas();
@@ -168,11 +137,13 @@ export function RoomMapPanel() {
                   <History />
                   Versões
                 </Link>
-                <AcaoIndisponivel
-                  rotulo="Placas das salas"
-                  icone={DoorOpen}
-                  motivo="A placa de porta sai de um serviço de impressão que ainda não existe nesta versão."
-                />
+                <Link
+                  href="/salas/mapa/placas"
+                  className={cn(buttonVariants({ variant: "outline" }))}
+                >
+                  <DoorOpen />
+                  Placas das salas
+                </Link>
                 <Button type="button" variant="outline" onClick={() => setExportando(true)}>
                   <Download />
                   Exportar

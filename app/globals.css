@@ -256,3 +256,32 @@
     overflow: visible;
   }
 }
+
+/* Placas de porta: uma sala por página, em paisagem e em preto. */
+@media print {
+  @page {
+    size: landscape;
+    margin: 10mm;
+  }
+
+  [data-print-placa],
+  [data-print-placa] * {
+    visibility: visible;
+  }
+
+  [data-print-placa] {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+  }
+
+  [data-print-placa] article {
+    break-after: page;
+    page-break-after: always;
+  }
+
+  [data-print-placa] article:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+}

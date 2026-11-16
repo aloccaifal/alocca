@@ -54,13 +54,11 @@ describe("RoomMapPanel", () => {
     expect(screen.getByRole("columnheader", { name: "Manhã" })).toBeTruthy()
   })
 
-  it("keeps the actions that need a service focusable and aria-disabled", () => {
+  it("links the door plates screen", () => {
     render(<RoomMapPanel />)
-    for (const nome of ["Placas das salas"]) {
-      const botao = screen.getByRole("button", { name: nome }) as HTMLButtonElement
-      expect(botao.disabled).toBe(false)
-      expect(botao.getAttribute("aria-disabled")).toBe("true")
-    }
+    expect(screen.getByRole("link", { name: /Placas das salas/ }).getAttribute("href")).toBe(
+      "/salas/mapa/placas",
+    )
   })
 
   it("opens the export dialog naming the file the operator gets", () => {
