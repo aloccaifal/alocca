@@ -177,7 +177,7 @@ describe("dadosDaTurma", () => {
       bloco: "Bloco de Informática",
       aulasNaSemana: 29,
       origem: "horário oficial",
-      turmaOrigem: "911C (ano letivo 2025.1/2025.2) · 30 aprovados + 5 retidos",
+      turmaOrigem: "911C (ano letivo 2025.1/2025.2) · 30 aprovados + 5 repetentes",
       estimativaAlteradaEm: "10/02/2026",
     })
   })

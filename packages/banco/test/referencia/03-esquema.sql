@@ -1,4 +1,4 @@
--- Cópia do 05-banco/03-esquema.sql do repositório modelagem-aloca (commit 0f5e560).
+-- Cópia do 05-banco/03-esquema.sql do repositório modelagem-aloca (versão de 17/11/2026: retidos_no_ano virou repetentes_no_ano).
 -- Usada só pelo test/paridade.test.ts: as migrações precisam criar o mesmo banco que este SQL.
 -- Mudança de propósito no schema: atualize este arquivo, e o modelo na modelagem, no mesmo PR.
 
@@ -292,7 +292,7 @@ create table turma (
   vagas_ofertadas        integer check (vagas_ofertadas >= 0),
   turma_origem_id        integer references turma,
   aprovados_turma_origem integer check (aprovados_turma_origem >= 0),
-  retidos_no_ano         integer check (retidos_no_ano >= 0),
+  repetentes_no_ano         integer check (repetentes_no_ano >= 0),
   estimativa_alunos      integer check (estimativa_alunos >= 0),
   sala_referencia_id     integer references sala,
   criado_em              timestamptz not null default now(),

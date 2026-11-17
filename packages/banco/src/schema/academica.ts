@@ -112,7 +112,7 @@ export const turma = pgTable(
       name: "turma_turma_origem_id_fkey",
     }),
     aprovadosTurmaOrigem: integer("aprovados_turma_origem"),
-    retidosNoAno: integer("retidos_no_ano"),
+    repetentesNoAno: integer("repetentes_no_ano"),
     estimativaAlunos: integer("estimativa_alunos"),
     salaReferenciaId: integer("sala_referencia_id").references(() => sala.id, {
       name: "turma_sala_referencia_id_fkey",
@@ -123,7 +123,7 @@ export const turma = pgTable(
   (t) => [
     check("turma_vagas_ofertadas_check", sql`${t.vagasOfertadas} >= 0`),
     check("turma_aprovados_turma_origem_check", sql`${t.aprovadosTurmaOrigem} >= 0`),
-    check("turma_retidos_no_ano_check", sql`${t.retidosNoAno} >= 0`),
+    check("turma_repetentes_no_ano_check", sql`${t.repetentesNoAno} >= 0`),
     check("turma_estimativa_alunos_check", sql`${t.estimativaAlunos} >= 0`),
     check("turma_check", sql`${t.turmaOrigemId} <> ${t.id}`),
     uniqueIndex("turma_nome_no_semestre").on(t.semestreId, sql`lower(${t.nome})`),

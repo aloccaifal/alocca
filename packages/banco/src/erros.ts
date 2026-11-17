@@ -65,7 +65,7 @@ export const MOTIVOS: Readonly<Record<string, Motivo>> = {
   turma_check: { mensagem: "A turma de origem não pode ser a própria turma." },
   turma_vagas_ofertadas_check: { mensagem: "As vagas ofertadas não podem ser negativas." },
   turma_aprovados_turma_origem_check: { mensagem: "Os aprovados da turma de origem não podem ser negativos." },
-  turma_retidos_no_ano_check: { mensagem: "Os retidos no ano não podem ser negativos." },
+  turma_repetentes_no_ano_check: { mensagem: "Os repetentes no ano não podem ser negativos." },
   turma_estimativa_alunos_check: { mensagem: "A estimativa de alunos não pode ser negativa." },
   disciplina_turma_turma_id_disciplina_id_key: { mensagem: "A turma já tem essa disciplina." },
   disciplina_turma_quantidade_alunos_check: { mensagem: "A quantidade de alunos da disciplina precisa ser maior que zero." },

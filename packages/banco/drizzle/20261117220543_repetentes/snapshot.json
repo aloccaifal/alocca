@@ -1,0 +1,91 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "a0a2b9d4-7814-48b1-b240-505801e7b440",
+  "prevIds": [
+    "0994e02a-e615-4796-994b-cfc30e739ad0"
+  ],
+  "footprints": [
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "turma",
+        "retidos_no_ano"
+      ],
+      "writes": [
+        "s|col|public.turma.retidos_no_ano",
+        "n|col|public.turma.retidos_no_ano",
+        "s|col|public.turma.repetentes_no_ano",
+        "n|col|public.turma.repetentes_no_ano"
+      ],
+      "reads": [
+        "n|tbl|public.turma",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "rename_constraint",
+      "statementTarget": [
+        "table",
+        "public",
+        "turma"
+      ],
+      "writes": [
+        "s|ck|public.turma.turma_retidos_no_ano_check",
+        "n|ck|public.turma.turma_retidos_no_ano_check",
+        "n|con|public.turma.turma_retidos_no_ano_check",
+        "s|ck|public.turma.turma_repetentes_no_ano_check",
+        "n|ck|public.turma.turma_repetentes_no_ano_check",
+        "n|con|public.turma.turma_repetentes_no_ano_check"
+      ],
+      "reads": [
+        "n|tbl|public.turma",
+        "n|sch|public",
+        "e|col|public.turma.repetentes_no_ano"
+      ]
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "turma"
+      ],
+      "writes": [
+        "s|ck|public.turma.turma_repetentes_no_ano_check"
+      ],
+      "reads": [
+        "n|tbl|public.turma",
+        "n|sch|public",
+        "n|col|public.turma.repetentes_no_ano"
+      ],
+      "sqlHash": "8c13609f4e33bda7"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"turma\",\"retidos_no_ano\"]",
+      "set": {
+        "name": "repetentes_no_ano"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "checks\u0000[\"public\",\"turma\",\"turma_retidos_no_ano_check\"]",
+      "set": {
+        "name": "turma_repetentes_no_ano_check"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"turma\",\"turma_repetentes_no_ano_check\"]",
+      "set": {
+        "value": "\"repetentes_no_ano\" >= 0"
+      }
+    }
+  ]
+}

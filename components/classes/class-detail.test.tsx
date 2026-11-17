@@ -320,7 +320,7 @@ describe("DetalheTurma", () => {
 
   it("names where the class comes from without inventing a class", () => {
     renderDetalhe("912c-manha")
-    expect(screen.getByText(/30 aprovados \+ 5 retidos/)).toBeTruthy()
+    expect(screen.getByText(/30 aprovados \+ 5 repetentes/)).toBeTruthy()
   })
 
   it("tells an intake class from one that continues", () => {
