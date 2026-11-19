@@ -2,25 +2,27 @@ import type { MudancaHorario } from "../classes/store"
 
 export type ImporteHorario = {
   arquivo: string
-  cursoTurno: string
+  /** Páginas do PDF, uma por turma. A planilha modelo não tem páginas: fica null. */
+  paginas: number | null
   em: string
   por: string
   versao: number
 }
 
+// O horário oficial é um PDF só, publicado pelo D.E, com uma página por turma (RF020).
 export const importacoesHorario: ImporteHorario[] = [
-  { arquivo: "horario_DS_manha_v2.pdf", cursoTurno: "Desenvolvimento de Sistemas · manhã", em: "03/03/2026", por: "Marina Costa", versao: 2 },
-  { arquivo: "horario_LET_noite.pdf", cursoTurno: "Letras · noite", em: "06/02/2026", por: "Marina Costa", versao: 1 },
-  { arquivo: "horario_EDI_manha.pdf", cursoTurno: "Edificações · manhã", em: "05/02/2026", por: "Paulo Henrique Lima", versao: 1 },
+  { arquivo: "horario_oficial_2026.1-2026.2_v2.pdf", paginas: 185, em: "03/03/2026", por: "Marina Costa", versao: 2 },
+  { arquivo: "horario_oficial_2026.1-2026.2.pdf", paginas: 185, em: "05/02/2026", por: "Paulo Henrique Lima", versao: 1 },
 ]
+
+/** Anos letivos que o PDF do horário oficial cobre. */
+export const periodoDoHorario = "2026.1/2026.2"
 
 export type VersaoHorario = {
   versao: number
   em: string
   por: string
-  incluidas: number
-  alteradas: number
-  removidas: number
+  /** Os indicadores saem desta lista (contarMudancas), para não desencontrar dela. */
   mudancas: MudancaHorario[]
 }
 
@@ -28,11 +30,8 @@ export const versaoHorarioDivulgada: VersaoHorario = {
   versao: 2,
   em: "03/03/2026",
   por: "Marina Costa",
-  incluidas: 18,
-  alteradas: 31,
-  removidas: 6,
   mudancas: [
-    { tipo: "Em conflito", turma: "912C", disc: "Física", antes: "ter · 2ª aula da manhã", depois: "qua · 2ª aula da manhã" },
+    { tipo: "Em conflito", turma: "912C", disc: "Física", antes: "qua · 2ª aula da manhã", depois: "qui · 2ª aula da manhã" },
     { tipo: "Alterada", turma: "211C", disc: "Desenho Técnico", antes: "docente Marta Aguiar", depois: "docente Jorge Brito" },
     { tipo: "Alterada", turma: "921C", disc: "Banco de Dados", antes: "LAB. 1-04 (30)", depois: "LAB. 1-02 (40)" },
     { tipo: "Incluída", turma: "1º P de Gestão de Turismo", disc: "Introdução ao Turismo", antes: "não existia", depois: "qui · 1ª e 2ª aulas da noite" },
@@ -48,11 +47,11 @@ export const versaoHorarioDivulgada: VersaoHorario = {
 
 export const explicacoesHorario = {
   tela:
-    "O horário publicado pela coordenação é o que define a grade de cada turma. A importação lê turma, disciplina, docente, dia e faixa de horário e escreve na grade — nada entra antes da conferência.",
+    "O horário publicado pelo D.E é o que define a grade de cada turma. A importação lê turma, disciplina, docente, dia e faixa de horário e escreve na grade — nada entra antes da conferência.",
   laboratorios:
     "O horário traz o laboratório como texto. Aqui a planilha pede o código da sala cadastrada; nome que não bate com nenhuma sala fica como problema na prévia, para ser corrigido antes de gravar.",
   mudancas:
-    "A lista compara o que a planilha escreveu com a grade que estava valendo. Aula nova, aula que mudou de disciplina ou docente, e aula que passou a dividir sala com outra turma.",
+    "A sala é mantida nas aulas que não mudaram e nas alteradas, quando continua livre na nova faixa.",
   turmaNova:
     "Turma que ainda não existe entra sem estimativa de alunos. A estimativa é uma pendência à parte, e inventar zero escondia o trabalho.",
 }

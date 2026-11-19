@@ -77,7 +77,7 @@ export const aulasSemSala: AulaSemSalaBase[] = [
     nome: null,
     disciplina: "Física",
     turno: "Manhã",
-    dia: "Quarta",
+    dia: "Quinta",
     faixas: [2],
     motivo: "Conflito com a nova versão do horário",
     alunos: null,

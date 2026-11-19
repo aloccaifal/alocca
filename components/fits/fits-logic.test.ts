@@ -32,7 +32,7 @@ describe("nomeDaAula", () => {
 
 describe("rotuloQuando", () => {
   it("writes the slot the way the pendências screen writes it", () => {
-    expect(rotuloQuando(aula("aula-912c-fisica"))).toBe("quarta-feira, 2ª aula da manhã")
+    expect(rotuloQuando(aula("aula-912c-fisica"))).toBe("quinta-feira, 2ª aula da manhã")
     expect(rotuloQuando(aula("aula-911c-projeto"))).toBe(
       "quinta-feira, 1ª e 2ª aula da tarde",
     )
@@ -93,7 +93,7 @@ describe("aulasParaEncaixe", () => {
 })
 
 describe("salasParaEncaixe", () => {
-  const fisica = aula("aula-912c-fisica") // Quarta, 2ª aula da manhã
+  const fisica = aula("aula-912c-fisica") // Quinta, 2ª aula da manhã
 
   it("leaves out the room the class's own turma already uses in that slot", () => {
     const { lista } = salasParaEncaixe(fisica, filtroEncaixePadrao, turmas)

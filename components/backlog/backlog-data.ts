@@ -117,7 +117,7 @@ export const pendencias: Pendencia[] = [
     id: "aula-912c-fisica",
     tipo: "aula-sem-sala",
     turma: "912C",
-    detalhe: "Física, quarta-feira, 2ª aula da manhã",
+    detalhe: "Física, quinta-feira, 2ª aula da manhã",
     curso: "Desenvolvimento de Sistemas",
     turno: "Manhã",
   },

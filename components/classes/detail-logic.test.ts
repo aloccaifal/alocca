@@ -264,7 +264,7 @@ describe("aulasSemSalaDaTurma", () => {
       {
         id: "aula-912c-fisica",
         disciplina: "Física",
-        quando: "quarta-feira, 2ª aula da manhã",
+        quando: "quinta-feira, 2ª aula da manhã",
         motivo: "Aula sem sala",
       },
     ])

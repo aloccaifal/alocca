@@ -57,27 +57,24 @@ export function ultimaVersao(): VersaoHorario {
 
 export function registrarImportacaoHorario({
   arquivo,
-  cursoTurno,
+  paginas,
   por,
   mudancas,
 }: {
   arquivo: string
-  cursoTurno: string
+  paginas: number | null
   por: string
   mudancas: MudancaHorario[]
 }): number {
   const versao = (estado.importes[0]?.versao ?? 0) + 1
   const em = rotuloData(DATA_HOJE)
   publicar({
-    importes: [{ arquivo, cursoTurno, em, por, versao }, ...estado.importes],
+    importes: [{ arquivo, paginas, em, por, versao }, ...estado.importes],
     versoes: [
       {
         versao,
         em,
         por,
-        incluidas: mudancas.filter((m) => m.tipo === "Incluída").length,
-        alteradas: mudancas.filter((m) => m.tipo === "Alterada").length,
-        removidas: mudancas.filter((m) => m.tipo === "Removida").length,
         mudancas,
       },
       ...estado.versoes,
