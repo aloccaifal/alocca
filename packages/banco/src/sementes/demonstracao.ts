@@ -96,8 +96,15 @@ function docentesDe(texto: string | undefined) {
   return (texto ?? "").split(" e ").map((n) => n.trim()).filter(Boolean)
 }
 
+/** A disciplina de "A Física saiu das quartas...", sem expressão regular (que voltaria atrás a cada letra). */
+function disciplinaQueSaiu(descricao: string) {
+  const inicio = descricao.indexOf("A ")
+  const fim = inicio < 0 ? -1 : descricao.indexOf(" saiu", inicio + 2)
+  return fim < 0 ? undefined : descricao.slice(inicio + 2, fim)
+}
+
 export interface OpcoesDaDemonstracao {
-  /** Os dados do protótipo; sem eles, lê a cópia do pacote. */
+  /** Os dados do protótipo; sem eles, lê o JSON do pacote. */
   dados?: DadosDoPrototipo
   /** Senha dos usuários de exemplo. Sem ela, nenhum usuário de exemplo é criado. */
   senhaDosUsuarios?: string
@@ -525,7 +532,7 @@ async function gravarDadosAcademicos(
   }
   // Eventualidade cuja aula saiu do horário: a disciplina vem da descrição ("A Física saiu...").
   for (const o of D.eventualidadesOrfas) {
-    const disc = o.descricao.match(/A (.+?) saiu/)?.[1]
+    const disc = disciplinaQueSaiu(o.descricao)
     if (!disc || !disciplinasDaTurma.has(`${o.turma}|${disc}`)) {
       avisos.push(`Eventualidade ${o.id} sem disciplina reconhecida: ignorada.`)
       continue

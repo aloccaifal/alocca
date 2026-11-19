@@ -215,7 +215,11 @@ Entrada `@aloca/banco/autenticacao`, só no servidor.
 - **Ordem:** crie antes o administrador inicial (`pnpm db:administrador`). Ele já grava a referência.
 - **Autor:** o autor das sementes é o administrador ativo mais antigo, ou o login de `--autor`.
 - **Senha dos usuários de exemplo:** a demonstração gera essa senha e a mostra uma vez só.
-- **Origem dos dados:** a demonstração lê `sementes/dados-do-prototipo.js`, uma cópia do `prototipo-real/dados.js`. Quando o protótipo mudar, copie de novo; não edite a cópia.
+- **Origem dos dados:** a demonstração lê `sementes/dados-do-prototipo.json`, exportado do `prototipo-real/dados.js` (documentos do TCC), com as grades já calculadas. A semente só lê o JSON e não executa o código do protótipo. Quando o protótipo mudar, exporte de novo, na pasta `prototipo-real`; não edite o JSON à mão:
+
+  ```bash
+  node exportar-dados.mjs <aloca>/packages/banco/sementes/dados-do-prototipo.json
+  ```
 - **Regras reais:** tudo é gravado pelo `comAutor`, e as reservas passam pela trava das salas e pela conferência de conflito. As eventualidades vão antes das reservas, porque uma reserva pode usar a sala que uma turma fora deixou livre.
 - **Teste:** `test/sementes/demonstracao.test.ts` confere que `uso_da_sala` devolve a agenda do protótipo em todas as salas, em 9 datas.
 

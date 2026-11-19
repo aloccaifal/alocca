@@ -1,12 +1,16 @@
 /**
- * Lê os dados de exemplo do protótipo (`sementes/dados-do-prototipo.js`, cópia
- * do `prototipo-real/dados.js`). O arquivo é um script de navegador que define
- * `var DADOS = (function () { ... })()`; ele roda num contexto isolado do Node
- * (`node:vm`), sem acesso a nada do processo.
+ * Lê os dados de exemplo do protótipo (`sementes/dados-do-prototipo.json`).
+ *
+ * O JSON é exportado do `prototipo-real/dados.js` (documentos do TCC) pelo
+ * `prototipo-real/exportar-dados.mjs`, com as grades já calculadas. A semente só
+ * lê dados: não executa o código do protótipo. Não edite o JSON à mão; mude o
+ * protótipo e exporte de novo.
+ *
+ * O protótipo também põe a turma de origem da 912C em `complementos.js`; a
+ * semente repete isso (`ORIGENS`, em `demonstracao.ts`).
  */
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
-import { runInNewContext } from "node:vm"
 
 export type TurnoDoPrototipo = "manha" | "tarde" | "noite"
 
@@ -107,10 +111,9 @@ export interface DadosDoPrototipo {
   limiteSobra: number
 }
 
-/** O arquivo copiado do protótipo, dentro do pacote. */
-export const ARQUIVO_DO_PROTOTIPO = fileURLToPath(new URL("../../sementes/dados-do-prototipo.js", import.meta.url))
+/** Os dados exportados do protótipo, dentro do pacote. */
+export const ARQUIVO_DO_PROTOTIPO = fileURLToPath(new URL("../../sementes/dados-do-prototipo.json", import.meta.url))
 
 export function lerDadosDoPrototipo(arquivo = ARQUIVO_DO_PROTOTIPO): DadosDoPrototipo {
-  const codigo = readFileSync(arquivo, "utf8")
-  return runInNewContext(`${codigo}\n;DADOS`, {}, { filename: arquivo, timeout: 5_000 }) as DadosDoPrototipo
+  return JSON.parse(readFileSync(arquivo, "utf8")) as DadosDoPrototipo
 }
