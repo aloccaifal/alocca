@@ -178,10 +178,9 @@ export function configHorarioOficial(): ConfigImportacao<LinhaHorario> {
         local: l.lab ? l.lab.codigo : l.fora ? "fora" : "",
       }))
       const { mudancas } = aplicarHorarioOficial(aulas)
-      const primeira = linhas[0]
       registrarImportacaoHorario({
         arquivo,
-        cursoTurno: `${primeira.cursoNome} · ${primeira.turno!.toLowerCase()}`,
+        paginas: null,
         por: usuario.nome,
         mudancas,
       })
@@ -191,6 +190,20 @@ export function configHorarioOficial(): ConfigImportacao<LinhaHorario> {
 
 function turmaPorCodigo(codigo: string) {
   return turmasAtuais().find((t) => t.codigo.toLowerCase() === codigo.toLowerCase()) ?? null
+}
+
+/**
+ * Indicadores da nova versão, contados da própria lista de mudanças.
+ * A aula em conflito também mudou: conta entre as alteradas.
+ */
+export function contarMudancas(mudancas: { tipo: string }[]) {
+  const conta = (tipo: TipoMudanca) => mudancas.filter((m) => m.tipo === tipo).length
+  return {
+    incluidas: conta("Incluída"),
+    alteradas: conta("Alterada") + conta("Em conflito"),
+    removidas: conta("Removida"),
+    conflitos: conta("Em conflito"),
+  }
 }
 
 export function mudancasFiltradas<L extends { tipo: string; turma: string; disc: string }>(

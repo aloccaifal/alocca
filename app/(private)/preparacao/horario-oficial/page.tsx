@@ -24,8 +24,8 @@ export default function SchedulePage({
             <InfoNote assunto="horário oficial" texto={explicacoesHorario.tela} />
           </h1>
           <p className="max-w-[640px] pt-1 text-sm text-muted-foreground">
-            Importe o horário publicado pela coordenação. O sistema lê turmas, disciplinas,
-            docentes, faixas de horário e laboratórios. Sem o arquivo publicado, use a
+            Importe o PDF do horário oficial publicado pelo D.E. O sistema lê turmas,
+            disciplinas, docentes, faixas de horário e laboratórios. Sem o PDF, use a
             planilha modelo.
           </p>
         </div>

@@ -4,7 +4,7 @@ import { turmasAtuais, resetarTurmas } from "../classes/store"
 import { conferirLinhas, lerPlanilha, linhasValidas, type LinhaPlanilha } from "../import/spreadsheet"
 import { resetarCadastro, salasAtuais } from "../registry/registry-store"
 
-import { configHorarioOficial, mudancasFiltradas } from "./schedule-logic"
+import { configHorarioOficial, contarMudancas, mudancasFiltradas } from "./schedule-logic"
 import { resetarHorarioOficial, ultimaVersao } from "./schedule-store"
 
 afterEach(() => {
@@ -98,7 +98,7 @@ describe("importar o horário oficial", () => {
     const validas = linhasValidas(
       conferirLinhas(cfg, linhas([lauda(), lauda({ aula: "2", disc: "Banco de Dados", doc: "Caio Ramos" })])),
     )
-    cfg.gravar(validas, "horario_DS_manha_v3.csv")
+    cfg.gravar(validas, "horario_oficial_2026.1-2026.2_v3.csv")
 
     const turma = turmasAtuais().find((t) => t.codigo === "914C" && t.turno === "Manhã")
     expect(turma).toBeTruthy()
@@ -107,14 +107,20 @@ describe("importar o horário oficial", () => {
 
     const versao = ultimaVersao()
     expect(versao.versao).toBe(3)
-    expect(versao.incluidas).toBe(2)
+    expect(contarMudancas(versao.mudancas).incluidas).toBe(2)
     expect(versao.mudancas.map((m) => m.disc)).toEqual(["Matemática", "Banco de Dados"])
   })
 
   it("lists the import with the file that was sent", () => {
     const validas = linhasValidas(conferirLinhas(cfg, linhas([lauda()])))
-    cfg.gravar(validas, "horario_DS_manha_v3.csv")
+    cfg.gravar(validas, "horario_oficial_2026.1-2026.2_v3.csv")
     expect(ultimaVersao().em).toBe("15/04/2026")
+  })
+})
+
+describe("contarMudancas", () => {
+  it("counts the indicators from the list itself, with the conflict among the changed classes", () => {
+    expect(contarMudancas(ultimaVersao().mudancas)).toEqual({ incluidas: 3, alteradas: 6, removidas: 2, conflitos: 1 })
   })
 })
 

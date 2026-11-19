@@ -94,7 +94,7 @@ describe("DetalheTurma", () => {
   it("lists the class pendências as aulas sem sala", () => {
     renderDetalhe()
     expect(screen.getByText("Física")).toBeTruthy()
-    expect(screen.getByText("quarta-feira, 2ª aula da manhã")).toBeTruthy()
+    expect(screen.getByText("quinta-feira, 2ª aula da manhã")).toBeTruthy()
   })
 
   it("says so when the class has no class without a room", () => {

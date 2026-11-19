@@ -42,12 +42,13 @@ import {
 
 import {
   configHorarioOficial,
+  contarMudancas,
   mudancasFiltradas,
   tiposMudanca,
   type LinhaHorario,
   type TipoMudanca,
 } from "./schedule-logic";
-import { explicacoesHorario } from "./schedule-data";
+import { explicacoesHorario, periodoDoHorario } from "./schedule-data";
 import {
   useAvisoHorario,
   useImportesHorario,
@@ -170,7 +171,7 @@ function ImportacaoTab() {
           <div className="grid gap-3.5 px-6 py-5">
             <FileDrop
               rotulo="Arraste a planilha do horário oficial aqui"
-              dica="Uma planilha por curso e turno, como publicada pela coordenação. CSV em UTF-8, até 10 MB."
+              dica="A planilha modelo do horário, em CSV (UTF-8). Até 10 MB."
               onArquivo={receber}
             />
 
@@ -306,7 +307,7 @@ function ImportacaoTab() {
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead className="w-[28%]">Arquivo</TableHead>
-              <TableHead className="w-[30%]">Curso e turno</TableHead>
+              <TableHead className="w-[30%]">Páginas</TableHead>
               <TableHead className="w-[22%]">Enviado em</TableHead>
               <TableHead>Versão</TableHead>
             </TableRow>
@@ -317,7 +318,13 @@ function ImportacaoTab() {
                 <TableCell className="font-mono text-[13px]">
                   {imp.arquivo}
                 </TableCell>
-                <TableCell>{imp.cursoTurno}</TableCell>
+                <TableCell>
+                  {imp.paginas === null ? (
+                    <span className="text-muted-foreground">—</span>
+                  ) : (
+                    `${imp.paginas} ${imp.paginas === 1 ? "página" : "páginas"}`
+                  )}
+                </TableCell>
                 <TableCell className="text-[13px]">
                   {imp.em}{" "}
                   <span className="text-muted-foreground">por {imp.por}</span>
@@ -383,7 +390,8 @@ function ChangesTab() {
 
   const base = versao.mudancas;
   const lista = mudancasFiltradas(base, { tipo, termo });
-  const conflitos = base.filter((m) => m.tipo === "Em conflito").length;
+  const contagem = contarMudancas(base);
+  const conflitos = contagem.conflitos;
 
   return (
     <>
@@ -405,24 +413,24 @@ function ChangesTab() {
         />
         <MetricCard
           icone={Plus}
-          valor={versao.incluidas}
+          valor={contagem.incluidas}
           rotulo="aulas incluídas"
           assunto="inclusões"
           explicacao="Faixa que estava vaga, ou turma que o horário não tinha."
         />
         <MetricCard
           icone={FileSpreadsheet}
-          valor={versao.alteradas}
+          valor={contagem.alteradas}
           rotulo="aulas alteradas"
           assunto="alterações"
-          explicacao="A mesma faixa passou a dizer outra disciplina, outro docente ou outro horário."
+          explicacao="A mesma faixa passou a dizer outra disciplina, outro docente ou outro horário. Inclui as aulas em conflito."
         />
       </div>
 
       <SectionCard>
         <SectionTitle
           titulo={`Versão ${versao.versao} · ${versao.em}`}
-          descricao={`${explicacoesHorario.mudancas} Trazida por ${versao.por}.`}
+          descricao={`Horário oficial ${periodoDoHorario} · versão ${versao.versao} comparada com a versão ${versao.versao - 1}. ${explicacoesHorario.mudancas} Trazida por ${versao.por}.`}
           extra={
             <span className="text-[13px] text-muted-foreground">
               {lista.length} de {base.length} mudanças

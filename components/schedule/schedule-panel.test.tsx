@@ -38,11 +38,16 @@ const chip = (nome: string | RegExp) => {
 describe("SchedulePanel", () => {
   it("lists the imports the semester already has", () => {
     renderPainel();
-    expect(document.body.textContent).toContain("horario_DS_manha_v2.pdf");
-    expect(document.body.textContent).toContain(
-      "Desenvolvimento de Sistemas · manhã",
-    );
-    expect(document.body.textContent).toContain("versão 2");
+    const v2 = screen.getByRole("row", {
+      name: /horario_oficial_2026\.1-2026\.2_v2\.pdf/,
+    });
+    expect(v2.textContent).toContain("185 páginas");
+    expect(v2.textContent).toContain("Marina Costa");
+    expect(v2.textContent).toContain("versão 2");
+    expect(
+      screen.getByRole("row", { name: /horario_oficial_2026\.1-2026\.2\.pdf/ })
+        .textContent,
+    ).toContain("versão 1");
   });
 
   it("shows what the sheet would change before writing any of it", () => {
@@ -71,7 +76,12 @@ describe("SchedulePanel", () => {
     await waitFor(() =>
       expect(turmasAtuais().some((t) => t.codigo === "914C")).toBe(true),
     );
-    expect(document.body.textContent).toContain("versão 3");
+    const planilha = screen.getByRole("row", {
+      name: /horario_oficial_exemplo\.csv/,
+    });
+    expect(planilha.textContent).toContain("versão 3");
+    // A planilha modelo não tem páginas, como o PDF.
+    expect(planilha.textContent).not.toContain("página");
   });
 
   it("shows the changes of the last version and where each conflict goes", () => {
