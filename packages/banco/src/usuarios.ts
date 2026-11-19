@@ -12,8 +12,11 @@ import { and, count, eq, inArray, ne, sql } from "drizzle-orm"
 
 import { REGRAS_DO_LOGIN, TAMANHO_MAXIMO_DA_SENHA, TAMANHO_MINIMO_DA_SENHA } from "./autenticacao"
 import { type AreaSistema, areaSistema, conta, type NivelPermissao, papel, permissao, sessao, usuario, usuarioPapel } from "./schema"
+import { gravarPapeisDeReferencia, PAPEL_ADMINISTRADOR } from "./sementes/referencia"
 import { comAutor } from "./transacao"
 import type { Executor, Transacao } from "./tipos"
+
+export { PAPEL_ADMINISTRADOR }
 
 /** O serviço recusou o pedido por uma regra dos usuários. A mensagem é para a tela. */
 export class UsuarioRecusado extends Error {
@@ -22,9 +25,6 @@ export class UsuarioRecusado extends Error {
     this.name = "UsuarioRecusado"
   }
 }
-
-/** Nome do papel que o administrador inicial recebe (glossário: Administrador). */
-export const PAPEL_ADMINISTRADOR = "Administrador"
 
 /** O login como o Better Auth grava e procura: sem espaços nas pontas e em minúsculas. */
 export function normalizarLogin(login: string) {
@@ -101,10 +101,11 @@ export async function incluirUsuario(db: Executor, autorId: number, dados: Dados
 }
 
 /**
- * Inclui o primeiro usuário do sistema, com o papel Administrador e permissão
- * para alterar todas as áreas. Ele é o autor da própria inclusão (B15): o id é
- * reservado antes, para o histórico já ter quem gravou. Recusa se o sistema já
- * tiver usuários.
+ * Inclui o primeiro usuário do sistema. Grava antes os papéis de referência
+ * (semente de referência) e dá a ele os três: juntos, eles permitem consultar e
+ * alterar todas as áreas, até a Administração distribuir os papéis. Ele é o
+ * autor da própria inclusão (B15): o id é reservado antes, para o histórico já
+ * ter quem gravou. Recusa se o sistema já tiver usuários.
  */
 export async function incluirPrimeiroAdministrador(db: Executor, dados: Omit<DadosDoUsuario, "papelIds">) {
   conferirDados(dados)
@@ -124,16 +125,9 @@ export async function incluirPrimeiroAdministrador(db: Executor, dados: Omit<Dad
     await tx.execute(sql`select set_config('app.detalhe', 'Administrador inicial', true)`)
 
     const administrador = await gravarUsuario(tx, dados, hash, id)
-    const [papelAdministrador] = await tx
-      .insert(papel)
-      .values({ nome: PAPEL_ADMINISTRADOR, descricao: "Cadastra usuários e define papéis e permissões." })
-      .onConflictDoUpdate({ target: papel.nome, set: { nome: PAPEL_ADMINISTRADOR } })
-      .returning()
-    await tx
-      .insert(permissao)
-      .values(areaSistema.enumValues.map((area) => ({ papelId: papelAdministrador.id, area, nivel: "consultar_e_alterar" as const })))
-      .onConflictDoUpdate({ target: [permissao.papelId, permissao.area], set: { nivel: "consultar_e_alterar" } })
-    await tx.insert(usuarioPapel).values({ usuarioId: administrador.id, papelId: papelAdministrador.id })
+    const papeis = await gravarPapeisDeReferencia(tx)
+    await tx.insert(usuarioPapel).values([...papeis.values()].map((papelId) => ({ usuarioId: administrador.id, papelId })))
+    const [papelAdministrador] = await tx.select().from(papel).where(eq(papel.id, papeis.get(PAPEL_ADMINISTRADOR)!))
 
     return { usuario: administrador, papel: papelAdministrador }
   })

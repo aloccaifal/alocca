@@ -4,7 +4,11 @@ Schema do Drizzle, migrações e acesso ao banco (PostgreSQL 18). O modelo de re
 
 ## Situação
 
-**Fase 5, primeira parte (autenticação), 15/11/2026.** O sistema tem usuários de verdade: entrar e sair, páginas protegidas, usuário inativo recusado e o administrador inicial (seção [Autenticação](#autenticação)). As telas de dados continuam com os dados de exemplo até a fase 7.
+**Fase 6 (sementes), 19/11/2026.**
+- **Sementes:** além da referência, o banco local pode receber os dados de exemplo do protótipo (seção [Sementes](#sementes)).
+- **Usuários:** o sistema já tem usuários de verdade (seção [Autenticação](#autenticação)).
+- **Telas:** continuam com os dados de exemplo até a fase 7.
+- **Segundo fator (RNF016):** ficou para versões futuras.
 - **Paridade:** as migrações criam o mesmo banco que o `03-esquema.sql` da modelagem, e o teste `test/paridade.test.ts` prova isso a cada execução.
 - **Regras:** os 47 testes de regra de negócio do 05-banco rodam aqui, em `test/regras/`.
 - **Schema:** as 38 tabelas do modelo e as 3 do Better Auth (`sessao`, `conta` e `verificacao`), com os 17 tipos enumerados, as 64 chaves estrangeiras do modelo, os `check`, os índices e as colunas calculadas.
@@ -15,7 +19,7 @@ Schema do Drizzle, migrações e acesso ao banco (PostgreSQL 18). O modelo de re
   - a carga inicial (turnos e configuração).
 - **Relações:** prontas para as consultas relacionais (`db.query`).
 - **Acesso a dados:** cliente, gravação com autor, travas, consultas, tradução das recusas e validação (seção [Acesso a dados](#acesso-a-dados)).
-- **Próximo passo (fase 5, segunda parte):** o segundo fator para quem administra (RNF016).
+- **Próximo passo (fase 7):** ligar as telas ao banco, área por área.
 
 ## Comandos
 
@@ -29,7 +33,9 @@ Na raiz do repositório:
 | `pnpm db:migrar` | Aplica as migrações no banco do `DATABASE_URL` |
 | `pnpm db:conferir` | Confere se as migrações e os snapshots estão coerentes (`drizzle-kit check`) |
 | `pnpm db:estudio` | Abre o Drizzle Studio |
-| `pnpm db:administrador --nome "…" --login … --email …` | Cria o primeiro usuário, com o papel Administrador. Só com o banco sem usuários |
+| `pnpm db:administrador --nome "…" --login … --email …` | Cria o primeiro usuário, com os três papéis de referência. Só com o banco sem usuários |
+| `pnpm db:semente:referencia` | Inclui os papéis e as permissões de referência que faltam. Serve para qualquer ambiente |
+| `pnpm db:semente:demonstracao` | Grava os dados de exemplo do protótipo. Só em desenvolvimento, num banco sem semestres |
 | `pnpm test:banco` | Testes do banco no PGlite (PostgreSQL 18 embutido, sem Docker), com a paridade com o modelo |
 | `pnpm test:banco:postgres` | Testes no PostgreSQL do Docker: a disputa entre duas gravações e o cliente do app. Pulados se o banco não estiver de pé |
 
@@ -197,6 +203,39 @@ Entrada `@aloca/banco/autenticacao`, só no servidor.
 
 - **Cache Components:** com ele ligado no Next 16, ler a sessão fora de um `<Suspense>` quebra o build. Por isso o cabeçalho com o usuário, a saudação do início e os dados do perfil ficam dentro de um `<Suspense>` e chegam depois do resto da página.
 - **O proxy não tira do login quem tem cookie.** Com um cookie vencido, isso daria um laço entre o login e a página.
+
+## Sementes
+
+| Semente | Comando | Onde roda | O que grava |
+|---|---|---|---|
+| Referência (`src/sementes/referencia.ts`) | `pnpm db:semente:referencia` | Qualquer ambiente, inclusive a implantação | Os papéis "alocação", "mapeamento" e "Administrador", com a matriz de permissões do protótipo. Só inclui o que falta |
+| Demonstração (`src/sementes/demonstracao.ts`) | `pnpm db:semente:demonstracao` | Só desenvolvimento, num banco sem semestres | Os dados de exemplo do protótipo: semestres, salas, vistorias, cursos, turmas, aulas, alocações, usos fixos, destinações, eventualidades, reservas, usuários e versões |
+
+**Regras**
+- **Ordem:** crie antes o administrador inicial (`pnpm db:administrador`). Ele já grava a referência.
+- **Autor:** o autor das sementes é o administrador ativo mais antigo, ou o login de `--autor`.
+- **Senha dos usuários de exemplo:** a demonstração gera essa senha e a mostra uma vez só.
+- **Origem dos dados:** a demonstração lê `sementes/dados-do-prototipo.js`, uma cópia do `prototipo-real/dados.js`. Quando o protótipo mudar, copie de novo; não edite a cópia.
+- **Regras reais:** tudo é gravado pelo `comAutor`, e as reservas passam pela trava das salas e pela conferência de conflito. As eventualidades vão antes das reservas, porque uma reserva pode usar a sala que uma turma fora deixou livre.
+- **Teste:** `test/sementes/demonstracao.test.ts` confere que `uso_da_sala` devolve a agenda do protótipo em todas as salas, em 9 datas.
+
+**Para recomeçar com os dados de exemplo:**
+
+```bash
+docker compose down -v
+```
+```bash
+pnpm db:subir
+```
+```bash
+pnpm db:migrar
+```
+```bash
+pnpm db:administrador --nome "Nome Completo" --login nome.sobrenome --email nome.sobrenome@ifal.edu.br
+```
+```bash
+pnpm db:semente:demonstracao
+```
 
 ## Convenções do schema
 
