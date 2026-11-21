@@ -35,6 +35,7 @@ import {
   conferirLinhas,
   lerPlanilha,
   linhasValidas,
+  planilhaModelo,
   type ConfigImportacao,
   type LinhaConferida,
   type LinhaPlanilha,
@@ -49,7 +50,7 @@ import {
   type TipoMudanca,
 } from "./schedule-logic";
 import { explicacoesHorario, periodoDoHorario } from "./schedule-data";
-import { ImportarPdfButton } from "./importar-pdf-dialog";
+import { ImportarPdfDialog } from "./importar-pdf-dialog";
 import {
   useAvisoHorario,
   useImportesHorario,
@@ -63,7 +64,7 @@ const TOM_POR_TIPO: Record<string, Tom> = {
   Removida: "neutro",
 };
 
-const ETAPAS = ["Selecionar planilha", "Conferir prévia"];
+const ETAPAS = ["Selecionar arquivo", "Conferir prévia"];
 
 export function SchedulePanel({
   abaInicial = "importacao",
@@ -109,12 +110,19 @@ function ImportacaoTab() {
   const [arquivo, setArquivo] = useState("");
   const [linhas, setLinhas] = useState<LinhaPlanilha[] | null>(null);
   const [erro, setErro] = useState("");
+  // O PDF não passa pelo leitor de planilha: vira diálogo próprio, com conferência à parte.
+  const [pdf, setPdf] = useState<File | null>(null);
 
   function receber(arquivoRecebido: File | undefined) {
     if (!arquivoRecebido) return;
+    if (/\.pdf$/i.test(arquivoRecebido.name)) {
+      setErro("");
+      setPdf(arquivoRecebido);
+      return;
+    }
     if (!/\.csv$/i.test(arquivoRecebido.name)) {
       setErro(
-        "Envie um CSV (UTF-8). A planilha modelo desta tela já vem nesse formato.",
+        "Envie o PDF do horário oficial ou um CSV (UTF-8) no formato da planilha modelo.",
       );
       setLinhas(null);
       setArquivo(arquivoRecebido.name);
@@ -152,11 +160,29 @@ function ImportacaoTab() {
     );
   }
 
+  // O modelo em CSV vive aqui, junto de quem o lê: sem isso, a tela precisaria de um segundo
+  // botão no cabeçalho abrindo outro diálogo de planilha.
+  function baixarModelo() {
+    try {
+      const url = URL.createObjectURL(
+        new Blob([planilhaModelo(cfg)], { type: "text/csv;charset=utf-8" }),
+      );
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = cfg.arquivoModelo;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setErro("O navegador bloqueou o download da planilha modelo.");
+    }
+  }
+
   function descartar() {
     setEtapa(0);
     setArquivo("");
     setLinhas(null);
     setErro("");
+    setPdf(null);
   }
 
   const conferidas = etapa === 1 && linhas ? conferirLinhas(cfg, linhas) : [];
@@ -167,12 +193,17 @@ function ImportacaoTab() {
     <>
       <WizardSteps etapas={ETAPAS} atual={etapa} />
 
+      {pdf ? (
+        <ImportarPdfDialog arquivo={pdf} onFechar={() => setPdf(null)} />
+      ) : null}
+
       {etapa === 0 ? (
         <SectionCard>
           <div className="grid gap-3.5 px-6 py-5">
             <FileDrop
-              rotulo="Arraste a planilha do horário oficial aqui"
-              dica="A planilha modelo do horário, em CSV (UTF-8). Até 10 MB."
+              rotulo="Arraste o horário oficial aqui"
+              dica="O PDF que o aSc exporta, ou a planilha modelo em CSV (UTF-8)."
+              aceito=".pdf,.csv"
               onArquivo={receber}
             />
 
@@ -185,15 +216,18 @@ function ImportacaoTab() {
               >
                 Usar planilha de exemplo
               </Button>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm text-muted-foreground">ou</span>
-              <ImportarPdfButton />
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={baixarModelo}
+              >
+                Baixar planilha modelo
+              </Button>
             </div>
 
             {erro ? (
-              <Notice tom="critico" titulo="A planilha não pôde ser usada.">
+              <Notice tom="critico" titulo="O arquivo não pôde ser usado.">
                 {erro}
               </Notice>
             ) : null}
@@ -201,7 +235,7 @@ function ImportacaoTab() {
 
           <div className="flex flex-wrap items-center justify-end gap-2 border-t px-6 py-4">
             <span className="mr-auto text-sm text-muted-foreground">
-              {arquivo || "Nenhuma planilha selecionada"}
+              {arquivo || "Nenhum arquivo selecionado"}
             </span>
             <div className="flex items-center gap-2">
               {arquivo ? (

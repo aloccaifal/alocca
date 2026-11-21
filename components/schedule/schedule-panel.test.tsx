@@ -5,7 +5,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -108,3 +108,58 @@ describe("SchedulePanel", () => {
     expect(codigos[0]).toContain("Sociologia");
   });
 });
+
+// A extração usa pdfjs e Web Worker, que não existem no jsdom: mockamos o leitor e cobrimos o
+// roteamento — o que a pessoa solta no drop-zone decide qual conferência abre.
+const leitura = vi.hoisted(() => ({ sucesso: null as unknown }))
+vi.mock("@/lib/horario-oficial/leitura", () => ({
+  lerPdfLocal: async () => leitura.sucesso,
+}))
+
+const extracaoPdf = {
+  totalPaginas: 1,
+  paginas: [{ pagina: 1, titulo: "QUÍMICA - 711C", blocos: [], pendencias: [] }],
+  arquivo: { nome: "HORARIO.pdf", bytes: 10, sha256: "a".repeat(64) },
+}
+
+function soltarArquivo(nome: string, tipo: string) {
+  const campo = document.querySelector('input[type="file"]') as HTMLInputElement
+  fireEvent.change(campo, { target: { files: [new File(["x"], nome, { type: tipo })] } })
+}
+
+describe("SchedulePanel: um drop-zone, dois caminhos", () => {
+  afterEach(() => {
+    cleanup()
+    leitura.sucesso = null
+  })
+
+  it("solta o PDF e abre a conferência do PDF, sem falar em planilha", async () => {
+    leitura.sucesso = extracaoPdf
+    renderPainel()
+
+    soltarArquivo("HORARIO_2026.pdf", "application/pdf")
+
+    await waitFor(() =>
+      expect(screen.getByRole("dialog", { name: /Importar horário oficial em PDF/ })).toBeTruthy(),
+    )
+  })
+
+  it("solta o CSV e segue pelo caminho da planilha", async () => {
+    renderPainel()
+
+    soltarArquivo("horario.csv", "text/csv")
+
+    await waitFor(() => expect(screen.getByText(/horario\.csv/)).toBeTruthy())
+    expect(screen.queryByRole("dialog", { name: /Importar horário oficial em PDF/ })).toBeNull()
+  })
+
+  it("recusa o que não é PDF nem CSV, dizendo o que aceita", async () => {
+    renderPainel()
+
+    soltarArquivo("horario.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+    await waitFor(() =>
+      expect(screen.getByText(/PDF do horário oficial ou um CSV/)).toBeTruthy(),
+    )
+  })
+})

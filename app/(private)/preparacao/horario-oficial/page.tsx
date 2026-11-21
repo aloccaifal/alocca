@@ -3,7 +3,6 @@ import { Suspense } from "react"
 
 import { InfoNote } from "@/components/shared/info-note"
 import { SchedulePanel } from "@/components/schedule/schedule-panel"
-import { ImportarPlanilhaButton } from "@/components/schedule/importar-planilha-button"
 import { explicacoesHorario } from "@/components/schedule/schedule-data"
 
 export const metadata: Metadata = {
@@ -29,8 +28,6 @@ export default function SchedulePage({
             planilha modelo.
           </p>
         </div>
-
-        <ImportarPlanilhaButton />
       </div>
 
       {/*
