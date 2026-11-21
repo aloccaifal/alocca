@@ -50,7 +50,7 @@ import {
   type TipoMudanca,
 } from "./schedule-logic";
 import { explicacoesHorario, periodoDoHorario } from "./schedule-data";
-import { ImportarPdfDialog } from "./importar-pdf-dialog";
+import { ImportarPdfFluxo } from "./importar-pdf-fluxo";
 import {
   useAvisoHorario,
   useImportesHorario,
@@ -191,13 +191,15 @@ function ImportacaoTab() {
 
   return (
     <>
-      <WizardSteps etapas={ETAPAS} atual={etapa} />
-
+      {/* O PDF traz as próprias etapas (Arquivo → Processando → Conferir → Gravar); duas barras
+          de progresso na mesma tela fariam a pessoa duvidar de qual delas ela está seguindo. */}
       {pdf ? (
-        <ImportarPdfDialog arquivo={pdf} onFechar={() => setPdf(null)} />
-      ) : null}
+        <ImportarPdfFluxo arquivo={pdf} onDescartar={() => setPdf(null)} />
+      ) : (
+        <WizardSteps etapas={ETAPAS} atual={etapa} />
+      )}
 
-      {etapa === 0 ? (
+      {!pdf && etapa === 0 ? (
         <SectionCard>
           <div className="grid gap-3.5 px-6 py-5">
             <FileDrop
@@ -259,7 +261,9 @@ function ImportacaoTab() {
             </div>
           </div>
         </SectionCard>
-      ) : (
+      ) : null}
+
+      {!pdf && etapa === 1 ? (
         <>
           <Notice
             tom="ok"
@@ -339,7 +343,7 @@ function ImportacaoTab() {
             </div>
           </SectionCard>
         </>
-      )}
+      ) : null}
 
       <SectionCard>
         <SectionTitle titulo="Importações deste semestre" />

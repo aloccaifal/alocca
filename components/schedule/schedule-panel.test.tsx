@@ -139,9 +139,9 @@ describe("SchedulePanel: um drop-zone, dois caminhos", () => {
 
     soltarArquivo("HORARIO_2026.pdf", "application/pdf")
 
-    await waitFor(() =>
-      expect(screen.getByRole("dialog", { name: /Importar horário oficial em PDF/ })).toBeTruthy(),
-    )
+    // O fluxo é dentro da aba, não um modal por cima da tela.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Processar PDF" })).toBeTruthy())
+    expect(screen.queryByRole("dialog")).toBeNull()
   })
 
   it("solta o CSV e segue pelo caminho da planilha", async () => {
@@ -150,7 +150,7 @@ describe("SchedulePanel: um drop-zone, dois caminhos", () => {
     soltarArquivo("horario.csv", "text/csv")
 
     await waitFor(() => expect(screen.getByText(/horario\.csv/)).toBeTruthy())
-    expect(screen.queryByRole("dialog", { name: /Importar horário oficial em PDF/ })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Processar PDF" })).toBeNull()
   })
 
   it("recusa o que não é PDF nem CSV, dizendo o que aceita", async () => {
