@@ -49,6 +49,7 @@ import {
   type TipoMudanca,
 } from "./schedule-logic";
 import { explicacoesHorario, periodoDoHorario } from "./schedule-data";
+import { ImportarPdfButton } from "./importar-pdf-dialog";
 import {
   useAvisoHorario,
   useImportesHorario,
@@ -184,6 +185,11 @@ function ImportacaoTab() {
               >
                 Usar planilha de exemplo
               </Button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm text-muted-foreground">ou</span>
+              <ImportarPdfButton />
             </div>
 
             {erro ? (
