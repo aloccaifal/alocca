@@ -60,3 +60,6 @@ node_modules/
 
 # Fixture do extrator: PDF real com nomes de pessoas. Como gerar: lib/horario-oficial/fixtures/gerar.md
 lib/horario-oficial/fixtures/*.pdf
+
+# Override local de porta do banco (5432 ocupada por outro projeto nesta máquina)
+docker-compose.override.local.yml

@@ -66,6 +66,19 @@ describe.skipIf(!tem)("POST /api/horario-oficial/extrair com o fixture", () => {
     expect(corpo.erro).toContain("6")
   })
 
+  it("nao devolve detalhe interno ao cliente quando o pdf e ilegivel", async () => {
+    // Bytes com a assinatura de PDF mas conteudo lixo: a pessoa precisa saber que o arquivo
+    // nao presta, nao ler mensagem de biblioteca nem caminho do servidor.
+    const { status, corpo } = await enviar(
+      new TextEncoder().encode("%PDF-1.7\n\n\n"),
+      "application/pdf",
+      "?paginas=todas",
+    )
+    expect(status).toBe(400)
+    expect(String(corpo.erro)).not.toMatch(/pdfjs|Cannot find module|\/home\/|\.next|worker/i)
+    expect(String(corpo.erro).length).toBeGreaterThan(0)
+  })
+
   it("aceita intervalo 2-4", async () => {
     const pdf = await readFile(caminhoFixture())
     const { corpo } = await enviar(new Uint8Array(pdf), "application/pdf", "?paginas=2-4")
