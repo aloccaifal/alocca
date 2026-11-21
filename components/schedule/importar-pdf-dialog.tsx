@@ -175,8 +175,11 @@ function ImportarPdfDialog({ onFechar }: { onFechar: () => void }) {
             {extracao && resumo ? (
               <Notice tom="ok" titulo={`PDF lido: ${extracao.totalPaginas} ${extracao.totalPaginas === 1 ? "página" : "páginas"}.`}>
                 {resumo.aulas} {resumo.aulas === 1 ? "aula" : "aulas"} em {resumo.turmas}{" "}
-                {resumo.turmas === 1 ? "turma" : "turmas"}, {resumo.ignoradas} páginas de capa
-                ignoradas. {extracao.arquivo.nome} · {tamanho(extracao.arquivo.bytes)} ·{" "}
+                {resumo.turmas === 1 ? "turma" : "turmas"}
+                {resumo.ignoradas
+                  ? `, ${resumo.ignoradas} ${resumo.ignoradas === 1 ? "página de capa ignorada" : "páginas de capa ignoradas"}`
+                  : ""}
+                . {extracao.arquivo.nome} · {tamanho(extracao.arquivo.bytes)} ·{" "}
                 {extracao.arquivo.sha256.slice(0, 12)}…
               </Notice>
             ) : null}

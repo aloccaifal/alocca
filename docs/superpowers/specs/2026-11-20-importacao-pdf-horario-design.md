@@ -64,8 +64,9 @@ Os rótulos 5ª e 6ª só aparecem em 2 dos 3 turnos — a noite tem 4 faixas.
 | Capa de curso ou seção | `CURSO DE QUÍMICA`, `CURSOS SUBSEQUENTES` | 15 |
 | Curso sem identificador | `LICENCIATURA EM CIÊNCIAS BIOLÓGICAS`, `SISTEMAS DE INFORMAÇÃO - ELETIVAS` | 8 |
 
-**Ruído que já existe no documento de origem:** `SUBSEQUENTE EM ELETROTÉNICA` vem com
-acento errado (deveria ser ELETROTÉCNICA); `Professor Coordenador: : NOME/COORD` aparece
+**Ruído que já existe no documento de origem:** `SUBSEQUENTE EM ELETROTÉNICA` vem com o **"c"
+faltando** (deveria ser ELETROTÉCNICA) — não é acento trocado, é letra a menos, e por isso
+**nenhum folding de acento casa com o cadastro**; `Professor Coordenador: : NOME/COORD` aparece
 no cabeçalho de dezenas de páginas; `REUNIÃO PEDAGÓGIA - RP` ocupa célula de grade em
 algumas; docentes múltiplos vêm na mesma célula separados por ` / `
 (`PAULO DOS SANTOS / HÉLIO CARDOSO`); nomes de disciplina longos quebram em duas ou três
@@ -106,8 +107,9 @@ linhas dentro da célula.
   extrator depende da forma como aquela build serializa `getOperatorList()`.
 - O store em memória é o que as telas usam hoje; não existe ainda operação de escrita de
   horário em `@aloca/banco`.
-- `turma.turno_id` é único por turma — seguro aqui porque nenhuma página do documento
-  ocupa dois turnos, mas o conversor precisa rejeitar a página que ocupar.
+- `turma.turno_id` é único por turma. **Medido: 43 de 163 páginas de turma empilham dois
+  turnos** depois de `FIM E INÍCIO DE TURNO`, cada um reinando na `1ª aula`. Uma página vira
+  **uma turma por turno**, que é o que `codigo + turno` já expressa em `aplicarHorarioOficial`.
 
 ## Abordagens consideradas
 
@@ -209,8 +211,9 @@ O campo já existe no banco (`aula.laboratorioNoHorario`).
 segunda não sobrescreve a primeira. No documento de referência isso não ocorre (0
 duplicidades em 185).
 
-**Turma em dois turnos:** impossível no documento de referência (0 ocorrências). Se aparecer,
-a página vira pendência e não é gravada, porque `turma.turno_id` não comporta.
+**Turma em dois turnos:** comum — 43 de 163 páginas do documento de referência (26%). A página
+vira uma turma por turno. Rejeitar essas páginas, como uma versão anterior deste plano fazia,
+descartaria um quarto do arquivo.
 
 ### A conferência
 
@@ -276,7 +279,8 @@ que espelham essas tabelas para que a troca seja ligar o `gravar`, não reescrev
 | Texto que não caiu em célula | pendência com o texto |
 | Curso sem correspondência no cadastro | pendência; turma daquela página não é gravada |
 | Faixa sem correspondência no semestre | pendência |
-| Turma em dois turnos | pendência |
+| Turma em dois turnos | uma turma por turno, sem pendência |
+| Relógio da margem diferente do semestre configurado | grava a aula no N-ésimo slot, marcada para revisar, com os dois horários na nota |
 | Documento inteiro sem nenhuma grade reconhecida | erro claro: "nenhuma grade reconhecida neste PDF" |
 
 Uma página ruim não derruba a importação das outras 184.
@@ -295,7 +299,10 @@ deles **pulam com aviso** quando o arquivo falta. Cobertura no CI sem o PDF: `ti
   como falha.
 - **Conversor sem PDF.** Blocos escritos à mão cobrindo: código de turma, período,
   reoferta, capa ignorada, curso desconhecido, docente múltiplo, disciplina quebrada,
-  colisão de nome, faixa fora do semestre, página em dois turnos.
+  colisão de nome, faixa fora do semestre, página em dois turnos, relógio em desacordo.
+- **Ponta a ponta contra o recorte real.** A rota recebe os bytes, o extrator lê, o conversor
+  decide — e as páginas do recorte saem exatamente como a medição manda: capas ignoradas, curso
+  com letra faltando em pendência, grade vazia como turma sem aula, dois turnos preservados.
 - **Título.** A tabela de formas, caso a caso.
 - **Rota.** Rejeita não-PDF, respeita o limite de bytes, seleciona páginas, devolve o hash.
 - **Diálogo.** Fluxo arquivo → conferência → confirmar grava e numera a versão; aula em
@@ -321,11 +328,12 @@ deles **pulam com aviso** quando o arquivo falta. Cobertura no CI sem o PDF: `ti
 - **Turma nova não precisa de passo separado**: `aplicarHorarioOficial`
   (`components/classes/store.ts:408`) já cria a turma quando não a encontra, com curso,
   turno e código. O conversor devolve só a lista de aulas.
-- **Curso com acento errado casa com o cadastro** (decisão minha): `normalizarTitulo` já
-  dobra acento e caixa, então `SUBSEQUENTE EM ELETROTÉNICA` casa com `Eletrotécnica`. Aceito
-  porque é o mesmo curso — recusar criaria pendência por tipografia — mas o casamento aparece
-  no resumo da importação, para a pessoa ver que o nome do PDF não era idêntico. O que continua
-  proibido é criar curso que não existe no cadastro.
+- **Curso com letra faltando NÃO casa com o cadastro** (corrigido ao medir): `normalizarTitulo`
+  dobra acento e caixa, mas `ELETROTÉNICA` virou `eletrotenica` contra `eletrotecnica` — falta
+  uma letra, e nenhuma normalização devolve letra que não foi digitada. A página vira pendência
+  `curso não cadastrado`. Uma versão anterior deste documento afirmava que casava; estava errada,
+  e a asserção que provou isso está em `integracao.test.ts`. O que continua proibido é criar
+  curso que não existe no cadastro.
 - **`pdfjs-dist` no route handler: verificado.** Compila no runtime Node do App Router sem
   `serverExternalPackages` e sem `next.config` novo. Detalhe que pega: `getTextContent().items`
   é `(TextItem | TextMarkedContent)[]`, e é preciso estreitar com `"str" in item` antes de ler
