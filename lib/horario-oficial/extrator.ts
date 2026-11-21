@@ -168,9 +168,19 @@ export async function analisarPagina(page: PDFPageProxy): Promise<PaginaLida> {
   return base
 }
 
+export class ExtracaoCancelada extends Error {}
+
+export type OpcoesExtracao = {
+  /** Chamado uma vez por página lida — é o que a barra de progresso mostra, nada simulado. */
+  onProgresso?: (p: { lidas: number; total: number; titulo: string | null }) => void
+  /** Interrompe entre páginas: o `finally` abaixo cuida de liberar o documento. */
+  sinal?: AbortSignal
+}
+
 export async function extrairDocumento(
   bytes: Uint8Array,
   paginas?: string,
+  opcoes?: OpcoesExtracao,
 ): Promise<ExtracaoDocumento> {
   const leitura = getDocument({ data: bytes, isEvalSupported: false })
   try {
@@ -180,12 +190,20 @@ export async function extrairDocumento(
     const alvos = selecionarPaginas(paginas ?? "todas", doc.numPages)
     const paginasLidas: PaginaLida[] = []
     for (const n of alvos) {
+      if (opcoes?.sinal?.aborted) throw new ExtracaoCancelada("Leitura do PDF cancelada.")
       const page = await doc.getPage(n)
+      let lida: PaginaLida
       try {
-        paginasLidas.push(await analisarPagina(page))
+        lida = await analisarPagina(page)
+        paginasLidas.push(lida)
       } finally {
         page.cleanup()
       }
+      opcoes?.onProgresso?.({
+        lidas: paginasLidas.length,
+        total: alvos.length,
+        titulo: lida.titulo,
+      })
       // Sem ceder a thread aqui de propósito: medido no navegador, o laço de 185 páginas já
       // roda em tarefas curtas (<50 ms) porque o pdfjs faz o parse no worker. O que bloqueia
       // ~1,3 s é a tela de conferência montando as linhas — corrigir isso é paginação de lista,

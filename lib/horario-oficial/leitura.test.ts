@@ -44,4 +44,16 @@ describe("lerPdfLocal", () => {
     })
     expect(resultado.arquivo.sha256).toMatch(/^[0-9a-f]{64}$/)
   })
+
+  it.skipIf(!tem)("repassa progresso e cancelamento para quem chamou", async () => {
+    const pdf = await readFile(caminhoFixture())
+    const lidas: number[] = []
+    const resultado = await lerPdfLocal(
+      comoFile(new Uint8Array(pdf), "HORARIO.pdf", "application/pdf"),
+      "todas",
+      { onProgresso: ({ lidas: n }) => lidas.push(n) },
+    )
+    expect(lidas).toEqual([1, 2, 3, 4, 5, 6])
+    expect(resultado.totalPaginas).toBe(6)
+  })
 })

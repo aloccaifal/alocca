@@ -3,7 +3,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import type { PaginaLida } from "./modelo"
 import { caminhoFixture, fixtureDisponivel } from "./fixtures/caminho"
-import { analisarPagina } from "./extrator"
+import { ExtracaoCancelada, analisarPagina, extrairDocumento } from "./extrator"
 
 const tem = fixtureDisponivel()
 if (!tem) console.warn("sem fixtures/horario-recorte.pdf — veja fixtures/gerar.md")
@@ -146,5 +146,50 @@ describe.skipIf(!tem)("extrator: texto da célula", () => {
         for (const d of b.docentes) expect(d).not.toContain("/")
         expect(b.disciplina ?? "").not.toMatch(/REUNI[ÃA]O PEDAG|COORDENAD|COORDENA[ÇC][ÃA]O/i)
       }
+  })
+})
+
+describe.skipIf(!tem)("progresso e cancelamento da extração", () => {
+  it("reporta cada página lida com o total e o título da página", async () => {
+    const pdf = await readFile(caminhoFixture())
+    const vistos: number[] = []
+    const titulos: (string | null)[] = []
+    await extrairDocumento(new Uint8Array(pdf), "todas", {
+      onProgresso: ({ lidas, total, titulo }) => {
+        expect(total).toBe(6)
+        vistos.push(lidas)
+        titulos.push(titulo)
+      },
+    })
+    expect(vistos).toEqual([1, 2, 3, 4, 5, 6])
+    expect(titulos.length).toBe(6)
+  })
+
+  it("cancelar no meio devolve ExtracaoCancelada", async () => {
+    const pdf = await readFile(caminhoFixture())
+    const controller = new AbortController()
+    let chamada = 0
+    await expect(
+      extrairDocumento(new Uint8Array(pdf), "todas", {
+        sinal: controller.signal,
+        onProgresso: () => {
+          if (++chamada === 2) controller.abort()
+        },
+      }),
+    ).rejects.toBeInstanceOf(ExtracaoCancelada)
+  })
+
+  it("sinal já cancelado antes de começar não lê página nenhuma", async () => {
+    const pdf = await readFile(caminhoFixture())
+    const cancelado = new AbortController()
+    cancelado.abort()
+    let lidas = 0
+    await expect(
+      extrairDocumento(new Uint8Array(pdf), "todas", {
+        sinal: cancelado.signal,
+        onProgresso: () => lidas++,
+      }),
+    ).rejects.toBeInstanceOf(ExtracaoCancelada)
+    expect(lidas).toBe(0)
   })
 })

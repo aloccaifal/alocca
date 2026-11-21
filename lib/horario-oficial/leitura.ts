@@ -1,7 +1,7 @@
 import { GlobalWorkerOptions } from "pdfjs-dist/legacy/build/pdf.mjs"
 
 import { ErroDeEntrada, hePdf, LIMITE_BYTES, sha256Hex } from "./arquivo"
-import { extrairDocumento } from "./extrator"
+import { type OpcoesExtracao, extrairDocumento } from "./extrator"
 import type { ExtracaoDocumento } from "./modelo"
 
 /**
@@ -28,6 +28,7 @@ export type ResultadoLeitura = ExtracaoDocumento & {
 export async function lerPdfLocal(
   arquivo: File,
   paginas = "todas",
+  opcoes?: OpcoesExtracao,
 ): Promise<ResultadoLeitura> {
   const parecePdf = arquivo.type === "application/pdf" || /\.pdf$/i.test(arquivo.name)
   if (!parecePdf) throw new ErroDeEntrada("Selecione um PDF.")
@@ -44,6 +45,6 @@ export async function lerPdfLocal(
     bytes: bytes.length,
     sha256: await sha256Hex(bytes),
   }
-  const extracao = await extrairDocumento(bytes, paginas)
+  const extracao = await extrairDocumento(bytes, paginas, opcoes)
   return { ...extracao, arquivo: referencia }
 }
