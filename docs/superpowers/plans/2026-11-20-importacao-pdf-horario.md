@@ -715,3 +715,61 @@ própria porque o empacotamento é a parte arriscada — o mesmo tipo de problem
 já deu: o arquivo do worker precisa existir em disco no runtime, e em build do Next isso não é
 óbvio. Até lá, o custo real é conhecido: **~4s de app parado por importação de 185 páginas**, um
 gesto que a equipe faz uma vez por semestre.
+
+---
+
+## Reversão de arquitetura: a extração saiu do servidor (`6994250`)
+
+A pergunta que fechou a entrega foi "esse worker é necessário mesmo, ou tem alternativa melhor?".
+A resposta é **não**, e ela só apareceu porque medimos em vez de argumentar.
+
+O ponto cego estava em que **a rota só existia para rodar o pdfjs**. O resto do pipeline já rodava
+no navegador: `converterPaginas` é chamado dentro de `importar-pdf-dialog.tsx`, e `celula.ts`,
+`titulo.ts` e `modelo.ts` não importam nada do Node. O POC original fazia exatamente o que passou a
+ser a implementação: `grade.mjs` importa `pdfjs-dist/legacy/build/pdf.mjs` e entra por
+`<script type="module">`.
+
+Medição lado a lado, no mesmo documento de 185 páginas:
+
+| | rota no servidor | navegador |
+|---|---|---|
+| tempo de extração | ~4,3 s | **2,4 s** |
+| efeito no app | `GET /login` levou **4271 ms** | nada fora da própria aba |
+| causa | fake worker na thread do event loop | Web Worker de verdade |
+
+O navegador foi ~2× mais rápido **e** não congelou porque lá o worker já existe e não precisa ser
+empacotado — exatamente o risco que motivaria o `worker_threads` não existe do outro lado. O worker
+sai como asset do bundler (`.next/static/media/pdf.worker.min.*.mjs`), verificado no output do build.
+
+**O que apagam-se com a rota:** checagem de sessão, limite de 8 MB no corpo, timeout de leitura
+contra slowloris, semáforo, o hack de `workerSrc` resolvido com `node:fs`, o upload de 1,4 MB e o
+download de 675 KB. O PDF com nomes de professores deixa de transitar pela rede — ele já não ia para
+o git, mas agora também não sai da máquina.
+
+**O que ficou:** `leitura.ts` (valida, lê, hash, chama o extrator), `extrator.ts` puro sem `node:*`,
+`arquivo.ts` com hash em WebCrypto — o mesmo módulo roda no navegador e nos testes Node, que é por
+que os 893 testes continuam valendo sem mudar de ambiente.
+
+### A correção que medi e revert
+
+A primeira leitura dos números atribuiu a tarefa longa de 1320 ms ao laço que percorre as 185
+páginas. Escrevi o `setTimeout(0)` a cada 12 páginas para ceder a thread. **Re-medi: 1638 ms antes,
+1620 ms depois — efeito zero.** O offset dentro da página desmente a atribuição: a tarefa de 1308 ms
+começa **+3036 ms depois do upload**, ou seja, *depois* que a extração terminou. Medida separada em
+Node: `converterPaginas` leva **48 ms**, `extrairDocumento` leva 9214 ms no Node (sem worker) e ~2,4 s
+no navegador, em tarefas curtas. O que bloqueia 1,3 s é o React montando a tabela de conferência com
+1382 linhas. Reverti o ceder-a-thread e deixei o comentário no lugar do experimento.
+
+**Custo conhecido que permanece:** ~1,3 s de UI travada ao montar a conferência (medido em `next dev`;
+produção deve ser menor, **não medido**). O remédio é paginação ou virtualização da lista de
+conferência, não a extração.
+
+**Prova final, no navegador, com o documento real:** zero requisições `fetch`/`xhr` durante a
+importação, 1382 aulas na conferência, "Versão 3 do horário registrada", e `211C · Edificações`
+visível em `/alocacao/turmas`.
+
+### Quando a extração volta para o servidor
+
+Na entrega do banco, quando existir uma fila para segurar o trabalho: arquivar o PDF e reprocessar
+com proveniência é job assíncrono, não request síncrono. Voltar a fazer parse em request — mesmo com
+`worker_threads` — reproduziria o problema que acabamos de remover.
