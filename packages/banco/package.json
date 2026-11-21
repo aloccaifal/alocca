@@ -9,7 +9,8 @@
     "./schema": "./src/schema/index.ts",
     "./validacao": "./src/validacao.ts",
     "./erros": "./src/erros.ts",
-    "./autenticacao": "./src/autenticacao-index.ts"
+    "./autenticacao": "./src/autenticacao-index.ts",
+    "./testes": "./test/apoio-externo.ts"
   },
   "scripts": {
     "gerar": "drizzle-kit generate",

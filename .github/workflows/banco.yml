@@ -30,3 +30,6 @@ jobs:
     # PGlite (PostgreSQL 18), including the parity check against the model SQL.
     - name: Database tests
       run: pnpm test:banco
+    # Contracts and services, against PGlite with the demonstration seed.
+    - name: Services tests
+      run: pnpm test:servicos
