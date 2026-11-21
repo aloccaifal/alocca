@@ -59,15 +59,14 @@ export function gruposDaConferencia(aulas: AulaConvertida[]): GrupoConferencia[]
 }
 
 export function resumoConferencia(resultado: ResultadoConversao): ResumoConferencia {
-  const turmas = new Set(resultado.aulas.map((a) => a.aula.codigo.toLowerCase()))
-  for (const turma of resultado.turmasSemAula) turmas.add(turma.toLowerCase())
   return {
-    turmas: turmas.size,
+    // Uma turma pode aparecer em dois turnos; o resumo conta turmas, não grupos.
+    turmas: new Set(resultado.turmas.map((t) => t.codigo.toLowerCase())).size,
     aulas: resultado.aulas.length,
     revisar: resultado.aulas.filter((a) => a.estado === "revisar").length,
     descompassos: resultado.aulas.filter((a) => a.descompasso).length,
     problemas: resultado.problemas.length,
     ignoradas: resultado.ignoradas.length,
-    semAula: resultado.turmasSemAula.length,
+    semAula: resultado.turmas.filter((t) => t.aulas.length === 0).length,
   }
 }

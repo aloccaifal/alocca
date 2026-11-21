@@ -164,11 +164,12 @@ describe("converterPaginas", () => {
     expect(r.problemas).toHaveLength(0)
     expect(r.aulas).toHaveLength(1)
     expect(r.aulas[0].aula.faixa).toBe(1)
-    // Relógio não é ambiguidade de texto: entra no slot certo e não vira "a revisar".
-    expect(r.aulas[0].estado).toBe("ok")
+    // A aula entra no slot certo e não se perde; desacordo de relógio é para olhar antes de gravar.
+    expect(r.aulas[0].estado).toBe("revisar")
     expect(r.aulas[0].descompasso).toEqual({ pdf: "13:00", semestre: "13:30" })
     expect(r.aulas[0].nota).toContain("13:00")
     expect(r.aulas[0].nota).toContain("13:30")
+    expect(r.turmas[0].situacao).toBe("revisar")
   })
 
   it("curso fora do cadastro vira problema e nenhuma aula daquela pagina entra", () => {
@@ -188,9 +189,11 @@ describe("converterPaginas", () => {
     expect(r.problemas).toHaveLength(0)
   })
 
-  it("grade sem aula cadastra a turma sem aulas", () => {
+  it("grade sem aula vira turma na lista, com problema, nao uma lista aparte", () => {
     const r = converterPaginas([pagina({ pagina: 3, titulo: "QUÍMICA - 2º Período" })], contexto)
-    expect(r.turmasSemAula).toEqual(["QUÍMICA - 2º Período"])
+    expect(r.turmas).toHaveLength(1)
+    expect(r.turmas[0]).toMatchObject({ codigo: "QUÍMICA - 2º Período", situacao: "problema", aulas: [] })
+    expect(r.turmas[0].motivo).toMatch(/vazia/i)
   })
 
   it("mesma turma em duas paginas: a segunda e problema, nao sobrescreve", () => {
@@ -349,5 +352,88 @@ describe("converterPaginas", () => {
     // as faixas padrão do protótipo começam em 7h00 na manhã, igual ao PDF
     expect(r.problemas).toHaveLength(0)
     expect(horariosPorTurno.Manhã[0].horario).toBe("7h00")
+  })
+})
+
+describe("turmas que o conversor devolve", () => {
+  it("curso não cadastrado aparece como turma, com situacao problema e sem sigla", () => {
+    const r = converterPaginas(
+      [pagina({ pagina: 47, titulo: "EDIFICAÇÕES-211C", blocos: [aula({ dia: "Segunda" })] })],
+      contexto,
+    )
+    expect(r.turmas).toHaveLength(1)
+    expect(r.turmas[0]).toMatchObject({
+      codigo: "211C",
+      cursoNoPdf: "EDIFICAÇÕES",
+      cursoSigla: null,
+      situacao: "problema",
+      motivo: expect.stringContaining("não cadastrado"),
+      pagina: 47,
+      aulas: [],
+    })
+  })
+
+  it("grade vazia aparece como turma com problema, não como lista de códigos", () => {
+    const r = converterPaginas(
+      [pagina({ pagina: 8, titulo: "QUÍMICA-913C", blocos: [] })],
+      contexto,
+    )
+    expect(r.turmas).toHaveLength(1)
+    expect(r.turmas[0]).toMatchObject({ situacao: "problema", codigo: "913C" })
+    expect(r.turmas[0].motivo).toMatch(/vazia/i)
+  })
+
+  it("descompasso de relógio marca a aula como revisar, não ok", () => {
+    const r = converterPaginas(
+      [
+        pagina({
+          pagina: 1,
+          titulo: "DESENVOLVIMENTO DE SISTEMAS-914C",
+          blocos: [
+            aula({
+              dia: "Segunda",
+              faixas: [{ ordem: 1, turno: "Manhã", inicio: "09:00", fim: "09:50" }],
+            }),
+          ],
+        }),
+      ],
+      contexto,
+    )
+    expect(r.aulas[0].descompasso).not.toBeNull()
+    expect(r.aulas[0].estado).toBe("revisar")
+    expect(r.turmas[0].situacao).toBe("revisar")
+  })
+
+  it("aulas é exatamente a junção das aulas das turmas", () => {
+    const r = converterPaginas(
+      [
+        pagina({ pagina: 1, titulo: "DESENVOLVIMENTO DE SISTEMAS-914C", blocos: [aula({ dia: "Segunda" })] }),
+        pagina({ pagina: 2, titulo: "QUÍMICA-915C", blocos: [aula({ dia: "Terça" })] }),
+      ],
+      contexto,
+    )
+    expect(r.aulas).toEqual(r.turmas.flatMap((t) => t.aulas))
+    expect(r.turmas).toHaveLength(2)
+  })
+
+  it("turma limpa tem situacao ok, sigla do cadastro e nivel nulo quando o titulo nao diz", () => {
+    const r = converterPaginas(
+      [pagina({ pagina: 1, titulo: "DESENVOLVIMENTO DE SISTEMAS-914C", blocos: [aula({ dia: "Segunda" })] })],
+      contexto,
+    )
+    expect(r.turmas[0]).toMatchObject({
+      situacao: "ok",
+      cursoSigla: "DS",
+      nivel: null,
+      tituloVerbatim: "DESENVOLVIMENTO DE SISTEMAS-914C",
+    })
+  })
+
+  it("nivel do titulo chega na turma para pre-selecionar o cadastro", () => {
+    const r = converterPaginas(
+      [pagina({ pagina: 3, titulo: "LICENCIATURA EM QUÍMICA-211C", blocos: [] })],
+      contexto,
+    )
+    expect(r.turmas[0].nivel).toBe("Superior")
   })
 })

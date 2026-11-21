@@ -4,7 +4,7 @@ import type { Turno } from "@/components/classes/classes-data"
 import type { AulaNoTurno, Dia } from "@/components/classes/detail-data"
 import { normalizarTitulo } from "@/components/import/spreadsheet"
 import { cursosAtuais, disciplinasForaAtuais, faixasPreparacaoAtuais } from "@/components/registry/registry-store"
-import type { Curso } from "@/components/registry/registry-data"
+import type { Curso, NivelCurso } from "@/components/registry/registry-data"
 import { interpretarTitulo } from "./titulo"
 import type { BlocoLido, PaginaLida } from "./modelo"
 
@@ -27,11 +27,34 @@ export type AulaConvertida = {
 export type PaginaIgnorada = { pagina: number; titulo: string; motivo: string }
 export type ProblemaPagina = { pagina: number; turma: string; motivo: string }
 
+/**
+ * Uma turma do PDF como a conferência a vê. Uma turma é um turno: a mesma página empilha
+ * Manhã e Tarde como grupos separados. Toda decisão (aprovar, pular, cadastrar curso) é aqui.
+ */
+export type TurmaConvertida = {
+  codigo: string
+  /** Nome do curso como o PDF o escreve — a sigla do cadastro pode ainda não existir. */
+  cursoNoPdf: string
+  /** Sigla do cadastro, ou null quando o curso do PDF não está cadastrado. */
+  cursoSigla: string | null
+  /** null quando o problema veio antes dos blocos e não dá para saber o turno. */
+  turno: Turno | null
+  /** Nível que o próprio título declara (PROEJA, Subsequente, Superior); null quando não diz. */
+  nivel: NivelCurso | null
+  pagina: number
+  tituloVerbatim: string
+  aulas: AulaConvertida[]
+  situacao: "ok" | "revisar" | "problema"
+  motivo: string | null
+}
+
 export type ResultadoConversao = {
+  /** Uma entrada por turma-turno, inclusive as que não viraram aula — é o que se confere. */
+  turmas: TurmaConvertida[]
+  /** Derivada de `turmas`: a mesma lista de aulas, na ordem dos grupos. */
   aulas: AulaConvertida[]
   ignoradas: PaginaIgnorada[]
   problemas: ProblemaPagina[]
-  turmasSemAula: string[]
 }
 
 export type ContextoConversao = {
@@ -96,11 +119,46 @@ export function converterPaginas(
   paginas: PaginaLida[],
   contexto: ContextoConversao = contextoAtual(),
 ): ResultadoConversao {
-  const aulas: AulaConvertida[] = []
   const ignoradas: PaginaIgnorada[] = []
   const problemas: ProblemaPagina[] = []
-  const turmasSemAula: string[] = []
   const vistas = new Map<string, number>()
+  // Um grupo por (turma, turno). Tudo que a conferência decide é por grupo, nunca por linha.
+  const grupos = new Map<string, TurmaConvertida>()
+  const grupoDe = (
+    codigo: string,
+    turno: Turno | null,
+    pagina: PaginaLida,
+    titulo: ReturnType<typeof interpretarTitulo>,
+    curso: Curso | null,
+  ): TurmaConvertida => {
+    const verbatim = pagina.titulo ?? ""
+    const chave = `${codigo.toLowerCase()}|${turno ?? "sem turno"}`
+    let grupo = grupos.get(chave)
+    if (!grupo) {
+      grupo = {
+        codigo,
+        cursoNoPdf: titulo.curso || verbatim,
+        cursoSigla: curso?.sigla ?? null,
+        turno,
+        nivel: titulo.nivel,
+        pagina: pagina.pagina,
+        tituloVerbatim: verbatim,
+        aulas: [],
+        situacao: "ok",
+        motivo: null,
+      }
+      grupos.set(chave, grupo)
+    }
+    return grupo
+  }
+  const marcarProblema = (grupo: TurmaConvertida, motivo: string) => {
+    grupo.situacao = "problema"
+    grupo.motivo = grupo.motivo ? `${grupo.motivo} · ${motivo}` : motivo
+  }
+  // Revisar nunca rebaixa um problema já marcado, e problema nunca volta para trás.
+  const marcarRevisar = (grupo: TurmaConvertida) => {
+    if (grupo.situacao === "ok") grupo.situacao = "revisar"
+  }
   // A store guarda uma aula por (turma, turno, dia, faixa). Duas células no mesmo slot — o
   // documento divide a célula em grupos lado a lado — precisam virar uma aula, senão a segunda
   // sobrescreve a primeira sem ninguém ver.
@@ -122,34 +180,36 @@ export function converterPaginas(
       else ignoradas.push({ pagina: pagina.pagina, titulo: pagina.titulo, motivo: "capa de curso ou seção" })
       continue
     }
+    const codigo = CODIGO_TURMA.test(titulo.identificador) ? titulo.identificador : titulo.nomeTurma
     const curso = acharCurso(titulo.curso, contexto.cursos)
     if (!curso) {
-      problemas.push({
-        pagina: pagina.pagina,
-        turma: titulo.nomeTurma,
-        motivo: `Curso ${titulo.curso || pagina.titulo} não cadastrado: importe os cursos antes.`,
-      })
+      const motivo = `Curso ${titulo.curso || pagina.titulo} não cadastrado: importe os cursos antes.`
+      problemas.push({ pagina: pagina.pagina, turma: titulo.nomeTurma, motivo })
+      // A turma entra na conferência mesmo assim: é aqui que se cadastra o curso ou se pula a turma.
+      marcarProblema(grupoDe(codigo, null, pagina, titulo, null), motivo)
       continue
     }
-    const codigo = CODIGO_TURMA.test(titulo.identificador) ? titulo.identificador : titulo.nomeTurma
     const origem = vistas.get(codigo.toLowerCase())
     if (origem !== undefined) {
-      problemas.push({
-        pagina: pagina.pagina,
-        turma: codigo,
-        motivo: `Página repetida para esta turma: a página ${origem} já a definiu.`,
-      })
+      const motivo = `Página repetida para esta turma: a página ${origem} já a definiu.`
+      problemas.push({ pagina: pagina.pagina, turma: codigo, motivo })
+      // Marca os grupos já criados desta turma em vez de abrir um duplicado sem turno.
+      const existentes = [...grupos.values()].filter((g) => g.codigo.toLowerCase() === codigo.toLowerCase())
+      marcarProblema(existentes[0] ?? grupoDe(codigo, null, pagina, titulo, curso), motivo)
       continue
     }
     vistas.set(codigo.toLowerCase(), pagina.pagina)
     if (!pagina.blocos.length) {
-      turmasSemAula.push(codigo)
+      const motivo = "Grade vazia: a página anuncia a turma mas não tem nenhuma aula."
+      problemas.push({ pagina: pagina.pagina, turma: codigo, motivo })
+      marcarProblema(grupoDe(codigo, null, pagina, titulo, curso), motivo)
       continue
     }
 
     for (const bloco of pagina.blocos) {
       if (!DIAS.includes(bloco.dia)) {
         problemas.push({ pagina: pagina.pagina, turma: codigo, motivo: `Dia desconhecido: ${bloco.dia}.` })
+        marcarRevisar(grupoDe(codigo, bloco.faixas[0]?.turno ?? null, pagina, titulo, curso))
         continue
       }
       const fora = foraDaSala(bloco, contexto.disciplinasFora)
@@ -163,6 +223,8 @@ export function converterPaginas(
             turma: codigo,
             motivo: `A ${faixa.turno} não tem ${faixa.ordem}ª faixa no semestre.`,
           })
+          // A aula não tem para onde ir; o grupo fica marcado para a pessoa olhar, sem sumir.
+          marcarRevisar(grupoDe(codigo, faixa.turno, pagina, titulo, curso))
           continue
         }
         // Uma página de turma empilha turnos: a mesma turma é uma turma por turno.
@@ -209,7 +271,7 @@ export function converterPaginas(
             docente: bloco.docentes.join(" / "),
             local,
           },
-          estado,
+          estado: descompasso ? "revisar" : estado,
           acao,
           nota: [nota, descompasso ? notaDescompasso : null].filter(Boolean).join(" · "),
           laboratorio: bloco.laboratorio,
@@ -217,10 +279,15 @@ export function converterPaginas(
           pagina: pagina.pagina,
           tituloVerbatim: pagina.titulo,
         }
-        aulas.push(convertida)
+        grupoDe(codigo, faixa.turno, pagina, titulo, curso).aulas.push(convertida)
         escritas.set(chave, convertida)
       }
     }
   }
-  return { aulas, ignoradas, problemas, turmasSemAula }
+  // Situação do grupo: problema fica; senão qualquer aula imperfeita leva o grupo a revisar.
+  const turmas = [...grupos.values()]
+  for (const grupo of turmas) {
+    if (grupo.situacao !== "problema" && grupo.aulas.some((a) => a.estado !== "ok")) grupo.situacao = "revisar"
+  }
+  return { turmas, aulas: turmas.flatMap((t) => t.aulas), ignoradas, problemas }
 }

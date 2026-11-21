@@ -23,11 +23,16 @@ describe.skipIf(!tem)("ponta a ponta: extrator e conversor no recorte real", () 
     expect(extracao.totalPaginas).toBe(6)
     expect(resultado.aulas.length).toBeGreaterThan(40)
 
-    // 6 páginas: 2 capas ignoradas, 1 curso não cadastrado, 3 turmas com aula ou grade vazia.
+    // 6 páginas: 2 capas ignoradas, 1 curso não cadastrado, 1 grade vazia, o resto com aula.
     expect(resultado.ignoradas.map((i) => i.pagina)).toEqual([1, 3])
-    expect(resultado.turmasSemAula).toEqual(["LICENCIATURA EM QUÍMICA - 2º Período"])
-    expect(resultado.problemas.every((p) => p.pagina === 5)).toBe(true)
-    expect(resultado.problemas[0].motivo).toMatch(/não cadastrado/)
+    // Toda turma do PDF chega à conferência — inclusive as que não viraram nenhuma aula.
+    const semAula = resultado.turmas.filter((t) => t.aulas.length === 0)
+    expect(semAula.map((t) => t.codigo)).toContain("LICENCIATURA EM QUÍMICA - 2º Período")
+    expect(semAula.filter((t) => /não cadastrado/.test(t.motivo ?? ""))).toHaveLength(1)
+    expect(semAula.filter((t) => /vazia/.test(t.motivo ?? ""))).toHaveLength(1)
+    // Os problemas de página são os dois tipos conhecidos: curso fora do cadastro e grade vazia.
+    expect(resultado.problemas.every((p) => /não cadastrado|Grade vazia/.test(p.motivo))).toBe(true)
+    expect(resultado.problemas.filter((p) => /não cadastrado/.test(p.motivo)).map((p) => p.pagina)).toEqual([5])
 
     // Toda aula que sai tem disciplina, docente e slot — nada de linha meia.
     for (const convertida of resultado.aulas) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { AulaConvertida, ResultadoConversao } from "@/lib/horario-oficial/conversor"
+import type { AulaConvertida, ResultadoConversao, TurmaConvertida } from "@/lib/horario-oficial/conversor"
 import { gruposDaConferencia, resumoConferencia } from "./pdf-logica"
 
 function aula(
@@ -22,7 +22,22 @@ function aula(
   }
 }
 
-const nada: ResultadoConversao = { aulas: [], ignoradas: [], problemas: [], turmasSemAula: [] }
+const nada: ResultadoConversao = { turmas: [], aulas: [], ignoradas: [], problemas: [] }
+
+function turma(codigo: string, turno: TurmaConvertida["turno"], aulas: AulaConvertida[] = []): TurmaConvertida {
+  return {
+    codigo,
+    cursoNoPdf: "Química",
+    cursoSigla: "QUI",
+    turno,
+    nivel: null,
+    pagina: 1,
+    tituloVerbatim: `QUÍMICA-${codigo}`,
+    aulas,
+    situacao: aulas.length ? "ok" : "problema",
+    motivo: aulas.length ? null : "Grade vazia.",
+  }
+}
 
 describe("gruposDaConferencia", () => {
   it("agrupa por turma e ordena por curso, dia e faixa", () => {
@@ -64,7 +79,13 @@ describe("resumoConferencia", () => {
       aulas: [aula("Química", "211C", "Manhã", "Segunda", 1), aula("Química", "211C", "Manhã", "Segunda", 2, "revisar")],
       ignoradas: [{ pagina: 1, titulo: "CURSO DE QUÍMICA", motivo: "capa de curso ou seção" }],
       problemas: [{ pagina: 4, turma: "X", motivo: "y" }, { pagina: 5, turma: "Z", motivo: "w" }],
-      turmasSemAula: ["QUÍMICA - 2º Período"],
+      turmas: [
+        turma("211C", "Manhã", [
+          aula("Química", "211C", "Manhã", "Segunda", 1),
+          aula("Química", "211C", "Manhã", "Segunda", 2, "revisar"),
+        ]),
+        turma("913C", null),
+      ],
     }
     expect(resumoConferencia(r)).toEqual({
       turmas: 2,
@@ -80,8 +101,7 @@ describe("resumoConferencia", () => {
   it("turma com aula e sem aula nao conta duas vezes", () => {
     const r: ResultadoConversao = {
       ...nada,
-      aulas: [aula("Química", "211C", "Manhã", "Segunda", 1)],
-      turmasSemAula: ["211C"],
+      turmas: [turma("211C", "Manhã", [aula("Química", "211C", "Manhã", "Segunda", 1)]), turma("211C", null)],
     }
     expect(resumoConferencia(r).turmas).toBe(1)
   })

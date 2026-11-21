@@ -60,6 +60,8 @@ export function ImportarPdfDialog({
   );
   const resumo = resultado ? resumoConferencia(resultado) : null;
   const grupos = resultado ? gruposDaConferencia(resultado.aulas) : [];
+  // Turmas sem nenhuma aula lida: aparecem no PDF, mas não viraram grade.
+  const semAula = resultado ? resultado.turmas.filter((t) => t.aulas.length === 0).map((t) => t.codigo) : [];
 
   // O arquivo chega de quem abriu o diálogo — a tela não pergunta de novo "cadê o PDF".
   useEffect(() => {
@@ -210,10 +212,10 @@ export function ImportarPdfDialog({
               </Notice>
             ) : null}
 
-            {resultado?.turmasSemAula.length ? (
-              <Notice tom="info" titulo={`${resultado.turmasSemAula.length} ${resultado.turmasSemAula.length === 1 ? "turma tem grade vazia" : "turmas têm grade vazia"}.`}>
-                {resultado.turmasSemAula.slice(0, MAX_LISTAS).join(", ")}
-                {resultado.turmasSemAula.length > MAX_LISTAS ? ", …" : ""}
+            {semAula.length ? (
+              <Notice tom="info" titulo={`${semAula.length} ${semAula.length === 1 ? "turma tem grade vazia" : "turmas têm grade vazia"}.`}>
+                {semAula.slice(0, MAX_LISTAS).join(", ")}
+                {semAula.length > MAX_LISTAS ? ", …" : ""}
               </Notice>
             ) : null}
 
