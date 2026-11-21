@@ -557,3 +557,45 @@ Opcional por design — é a única tarefa que pode ser cortada sem deixar a tel
 - Sábado, OCR, e ajuste manual de bloco em pendência dentro da própria tela (a correção é na
 tela da turma, que já tem editor de aula).
 </content>
+
+---
+
+## Registro de entrega (2026-11-21)
+
+Tasks 1–7 entregues e commitadas uma por uma. **Task 8 (sobreposição das células sobre o PDF)
+não foi feita** — o plano já a marcava como a única cortável sem deixar a tela incompleta, e a
+conferência com o texto original de cada célula cobre a necessidade que ela atendia.
+
+### Onde o código divergiu do plano, e por quê
+
+Cada item abaixo foi descoberto **rodando contra o documento real**, não previsto no papel.
+
+| Plano dizia | Ficou | Por quê |
+| --- | --- | --- |
+| `nivel` derivado do prefixo do título, senão `Técnico integrado` | `null` quando o título não diz | `EDIFICAÇÕES - 213A` não declara nível; o cadastro declara. Chutar polui. |
+| Página com blocos em dois turnos → problema, não grava | uma turma por turno, sem problema | **43 de 163** páginas fazem isso. A regra descartaria 26% do arquivo. |
+| Relógio divergente → problema, não grava | grava no N-ésimo slot, `descompasso` próprio, um aviso somado | A Nª aula posiciona a célula; o relógio é metadado. Descartar perdia hora de aula. |
+| `revisar` quando nº de linhas ≠ 2 | `revisar` só quando o corte **não** foi medido | 1.117 de 1.536 aulas (73%) saíam marcadas, inclusive células lidas perfeitas. Agora 66 (4%), e são as ambíguas de verdade. |
+| `local: ""` sempre | `local` recebe o laboratório, ou `"fora"` | O fluxo de planilha já faz assim; ignorar jogava informação fora. |
+| `Curso` de `registry-store`, `Dia` de `schedule-logic` | `registry-data` e `classes/detail-data` | Nenhum dos dois é exportado de onde o plano dizia. |
+| `pdf-conferencia.tsx` + `importar-pdf-button.tsx` | um `importar-pdf-dialog.tsx` só | Duas camadas de wrapper para uma tela que o `Dialog` já delimita. |
+| hash calculado depois de extrair | hash e tamanho **antes** | `pdfjs` transfere o `ArrayBuffer` ao worker; depois, `bytes.length` lê 0. |
+
+### Evidência
+
+- `pnpm test`: 890 testes em 82 arquivos, verdes. `pnpm lint`: limpo. `pnpm tsc --noEmit`: limpo.
+- `pnpm build`: compila; o único erro é o preexistente `Route "/salas/mapa/placas": unstable value new Date()`.
+- Documento de referência inteiro pela rota: 185 páginas, 1.908 blocos, 49 sem bloco, 22 capas
+  ignoradas, 1.536 aulas, 66 a revisar, 917 com descompasso de relógio, 106 problemas (quase
+  todos curso não cadastrado — o cadastro de demonstração tem 7 cursos, o documento tem 24).
+- Fixture de 6 páginas fora do git (`fixtures/gerar.md`); sem ele, os testes de extrator, rota e
+  integração pulam com aviso.
+
+### O que a entrega **não** fez
+
+- Task 8 (lupa sobre o PDF).
+- Escrita em `@aloca/banco` e arquivamento dos bytes do PDF — só a referência `{nome, bytes,
+  sha256}` sai na resposta da rota.
+- Conferência na tela com login real: o `better-auth` do protótipo tem sign-up por e-mail
+  desabilitado, então o diálogo foi exercitado por teste de componente (`importar-pdf-dialog.test.tsx`),
+  que cobre upload → conferência → gravar → store, inclusive os caminhos em que nada é gravável.

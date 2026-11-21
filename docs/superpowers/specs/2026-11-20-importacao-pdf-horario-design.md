@@ -9,7 +9,7 @@
 
 A tela **Preparação → Horário oficial** já importa o horário publicado pelo D.E. por
 planilha modelo: alguém lê o PDF e redigita uma linha por aula. Para o documento de
-referência, isso são **1.918 aulas em 185 páginas**. Esta entrega faz a tela ler o PDF
+referência, isso são **1.908 células-aula em 185 páginas**. Esta entrega faz a tela ler o PDF
 diretamente: o usuário escolhe o arquivo, confere o que foi lido, e registra a versão.
 
 O que se quer não é "extrair PDF" — é que a pessoa que prepara o semestre pare de
@@ -24,14 +24,17 @@ Números abaixo foram obtidos rodando o extrator da POC sobre as 185 páginas, n
 | Fato | Valor |
 | --- | --- |
 | Páginas | 185 (A4 paisagem, 842×595 pt) |
-| Blocos-aula lidos | 1.918 |
-| Blocos marcados para revisão (célula com nº de linhas ≠ 2) | 471 |
+| Blocos-aula lidos | 1.908 com o código final (1.918 com o da POC; a diferença é texto de coordenação e reunião pedagógica que deixou de virar aula) |
+| Aulas produzidas no cadastro de demonstração (7 cursos) | 1.536, em 54 turmas |
+| Aulas marcadas para revisão | **66 (4%)** — não 471: ver *célula*, abaixo |
+| Aulas com relógio da margem diferente do semestre configurado | 917 (as faixas do protótipo não batem com o documento) |
 | Blocos que atravessam mais de uma faixa | 1.419 |
 | Páginas sem nenhum bloco | 49 |
+| Páginas de capa/seção ignoradas | 22 |
 | Páginas com pendência de texto fora das células | 18 |
 | Faixas de horário distintas no documento | 16 |
 | Páginas com coluna de sábado | 0 |
-| Páginas com blocos em **mais de um turno** | **0** |
+| Páginas de turma com blocos em **mais de um turno** | **43 de 163 (26%)** |
 | Títulos de página duplicados | 0 |
 | Cursos distintos (parte do título antes do hífen) | 24 |
 
@@ -173,8 +176,8 @@ mesmo sistema de coordenadas. Isso vai igual. Quatro mudanças:
 4. **Devolver hash SHA-256, tamanho e nº de páginas do arquivo** na resposta, para a versão
    gravada depois carregar a referência ao PDF sem retrabalho.
 
-Mantém-se da POC: `revisar` quando a célula tem número de linhas ≠ 2 (corte pelo maior vão
-vertical), `linhas_originais` sempre preservado, `bbox` de cada bloco, `pendencias` por
+Mantém-se da POC: corte da célula pelo maior vão vertical, `linhas_originais` sempre preservado,
+`bbox` de cada bloco, `pendencias` por
 página, `texto_original` quando o cabeçalho não é reconhecido.
 
 **Acrescentado depois de medir — laboratório (era não-meta).** O design dizia que o extrator não
@@ -203,8 +206,9 @@ O campo já existe no banco (`aula.laboratorioNoHorario`).
 | Duas linhas da célula | disciplina, docente | Como na POC. |
 | Última linha `LAB`/`LABORATÓRIO`/`SALA` | `aula.laboratorioNoHorario` | Sai da célula antes do corte; 273 blocos no documento real. |
 | ` / ` em docente | vários docentes | — |
-| Célula com 1 linha | disciplina só | `revisar`. |
-| Célula com 3+ linhas | corte pelo maior vão | `revisar`. |
+| Célula com 1 linha | disciplina só | `revisar` — falta o docente. |
+| Célula com 3+ linhas e vão claramente maior que os demais | corte no maior vão | **sem** `revisar`: o corte foi medido na página. |
+| Célula com 3+ linhas e espaçamento uniforme | corte chutado no primeiro vão | `revisar` — não há fronteira nos dados. |
 | Grade vazia | turma sem aulas | Registrada como "turma sem aula publicada", não descartada. |
 
 **Colisão de nome:** duas páginas com o mesmo título no mesmo semestre é pendência — a
