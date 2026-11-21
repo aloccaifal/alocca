@@ -2,7 +2,7 @@
 
 Sistema de Salas do D.A.A do IFAL Campus Maceió: mapeamento, alocação e reserva de salas.
 
-Next.js 16 com as telas e o servidor no mesmo app, e o banco no pacote `packages/banco` (PostgreSQL 18, Drizzle e Better Auth).
+Next.js 16 com as telas e o servidor no mesmo app, e o banco no pacote `packages/database` (PostgreSQL 18, Drizzle e Better Auth).
 
 > **Situação:** a entrada no sistema já é de verdade, com os usuários do banco. As telas de dados ainda usam dados de exemplo; elas passam a ler do banco depois, área por área. Para entrar, o banco precisa estar de pé e ter um usuário (seção [Banco de dados](#banco-de-dados), passo a passo da primeira vez).
 
@@ -71,7 +71,7 @@ O banco de desenvolvimento roda no Docker, com a mesma imagem da implantação (
 
    A senha é gerada e aparece uma vez só. Entre com ela e troque-a no Perfil (menu da conta, no canto de cima).
 
-   Por enquanto, só o administrador inicial entra. A tela Administração > Usuários ainda usa dados de exemplo e não grava no banco; ela é ligada na fase 7 do plano do banco, pelo `incluirUsuario` de `@aloca/banco/autenticacao`. Em desenvolvimento, cada pessoa da equipe cria o próprio administrador no seu banco local.
+   Por enquanto, só o administrador inicial entra. A tela Administração > Usuários ainda usa dados de exemplo e não grava no banco; ela é ligada na fase 7 do plano do banco, pelo `incluirUsuario` de `@aloca/database/auth`. Em desenvolvimento, cada pessoa da equipe cria o próprio administrador no seu banco local.
 
 5. Opcional, só em desenvolvimento: grave os dados de exemplo do protótipo (salas, turmas, aulas, reservas e usuários de exemplo). A senha dos usuários de exemplo aparece uma vez só.
 
@@ -96,7 +96,7 @@ pnpm db:estudio
 
 ### Mudar o banco
 
-O schema do Drizzle é a fonte de verdade. As tabelas ficam em `packages/banco/src/schema`, num arquivo por área.
+O schema do Drizzle é a fonte de verdade. As tabelas ficam em `packages/database/src/schema`, num arquivo por área.
 
 1. **Mude o schema** no arquivo da área.
 2. **Gere a migração:**
@@ -105,7 +105,7 @@ O schema do Drizzle é a fonte de verdade. As tabelas ficam em `packages/banco/s
    pnpm db:gerar --name o_que_mudou
    ```
 
-   Confira o SQL gerado na pasta nova de `packages/banco/drizzle`. Migração gerada não se edita à mão.
+   Confira o SQL gerado na pasta nova de `packages/database/drizzle`. Migração gerada não se edita à mão.
 3. **Aplique no banco local:**
 
    ```bash
@@ -113,7 +113,7 @@ O schema do Drizzle é a fonte de verdade. As tabelas ficam em `packages/banco/s
    ```
 
 4. **Atualize o modelo:**
-   - na cópia `packages/banco/test/referencia/03-esquema.sql`;
+   - na cópia `packages/database/test/reference/03-esquema.sql`;
    - no `05-banco` do repositório da modelagem.
 
    O teste de paridade reprova enquanto o banco e o modelo não baterem.
@@ -151,7 +151,7 @@ pnpm db:migrar
 
 - **`pnpm db:subir` falha:** o Docker Desktop precisa estar aberto.
 - **Porta 5432 ocupada:** outro PostgreSQL está rodando na máquina. Pare esse outro ou troque a porta em `docker-compose.yml` e em `DATABASE_URL`, no `.env`.
-- **"Alteração em … sem usuário: informe app.usuario_id":** o gatilho de histórico exige o autor de cada gravação. Grave pelo `comAutor` (camada de acesso a dados, em construção) ou, num teste, use `criarAutor` e `definirAutor` de `packages/banco/test/apoio.ts`.
+- **"Alteração em … sem usuário: informe app.usuario_id":** o gatilho de histórico exige o autor de cada gravação. Grave pelo `comAutor` (camada de acesso a dados, em construção) ou, num teste, use `criarAutor` e `definirAutor` de `packages/database/test/support.ts`.
 
 ## Testes
 
@@ -167,11 +167,11 @@ pnpm db:migrar
 
 Os testes do banco rodam no PGlite, um PostgreSQL 18 embutido, sem Docker. Eles criam bancos novos com as migrações reais. Os do `test:banco:postgres` criam um banco temporário no PostgreSQL do Docker e o apagam no fim, sem tocar no banco `aloca`.
 
-Como usar o banco no código (ler, gravar com autor, validar e traduzir as recusas): [`packages/banco/LEIA-ME.md`](packages/banco/LEIA-ME.md#acesso-a-dados).
+Como usar o banco no código (ler, gravar com autor, validar e traduzir as recusas): [`packages/database/README.md`](packages/database/README.md#acesso-a-dados).
 
 **No CI**, cada PR para a `main` roda:
 - o Playwright (`.github/workflows/playwright.yml`);
-- os testes do banco (`.github/workflows/banco.yml`):
+- os testes do banco (`.github/workflows/database.yml`):
   - `pnpm db:conferir`;
   - a conferência de que o schema não tem migração pendente;
   - `pnpm test:banco`;
@@ -186,9 +186,9 @@ Como usar o banco no código (ler, gravar com autor, validar e traduzir as recus
 | `components/shared/` | Controles que vários módulos reaproveitam (`section-card`, `notice`, `pagination`…) |
 | `components/layout/` | Casca do app: sidebar, cabeçalho, modelo de navegação, marca |
 | `components/ui/` | Primitivas do shadcn, geradas por `npx shadcn add` |
-| `packages/banco/` | Schema, migrações, relações e testes do banco. Detalhes em [`packages/banco/LEIA-ME.md`](packages/banco/LEIA-ME.md) |
-| `packages/servicos/` | Camada de serviços: regras de negócio por área, permissões e gravações com autor. As páginas e as ações de servidor chamam estas funções; as telas não importam o banco (a regra de lint recusa) |
-| `packages/contratos/` | Esquemas Zod de entrada e saída de cada serviço, usados também pelos formulários |
+| `packages/database/` | Schema, migrações, relações e testes do banco. Detalhes em [`packages/database/README.md`](packages/database/README.md) |
+| `packages/services/` | Camada de serviços: regras de negócio por área, permissões e gravações com autor. As páginas e as ações de servidor chamam estas funções; as telas não importam o banco (a regra de lint recusa) |
+| `packages/contracts/` | Esquemas Zod de entrada e saída de cada serviço, usados também pelos formulários |
 | `tests/` | Testes do Playwright |
 | `docker-compose.yml` | Banco de desenvolvimento |
 | `.env.example` | Variáveis de ambiente, com explicação |

@@ -3,8 +3,8 @@ import type { Metadata } from "next"
 import { InfoNote } from "@/components/shared/info-note"
 import { ClassesPanel } from "@/components/classes/panel"
 import { explicacaoTurmas } from "@/components/classes/classes-data"
-import { ImportarEstimativasButton } from "@/components/classes/importar-estimativas-button"
-import { NovaTurmaButton } from "@/components/classes/nova-turma-button"
+import { ImportarEstimativasButton } from "@/components/classes/import-estimates-button"
+import { NovaTurmaButton } from "@/components/classes/new-class-button"
 import {
   TooltipProvider,
 } from "@/components/ui/tooltip"

@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 
-import { PlacasRota } from "@/components/room-map/placas-rota"
+import { PlacasRota } from "@/components/room-map/signs-route"
 
 export const metadata: Metadata = {
   title: "Placas das salas",

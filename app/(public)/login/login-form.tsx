@@ -5,7 +5,7 @@ import { Eye, EyeOff, Loader2 } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 
-import { authCliente } from "@/lib/auth-cliente"
+import { authCliente } from "@/lib/auth-client"
 
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"

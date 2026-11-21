@@ -1,0 +1,39 @@
+/**
+ * Camada de serviços (arquitetura, A2; plano dos serviços).
+ *
+ * As regras de negócio de cada área, com a conferência de permissão (A8) e as
+ * gravações com autor (A4). As páginas (componentes de servidor) e as ações de
+ * servidor chamam estas funções; as telas não importam o banco. Só roda no
+ * servidor.
+ */
+import "server-only"
+
+export { type Contexto, criarContexto } from "./context"
+export {
+  Conflito,
+  EntradaInvalida,
+  ErroDoServico,
+  type ErroParaATela,
+  type ErrosDosCampos,
+  NaoEncontrado,
+  RegraRecusada,
+  SemPermissao,
+  type TipoDeErro,
+  traduzirErro,
+} from "./errors"
+export { alteracao, consulta, daSessao, type Definicao, exigir, type Operacao } from "./operation"
+
+// Sessão
+export { quemEntrou } from "./session/signed-in-user"
+
+// Administração
+export { historico, historicoDoRegistro } from "./administration/history"
+export { alterarPapel, definirPermissao, excluirPapel, incluirPapel, listarPapeis } from "./administration/roles"
+export {
+  alterarUsuario,
+  desativarUsuario,
+  incluirUsuario,
+  listarUsuarios,
+  reativarUsuario,
+  redefinirSenha,
+} from "./administration/users"

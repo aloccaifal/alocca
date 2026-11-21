@@ -3,7 +3,7 @@ import { Suspense } from "react"
 
 import { InfoNote } from "@/components/shared/info-note"
 import { SchedulePanel } from "@/components/schedule/schedule-panel"
-import { ImportarPlanilhaButton } from "@/components/schedule/importar-planilha-button"
+import { ImportarPlanilhaButton } from "@/components/schedule/import-spreadsheet-button"
 import { explicacoesHorario } from "@/components/schedule/schedule-data"
 
 export const metadata: Metadata = {
