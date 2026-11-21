@@ -627,3 +627,45 @@ log. Confirmei cada uma antes de agir:
    mensagens certas. **Fica em aberto**, porém, o `catch` genérico da rota devolver `erro.message`
    cru: erro interno não deveria chegar ao cliente com mensagem de biblioteca. Não consertei
    nesta rodada para não misturar com os dois defeitos de dados.
+
+## Rodada 3 — o fluxo provado no app, e a dependência que impedia de usar
+
+**O que faltava:** até aqui eu tinha provado a rota com `curl` e testes chamando `POST()` no
+Node. Ninguém tinha logado, clicado em "Gravar" e visto o resultado na tela onde o trabalho
+acontece. Sem isso não dá para dizer "está funcionando".
+
+**A dependência que bloqueava o uso não era do código:** `pnpm db:administrador` falhava com
+`password authentication failed for user "aloca"` porque a porta 5432 desta máquina pertence a
+outro projeto (container `app-db-1`, postgres:17). O banco do aloca não subia. Resolvido sem
+tocar no outro projeto: `docker-compose.override.local.yml` (gitignored) publica o `aloca-banco`
+na **5433** e o `.env` local aponta `DATABASE_URL` para lá. Migrações aplicadas.
+
+**Fluxo completo, navegador, login real** (conta `verificacao.importacao`, criada por
+`incluirUsuario` do próprio app para não tocar na senha do admin semeado):
+
+| Etapa | O que apareceu |
+|---|---|
+| Login → `/preparacao/horario-oficial` | botão "Importar PDF do horário oficial" presente |
+| Subir `horario-recorte.pdf` | "Lendo o PDF…" → "PDF lido: 6 páginas", 2.51 MB, `a604ba82de79` |
+| Conferência | "2 páginas de capa ignoradas", "13 células saem marcadas para revisar", "10 aulas têm o relógio da margem diferente do semestre configurado", "1 problema impede aquela aula de entrar: Curso ELETROTÉNICA não cadastrado", "1 turma tem grade vazia" |
+| Célula mesclada | `DESENHO ASSISTIDO POR COMPUTADOR LOURIVAL LOPES/DET / INFORMÁTICA BÁSICA` · `LaBIM I / CHRISTIANO` · "a revisar" |
+| Gravar | "O horário gravou." / "Versão 3 do horário registrada." / `horario-recorte.pdf · 6 páginas` na lista |
+| `/alocacao/turmas` | **`211C · Edificações` presente** — os dados chegaram onde se usa |
+
+Cada número da tela bate com o que medi no documento fora do app. Isso é a prova que os 890
+testes não conseguiam dar.
+
+**Vazamento de erro interno, fechado** (`b2d6f88`). `ErroDeEntrada` marca o que a pessoa causou
+(content-type, assinatura, tamanho, seleção de páginas) e recebe a explicação. Exceção do pdfjs
+para arquivo ilegível → 400 com frase fixa. Qualquer outra → log no servidor + 500 sem detalhe.
+Verificado na rota viva: corrompido devolve frase fixa, `paginas=abc` com PDF válido devolve
+"Use páginas como 2, 5-8, 12.", e nenhuma resposta contém `/home/`, `.next`, `node_modules` ou
+`pdfjs`.
+
+**Estado:** 895 testes / 82 arquivos, `tsc` e lint limpos, `pnpm build` compila com só o erro
+preexistente de `/salas/mapa/placas` (`new Date()` em Client Component — arquivo que esta branch
+não toca).
+
+**Deixei ligado de propósito** (a pessoa decide): `aloca-banco` na 5433, dev server na 3199,
+conta `verificacao.importacao` com senha `Verifica!2026-import`. Para desfazer o último:
+`docker exec aloca-banco psql -U aloca -d aloca -c 'delete from usuario where login=$$verificacao.importacao$$'`.
