@@ -51,17 +51,27 @@ describe.skipIf(!tem)("ponta a ponta: rota, extrator e conversor no recorte real
     expect(new Set(daTurma.map((a) => a.aula.turno))).toEqual(new Set(["Manhã", "Tarde"]))
   }, 60_000)
 
-  it("grava laboratorio no local e so marca a celula que nao tem fronteira clara", async () => {
+  it("grava laboratorio no local e junta os dois grupos do mesmo slot", async () => {
     const extracao = await extrair()
     const resultado = converterPaginas(extracao.paginas)
     const noLab = resultado.aulas.find((a) => a.aula.local.startsWith("LAB."))
     expect(noLab?.aula.disciplina).toBe("DESENHO ARQUITETÔNICO I")
-    expect(noLab?.aula.docente).toBe("SDENISON DE ARAUJO")
-    expect(noLab?.estado).toBe("ok")
-    expect(noLab?.nota).toContain("LAB. DESENHO 1")
+    // o documento divide a célula em dois grupos: os dois professores têm de sobreviver
+    expect(noLab?.aula.docente).toBe("SDENISON DE ARAUJO / MARIA REGINA GONÇALVES")
+    expect(noLab?.aula.local).toBe("LAB. DESENHO 1 / LAB. DESENHO 2")
+    expect(noLab?.estado).toBe("revisar")
 
     const fora = resultado.aulas.find((a) => a.aula.disciplina === "ESTUDO DAS ARTES")
     expect(fora?.aula.local).toBe("fora")
+  }, 60_000)
+
+  it("nenhuma chave de slot se repete: o que a conferencia mostra e o que a store guarda", async () => {
+    const extracao = await extrair()
+    const resultado = converterPaginas(extracao.paginas)
+    const chaves = resultado.aulas.map(
+      (a) => `${a.aula.codigo}|${a.aula.turno}|${a.aula.dia}|${a.aula.faixa}`,
+    )
+    expect(new Set(chaves).size).toBe(chaves.length)
   }, 60_000)
 
   it("so converte as paginas pedidas", async () => {

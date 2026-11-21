@@ -243,6 +243,83 @@ describe("converterPaginas", () => {
     expect(r.aulas.map((a) => a.acao)).toEqual(["atualiza", "inclui"])
   })
 
+  it("duas células no mesmo slot viram uma aula so, marcada, sem perder texto", () => {
+    // Medido no documento real: a grade divide a célula em duas metades lado a lado (grupo de
+    // laboratório, mesmo y, x adjacente). A modelagem do app guarda UMA aula por
+    // (turma, turno, dia, faixa): duas aulas na mesma chave sobrescrevem em silêncio na store.
+    const r = converterPaginas(
+      [
+        pagina({
+          pagina: 9,
+          titulo: "QUÍMICA - 711C",
+          blocos: [
+            aula({
+              dia: "Segunda",
+              disciplina: "DESENHO ARQUITETÔNICO I",
+              docentes: ["SDENISON DE ARAUJO"],
+              laboratorio: "LAB. DESENHO 1",
+            }),
+            aula({
+              dia: "Segunda",
+              disciplina: "DESENHO ARQUITETÔNICO I",
+              docentes: ["MARIA REGINA GONÇALVES"],
+              laboratorio: "LAB. DESENHO 2",
+            }),
+          ],
+        }),
+      ],
+      contexto,
+    )
+    expect(r.aulas).toHaveLength(1)
+    expect(r.aulas[0].aula.docente).toBe("SDENISON DE ARAUJO / MARIA REGINA GONÇALVES")
+    expect(r.aulas[0].estado).toBe("revisar")
+    expect(r.aulas[0].nota).toContain("LAB. DESENHO 2")
+    expect(r.aulas[0].nota).toMatch(/slot/)
+  })
+
+  it("disciplinas diferentes no mesmo slot se juntam, nenhuma desaparece", () => {
+    const r = converterPaginas(
+      [
+        pagina({
+          pagina: 9,
+          titulo: "QUÍMICA - 711C",
+          blocos: [
+            aula({ dia: "Terça", disciplina: "DESENHO ASSISTIDO POR COMPUTADOR", docentes: ["LOURIVAL LOPES"] }),
+            aula({
+              dia: "Terça",
+              disciplina: "INFORMÁTICA BÁSICA",
+              docentes: ["WALDINIS"],
+              laboratorio: "LAB T-03",
+            }),
+          ],
+        }),
+      ],
+      contexto,
+    )
+    expect(r.aulas).toHaveLength(1)
+    expect(r.aulas[0].aula.disciplina).toBe("DESENHO ASSISTIDO POR COMPUTADOR / INFORMÁTICA BÁSICA")
+    expect(r.aulas[0].aula.docente).toBe("LOURIVAL LOPES / WALDINIS")
+    expect(r.aulas[0].estado).toBe("revisar")
+  })
+
+  it("slots diferentes nao se juntam e a contagem bate com o que a store guarda", () => {
+    const r = converterPaginas(
+      [
+        pagina({
+          pagina: 1,
+          titulo: "QUÍMICA - 711C",
+          blocos: [aula({ dia: "Segunda" }), aula({ dia: "Terça" })],
+        }),
+      ],
+      contexto,
+    )
+    expect(r.aulas).toHaveLength(2)
+    const chaves = new Set(
+      r.aulas.map((a) => `${a.aula.codigo}|${a.aula.turno}|${a.aula.dia}|${a.aula.faixa}`),
+    )
+    expect(chaves.size).toBe(r.aulas.length)
+  })
+
   it("pagina sem titulo e problema", () => {
     const r = converterPaginas([pagina({ pagina: 1, titulo: "", blocos: [aula({ dia: "Segunda" })] })], contexto)
     expect(r.aulas).toHaveLength(0)

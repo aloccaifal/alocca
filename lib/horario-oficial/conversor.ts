@@ -77,6 +77,17 @@ function notasDoBloco(bloco: BlocoLido, fora: boolean): string[] {
   return notas
 }
 
+function juntarPartes(atual: string, novo: string): string {
+  if (!novo) return atual
+  const partes = atual
+    .split(" / ")
+    .map((p) => p.trim())
+    .filter(Boolean)
+  for (const parte of novo.split(" / ").map((p) => p.trim()).filter(Boolean))
+    if (!partes.includes(parte)) partes.push(parte)
+  return partes.join(" / ")
+}
+
 export function converterPaginas(
   paginas: PaginaLida[],
   contexto: ContextoConversao = contextoAtual(),
@@ -86,6 +97,10 @@ export function converterPaginas(
   const problemas: ProblemaPagina[] = []
   const turmasSemAula: string[] = []
   const vistas = new Map<string, number>()
+  // A store guarda uma aula por (turma, turno, dia, faixa). Duas células no mesmo slot — o
+  // documento divide a célula em grupos lado a lado — precisam virar uma aula, senão a segunda
+  // sobrescreve a primeira sem ninguém ver.
+  const escritas = new Map<string, AulaConvertida>()
 
   for (const pagina of paginas) {
     const titulo = interpretarTitulo(pagina.titulo ?? "")
@@ -154,13 +169,32 @@ export function converterPaginas(
           : "inclui"
         const inicio = horaDeRelogio(configurada.horario)
         // A Nª aula é o que posiciona a célula na grade; o relógio da margem é metadado.
-        // Desacordo de relógio não custuma apagar hora de aula: grava e marca para revisar.
+        // Desacordo de relógio não costuma apagar hora de aula: grava e marca para revisar.
         const descompasso =
           inicio && inicio !== faixa.inicio ? { pdf: faixa.inicio, semestre: inicio } : null
         const notaDescompasso = descompasso
           ? `o PDF marca ${descompasso.pdf} e o semestre tem ${descompasso.semestre} na ${faixa.ordem}ª aula da ${faixa.turno}`
           : null
-        aulas.push({
+        const local = bloco.laboratorio ?? (fora ? "fora" : "")
+        const chave = `${codigo.toLowerCase()}|${faixa.turno}|${bloco.dia}|${faixa.ordem}`
+        const jaEscrita = escritas.get(chave)
+        if (jaEscrita) {
+          const outro = [bloco.disciplina ?? "", bloco.docentes.join(" / "), local]
+            .filter(Boolean)
+            .join(" · ")
+          jaEscrita.aula.disciplina = juntarPartes(jaEscrita.aula.disciplina, bloco.disciplina ?? "")
+          jaEscrita.aula.docente = juntarPartes(jaEscrita.aula.docente, bloco.docentes.join(" / "))
+          jaEscrita.aula.local = juntarPartes(jaEscrita.aula.local, local)
+          jaEscrita.laboratorio = [jaEscrita.laboratorio, bloco.laboratorio]
+            .filter(Boolean)
+            .join(" / ")
+          jaEscrita.estado = "revisar"
+          jaEscrita.nota = [jaEscrita.nota, `outro grupo no mesmo slot: ${outro}`]
+            .filter(Boolean)
+            .join(" · ")
+          continue
+        }
+        const convertida: AulaConvertida = {
           aula: {
             curso: curso.nome,
             codigo,
@@ -169,14 +203,16 @@ export function converterPaginas(
             faixa: faixa.ordem,
             disciplina: bloco.disciplina ?? "",
             docente: bloco.docentes.join(" / "),
-            local: bloco.laboratorio ?? (fora ? "fora" : ""),
+            local,
           },
           estado,
           acao,
-          nota: [nota, notaDescompasso].filter(Boolean).join(" · "),
+          nota: [nota, descompasso ? notaDescompasso : null].filter(Boolean).join(" · "),
           laboratorio: bloco.laboratorio,
           descompasso,
-        })
+        }
+        aulas.push(convertida)
+        escritas.set(chave, convertida)
       }
     }
   }
