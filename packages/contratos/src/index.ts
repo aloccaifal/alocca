@@ -15,6 +15,8 @@ import { z } from "zod"
 z.config(z.locales.ptBR())
 
 export * from "./acesso"
+export * as administracao from "./administracao"
 export * from "./comum"
+export * as historico from "./historico"
 export * from "./sessao"
 export { z }
