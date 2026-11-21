@@ -9,17 +9,17 @@ import { SectionTitle } from "@/components/shared/section-title";
 import { Notice } from "@/components/shared/notice";
 import { StatusChip } from "@/components/shared/status-chip";
 import { FilterSelect } from "@/components/shared/filter-select";
-import { ExportarMapaDialog } from "@/components/room-map/exportar-dialog";
+import { ExportarMapaDialog } from "@/components/room-map/export-dialog";
 import {
   AvisoVersaoMapa,
   MarcarVersaoButton,
-} from "@/components/allocation/marcar-versao-button";
+} from "@/components/allocation/mark-version-button";
 import {
   dataEmDia,
   useMudancasPendentes,
   useVersaoDivulgada,
   useVersoesMapa,
-} from "@/components/allocation/versoes-store";
+} from "@/components/allocation/versions-store";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Table,

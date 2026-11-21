@@ -6,7 +6,7 @@ import { BacklogPanel } from "@/components/backlog/panel"
 import {
   AvisoVersaoMapa,
   MarcarVersaoButton,
-} from "@/components/allocation/marcar-versao-button"
+} from "@/components/allocation/mark-version-button"
 import {
   TooltipProvider,
 } from "@/components/ui/tooltip"

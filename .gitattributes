@@ -1,4 +1,4 @@
 # SQL sempre com LF, também no Windows com core.autocrlf=true. O corpo das funções
 # das migrações vai para o banco como está no arquivo, e o teste de paridade compara
-# esse texto com o do modelo (packages/banco/test/referencia/03-esquema.sql).
+# esse texto com o do modelo (packages/database/test/reference/03-esquema.sql).
 *.sql text eol=lf

@@ -5,7 +5,7 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
-  // As telas leem e gravam pelos serviços (@aloca/servicos), nunca direto no banco
+  // As telas leem e gravam pelos serviços (@aloca/services), nunca direto no banco
   // (arquitetura, A2; RNF011). Só lib/ (autenticação e sessão) importa o banco.
   {
     files: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}"],
@@ -15,8 +15,8 @@ const eslintConfig = defineConfig([
         {
           patterns: [
             {
-              group: ["@aloca/banco", "@aloca/banco/*"],
-              message: "As telas não importam o banco. Use os serviços (@aloca/servicos) ou os contratos (@aloca/contratos).",
+              group: ["@aloca/database", "@aloca/database/*"],
+              message: "As telas não importam o banco. Use os serviços (@aloca/services) ou os contratos (@aloca/contracts).",
             },
           ],
         },

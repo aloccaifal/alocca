@@ -52,7 +52,7 @@ export function AppSidebar({ groups = navGroups }: { groups?: NavGroup[] }) {
       <SidebarHeader className="items-center px-2 pt-4 pb-2">
         <BrandLockup className="group-data-[collapsible=icon]:hidden" />
         <Image
-          src="/marca/simbolo.svg"
+          src="/brand/symbol.svg"
           alt="Aloca"
           width={208}
           height={201}

@@ -10,7 +10,7 @@ const PUBLICAS = ["/login", "/recuperar-senha"]
  *
  * Só olha se o cookie existe, sem ir ao banco, como recomenda a documentação
  * do Next. A conferência de verdade (sessão válida e usuário ativo) é a do
- * `usuarioAtual()`, em lib/sessao.ts. Por isso este arquivo não manda quem tem
+ * `usuarioAtual()`, em lib/session.ts. Por isso este arquivo não manda quem tem
  * cookie para fora do login: com um cookie vencido, isso daria um laço.
  */
 export function proxy(requisicao: NextRequest) {

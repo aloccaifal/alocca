@@ -1,4 +1,4 @@
-import { usuarioAtual } from "@/lib/sessao"
+import { usuarioAtual } from "@/lib/session"
 
 import { AppHeader } from "./app-header"
 

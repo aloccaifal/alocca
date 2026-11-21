@@ -1,7 +1,7 @@
 import "server-only"
 
-import { banco } from "@aloca/banco"
-import { type Autenticacao, criarAutenticacao } from "@aloca/banco/autenticacao"
+import { banco } from "@aloca/database"
+import { type Autenticacao, criarAutenticacao } from "@aloca/database/auth"
 import { nextCookies } from "better-auth/next-js"
 
 function variavel(nome: "BETTER_AUTH_SECRET" | "BETTER_AUTH_URL") {
