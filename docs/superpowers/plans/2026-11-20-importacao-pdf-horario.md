@@ -365,34 +365,36 @@ git commit -m "feat(horario): add extraction route with size cap, page selection
   ```ts
   export type TituloInterpretado = {
     tipo: "capa" | "turma"
-    curso: string      // nome do curso sem o prefixo de nível, como se lê no PDF
-    nivel: NivelCurso
+    curso: string          // nome do curso sem o prefixo de nível, como se lê no PDF
+    nivel: NivelCurso | null // só quando o título diz; senão o conversor usa o do cadastro
     identificador: string  // "213A", "1º Período", "Reoferta", "ELETIVAS", "" em capa
     reoferta: boolean
+    nomeTurma: string      // o título inteiro, espaços colapsados — é o nome da turma
   }
   export function interpretarTitulo(titulo: string): TituloInterpretado
   ```
 
-- [ ] **Step 1: Escrever a tabela de testes que falha.** Casos, com o que `interpretarTitulo` deve devolver:
+- [ ] **Step 1: Escrever a tabela de testes que falha.** `nivel` é `null` quando o título não
+traz palavra de nível: o título não sabe o nível de `EDIFICAÇÕES`, e o cadastro sabe.
 
 | Entrada | `tipo` | `curso` | `nivel` | `identificador` | `reoferta` |
 | --- | --- | --- | --- | --- | --- |
-| `EDIFICAÇÕES - 213A` | turma | `EDIFICAÇÕES` | Técnico integrado | `213A` | false |
-| `DESENVOLVIMENTO DE SISTEMAS-923A` | turma | `DESENVOLVIMENTO DE SISTEMAS` | Técnico integrado | `923A` | false |
+| `EDIFICAÇÕES - 213A` | turma | `EDIFICAÇÕES` | `null` | `213A` | false |
+| `DESENVOLVIMENTO DE SISTEMAS-923A` | turma | `DESENVOLVIMENTO DE SISTEMAS` | `null` | `923A` | false |
 | `PROEJA EM ARTESANATO - 1º P` | turma | `ARTESANATO` | PROEJA | `1º Período` | false |
 | `SUBSEQUENTE EM MECÂNICA-631C` | turma | `MECÂNICA` | Subsequente | `631C` | false |
 | `LICENCIATURA EM QUÍMICA - REOFERTA` | turma | `QUÍMICA` | Superior | `Reoferta` | true |
 | `LIC. EM CIÊNCIAS BIOLÓGICAS - 2º Período` | turma | `CIÊNCIAS BIOLÓGICAS` | Superior | `2º Período` | false |
 | `BACHARELADO EM ENGENHARIA CIVIL - 5º P` | turma | `ENGENHARIA CIVIL` | Superior | `5º Período` | false |
-| `CURSO DE ARTESANATO` | capa | `ARTESANATO` | Técnico integrado | `""` | false |
-| `CURSOS SUBSEQUENTES` | capa | `""` | Técnico integrado | `""` | false |
-| `COORDENAÇÃO DE SEGURANÇA DO TRABALHO` | capa | `SEGURANÇA DO TRABALHO` | Técnico integrado | `""` | false |
+| `CURSO DE ARTESANATO` | capa | `ARTESANATO` | `null` | `""` | false |
+| `CURSOS SUBSEQUENTES` | capa | `""` | `null` | `""` | false |
+| `COORDENAÇÃO DE SEGURANÇA DO TRABALHO` | capa | `SEGURANÇA DO TRABALHO` | `null` | `""` | false |
 | `LICENCIATURA EM CIÊNCIAS BIOLÓGICAS` | capa | `CIÊNCIAS BIOLÓGICAS` | Superior | `""` | false |
 | `SISTEMAS DE INFORMAÇÃO - ELETIVAS` | turma | `SISTEMAS DE INFORMAÇÃO` | Superior | `ELETIVAS` | false |
 
 - [ ] **Step 2: Rodar e ver falhar** — `pnpm vitest run lib/horario-oficial/titulo`.
 
-- [ ] **Step 3: Implementar `interpretarTitulo`** — `tipo: "capa"` quando o título começa (case-insensitive, sem acento) por `CURSO DE`, `CURSOS`, `COORDENAÇÃO`, `DIREÇÃO`, `DEPARTAMENTO`, **ou** quando não há identificador reconhecível depois do último `-`. Nível pelo prefixo: `PROEJA EM` → PROEJA; `SUBSEQUENTE EM` → Subsequente; `LICENCIATURA EM`/`LIC. EM`/`BACHARELADO EM` → Superior; resto → Técnico integrado. Identificador: `\d{3}[A-Z]$` → código; `REOFERTA` → `Reoferta` + `reoferta: true`; `\d+º?\s*(P|PER[IÍ]ODO)$` → `${n}º Período`; outro token após o hífen → ele mesmo.
+- [ ] **Step 3: Implementar `interpretarTitulo`** — `tipo: "capa"` quando o título começa (case-insensitive) por `CURSO DE`, `CURSOS`, `COORDENAÇÃO`, `DIREÇÃO`, `DEPARTAMENTO`, **ou** quando não há identificador reconhecível. Nível pelo prefixo: `PROEJA`/`SUBSEQUENTE EM` → PROEJA/Subsequente; `LICENCIATURA`/`LIC.`/`BACHARELADO` → Superior; **senão `null`**. Cuidado: `\b` depois de `LIC.` não casa (ponto e espaço são ambos não-palavra). Sem hífen no título, o inteiro é a cabeça e o identificador é `""`.
 
 - [ ] **Step 4: Rodar e ver passar** — `pnpm vitest run lib/horario-oficial/titulo`.
 
