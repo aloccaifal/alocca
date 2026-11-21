@@ -2,6 +2,7 @@ import { OPS, Util, getDocument, type PDFPageProxy } from "pdfjs-dist/legacy/bui
 import type { TextItem } from "pdfjs-dist/types/src/display/api.js"
 import type { ExtracaoDocumento, FaixaLida, PaginaLida, TurnoNome } from "./modelo"
 import { interpretarCelula } from "./celula"
+import { selecionarPaginas } from "./arquivo"
 
 type Rect = [number, number, number, number]
 type Item = { texto: string; x: number; y: number; altura: number }
@@ -163,20 +164,24 @@ export async function analisarPagina(page: PDFPageProxy): Promise<PaginaLida> {
   return base
 }
 
-export async function extrairDocumento(bytes: Uint8Array): Promise<ExtracaoDocumento> {
+export async function extrairDocumento(
+  bytes: Uint8Array,
+  paginas?: string,
+): Promise<ExtracaoDocumento> {
   const leitura = getDocument({ data: bytes, isEvalSupported: false })
   const doc = await leitura.promise
   try {
-    const paginas: PaginaLida[] = []
-    for (let n = 1; n <= doc.numPages; n++) {
+    const alvos = selecionarPaginas(paginas ?? "todas", doc.numPages)
+    const paginasLidas: PaginaLida[] = []
+    for (const n of alvos) {
       const page = await doc.getPage(n)
       try {
-        paginas.push(await analisarPagina(page))
+        paginasLidas.push(await analisarPagina(page))
       } finally {
         page.cleanup()
       }
     }
-    return { totalPaginas: doc.numPages, paginas }
+    return { totalPaginas: doc.numPages, paginas: paginasLidas }
   } finally {
     await leitura.destroy()
   }
