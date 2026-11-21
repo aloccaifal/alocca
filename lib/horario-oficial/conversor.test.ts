@@ -114,6 +114,7 @@ describe("converterPaginas", () => {
     )
     expect(r.aulas[0].aula.docente).toBe("Ana Braga / Caio Dias")
     expect(r.aulas[0].nota).toContain("LAB. 1-02")
+    expect(r.aulas[0].aula.local).toBe("LAB. 1-02")
   })
 
   it("disciplina fora da sala fica anotada", () => {
@@ -128,6 +129,7 @@ describe("converterPaginas", () => {
       contexto,
     )
     expect(r.aulas[0].nota).toContain("fora da sala")
+    expect(r.aulas[0].aula.local).toBe("fora")
   })
 
   it("faixa que nao existe no turno do semestre e problema e nao entra", () => {
@@ -146,8 +148,9 @@ describe("converterPaginas", () => {
     expect(r.problemas[0].motivo).toContain("6")
   })
 
-  it("horario do pdf diferente do configurado na mesma ordem e problema", () => {
+  it("horario do pdf diferente do configurado grava a aula marcada, nao descarta", () => {
     // O protótipo configura a 1ª da tarde em 13h30; o PDF real traz 13:00.
+    // A 1ª aula é a 1ª aula: apagar a célula custuma perder hora de aula real.
     const r = converterPaginas(
       [
         pagina({
@@ -158,9 +161,12 @@ describe("converterPaginas", () => {
       ],
       contexto,
     )
-    expect(r.aulas).toHaveLength(0)
-    expect(r.problemas[0].motivo).toContain("13:00")
-    expect(r.problemas[0].motivo).toContain("13:30")
+    expect(r.problemas).toHaveLength(0)
+    expect(r.aulas).toHaveLength(1)
+    expect(r.aulas[0].aula.faixa).toBe(1)
+    expect(r.aulas[0].estado).toBe("revisar")
+    expect(r.aulas[0].nota).toContain("13:00")
+    expect(r.aulas[0].nota).toContain("13:30")
   })
 
   it("curso fora do cadastro vira problema e nenhuma aula daquela pagina entra", () => {
@@ -198,7 +204,8 @@ describe("converterPaginas", () => {
     expect(r.problemas[0].motivo).toContain("página 2")
   })
 
-  it("pagina com blocos em dois turnos nao e gravada", () => {
+  it("pagina que empilha manha e tarde vira uma turma por turno", () => {
+    // Medido no PDF real: 43 de 163 paginas de turma trazem dois turnos na mesma pagina.
     const r = converterPaginas(
       [
         pagina({
@@ -212,8 +219,26 @@ describe("converterPaginas", () => {
       ],
       contexto,
     )
-    expect(r.aulas).toHaveLength(0)
-    expect(r.problemas[0].motivo).toMatch(/turno/)
+    expect(r.problemas).toHaveLength(0)
+    expect(r.aulas).toHaveLength(2)
+    expect(r.aulas.map((a) => `${a.aula.turno} ${a.aula.faixa}`)).toEqual(["Manhã 1", "Noite 1"])
+  })
+
+  it("acao depende do turno: turma cadastrada so de manha nao cobre a noturna", () => {
+    const r = converterPaginas(
+      [
+        pagina({
+          pagina: 1,
+          titulo: "DESENVOLVIMENTO DE SISTEMAS-914C",
+          blocos: [
+            aula({ dia: "Segunda", faixas: [{ ordem: 1, turno: "Manhã", inicio: "07:00", fim: "07:50" }] }),
+            aula({ dia: "Segunda", faixas: [{ ordem: 1, turno: "Noite", inicio: "18:50", fim: "19:40" }] }),
+          ],
+        }),
+      ],
+      contexto,
+    )
+    expect(r.aulas.map((a) => a.acao)).toEqual(["atualiza", "inclui"])
   })
 
   it("pagina sem titulo e problema", () => {

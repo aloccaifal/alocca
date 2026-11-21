@@ -8,12 +8,12 @@ const tem = fixtureDisponivel()
 if (!tem) console.warn("sem fixtures/horario-recorte.pdf — veja fixtures/gerar.md")
 
 describe.skipIf(!tem)("fixture do horário", () => {
-  it("tem as 5 páginas que o plano espera", async () => {
+  it("tem as 6 páginas do recorte descrito em fixtures/gerar.md", async () => {
     const doc = await getDocument({
       data: new Uint8Array(await readFile(caminhoFixture())),
       isEvalSupported: false,
     }).promise
-    expect(doc.numPages).toBe(5)
+    expect(doc.numPages).toBe(6)
     await doc.destroy()
   })
 })

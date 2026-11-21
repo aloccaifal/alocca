@@ -62,13 +62,16 @@ function acharCurso(nome: string, cursos: Curso[]): Curso | null {
   )
 }
 
-function notasDoBloco(bloco: BlocoLido, disciplinasFora: string[]): string[] {
+function foraDaSala(bloco: BlocoLido, disciplinasFora: string[]): boolean {
+  return disciplinasFora.some((d) => normalizarTitulo(d) === normalizarTitulo(bloco.disciplina ?? ""))
+}
+
+function notasDoBloco(bloco: BlocoLido, fora: boolean): string[] {
   const notas: string[] = []
   if (bloco.revisar)
     notas.push(`Linhas do PDF: ${bloco.linhasOriginais.map((l) => JSON.stringify(l)).join(" ")}`)
   if (bloco.laboratorio) notas.push(`Laboratório: ${bloco.laboratorio}`)
-  if (disciplinasFora.some((d) => normalizarTitulo(d) === normalizarTitulo(bloco.disciplina ?? "")))
-    notas.push("fora da sala")
+  if (fora) notas.push("fora da sala")
   return notas
 }
 
@@ -122,28 +125,14 @@ export function converterPaginas(
       turmasSemAula.push(codigo)
       continue
     }
-    const turnos = [...new Set(pagina.blocos.flatMap((b) => b.faixas.map((f) => f.turno)))]
-    if (turnos.length !== 1) {
-      problemas.push({
-        pagina: pagina.pagina,
-        turma: codigo,
-        motivo: `A página tem blocos em ${turnos.length} turnos (${turnos.join(", ")}).`,
-      })
-      continue
-    }
-    const turno = turnos[0]
-    const acao: AulaConvertida["acao"] = contexto.turmas.some(
-      (t) => t.codigo.toLowerCase() === codigo.toLowerCase(),
-    )
-      ? "atualiza"
-      : "inclui"
 
     for (const bloco of pagina.blocos) {
       if (!DIAS.includes(bloco.dia)) {
         problemas.push({ pagina: pagina.pagina, turma: codigo, motivo: `Dia desconhecido: ${bloco.dia}.` })
         continue
       }
-      const nota = notasDoBloco(bloco, contexto.disciplinasFora).join(" · ")
+      const fora = foraDaSala(bloco, contexto.disciplinasFora)
+      const nota = notasDoBloco(bloco, fora).join(" · ")
       const estado: EstadoAula = bloco.revisar || !bloco.disciplina ? "revisar" : "ok"
       for (const faixa of bloco.faixas) {
         const configurada = contexto.faixas[faixa.turno]?.find((f) => f.periodo === faixa.ordem)
@@ -155,15 +144,19 @@ export function converterPaginas(
           })
           continue
         }
+        // Uma página de turma empilha turnos: a mesma turma é uma turma por turno.
+        const acao: AulaConvertida["acao"] = contexto.turmas.some(
+          (t) => t.codigo.toLowerCase() === codigo.toLowerCase() && t.turno === faixa.turno,
+        )
+          ? "atualiza"
+          : "inclui"
         const inicio = horaDeRelogio(configurada.horario)
-        if (inicio && inicio !== faixa.inicio) {
-          problemas.push({
-            pagina: pagina.pagina,
-            turma: codigo,
-            motivo: `${faixa.ordem}ª aula da ${faixa.turno}: o PDF diz ${faixa.inicio} e o semestre tem ${inicio}.`,
-          })
-          continue
-        }
+        // A Nª aula é o que posiciona a célula na grade; o relógio da margem é metadado.
+        // Desacordo de relógio não custuma apagar hora de aula: grava e marca para revisar.
+        const descompasso =
+          inicio && inicio !== faixa.inicio
+            ? `o PDF marca ${faixa.inicio} e o semestre tem ${inicio} na ${faixa.ordem}ª aula da ${faixa.turno}`
+            : null
         aulas.push({
           aula: {
             curso: curso.nome,
@@ -173,11 +166,11 @@ export function converterPaginas(
             faixa: faixa.ordem,
             disciplina: bloco.disciplina ?? "",
             docente: bloco.docentes.join(" / "),
-            local: "",
+            local: bloco.laboratorio ?? (fora ? "fora" : ""),
           },
-          estado,
+          estado: descompasso || estado === "revisar" ? "revisar" : estado,
           acao,
-          nota,
+          nota: [nota, descompasso].filter(Boolean).join(" · "),
           laboratorio: bloco.laboratorio,
         })
       }

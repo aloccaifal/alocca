@@ -45,8 +45,8 @@ describe.skipIf(!tem)("POST /api/horario-oficial/extrair com o fixture", () => {
       "?paginas=todas",
     )
     expect(status).toBe(200)
-    expect(corpo.totalPaginas).toBe(5)
-    expect(corpo.paginas).toHaveLength(5)
+    expect(corpo.totalPaginas).toBe(6)
+    expect(corpo.paginas).toHaveLength(6)
     expect(corpo.arquivo.nome).toBe("horario.pdf")
     expect(corpo.arquivo.bytes).toBe(pdf.length)
     expect(corpo.arquivo.sha256).toMatch(/^[0-9a-f]{64}$/)
@@ -56,14 +56,14 @@ describe.skipIf(!tem)("POST /api/horario-oficial/extrair com o fixture", () => {
     const pdf = await readFile(caminhoFixture())
     const { corpo } = await enviar(new Uint8Array(pdf), "application/pdf", "?paginas=1,3")
     expect(corpo.paginas.map((p: { pagina: number }) => p.pagina)).toEqual([1, 3])
-    expect(corpo.totalPaginas).toBe(5)
+    expect(corpo.totalPaginas).toBe(6)
   })
 
   it("recusa pagina fora do documento citando o total", async () => {
     const pdf = await readFile(caminhoFixture())
     const { status, corpo } = await enviar(new Uint8Array(pdf), "application/pdf", "?paginas=99")
     expect(status).toBe(400)
-    expect(corpo.erro).toContain("5")
+    expect(corpo.erro).toContain("6")
   })
 
   it("aceita intervalo 2-4", async () => {
