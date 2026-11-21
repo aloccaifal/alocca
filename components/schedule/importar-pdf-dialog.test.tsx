@@ -5,7 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { resetarTurmas, turmasAtuais } from "../classes/store"
 import { resetarCadastro } from "../registry/registry-store"
 
-import { ImportarPdfButton } from "./importar-pdf-dialog"
+import { ImportarPdfDialog } from "./importar-pdf-dialog"
 import { resetarHorarioOficial, ultimaVersao } from "./schedule-store"
 
 const celula = {
@@ -53,17 +53,16 @@ function mockearFalha(mensagem: string) {
   leitura.sucesso = null
 }
 
-function abrirEEnviar(nome: string) {
+// O arquivo chega por prop — é a tela quem escolhe o PDF; o diálogo lê e mostra a conferência.
+function abrirComArquivo(nome: string) {
   render(
     <TooltipProvider>
-      <ImportarPdfButton />
+      <ImportarPdfDialog
+        arquivo={new File(["%PDF-1.7"], nome, { type: "application/pdf" })}
+        onFechar={() => {}}
+      />
     </TooltipProvider>,
   )
-  fireEvent.click(screen.getByRole("button", { name: /Importar PDF do horário oficial/ }))
-  const campo = document.querySelector('input[type="file"]')!
-  fireEvent.change(campo, {
-    target: { files: [new File(["%PDF-1.7"], nome, { type: "application/pdf" })] },
-  })
 }
 
 afterEach(() => {
@@ -75,11 +74,11 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe("ImportarPdfButton", () => {
+describe("ImportarPdfDialog", () => {
   it("mostra a conferencia antes de gravar qualquer coisa", async () => {
     mockearLeitura(extracao)
     const antes = ultimaVersao().versao
-    abrirEEnviar("HORARIO_2026.pdf")
+    abrirComArquivo("HORARIO_2026.pdf")
 
     await waitFor(() => expect(screen.getByText(/PDF lido/)).toBeTruthy())
     expect(screen.getByText("711C")).toBeTruthy()
@@ -91,7 +90,7 @@ describe("ImportarPdfButton", () => {
 
   it("mostra pagina do PDF, local e o titulo verbatim, para conferir uma linha especifica", async () => {
     mockearLeitura(extracao)
-    abrirEEnviar("HORARIO_2026.pdf")
+    abrirComArquivo("HORARIO_2026.pdf")
     await waitFor(() => expect(screen.getByText(/PDF lido/)).toBeTruthy())
 
     expect(screen.getByText("Pg")).toBeTruthy()
@@ -107,7 +106,7 @@ describe("ImportarPdfButton", () => {
   it("gravar escreve as aulas e registra a versao do horario", async () => {
     mockearLeitura(extracao)
     const antes = ultimaVersao().versao
-    abrirEEnviar("HORARIO_2026.pdf")
+    abrirComArquivo("HORARIO_2026.pdf")
 
     await waitFor(() => expect(screen.getByText(/PDF lido/)).toBeTruthy())
     fireEvent.click(screen.getByRole("button", { name: /Gravar 1 aula/ }))
@@ -125,7 +124,7 @@ describe("ImportarPdfButton", () => {
         { pagina: 2, titulo: "ARTESANATO - 1º Período", blocos: [celula], pendencias: [] },
       ],
     })
-    abrirEEnviar("HORARIO_2026.pdf")
+    abrirComArquivo("HORARIO_2026.pdf")
 
     await waitFor(() => expect(screen.getByText(/não cadastrado/)).toBeTruthy())
     expect(screen.getByRole("button", { name: /Gravar 0 aulas/ }).hasAttribute("disabled")).toBe(true)
@@ -136,7 +135,7 @@ describe("ImportarPdfButton", () => {
       ...extracao,
       paginas: [{ pagina: 1, titulo: "QUÍMICA - 2º Período", blocos: [], pendencias: [] }],
     })
-    abrirEEnviar("HORARIO_2026.pdf")
+    abrirComArquivo("HORARIO_2026.pdf")
 
     await waitFor(() => expect(screen.getByText(/grade vazia/)).toBeTruthy())
     expect(screen.getByText("QUÍMICA - 2º Período")).toBeTruthy()
@@ -146,14 +145,12 @@ describe("ImportarPdfButton", () => {
     mockearLeitura(extracao)
     render(
       <TooltipProvider>
-        <ImportarPdfButton />
+        <ImportarPdfDialog
+          arquivo={new File(["a,b"], "horario.csv", { type: "text/csv" })}
+          onFechar={() => {}}
+        />
       </TooltipProvider>,
     )
-    fireEvent.click(screen.getByRole("button", { name: /Importar PDF do horário oficial/ }))
-    const campo = document.querySelector('input[type="file"]')!
-    fireEvent.change(campo, {
-      target: { files: [new File(["a,b"], "horario.csv", { type: "text/csv" })] },
-    })
 
     await waitFor(() => expect(screen.getByText(/Envie o PDF/)).toBeTruthy())
     expect(leitura.chamadas).toBe(0)
@@ -171,7 +168,7 @@ describe("ImportarPdfButton", () => {
         },
       ],
     })
-    abrirEEnviar("HORARIO_2026.pdf")
+    abrirComArquivo("HORARIO_2026.pdf")
 
     await waitFor(() => expect(screen.getByText(/relógio da margem diferente do semestre/)).toBeTruthy())
     expect(screen.queryByText(/a revisar/)).toBeNull()
@@ -179,7 +176,7 @@ describe("ImportarPdfButton", () => {
 
   it("mostra a mensagem de erro de quem escolheu o arquivo", async () => {
     mockearFalha("Intervalo inválido. O PDF tem 6 páginas.")
-    abrirEEnviar("HORARIO_2026.pdf")
+    abrirComArquivo("HORARIO_2026.pdf")
 
     await waitFor(() => expect(screen.getByText(/O PDF tem 6 páginas/)).toBeTruthy())
   })

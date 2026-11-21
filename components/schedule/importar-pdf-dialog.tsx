@@ -1,7 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { FileText } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -41,21 +40,13 @@ function tamanho(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
 }
 
-export function ImportarPdfButton() {
-  const [aberto, setAberto] = useState(false);
-
-  return (
-    <>
-      <Button type="button" variant="outline" size="sm" onClick={() => setAberto(true)}>
-        <FileText />
-        Importar PDF do horário oficial
-      </Button>
-      {aberto ? <ImportarPdfDialog onFechar={() => setAberto(false)} /> : null}
-    </>
-  );
-}
-
-function ImportarPdfDialog({ onFechar }: { onFechar: () => void }) {
+export function ImportarPdfDialog({
+  arquivo,
+  onFechar,
+}: {
+  arquivo: File
+  onFechar: () => void
+}) {
   const [etapa, setEtapa] = useState<0 | 1>(0);
   const [nome, setNome] = useState("");
   const [paginas, setPaginas] = useState("todas");
@@ -69,6 +60,12 @@ function ImportarPdfDialog({ onFechar }: { onFechar: () => void }) {
   );
   const resumo = resultado ? resumoConferencia(resultado) : null;
   const grupos = resultado ? gruposDaConferencia(resultado.aulas) : [];
+
+  // O arquivo chega de quem abriu o diálogo — a tela não pergunta de novo "cadê o PDF".
+  useEffect(() => {
+    void receber(arquivo);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arquivo]);
 
   async function receber(arquivoRecebido: File | undefined) {
     if (!arquivoRecebido) return;
