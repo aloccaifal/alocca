@@ -599,3 +599,31 @@ Cada item abaixo foi descoberto **rodando contra o documento real**, não previs
 - Conferência na tela com login real: o `better-auth` do protótipo tem sign-up por e-mail
   desabilitado, então o diálogo foi exercitado por teste de componente (`importar-pdf-dialog.test.tsx`),
   que cobre upload → conferência → gravar → store, inclusive os caminhos em que nada é gravável.
+
+### Achados do revisor (2ª rodada) e o que viram de verdade
+
+O revisor estourou o timeout de 30 min sem devolver relatório, mas deixou as verificações no
+log. Confirmei cada uma antes de agir:
+
+1. **A rota não funcionava no runtime do Next** — confirmado e corrigido. `curl` na rota real
+   devolvia `Setting up fake worker failed: Cannot find module '…/.next/dev/server/chunks/
+   pdf.worker.mjs'`. O pdfjs importa o worker por caminho de arquivo; empacotado, o caminho
+   padrão não existe. Os testes chamam `POST()` dentro do Node, onde resolve — **890 testes
+   verdes nunca exercitaram o caminho em que a feature roda.** Conserto: `GlobalWorkerOptions
+   .workerSrc` apontando para o arquivo real em `node_modules`, resolvido antes do primeiro
+   `getDocument`. Verificado no servidor de desenvolvimento vivo: 185 páginas, 1.908 blocos,
+   HTTP 200, ~3 s, 675 KB de resposta.
+   - Detalhe que custou duas tentativas: `_setupFakeWorkerGlobal` é getter memoizado — uma
+     rejeição fica congelada no processo. O segundo "continua quebrado" era processo velho.
+2. **Célula dividida no mesmo slot** — confirmado e corrigido. Duas metades lado a lado (mesmo
+   `y` 273–326, `x` 114–185 e 185–257). 154 slots, 308 de 1.536 linhas (20%). A store guarda
+   `gradeEditada[dia, faixa]`: a segunda sobrescrevia a primeira **em silêncio**, enquanto a
+   conferência mostrava as duas como se fossem gravar. Agora viram uma linha só com as duas
+   disciplinas, docentes e laboratórios, marcada para revisar. 1.382 aulas, 1.382 chaves
+   únicas — a contagem da tela passa a ser o que a store comporta.
+3. **Ordem de validação / vazamento de caminho interno** — o sintoma que o revisor viu
+   (`?paginas=abc` devolvendo erro de worker com caminho do servidor) era consequência do item 1,
+   não da ordem: com o worker resolvendo, `paginas=abc`, `5-2`, `999` e `1;rm -rf` devolvem as
+   mensagens certas. **Fica em aberto**, porém, o `catch` genérico da rota devolver `erro.message`
+   cru: erro interno não deveria chegar ao cliente com mensagem de biblioteca. Não consertei
+   nesta rodada para não misturar com os dois defeitos de dados.
