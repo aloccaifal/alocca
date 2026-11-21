@@ -1,0 +1,171 @@
+# Fluxo de importação do horário oficial, etapa por etapa
+
+**Data:** 2026-11-21 · **Branch:** `feat/importacao-pdf-horario`
+**Substitui a UI de:** `docs/superpowers/specs/2026-11-20-importacao-pdf-horario-design.md` (a extração e a conversão continuam valendo; muda o caminho que a pessoa percorre)
+**Referências de código:** `components/schedule/schedule-panel.tsx`, `components/schedule/importar-pdf-dialog.tsx`, `lib/horario-oficial/{leitura,extrator,conversor}.ts`, `components/registry/registry-store.ts`
+
+## Intenção e o porquê
+
+Quem roda isso é a equipe do D.A.A., uma vez por semestre, conferindo um documento que o aSc
+exporta com uma turma por página — no documento de referência, **57 turmas e 1382 aulas**.
+
+O que existe hoje: a pessoa escolhe o PDF e um **modal** abre; dentro do modal, outra tela pede o
+arquivo de novo; depois aparece uma tabela com **as 1382 linhas de uma vez**, numa rolagem só. E
+quando um curso não está cadastrado — 24 dos 24 prefixos no documento real, contra 7 cadastrados —
+a aula fica marcada como problema, sem saída dentro da tela: é preciso sair, ir em Cadastros,
+cadastrar, voltar e importar de novo.
+
+O pedido: verificar tem de ser fluido, corrigir tem de ser fácil, e o curso que falta tem de poder
+ser cadastrado ali, a partir do que o PDF já diz.
+
+## Objetivos
+
+1. **Nenhum segundo modal.** Escolheu o arquivo → botão "Processar PDF" → progresso → conferência, tudo na própria aba.
+2. **Progresso verdadeiro**: páginas lidas sobre total, do laço que já percorre página por página.
+3. **Uma turma por tela**, com `‹ ›` e contador `4 de 57`.
+4. **Ações em grupo** na conferência: cadastrar curso, pular turma, aprovar turma, aprovar em bloco o que está limpo.
+5. **Cadastrar curso sem sair do fluxo**, com sigla sugerida e editável, e reaproveitar a conversão para o resto parar de ser problema.
+6. **Acumular decisões e gravar uma vez**, no fim, como uma versão só.
+
+## Não-objetivos
+
+- Editar campo de aula (docente, sala, dia, faixa) dentro da conferência. **Decisão do usuário:** edição fina continua na tela de turmas.
+- Persistir o PDF, ou qualquer coisa em banco.
+- Gravação incremental por turma.
+- Mudar as **regras** de extração, célula, título ou conversão — o que foi lido do PDF continua igual.
+
+**Correção encontrada na revisão de construtor, e que muda o contrato do conversor.** Hoje, quando o
+curso não está cadastrado, `converterPaginas` registra um problema e **não emite nenhuma aula**
+(`conversor.ts:124-132`): `gruposDaConferencia(aulas)` não tem grupo nenhum para essa turma. A tela
+"uma turma por tela" não teria **o que mostrar** nos casos de curso não cadastrado — justamente a
+razão do redesign. `turmasSemAula` é `string[]` de código, sem turno nem curso, e páginas descartadas
+por faixa não configurada ou página repetida não chegam a nenhuma lista. O conversor passa a devolver
+a lista de turmas; ver `TurmaConvertida` abaixo. As regras de leitura não mudam; o que muda é o que
+ele devolve.
+
+## Anti-objetivos (o que seria fracasso mesmo funcionando)
+
+- Uma tela que monta as 1382 linhas de uma vez. É o que existe hoje e custa 1,3 s de UI travada, medido.
+- Uma conferência que obriga a sair do fluxo para consertar um curso.
+- Barra de progresso que mente — percentual inventado em vez de páginas lidas.
+
+## Restrições (medidas, não supostas)
+
+- A extração roda **no navegador**, com Web Worker: 2,4 s para 185 páginas. O laço já itera página por página, então progresso é um callback, não arquitetura nova.
+- `converterPaginas(paginas, contexto)` recebe contexto por parâmetro: reprocessar o documento inteiro custa **48 ms**. Cadastrar um curso e re-derivar é barato.
+- `criarCurso({sigla, nome, nivel, bloco})` exige sigla de 2 a 8 caracteres `A-Z0-9`. **O PDF não traz sigla** — traz nome ("ELETROTÉNICA") e, quando o título diz, o nível.
+- Stores são em memória. Uma importação = uma versão (`aplicarHorarioOficial` + `registrarImportacaoHorario`).
+- `gruposDaConferencia(aulas)` agrupa por `codigo|turno`, **mas só vê quem tem aula**: turma sem curso
+cadastrado e turma de grade vazia não aparecem. A fonte da conferência passa a ser o conversor.
+- `estado: "problema"` está declarado em `EstadoAula` e **nunca é atribuído** hoje — o único
+  assignment é `bloco.revisar || !bloco.disciplina ? "revisar" : "ok"`. Passa a ser usado.
+- Linha com descompasso de relógio hoje fica `estado: "ok"` (o descompasso alimenta `nota`, não
+  `estado`): sem regra explícita, "aprovar em bloco" gravaria essas turmas como se estivessem limpas.
+
+## Abordagens consideradas
+
+**A. O wizard cresce dentro de `ImportacaoTab`.** Menos arquivos. Custo: `schedule-panel.tsx` já
+carrega abas, tabela de importações e o fluxo de planilha; o fluxo de PDF viraria a maior parte de
+um arquivo que não é sobre PDF.
+
+**B. `importar-pdf-fluxo.tsx` dentro da aba** *(escolhida)*. A aba decide só entre "ainda não tem
+arquivo" (drop-zone) e "tem arquivo" (o fluxo). O fluxo é dono de arquivo, progresso, decisões e
+gravação. Reusa `gruposDaConferencia` e `WizardSteps`. Custo: mais um arquivo; ganho: o painel
+continua fino e o fluxo pode ser testado sozinho.
+
+**C. Rota própria `/preparacao/horario-oficial/importar`.** Tela cheia de verdade. Custo: o seletor
+de semestre, as abas e a lista "importações deste semestre" já vivem no painel; uma rota nova
+precisaria replugar esse contexto, e o usuário passaria de uma tela para outra para fazer uma coisa
+só.
+
+**Ecolhida B.** O painel tem o contexto (semestre, abas, histórico) e o fluxo tem o trabalho.
+
+## Como fica
+
+### O que o conversor passa a devolver
+
+A conferência precisa de uma lista de turmas que exista **mesmo quando a turma não tem nenhuma aula**.
+
+```ts
+export type TurmaConvertida = {
+  codigo: string
+  /** Nome do curso como o PDF o escreve — é o que a pessoa confere contra o cadastro. */
+  cursoNoPdf: string
+  /** Sigla do curso cadastrado, ou null quando não existe — é o que habilita "Cadastrar curso". */
+  cursoSigla: string | null
+  turno: Turno
+  pagina: number
+  tituloVerbatim: string
+  aulas: AulaConvertida[]
+  situacao: "ok" | "revisar" | "problema"
+  /** Por que é problema: curso não cadastrado, grade vazia, página repetida, faixa não configurada. */
+  motivo: string | null
+}
+```
+
+`ResultadoConversao` ganha `turmas: TurmaConvertida[]`. `aulas` deixa de ser fonte própria e passa a
+ser derivada (`turmas.flatMap((t) => t.aulas)`) — duas fontes da mesma verdade é como se começa a
+divergir. `problemas` por página continua, porque capa com blocos e texto fora de célula não são
+turma.
+
+**"Aprovável em bloco" é regra, não aparência:** turma com `situacao: "ok"`, curso cadastrado,
+**nenhuma** aula com `descompasso` e nenhuma aula `revisar`. Descompasso deixa de ser só texto de
+`nota` e entra no `estado` da aula como `"revisar"`, o estado que a UI já trata como pendência.
+
+### Etapa 1 — Arquivo
+Drop-zone como está. Ao escolher, mostra **nome, tamanho e os 8 primeiros hex do sha256** (a
+referência que já é calculada) e um botão **"Processar PDF"**. Nada é lido antes desse clique — é o
+"confirmar" pedido.
+
+### Etapa 2 — Processando
+`lerPdfLocal(arquivo, paginas, onProgresso)`; a tela mostra `112 de 185 páginas` e o título da
+página corrente. Botão **Cancelar** encerra (`doc.destroy()`), e voltar para a etapa 1 não deixa
+leitura pendurada.
+
+### Etapa 3 — Conferir, uma turma por vez
+
+```
+‹ 211C · Edificações · tarde ›                        4 de 57   pendente
+Pg  Dia   Faixa    Disciplina          Docente       Local     Situação
+47  seg   1ª-2ª    DESENHO TÉCNICO     MARIA S.      Sala 12   ok
+47  ter   3ª-4ª    DESENHO ASSISTIDO   CHRISTIANO    LaBIM I   revisar
+
+⚠ curso "EDIFICAÇÕES" não cadastrado   [ Cadastrar curso ]
+
+[ Pular esta turma ]   [ Aprovar esta turma ]        ← → para navegar
+```
+
+- **Situação por turma:** `pendente` (padrão), `aprovada`, `pulada`. Só as aprovadas entram na gravação.
+- **Aprovar em bloco:** "Aprovar as N turmas sem problema" — age sobre as que não têm problema nem pendência.
+- Turma com grade vazia aparece com aviso próprio, e aprovar nela grava zero aulas (não é erro).
+- O conteúdo da aula é **somente leitura**: o que se muda aqui é decisão, não texto.
+
+### Etapa 4 — Gravar
+Resumo antes de escrever: turmas aprovadas, aulas, turmas puladas, e o que **ainda bloqueia**
+(curso não cadastrado, turma sem decisão). Um botão grava a versão. Cancelar fecha sem escrever.
+
+### Progresso e cancelamento
+Assinatura nova: `extrairDocumento(bytes, paginas, opcoes?)` com `opcoes = { onProgresso?, sinal? }`.
+A cada página chamada `onProgresso({ lidas, total, titulo })`; a UI deriva o percentual disso, sem
+passos simulados. `sinal` é um `AbortSignal`: verificado **entre páginas**, e quando dispara o laço
+para e o `finally` que já existe chama `leitura.destroy()`. **Isso é código novo, não existente:** hoje
+`extrairDocumento` não tem meio de ser interrompido no meio — o `destroy()` só roda quando o laço
+términa ou falha. O botão Cancelar da tela chama `controller.abort()`.
+
+### Curso que não existe
+- O fluxo junta os nomes distintos de curso que o conversor marcou como não cadastrados.
+- **Sigla sugerida** (`sugerirSigla(nome)`): maiúsculas, sem acentos, só `A-Z0-9`, descarta tokens
+  genéricos (`CURSO`, `DE`, `DA`, `DO`, `E`), junta e corta em 8. Colisão com sigla existente ganha
+  sufixo numérico. Sempre mostrada **editável** antes de criar.
+- Formulário: sigla (editável, pré-preenchida), nome (do PDF, editável), nível (select; pré-selecionado
+  quando o título do PDF diz o nível, obrigatório quando não diz), bloco (opcional).
+- Criar chama `criarCurso` e **reprocessa a conversão** com `contextoAtual()` renovado — as turmas
+  daquele curso param de ser problema sem recarregar nada.
+- Falha do `criarCurso` (sigla repetida, nome repetido) aparece no formulário, não como toast sumido.
+
+## O que fica com quem constrói
+
+- Recorte de componentes dentro do fluxo (barra, cartão da turma, formulário de curso) e nomes.
+- Navegação por teclado (`←`/`→`), atalhos de aprovar/pular, e o que acontece ao recarregar a página no meio (perde as decisões — stores são memória; dizer isso na UI).
+- Se a conferência mostra uma lista compacta de turmas ao lado para pular direto — permitido, desde que não volte a renderizar 1382 linhas.
+- Texto exato dos avisos de bloqueio e do resumo final.
