@@ -409,21 +409,34 @@ traz palavra de nível: o título não sabe o nível de `EDIFICAÇÕES`, e o cad
 - Test: `lib/horario-oficial/conversor.test.ts`
 
 **Interfaces:**
-- Consumes: `PaginaLida`, `interpretarTitulo`; `cursosAtuais()`, `faixasPreparacaoAtuais()`, `disciplinasForaAtuais()` de `@/components/registry/registry-store`; `turmasAtuais()` de `@/components/classes/store`; `AulaDoHorario` de `@/components/classes/store`.
-- Produces:
+- Consumes: `PaginaLida`, `interpretarTitulo`; `cursosAtuais()`, `faixasPreparacaoAtuais()`, `disciplinasForaAtuais()` de `@/components/registry/registry-store`; `turmasAtuais()` e `AulaDoHorario` de `@/components/classes/store`; `Curso` de `@/components/registry/registry-data`; `Dia` e `AulaNoTurno` de `@/components/classes/detail-data`. (O plano dizia `Curso` de `registry-store` e `Dia` de `schedule-logic` — nenhum dos dois é exportado de lá.)
+- Produces — o contexto vem por parâmetro, com padrão lendo os stores, para as regras serem
+testáveis sem estado global:
   ```ts
   export type EstadoAula = "ok" | "revisar" | "problema"
-  export type AulaConvertida = { aula: AulaDoHorario; estado: EstadoAula; acao: "inclui" | "atualiza"; nota: string }
-  export type PaginaIgnorada = { pagina: number; titulo: string; motivo: string }
-  export type Problema = { pagina: number; turma: string; motivo: string }
-  export type ResultadoConversao = {
-    aulas: AulaConvertida[]
-    turmasSemAula: string[]
-    ignoradas: PaginaIgnorada[]
-    problemas: Problema[]
+  export type AulaConvertida = {
+    aula: AulaDoHorario; estado: EstadoAula; acao: "inclui" | "atualiza"
+    nota: string; laboratorio: string | null
   }
-  export function converterPaginas(paginas: PaginaLida[]): ResultadoConversao
+  export type PaginaIgnorada = { pagina: number; titulo: string; motivo: string }
+  export type ProblemaPagina = { pagina: number; turma: string; motivo: string }
+  export type ResultadoConversao = {
+    aulas: AulaConvertida[]; turmasSemAula: string[]
+    ignoradas: PaginaIgnorada[]; problemas: ProblemaPagina[]
+  }
+  export type ContextoConversao = {
+    cursos: Curso[]
+    turmas: { codigo: string; curso: string; turno: Turno }[]
+    faixas: Record<Turno, AulaNoTurno[]>
+    disciplinasFora: string[]
+  }
+  export function contextoAtual(): ContextoConversao
+  export function converterPaginas(paginas: PaginaLida[], contexto?: ContextoConversao): ResultadoConversao
   ```
+- Regras firmadas no caminho: problema de faixa/horário/curso **tira a aula do payload** e vai
+para `problemas` (não para `aulas` com `estado: "problema"`); `codigo` da turma é o identificador
+`NNN[A-Z]` quando existe, senão o título inteiro; capa **com** blocos é problema, capa sem blocos é
+ignorada — uma página de abertura que traz células de aula é anomalia, não material de descarte.
 
 - [ ] **Step 1: Escrever os testes que falham.** Sem PDF: blocos escritos à mão. Semear `cursosAtuais()` pelo que o store já traz (`Desenvolvimento de Sistemas` = DS) e `turmasAtuais()` com a turma `914C` do curso DS.
 
