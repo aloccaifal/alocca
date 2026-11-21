@@ -74,6 +74,21 @@ describe("ImportarPdfButton", () => {
     expect(ultimaVersao().versao).toBe(antes)
   })
 
+  it("mostra pagina do PDF, local e o titulo verbatim, para conferir uma linha especifica", async () => {
+    mockearRota(extracao)
+    abrirEEnviar("HORARIO_2026.pdf")
+    await waitFor(() => expect(screen.getByText(/PDF lido/)).toBeTruthy())
+
+    expect(screen.getByText("Pg")).toBeTruthy()
+    expect(screen.getByText("Local")).toBeTruthy()
+    // O curso casado vem do cadastro; o titulo cru do PDF precisa aparecer ao lado.
+    expect(screen.getByText(/no PDF: “QUÍMICA - 711C”/)).toBeTruthy()
+
+    const celulas = [...document.querySelectorAll("tbody td")].map((td) => td.textContent)
+    expect(celulas).toContain("2") // pagina onde a celula foi lida
+    expect(celulas).toContain("—") // aula sem laboratorio/sala declarada
+  })
+
   it("gravar escreve as aulas e registra a versao do horario", async () => {
     mockearRota(extracao)
     const antes = ultimaVersao().versao

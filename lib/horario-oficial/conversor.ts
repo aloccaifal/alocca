@@ -18,6 +18,10 @@ export type AulaConvertida = {
   laboratorio: string | null
   /** Relógio da margem do PDF diferente do semestre configurado no mesmo slot. */
   descompasso: { pdf: string; semestre: string } | null
+  /** Página do PDF onde a célula foi lida — sem isso, "vou conferir no arquivo" é impossível. */
+  pagina: number
+  /** Título da página como o PDF o escreve, para conferir contra o curso do cadastro. */
+  tituloVerbatim: string
 }
 
 export type PaginaIgnorada = { pagina: number; titulo: string; motivo: string }
@@ -210,6 +214,8 @@ export function converterPaginas(
           nota: [nota, descompasso ? notaDescompasso : null].filter(Boolean).join(" · "),
           laboratorio: bloco.laboratorio,
           descompasso,
+          pagina: pagina.pagina,
+          tituloVerbatim: pagina.titulo,
         }
         aulas.push(convertida)
         escritas.set(chave, convertida)

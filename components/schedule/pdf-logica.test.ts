@@ -17,6 +17,8 @@ function aula(
     nota: "",
     laboratorio: null,
     descompasso: null,
+    pagina: 1,
+    tituloVerbatim: `${curso} - ${codigo}`,
   }
 }
 

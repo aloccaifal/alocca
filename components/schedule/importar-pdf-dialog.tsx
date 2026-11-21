@@ -238,14 +238,21 @@ function ImportarPdfDialog({ onFechar }: { onFechar: () => void }) {
                         {grupo.revisar} {grupo.revisar === 1 ? "a revisar" : "a revisar"}
                       </StatusChip>
                     ) : null}
+                    {/* O curso vem do cadastro; sem o título do PDF ao lado, um casamento
+                        errado pela normalização aparece como nome plausível. */}
+                    <span className="w-full text-xs text-muted-foreground">
+                      no PDF: “{grupo.aulas[0]?.tituloVerbatim}”
+                    </span>
                   </summary>
                   <Table>
                     <TableHeader>
                       <TableRow className="hover:bg-transparent">
+                        <TableHead className="w-[46px]">Pg</TableHead>
                         <TableHead className="w-[90px]">Dia</TableHead>
                         <TableHead className="w-[60px]">Faixa</TableHead>
                         <TableHead>Disciplina</TableHead>
                         <TableHead>Docente</TableHead>
+                        <TableHead>Local</TableHead>
                         <TableHead>Situação</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -255,10 +262,14 @@ function ImportarPdfDialog({ onFechar }: { onFechar: () => void }) {
                           key={`${a.aula.dia}-${a.aula.faixa}-${i}`}
                           className={a.estado === "revisar" ? "bg-warning-bg/60" : undefined}
                         >
+                          <TableCell className="tabular-nums text-muted-foreground">
+                            {a.pagina}
+                          </TableCell>
                           <TableCell>{a.aula.dia}</TableCell>
                           <TableCell className="tabular-nums">{a.aula.faixa}</TableCell>
                           <TableCell>{a.aula.disciplina}</TableCell>
                           <TableCell className="text-[13px]">{a.aula.docente}</TableCell>
+                          <TableCell className="text-[13px]">{a.aula.local || "—"}</TableCell>
                           <TableCell className="text-[13px]">
                             {a.estado === "revisar" ? (
                               <span className="text-warning-foreground">
