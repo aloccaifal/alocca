@@ -20,6 +20,17 @@ describe("interpretarCelula", () => {
     )
     expect(r.disciplina).toBe("COMPOSIÇÃO PLÁSTICA E PRÁTICA ARTESANAL")
     expect(r.docentes).toEqual(["JULIANA AGUIAR"])
+    // O vão de 12 contra 8 separa os dois blocos: o corte é medido, não chutado.
+    expect(r.revisar).toBe(false)
+  })
+
+  it("espacamento uniforme nao tem fronteira: a celula fica marcada para revisar", () => {
+    // Caso real medido no PDF: o laboratório aparece no meio do texto, com o mesmo pé
+    // de linha em todas as linhas. Sem vão, qualquer corte seria chute.
+    const r = interpretarCelula(
+      ["PROJETO DE", "INSTALAÇÕES", "LAB. CAD 1", "ELÉTRICAS PREDIAIS", "JACKSON SILVA"],
+      [100, 108, 116, 124, 132],
+    )
     expect(r.revisar).toBe(true)
   })
 
@@ -31,7 +42,7 @@ describe("interpretarCelula", () => {
       disciplina: "INFORMÁTICA BÁSICA E APLICADA",
       docentes: ["WALDINIS"],
       laboratorio: "LAB. CAD 2",
-      revisar: true,
+      revisar: false,
     })
   })
 

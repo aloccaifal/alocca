@@ -191,6 +191,16 @@ function ImportarPdfDialog({ onFechar }: { onFechar: () => void }) {
               </Notice>
             ) : null}
 
+            {resumo?.descompassos ? (
+              <Notice
+                tom="info"
+                titulo={`${resumo.descompassos} ${resumo.descompassos === 1 ? "aula tem o relógio da margem diferente do semestre configurado" : "aulas têm o relógio da margem diferente do semestre configurado"}.`}
+              >
+                A aula entrou no slot certo (a Nª aula do turno). Se o PDF é a referência, ajuste
+                as faixas do semestre em Preparação — corrigir uma vez aqui vale para todas.
+              </Notice>
+            ) : null}
+
             {resultado?.problemas.length ? (
               <Notice tom="critico" titulo={`${resultado.problemas.length} ${resultado.problemas.length === 1 ? "problema impede aquela aula de entrar" : "problemas impedem aquelas aulas de entrar"}.`}>
                 <ul className="mt-1 grid gap-0.5">

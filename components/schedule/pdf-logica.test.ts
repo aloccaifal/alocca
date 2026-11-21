@@ -16,6 +16,7 @@ function aula(
     acao: "inclui",
     nota: "",
     laboratorio: null,
+    descompasso: null,
   }
 }
 
@@ -67,6 +68,7 @@ describe("resumoConferencia", () => {
       turmas: 2,
       aulas: 2,
       revisar: 1,
+      descompassos: 0,
       problemas: 2,
       ignoradas: 1,
       semAula: 1,
@@ -80,6 +82,20 @@ describe("resumoConferencia", () => {
       turmasSemAula: ["211C"],
     }
     expect(resumoConferencia(r).turmas).toBe(1)
+  })
+
+  it("conta descompassos de relogio separado de celula ambigua", () => {
+    const comDescompasso: AulaConvertida = {
+      ...aula("Química", "211C", "Tarde", "Segunda", 1),
+      descompasso: { pdf: "13:00", semestre: "13:30" },
+    }
+    const r: ResultadoConversao = {
+      ...nada,
+      aulas: [aula("Química", "211C", "Manhã", "Segunda", 1, "revisar"), comDescompasso],
+    }
+    const resumo = resumoConferencia(r)
+    expect(resumo.revisar).toBe(1)
+    expect(resumo.descompassos).toBe(1)
   })
 
   it("resultado vazio da zeros", () => {

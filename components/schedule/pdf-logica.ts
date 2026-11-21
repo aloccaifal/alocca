@@ -20,6 +20,7 @@ export type ResumoConferencia = {
   turmas: number
   aulas: number
   revisar: number
+  descompassos: number
   problemas: number
   ignoradas: number
   semAula: number
@@ -84,6 +85,7 @@ export function resumoConferencia(resultado: ResultadoConversao): ResumoConferen
     turmas: turmas.size,
     aulas: resultado.aulas.length,
     revisar: resultado.aulas.filter((a) => a.estado === "revisar").length,
+    descompassos: resultado.aulas.filter((a) => a.descompasso).length,
     problemas: resultado.problemas.length,
     ignoradas: resultado.ignoradas.length,
     semAula: resultado.turmasSemAula.length,

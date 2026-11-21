@@ -129,6 +129,24 @@ describe("ImportarPdfButton", () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it("junta descompasso de relogio num aviso so, nao em marca de revisao", async () => {
+    mockearRota({
+      ...extracao,
+      paginas: [
+        {
+          pagina: 1,
+          titulo: "QUÍMICA - 711C",
+          blocos: [{ ...celula, faixas: [{ ordem: 1, turno: "Tarde", inicio: "13:00", fim: "13:50" }] }],
+          pendencias: [],
+        },
+      ],
+    })
+    abrirEEnviar("HORARIO_2026.pdf")
+
+    await waitFor(() => expect(screen.getByText(/relógio da margem diferente do semestre/)).toBeTruthy())
+    expect(screen.queryByText(/a revisar/)).toBeNull()
+  })
+
   it("mostra a mensagem de erro que a rota devolveu", async () => {
     mockearRota({ erro: "O PDF tem 6 páginas." }, 400)
     abrirEEnviar("HORARIO_2026.pdf")

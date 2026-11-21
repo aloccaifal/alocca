@@ -16,6 +16,8 @@ export type AulaConvertida = {
   acao: "inclui" | "atualiza"
   nota: string
   laboratorio: string | null
+  /** Relógio da margem do PDF diferente do semestre configurado no mesmo slot. */
+  descompasso: { pdf: string; semestre: string } | null
 }
 
 export type PaginaIgnorada = { pagina: number; titulo: string; motivo: string }
@@ -154,9 +156,10 @@ export function converterPaginas(
         // A Nª aula é o que posiciona a célula na grade; o relógio da margem é metadado.
         // Desacordo de relógio não custuma apagar hora de aula: grava e marca para revisar.
         const descompasso =
-          inicio && inicio !== faixa.inicio
-            ? `o PDF marca ${faixa.inicio} e o semestre tem ${inicio} na ${faixa.ordem}ª aula da ${faixa.turno}`
-            : null
+          inicio && inicio !== faixa.inicio ? { pdf: faixa.inicio, semestre: inicio } : null
+        const notaDescompasso = descompasso
+          ? `o PDF marca ${descompasso.pdf} e o semestre tem ${descompasso.semestre} na ${faixa.ordem}ª aula da ${faixa.turno}`
+          : null
         aulas.push({
           aula: {
             curso: curso.nome,
@@ -168,10 +171,11 @@ export function converterPaginas(
             docente: bloco.docentes.join(" / "),
             local: bloco.laboratorio ?? (fora ? "fora" : ""),
           },
-          estado: descompasso || estado === "revisar" ? "revisar" : estado,
+          estado,
           acao,
-          nota: [nota, descompasso].filter(Boolean).join(" · "),
+          nota: [nota, notaDescompasso].filter(Boolean).join(" · "),
           laboratorio: bloco.laboratorio,
+          descompasso,
         })
       }
     }

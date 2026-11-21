@@ -164,7 +164,9 @@ describe("converterPaginas", () => {
     expect(r.problemas).toHaveLength(0)
     expect(r.aulas).toHaveLength(1)
     expect(r.aulas[0].aula.faixa).toBe(1)
-    expect(r.aulas[0].estado).toBe("revisar")
+    // Relógio não é ambiguidade de texto: entra no slot certo e não vira "a revisar".
+    expect(r.aulas[0].estado).toBe("ok")
+    expect(r.aulas[0].descompasso).toEqual({ pdf: "13:00", semestre: "13:30" })
     expect(r.aulas[0].nota).toContain("13:00")
     expect(r.aulas[0].nota).toContain("13:30")
   })

@@ -51,12 +51,13 @@ describe.skipIf(!tem)("ponta a ponta: rota, extrator e conversor no recorte real
     expect(new Set(daTurma.map((a) => a.aula.turno))).toEqual(new Set(["Manhã", "Tarde"]))
   }, 60_000)
 
-  it("grava laboratorio no local e marca a celula ambigua para revisar", async () => {
+  it("grava laboratorio no local e so marca a celula que nao tem fronteira clara", async () => {
     const extracao = await extrair()
     const resultado = converterPaginas(extracao.paginas)
     const noLab = resultado.aulas.find((a) => a.aula.local.startsWith("LAB."))
     expect(noLab?.aula.disciplina).toBe("DESENHO ARQUITETÔNICO I")
-    expect(noLab?.estado).toBe("revisar")
+    expect(noLab?.aula.docente).toBe("SDENISON DE ARAUJO")
+    expect(noLab?.estado).toBe("ok")
     expect(noLab?.nota).toContain("LAB. DESENHO 1")
 
     const fora = resultado.aulas.find((a) => a.aula.disciplina === "ESTUDO DAS ARTES")

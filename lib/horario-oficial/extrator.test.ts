@@ -118,12 +118,13 @@ describe.skipIf(!tem)("extrator: texto da célula", () => {
     expect(bloco?.linhasOriginais).toEqual(["MATEMÁTICA", "INGRID SAMPAIO"])
   })
 
-  it("celula com laboratorio em linha propria sai marcada para revisao, com o lab separado", () => {
+  it("celula com laboratorio em linha propria sai limpa, com o lab separado", () => {
     const bloco = blocoDe(2, "Segunda", "07:00")
     expect(bloco?.disciplina).toBe("DESENHO ARQUITETÔNICO I")
     expect(bloco?.docentes).toEqual(["SDENISON DE ARAUJO"])
     expect(bloco?.laboratorio).toBe("LAB. DESENHO 1")
-    expect(bloco?.revisar).toBe(true)
+    // tres linhas com um vão claro antes do docente: lida sem precisar de revisao
+    expect(bloco?.revisar).toBe(false)
   })
 
   it("linha final de laboratorio nao entra no docente", () => {

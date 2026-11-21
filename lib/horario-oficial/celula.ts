@@ -34,23 +34,27 @@ export function interpretarCelula(linhas: string[], ys: number[] = []): CelulaIn
   if (corpo.length === 1)
     return { disciplina: corpo[0], docentes: [], laboratorio, revisar: true }
 
+  // Corte medido na página: o documento separa disciplina de docente com um vão maior.
+  // Medido em 316 células com mais de duas linhas: 258 têm vão pelo menos 30% maior que o
+  // segundo vão; as 58 restantes vêm com espaçamento uniforme, onde a fronteira não existe.
   let corte = 1
+  let corteClaro = false
   if (ys.length === originais.length && corpo.length > 2) {
     const alturas = ys.slice(0, corpo.length)
-    let maior = -1
-    for (let i = 1; i < alturas.length; i++) {
-      const vao = alturas[i] - alturas[i - 1]
-      if (vao > maior) {
-        maior = vao
-        corte = i
-      }
-    }
+    const vaos: { pos: number; vao: number }[] = []
+    for (let i = 1; i < alturas.length; i++) vaos.push({ pos: i, vao: alturas[i] - alturas[i - 1] })
+    vaos.sort((a, b) => b.vao - a.vao)
+    corte = vaos[0].pos
+    const segundo = vaos.length > 1 ? vaos[1].vao : 0
+    corteClaro = segundo > 0 && vaos[0].vao >= segundo * 1.3
   }
 
   return {
     disciplina: corpo.slice(0, corte).join(" "),
     docentes: docentee(corpo.slice(corte).join(" ")),
     laboratorio,
-    revisar: originais.length !== 2,
+    // Duas linhas é a forma normal do documento. Mais que isso só é confiável se o vão
+    // separou de verdade; uma linha só não tem docente.
+    revisar: corpo.length > 2 && !corteClaro,
   }
 }
