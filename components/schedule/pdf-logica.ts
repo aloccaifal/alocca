@@ -1,11 +1,6 @@
 import type { Turno } from "@/components/classes/classes-data"
 import { dias } from "@/components/classes/detail-data"
 import type { AulaConvertida, ResultadoConversao } from "@/lib/horario-oficial/conversor"
-import type { ExtracaoDocumento } from "@/lib/horario-oficial/modelo"
-
-export type RespostaExtrair = ExtracaoDocumento & {
-  arquivo: { nome: string; bytes: number; sha256: string }
-}
 
 export type GrupoConferencia = {
   chave: string
@@ -27,21 +22,6 @@ export type ResumoConferencia = {
 }
 
 const ORDEM_DIA = new Map<string, number>(dias.map((d, i) => [d, i]))
-
-export async function enviarPdf(arquivo: File, paginas = "todas"): Promise<RespostaExtrair> {
-  const resposta = await fetch(
-    `/api/horario-oficial/extrair?paginas=${encodeURIComponent(paginas)}`,
-    {
-      method: "POST",
-      headers: { "content-type": "application/pdf", "x-nome-arquivo": arquivo.name },
-      body: arquivo,
-    },
-  )
-  const corpo = await resposta.json().catch(() => null)
-  if (!resposta.ok)
-    throw new Error(corpo?.erro ?? `Não foi possível ler o PDF (HTTP ${resposta.status}).`)
-  return corpo as RespostaExtrair
-}
 
 export function gruposDaConferencia(aulas: AulaConvertida[]): GrupoConferencia[] {
   const grupos = new Map<string, GrupoConferencia>()

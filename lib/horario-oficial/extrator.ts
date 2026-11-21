@@ -1,50 +1,12 @@
-import { existsSync } from "node:fs"
-import { createRequire } from "node:module"
-import path from "node:path"
-import { GlobalWorkerOptions, OPS, Util, getDocument, type PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs"
+import { OPS, Util, getDocument, type PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs"
 import type { TextItem } from "pdfjs-dist/types/src/display/api.js"
 import type { ExtracaoDocumento, FaixaLida, PaginaLida, TurnoNome } from "./modelo"
 import { interpretarCelula } from "./celula"
 import { selecionarPaginas } from "./arquivo"
 
-// O pdfjs resolve o worker com import() de um caminho de arquivo, uma única vez (o getter é
-// memoizado). Empacotado pelo Next, o caminho padrão aponta para um chunk que não existe e a
-// rota quebra em runtime — os testes chamando POST() direto no Node não veem isso. Por isso o
-// caminho absoluto do arquivo real, resolvido antes do primeiro getDocument.
-export let motivoWorker = ""
-if (!GlobalWorkerOptions.workerSrc) {
-  const candidato = "pdfjs-dist/legacy/build/pdf.worker.mjs"
-  const tentativas = [
-    () => createRequire(import.meta.url).resolve(candidato),
-    () => path.resolve(process.cwd(), "node_modules", candidato),
-  ]
-  for (const tentar of tentativas) {
-    try {
-      const caminho = tentar()
-      if (caminho && existsSync(caminho)) {
-        GlobalWorkerOptions.workerSrc = caminho
-        break
-      }
-    } catch (erro) {
-      motivoWorker = erro instanceof Error ? erro.message : String(erro)
-    }
-  }
-}
-
-// O pdfjs carrega o worker com import() de um caminho de arquivo. Empacotado pelo Next, o
-// caminho padrão aponta para um chunk que não existe, e a rota quebra em runtime — os testes
-// chamando POST() direto no Node não veem isso. Caminho absoluto em node_modules, resolvido
-// em runtime, é o que o import() interno do pdfjs aceita.
-if (!GlobalWorkerOptions.workerSrc) {
-  try {
-    GlobalWorkerOptions.workerSrc = createRequire(import.meta.url).resolve(
-      "pdfjs-dist/legacy/build/pdf.worker.mjs",
-    )
-  } catch {
-    // sem resolução (runtime sem node_modules acessível): o pdfjs tenta o padrão e falha
-    // com a própria mensagem, que a rota devolve.
-  }
-}
+// Este módulo é puro: pdfjs + geometria. Quem carrega o pdfjs (hoje, o navegador) é quem
+// configura GlobalWorkerOptions.workerSrc — ver `leitura.ts`. Assim a mesma extração roda em
+// qualquer lugar onde o pdfjs rode, e nada aqui depende de `node:fs`.
 
 type Rect = [number, number, number, number]
 type Item = { texto: string; x: number; y: number; altura: number }
@@ -224,6 +186,10 @@ export async function extrairDocumento(
       } finally {
         page.cleanup()
       }
+      // Sem ceder a thread aqui de propósito: medido no navegador, o laço de 185 páginas já
+      // roda em tarefas curtas (<50 ms) porque o pdfjs faz o parse no worker. O que bloqueia
+      // ~1,3 s é a tela de conferência montando as linhas — corrigir isso é paginação de lista,
+      // não este laço. `setTimeout(0)` a cada página mediu zero de efeito e ficou de fora.
     }
     return { totalPaginas: doc.numPages, paginas: paginasLidas }
   } finally {

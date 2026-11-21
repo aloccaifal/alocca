@@ -1,39 +1,26 @@
 import { readFile } from "node:fs/promises"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 
-// A rota exige sessao; simulamos o Better Auth para o teste não precisar de banco.
-vi.mock("next/headers", () => ({ headers: async () => new Headers() }))
-vi.mock("@/lib/auth", () => ({
-  autenticacao: () => ({ api: { getSession: async () => ({ user: { id: 1, ativo: true } }) } }),
-}))
-
-import { POST } from "@/app/api/horario-oficial/extrair/route"
 import { converterPaginas } from "./conversor"
 import { caminhoFixture, fixtureDisponivel } from "./fixtures/caminho"
-import type { RespostaExtrair } from "@/components/schedule/pdf-logica"
+import { extrairDocumento } from "./extrator"
 
 const tem = fixtureDisponivel()
 if (!tem) console.warn("sem fixtures/horario-recorte.pdf — veja fixtures/gerar.md")
 
-async function extrair(paginas = "todas"): Promise<RespostaExtrair> {
+// A extração passou a rodar no navegador; aqui ela roda no Node, sobre o mesmo recorte real,
+// para a lógica de grade e a conversão continuarem provadas contra o documento de verdade.
+async function extrair(paginas = "todas") {
   const pdf = await readFile(caminhoFixture())
-  const resposta = await POST(
-    new Request(`http://localhost/api/horario-oficial/extrair?paginas=${paginas}`, {
-      method: "POST",
-      headers: { "content-type": "application/pdf", "x-nome-arquivo": "HORARIO_2026.pdf" },
-      body: new Uint8Array(pdf),
-    }),
-  )
-  expect(resposta.status).toBe(200)
-  return (await resposta.json()) as RespostaExtrair
+  return extrairDocumento(new Uint8Array(pdf), paginas)
 }
 
-describe.skipIf(!tem)("ponta a ponta: rota, extrator e conversor no recorte real", () => {
+describe.skipIf(!tem)("ponta a ponta: extrator e conversor no recorte real", () => {
   it("converte o recorte em aulas do modelo, sem perder página", async () => {
     const extracao = await extrair()
     const resultado = converterPaginas(extracao.paginas)
 
-    expect(extracao.arquivo.nome).toBe("HORARIO_2026.pdf")
+    expect(extracao.totalPaginas).toBe(6)
     expect(resultado.aulas.length).toBeGreaterThan(40)
 
     // 6 páginas: 2 capas ignoradas, 1 curso não cadastrado, 3 turmas com aula ou grade vazia.

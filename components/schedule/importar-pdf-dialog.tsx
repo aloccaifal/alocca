@@ -31,12 +31,8 @@ import { usuario } from "@/components/layout/header-data";
 import { converterPaginas } from "@/lib/horario-oficial/conversor";
 
 import { registrarImportacaoHorario } from "./schedule-store";
-import {
-  enviarPdf,
-  gruposDaConferencia,
-  resumoConferencia,
-  type RespostaExtrair,
-} from "./pdf-logica";
+import { gruposDaConferencia, resumoConferencia } from "./pdf-logica";
+import { lerPdfLocal, type ResultadoLeitura } from "@/lib/horario-oficial/leitura";
 
 const ETAPAS = ["Selecionar PDF", "Conferir antes de gravar"];
 const MAX_LISTAS = 12;
@@ -63,7 +59,7 @@ function ImportarPdfDialog({ onFechar }: { onFechar: () => void }) {
   const [etapa, setEtapa] = useState<0 | 1>(0);
   const [nome, setNome] = useState("");
   const [paginas, setPaginas] = useState("todas");
-  const [extracao, setExtracao] = useState<RespostaExtrair | null>(null);
+  const [extracao, setExtracao] = useState<ResultadoLeitura | null>(null);
   const [erro, setErro] = useState("");
   const [carregando, setCarregando] = useState(false);
 
@@ -85,7 +81,7 @@ function ImportarPdfDialog({ onFechar }: { onFechar: () => void }) {
     setErro("");
     setCarregando(true);
     try {
-      setExtracao(await enviarPdf(arquivoRecebido, paginas.trim() || "todas"));
+      setExtracao(await lerPdfLocal(arquivoRecebido, paginas.trim() || "todas"));
       setEtapa(1);
     } catch (e) {
       setExtracao(null);
@@ -131,7 +127,7 @@ function ImportarPdfDialog({ onFechar }: { onFechar: () => void }) {
           <div className="grid gap-3.5">
             <FileDrop
               rotulo="Arraste o PDF do horário oficial aqui"
-              dica="O horário em PDF exportado do aSc. Até 8 MB."
+              dica="O horário em PDF exportado do aSc. A leitura acontece no seu navegador; o arquivo não é enviado a servidor nenhum."
               aceito=".pdf,application/pdf"
               onArquivo={receber}
             />

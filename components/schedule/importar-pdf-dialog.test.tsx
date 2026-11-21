@@ -28,15 +28,29 @@ const extracao = {
   arquivo: { nome: "HORARIO_2026.pdf", bytes: 1234567, sha256: "a".repeat(64) },
 }
 
-function mockearRota(corpo: unknown, status = 200) {
-  const fetchMock = vi.fn(async () =>
-    new Response(JSON.stringify(corpo), {
-      status,
-      headers: { "content-type": "application/json" },
-    }),
-  )
-  vi.stubGlobal("fetch", fetchMock)
-  return fetchMock
+// A extração roda no navegador, com pdfjs e Web Worker — nada disso existe no jsdom. O que este
+// teste cobre é o diálogo: o que ele mostra a partir do resultado, e o que escreve ao gravar.
+const leitura = vi.hoisted(() => ({
+  sucesso: null as unknown,
+  falha: null as string | null,
+  chamadas: 0,
+}))
+vi.mock("@/lib/horario-oficial/leitura", () => ({
+  lerPdfLocal: async () => {
+    leitura.chamadas += 1
+    if (leitura.falha) throw new Error(leitura.falha)
+    return leitura.sucesso
+  },
+}))
+
+function mockearLeitura(resultado: unknown) {
+  leitura.sucesso = resultado
+  leitura.falha = null
+}
+
+function mockearFalha(mensagem: string) {
+  leitura.falha = mensagem
+  leitura.sucesso = null
 }
 
 function abrirEEnviar(nome: string) {
@@ -57,12 +71,13 @@ afterEach(() => {
   resetarTurmas()
   resetarCadastro()
   resetarHorarioOficial()
+  leitura.chamadas = 0
   vi.unstubAllGlobals()
 })
 
 describe("ImportarPdfButton", () => {
   it("mostra a conferencia antes de gravar qualquer coisa", async () => {
-    mockearRota(extracao)
+    mockearLeitura(extracao)
     const antes = ultimaVersao().versao
     abrirEEnviar("HORARIO_2026.pdf")
 
@@ -75,7 +90,7 @@ describe("ImportarPdfButton", () => {
   })
 
   it("mostra pagina do PDF, local e o titulo verbatim, para conferir uma linha especifica", async () => {
-    mockearRota(extracao)
+    mockearLeitura(extracao)
     abrirEEnviar("HORARIO_2026.pdf")
     await waitFor(() => expect(screen.getByText(/PDF lido/)).toBeTruthy())
 
@@ -90,7 +105,7 @@ describe("ImportarPdfButton", () => {
   })
 
   it("gravar escreve as aulas e registra a versao do horario", async () => {
-    mockearRota(extracao)
+    mockearLeitura(extracao)
     const antes = ultimaVersao().versao
     abrirEEnviar("HORARIO_2026.pdf")
 
@@ -103,7 +118,7 @@ describe("ImportarPdfButton", () => {
   })
 
   it("mostra o problema e nao oferece gravar nada quando nenhuma aula passou", async () => {
-    mockearRota({
+    mockearLeitura({
       ...extracao,
       paginas: [
         { pagina: 1, titulo: "CURSO DE ARTESANATO", blocos: [], pendencias: [] },
@@ -117,7 +132,7 @@ describe("ImportarPdfButton", () => {
   })
 
   it("mostra a turma de grade vazia sem tratar como erro", async () => {
-    mockearRota({
+    mockearLeitura({
       ...extracao,
       paginas: [{ pagina: 1, titulo: "QUÍMICA - 2º Período", blocos: [], pendencias: [] }],
     })
@@ -127,8 +142,8 @@ describe("ImportarPdfButton", () => {
     expect(screen.getByText("QUÍMICA - 2º Período")).toBeTruthy()
   })
 
-  it("recusa arquivo que nao e pdf sem chamar a rota", async () => {
-    const fetchMock = mockearRota(extracao)
+  it("recusa arquivo que nao e pdf sem ler nada", async () => {
+    mockearLeitura(extracao)
     render(
       <TooltipProvider>
         <ImportarPdfButton />
@@ -141,11 +156,11 @@ describe("ImportarPdfButton", () => {
     })
 
     await waitFor(() => expect(screen.getByText(/Envie o PDF/)).toBeTruthy())
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(leitura.chamadas).toBe(0)
   })
 
   it("junta descompasso de relogio num aviso so, nao em marca de revisao", async () => {
-    mockearRota({
+    mockearLeitura({
       ...extracao,
       paginas: [
         {
@@ -162,8 +177,8 @@ describe("ImportarPdfButton", () => {
     expect(screen.queryByText(/a revisar/)).toBeNull()
   })
 
-  it("mostra a mensagem de erro que a rota devolveu", async () => {
-    mockearRota({ erro: "O PDF tem 6 páginas." }, 400)
+  it("mostra a mensagem de erro de quem escolheu o arquivo", async () => {
+    mockearFalha("Intervalo inválido. O PDF tem 6 páginas.")
     abrirEEnviar("HORARIO_2026.pdf")
 
     await waitFor(() => expect(screen.getByText(/O PDF tem 6 páginas/)).toBeTruthy())

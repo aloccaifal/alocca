@@ -4,8 +4,10 @@ import { LIMITE_BYTES, hePdf, sha256Hex } from "./arquivo"
 import { caminhoFixture, fixtureDisponivel } from "./fixtures/caminho"
 
 describe("arquivo", () => {
-  it("aceita o limite em 8 MB", () => {
-    expect(LIMITE_BYTES).toBe(8 * 1024 * 1024)
+  it("impoe teto de sanidade ao arquivo escolhido", () => {
+    // O documento oficial tem ~1,4 MB; o teto existe para impedir um estouro de memória na aba,
+    // não para barrar uso legítimo — por isso é folgado, e não o limite de um upload.
+    expect(LIMITE_BYTES).toBe(25 * 1024 * 1024)
   })
 
   it("reconhece PDF pela assinatura", () => {

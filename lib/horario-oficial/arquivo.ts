@@ -1,12 +1,14 @@
-import { createHash } from "node:crypto"
+/**
+ * Validação e utilidades da importação. Nada aqui depende de Node: a extração roda no navegador
+ * da pessoa que abriu o PDF, então o arquivo nunca é enviado a lugar nenhum.
+ */
 
-export const LIMITE_BYTES = 8 * 1024 * 1024
-/** Quem manda cabeçalho e um byte por vez não pode ficar segurando um handler aberto. */
-export const PRAZO_LEITURA_MS = 30_000
+/** Teto de sanidade: o documento oficial tem 1,4 MB; 25 MB é margem larga para edições futuras. */
+export const LIMITE_BYTES = 25 * 1024 * 1024
 
 /**
- * Problema com o que a pessoa enviou, explicável a ela. Qualquer outra exceção é interna:
- * vai para o log, não para a tela.
+ * Problema com o arquivo escolhido, explicável a quem escolheu. Distinto de falha do pdfjs,
+ * que a tela reporta em uma frase sem mensagem de biblioteca.
  */
 export class ErroDeEntrada extends Error {}
 
@@ -15,52 +17,10 @@ export function hePdf(bytes: Uint8Array): boolean {
   return String.fromCharCode(...bytes.slice(0, 5)) === "%PDF-"
 }
 
+/** WebCrypto, não `node:crypto`: roda no navegador e no Node, então os testes não mudam. */
 export async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  return createHash("sha256").update(bytes).digest("hex")
-}
-
-/**
- * Espera `promessa` até `ms`. Sem isso, um cliente que envia o corpo devagar segura um handler
- * do servidor pelo tempo que quiser.
- */
-async function comPrazo<T>(promessa: Promise<T>, ms: number): Promise<T> {
-  let temporizador: ReturnType<typeof setTimeout> | undefined
-  try {
-    return await Promise.race([
-      promessa,
-      new Promise<never>((_, rejeita) => {
-        temporizador = setTimeout(() => rejeita(new ErroDeEntrada("Tempo esgotado ao receber o PDF.")), ms)
-      }),
-    ])
-  } finally {
-    clearTimeout(temporizador)
-  }
-}
-
-export async function lerCorpo(requisicao: Request): Promise<Uint8Array> {
-  const stream = requisicao.body
-  if (!stream) throw new ErroDeEntrada("Envie o PDF no corpo da requisição.")
-  const leitor = stream.getReader()
-  const pedacos: Uint8Array[] = []
-  let total = 0
-  for (;;) {
-    const { done, value } = await comPrazo(leitor.read(), PRAZO_LEITURA_MS)
-    if (done) break
-    total += value.byteLength
-    if (total > LIMITE_BYTES) {
-      // Interrompe o corpo em vez de só parar de ler: senão o runtime segue entregando bytes.
-      await leitor.cancel().catch(() => {})
-      throw new ErroDeEntrada("PDF acima de 8 MB.")
-    }
-    pedacos.push(value)
-  }
-  const bytes = new Uint8Array(total)
-  let deslocado = 0
-  for (const p of pedacos) {
-    bytes.set(p, deslocado)
-    deslocado += p.byteLength
-  }
-  return bytes
+  const digest = await crypto.subtle.digest("SHA-256", bytes as unknown as ArrayBuffer)
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("")
 }
 
 // "todas", "2", "2,4-6", "5". Repetição some, ordem de quem pediu é preservada.

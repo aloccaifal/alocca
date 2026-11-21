@@ -4,13 +4,6 @@ import tsconfigPaths from 'vite-tsconfig-paths'
 
 export default defineConfig({
   plugins: [tsconfigPaths(), react()],
-  resolve: {
-    alias: {
-      // `server-only` é resolvido pelo bundler do Next e não existe como pacote instalado;
-      // sem este alias, qualquer teste que importe lib/auth falha antes de rodar.
-      'server-only': './test/stubs/server-only.ts',
-    },
-  },
   test: {
     projects: [
       {
