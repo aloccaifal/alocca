@@ -58,6 +58,14 @@ function montar<E extends z.ZodType, S>(
   return Object.assign(operacao, { area, nivel, entrada })
 }
 
+/**
+ * Confere a permissão dentro de uma operação cuja área depende da entrada, como
+ * o histórico de um registro (a área é a do tipo de registro).
+ */
+export function exigir(ctx: Contexto, area: Area, nivel: NivelExigido) {
+  if (!pode(ctx.permissoes, area, nivel)) throw new SemPermissao(area, nivel)
+}
+
 /** Operação que só lê: exige consultar a área. */
 export function consulta<E extends z.ZodType, S>(definicao: Definicao<E, S>): Operacao<E, S> {
   return montar(definicao.area, "consultar", definicao.entrada, definicao.executar)

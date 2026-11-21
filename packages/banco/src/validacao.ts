@@ -237,3 +237,6 @@ export const validacao = {
 }
 
 export { z }
+
+// Regras da conta que os formulários mostram (login e senha), sem código de servidor.
+export { REGRAS_DO_LOGIN, TAMANHO_MAXIMO_DA_SENHA, TAMANHO_MINIMO_DA_SENHA } from "./regras-de-acesso"
