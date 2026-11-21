@@ -85,7 +85,7 @@ const regras = {
     nome: preenchido("o nome"),
     vagasOfertadas: naoNegativo("O número de vagas ofertadas"),
     aprovadosTurmaOrigem: naoNegativo("O número de aprovados da turma de origem"),
-    retidosNoAno: naoNegativo("O número de retidos no ano"),
+    repetentesNoAno: naoNegativo("O número de repetentes no ano"),
     estimativaAlunos: naoNegativo("A estimativa de alunos"),
   },
   disciplinaTurma: { quantidadeAlunos: maiorQueZero("A quantidade de alunos da disciplina") },

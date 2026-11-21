@@ -73,6 +73,12 @@ O banco de desenvolvimento roda no Docker, com a mesma imagem da implantação (
 
    Por enquanto, só o administrador inicial entra. A tela Administração > Usuários ainda usa dados de exemplo e não grava no banco; ela é ligada na fase 7 do plano do banco, pelo `incluirUsuario` de `@aloca/banco/autenticacao`. Em desenvolvimento, cada pessoa da equipe cria o próprio administrador no seu banco local.
 
+5. Opcional, só em desenvolvimento: grave os dados de exemplo do protótipo (salas, turmas, aulas, reservas e usuários de exemplo). A senha dos usuários de exemplo aparece uma vez só.
+
+   ```bash
+   pnpm db:semente:demonstracao
+   ```
+
 O banco fica em `localhost:5432` (banco, usuário e senha `aloca`), já com as tabelas, as regras, os três turnos e a configuração. Para ver as tabelas e os dados no navegador:
 
 ```bash

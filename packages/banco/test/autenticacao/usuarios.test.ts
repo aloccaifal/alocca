@@ -38,7 +38,7 @@ describe("administrador inicial", () => {
     expect((await historico("usuario")).rows).toEqual([
       { usuario_id: usuario.id, registro_id: String(usuario.id), acao: "inclusao", detalhe: "Administrador inicial" },
     ])
-    expect(await papeisDoUsuario(banco.db, usuario.id)).toEqual([PAPEL_ADMINISTRADOR])
+    expect(await papeisDoUsuario(banco.db, usuario.id)).toEqual([PAPEL_ADMINISTRADOR, "alocação", "mapeamento"])
     expect(Object.values(await permissoesDoUsuario(banco.db, usuario.id))).toEqual(Array(8).fill("consultar_e_alterar"))
   })
 
