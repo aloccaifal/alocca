@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { ExtracaoCancelada } from "@/lib/horario-oficial/extrator"
 import { resetarTurmas } from "../classes/store"
 import { resetarCadastro } from "../registry/registry-store"
-import { resetarHorarioOficial } from "./schedule-store"
+import { resetarHorarioOficial, ultimaVersao } from "./schedule-store"
 import { ImportarPdfFluxo } from "./importar-pdf-fluxo"
 
 const celula = (dia: string, turno: "Manhã" | "Tarde" = "Manhã", ordem = 1, inicio = "07:00") => ({
@@ -43,6 +43,7 @@ const leitura = vi.hoisted(() => ({
   chamadas: 0,
   abortado: false,
   lento: false,
+  falha: null as string | null,
 }))
 
 // pdfjs e Web Worker não existem no jsdom: o que estes testes cobrem é o fluxo — etapas,
@@ -57,6 +58,7 @@ vi.mock("@/lib/horario-oficial/leitura", () => ({
     },
   ) => {
     leitura.chamadas += 1
+    if (leitura.falha) throw new Error(leitura.falha)
     if (leitura.lento) {
       opcoes?.onProgresso?.({ lidas: 2, total: 6, titulo: null })
       await new Promise<void>((resolve, reject) => {
@@ -102,6 +104,7 @@ describe("ImportarPdfFluxo", () => {
     leitura.chamadas = 0
     leitura.abortado = false
     leitura.lento = false
+    leitura.falha = null
   })
 
   it("não lê nada antes de a pessoa apertar Processar PDF", () => {
@@ -195,4 +198,77 @@ describe("ImportarPdfFluxo", () => {
     await ateConferir()
     expect(screen.getByText("1 de 4")).toBeTruthy()
   })
+
+  it("mostra a mensagem de erro de quem escolheu o arquivo, sem sumir com ela", async () => {
+    leitura.falha = "Isso não é um PDF: o arquivo começa com outro conteúdo."
+    abrir()
+    fireEvent.click(screen.getByRole("button", { name: "Processar PDF" }))
+    await waitFor(() =>
+      expect(screen.getByText("Isso não é um PDF: o arquivo começa com outro conteúdo.")).toBeTruthy(),
+    )
+    expect(screen.getByRole("button", { name: "Processar PDF" })).toBeTruthy()
+  })
+
+  it("cancelar depois de um erro não deixa a tela presa no processamento", async () => {
+    leitura.falha = "PDF protegido por senha."
+    abrir()
+    fireEvent.click(screen.getByRole("button", { name: "Processar PDF" }))
+    await waitFor(() => expect(screen.getByText(/PDF protegido por senha/)).toBeTruthy())
+    expect(screen.queryByText(/de \d+ páginas/)).toBeNull()
+  })
 })
+
+describe("ImportarPdfFluxo: gravar", () => {
+  afterEach(() => {
+    cleanup()
+    resetarCadastro()
+    resetarTurmas()
+    resetarHorarioOficial()
+  })
+
+  it("mostra o resumo do que vai ser gravado antes de gravar", async () => {
+    await ateConferir()
+    fireEvent.click(screen.getByRole("button", { name: /Aprovar as \d+ sem problema/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Revisar e gravar" }))
+    // Texto exato: "Gravar 2 aulas" é botão, não resumo — a asserção tem de dizer qual dos dois.
+    await waitFor(() => expect(screen.getByText("2 turmas aprovadas · 2 aulas")).toBeTruthy())
+  })
+
+  it("sem turma aprovada não cria versão", async () => {
+    const antes = ultimaVersao()
+    await ateConferir()
+    fireEvent.click(screen.getByRole("button", { name: "Revisar e gravar" }))
+    const gravar = screen.getByRole("button", { name: /^Gravar/ }) as HTMLButtonElement
+    expect(gravar.disabled).toBe(true)
+    expect(ultimaVersao()).toBe(antes)
+    expect(screen.getByText(/nada aprovado/i)).toBeTruthy()
+  })
+
+  it("grava só as aulas das turmas aprovadas", async () => {
+    await ateConferir()
+    // 914C (1ª) aprovada; 512C (4ª) pulada; 431C e 311C ficam sem decisão e não entram.
+    fireEvent.click(screen.getByRole("button", { name: "Aprovar turma" }))
+    fireEvent.click(screen.getByRole("button", { name: "Próxima turma" }))
+    fireEvent.click(screen.getByRole("button", { name: "Próxima turma" }))
+    fireEvent.click(screen.getByRole("button", { name: "Próxima turma" }))
+    fireEvent.click(screen.getByRole("button", { name: "Pular turma" }))
+    fireEvent.click(screen.getByRole("button", { name: "Revisar e gravar" }))
+    fireEvent.click(screen.getByRole("button", { name: /^Gravar/ }))
+
+    await waitFor(() => expect(screen.getByText(/Versão \d+ registrada/)).toBeTruthy())
+    // A fonte do que foi escrito é a versão registrada: a loja de turmas já vem semeada.
+    expect([...new Set(ultimaVersao().mudancas.map((m) => m.turma))]).toEqual(["914C"])
+  })
+
+  it("turma pulada não entra na versão gravada", async () => {
+    await ateConferir()
+    fireEvent.click(screen.getByRole("button", { name: "Aprovar turma" }))
+    fireEvent.click(screen.getByRole("button", { name: "Próxima turma" }))
+    fireEvent.click(screen.getByRole("button", { name: "Pular turma" }))
+    fireEvent.click(screen.getByRole("button", { name: "Revisar e gravar" }))
+    fireEvent.click(screen.getByRole("button", { name: /^Gravar/ }))
+    await waitFor(() => expect(screen.getByText(/Versão \d+ registrada/)).toBeTruthy())
+    const turmasEscritas = [...new Set(ultimaVersao().mudancas.map((m) => m.turma))]
+    expect(turmasEscritas).toEqual(["914C"])
+    expect(turmasEscritas).not.toContain("431C")
+  })})

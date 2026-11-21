@@ -13,6 +13,9 @@ import { converterPaginas } from "@/lib/horario-oficial/conversor";
 import { ExtracaoCancelada } from "@/lib/horario-oficial/extrator";
 import { ConferenciaTurma, type DecisaoTurma, chaveTurma } from "./conferencia-turma";
 import { FormCursoFaltante } from "./form-curso-faltante";
+import { aplicarHorarioOficial } from "@/components/classes/store";
+import { usuario } from "@/components/layout/header-data";
+import { registrarImportacaoHorario, ultimaVersao } from "./schedule-store";
 
 const ETAPAS = ["Arquivo", "Processando", "Conferir", "Gravar"];
 
@@ -44,7 +47,7 @@ export function ImportarPdfFluxo({
   arquivo: File;
   onDescartar: () => void;
 }) {
-  const [etapa, setEtapa] = useState<0 | 1 | 2>(0);
+  const [etapa, setEtapa] = useState<0 | 1 | 2 | 3>(0);
   const [progresso, setProgresso] = useState<{ lidas: number; total: number } | null>(null);
   const [extracao, setExtracao] = useState<ResultadoLeitura | null>(null);
   const [erro, setErro] = useState("");
@@ -53,6 +56,7 @@ export function ImportarPdfFluxo({
   const [cadastro, setCadastro] = useState<{ nome: string; nivel: NivelCurso | null } | null>(null);
   // Cadastrar um curso muda o contexto do conversor; sem re-derivar, a turma continuaria "problema".
   const [versaoCadastro, setVersaoCadastro] = useState(0);
+  const [versaoRegistrada, setVersaoRegistrada] = useState<number | null>(null);
   const controller = useRef<AbortController | null>(null);
 
   const conversao = useMemo(
@@ -151,6 +155,23 @@ export function ImportarPdfFluxo({
   const decididas = Object.keys(decisoesEficazes).length;
   const puladas = Object.values(decisoesEficazes).filter((d) => d === "pulada").length;
   const aprovadas = Object.values(decisoesEficazes).filter((d) => d === "aprovada").length;
+  // Só o que a pessoa aprovou é escrito. Turma sem decisão não entra — "importar tudo" era o
+  // jeito como uma turma com curso errado entrava sem ninguém ver.
+  const turmasAprovadas = turmas.filter((t) => decisoesEficazes[chaveTurma(t)] === "aprovada");
+  const aulasAprovadas = turmasAprovadas.flatMap((t) => t.aulas.map((a) => a.aula));
+  const semDecisao = turmas.length - decididas;
+
+  function gravar() {
+    if (!extracao || aulasAprovadas.length === 0) return;
+    const { mudancas } = aplicarHorarioOficial(aulasAprovadas);
+    registrarImportacaoHorario({
+      arquivo: extracao.arquivo.nome,
+      paginas: extracao.totalPaginas,
+      por: usuario.nome,
+      mudancas,
+    });
+    setVersaoRegistrada(ultimaVersao()?.versao ?? null);
+  }
 
   return (
     <SectionCard>
@@ -249,6 +270,16 @@ export function ImportarPdfFluxo({
               onPular={(chave) => decidir(chave, "pulada")}
               onCadastrarCurso={(cursoNoPdf) => setCadastro({ nome: cursoNoPdf, nivel: atual.nivel })}
             />
+
+            <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+              <span className="mr-auto text-sm text-muted-foreground">
+                {aprovadas} aprovada{aprovadas === 1 ? "" : "s"} · {puladas} pulada
+                {puladas === 1 ? "" : "s"} · {semDecisao} sem decisão
+              </span>
+              <Button type="button" size="sm" onClick={() => setEtapa(3)}>
+                Revisar e gravar
+              </Button>
+            </div>
           </div>
         ) : null}
 
@@ -256,6 +287,50 @@ export function ImportarPdfFluxo({
           <p className="text-sm text-muted-foreground">
             Este PDF não trouxe nenhuma turma de horário — só páginas de capa.
           </p>
+        ) : null}
+
+        {etapa === 3 ? (
+          <div className="grid gap-3">
+            {versaoRegistrada !== null ? (
+              <>
+                <Notice tom="ok" titulo={`Versão ${versaoRegistrada} registrada.`}>
+                  {`${aulasAprovadas.length} ${aulasAprovadas.length === 1 ? "aula" : "aulas"} de ${turmasAprovadas.length} ${turmasAprovadas.length === 1 ? "turma" : "turmas"} entraram na grade.`}
+                </Notice>
+                <div>
+                  <Button type="button" size="sm" onClick={onDescartar}>
+                    Concluir
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="text-sm">
+                  {`${turmasAprovadas.length} ${turmasAprovadas.length === 1 ? "turma aprovada" : "turmas aprovadas"} · ${aulasAprovadas.length} ${aulasAprovadas.length === 1 ? "aula" : "aulas"}`}
+                </p>
+                <ul className="grid gap-1 text-[13px] text-muted-foreground">
+                  {puladas ? (
+                    <li>{`${puladas} ${puladas === 1 ? "turma pulada" : "turmas puladas"} — nada delas é gravado.`}</li>
+                  ) : null}
+                  {semDecisao ? (
+                    <li>{`${semDecisao} ${semDecisao === 1 ? "turma fica" : "turmas ficam"} de fora por falta de decisão.`}</li>
+                  ) : null}
+                </ul>
+                {aulasAprovadas.length === 0 ? (
+                  <p className="text-sm text-warning-foreground">
+                    Nada aprovado — nada é gravado. Volte e aprove ao menos uma turma.
+                  </p>
+                ) : null}
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" disabled={!aulasAprovadas.length} onClick={gravar}>
+                    {`Gravar ${aulasAprovadas.length} ${aulasAprovadas.length === 1 ? "aula" : "aulas"}`}
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setEtapa(2)}>
+                    Voltar à conferência
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
         ) : null}
       </div>
     </SectionCard>

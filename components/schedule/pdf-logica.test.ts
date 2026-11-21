@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { AulaConvertida, ResultadoConversao, TurmaConvertida } from "@/lib/horario-oficial/conversor"
-import { gruposDaConferencia, resumoConferencia } from "./pdf-logica"
+import { resumoConferencia } from "./pdf-logica"
 
 function aula(
   curso: string,
@@ -38,39 +38,6 @@ function turma(codigo: string, turno: TurmaConvertida["turno"], aulas: AulaConve
     motivo: aulas.length ? null : "Grade vazia.",
   }
 }
-
-describe("gruposDaConferencia", () => {
-  it("agrupa por turma e ordena por curso, dia e faixa", () => {
-    const grupos = gruposDaConferencia([
-      aula("Química", "211C", "Manhã", "Terça", 2),
-      aula("Química", "211C", "Manhã", "Segunda", 1),
-      aula("Edificações", "914C", "Tarde", "Sexta", 6),
-    ])
-    expect(grupos.map((g) => g.codigo)).toEqual(["914C", "211C"])
-    expect(grupos[1].aulas.map((a) => `${a.aula.dia} ${a.aula.faixa}`)).toEqual(["Segunda 1", "Terça 2"])
-  })
-
-  it("separa a mesma turma em turnos diferentes", () => {
-    const grupos = gruposDaConferencia([
-      aula("Química", "211C", "Manhã", "Segunda", 1),
-      aula("Química", "211C", "Noite", "Segunda", 1),
-    ])
-    expect(grupos).toHaveLength(2)
-    expect(grupos.map((g) => g.turno)).toEqual(["Manhã", "Noite"])
-  })
-
-  it("conta quantas aulas do grupo precisam de revisao", () => {
-    const grupos = gruposDaConferencia([
-      aula("Química", "211C", "Manhã", "Segunda", 1),
-      aula("Química", "211C", "Manhã", "Segunda", 2, "revisar"),
-    ])
-    expect(grupos[0].revisar).toBe(1)
-  })
-
-  it("lista vazia nao explode", () => {
-    expect(gruposDaConferencia([])).toEqual([])
-  })
-})
 
 describe("resumoConferencia", () => {
   it("conta turmas, aulas, revisoes, problemas, ignoradas e turmas sem aula", () => {

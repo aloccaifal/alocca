@@ -1,15 +1,4 @@
-import type { Turno } from "@/components/classes/classes-data"
-import { dias } from "@/components/classes/detail-data"
-import type { AulaConvertida, ResultadoConversao, TurmaConvertida } from "@/lib/horario-oficial/conversor"
-
-export type GrupoConferencia = {
-  chave: string
-  codigo: string
-  curso: string
-  turno: Turno
-  aulas: AulaConvertida[]
-  revisar: number
-}
+import type { ResultadoConversao, TurmaConvertida } from "@/lib/horario-oficial/conversor"
 
 export type ResumoConferencia = {
   turmas: number
@@ -19,43 +8,6 @@ export type ResumoConferencia = {
   problemas: number
   ignoradas: number
   semAula: number
-}
-
-const ORDEM_DIA = new Map<string, number>(dias.map((d, i) => [d, i]))
-
-export function gruposDaConferencia(aulas: AulaConvertida[]): GrupoConferencia[] {
-  const grupos = new Map<string, GrupoConferencia>()
-  for (const convertida of aulas) {
-    const { codigo, turno } = convertida.aula
-    const chave = `${codigo.toLowerCase()}|${turno}`
-    let grupo = grupos.get(chave)
-    if (!grupo) {
-      grupo = {
-        chave,
-        codigo,
-        curso: convertida.aula.curso,
-        turno,
-        aulas: [],
-        revisar: 0,
-      }
-      grupos.set(chave, grupo)
-    }
-    grupo.aulas.push(convertida)
-    if (convertida.estado === "revisar") grupo.revisar += 1
-  }
-  const lista = [...grupos.values()]
-  for (const grupo of lista)
-    grupo.aulas.sort(
-      (a, b) =>
-        (ORDEM_DIA.get(a.aula.dia) ?? 0) - (ORDEM_DIA.get(b.aula.dia) ?? 0) ||
-        a.aula.faixa - b.aula.faixa,
-    )
-  return lista.sort(
-    (a, b) =>
-      a.curso.localeCompare(b.curso, "pt-BR") ||
-      a.codigo.localeCompare(b.codigo, "pt-BR") ||
-      a.turno.localeCompare(b.turno, "pt-BR"),
-  )
 }
 
 /**
