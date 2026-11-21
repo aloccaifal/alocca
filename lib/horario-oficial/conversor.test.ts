@@ -429,6 +429,26 @@ describe("turmas que o conversor devolve", () => {
     })
   })
 
+  it("página repetida marca todos os grupos da turma, não só o primeiro criado", () => {
+    // A página 1 define Manhã e Tarde; a página 2 repete o código. O aviso tem de chegar aos dois.
+    const r = converterPaginas(
+      [
+        pagina({
+          pagina: 1,
+          titulo: "QUÍMICA-211C",
+          blocos: [
+            aula({ dia: "Segunda" }),
+            aula({ dia: "Terça", faixas: [{ ordem: 1, turno: "Tarde", inicio: "13:30", fim: "14:20" }] }),
+          ],
+        }),
+        pagina({ pagina: 2, titulo: "QUÍMICA-211C", blocos: [aula({ dia: "Quarta" })] }),
+      ],
+      contexto,
+    )
+    expect(r.turmas.map((t) => t.turno).sort()).toEqual(["Manhã", "Tarde"])
+    for (const t of r.turmas) expect(t.motivo).toMatch(/página repetida/i)
+  })
+
   it("nivel do titulo chega na turma para pre-selecionar o cadastro", () => {
     const r = converterPaginas(
       [pagina({ pagina: 3, titulo: "LICENCIATURA EM QUÍMICA-211C", blocos: [] })],

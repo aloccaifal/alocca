@@ -193,9 +193,11 @@ export function converterPaginas(
     if (origem !== undefined) {
       const motivo = `Página repetida para esta turma: a página ${origem} já a definiu.`
       problemas.push({ pagina: pagina.pagina, turma: codigo, motivo })
-      // Marca os grupos já criados desta turma em vez de abrir um duplicado sem turno.
+      // Marca todos os grupos desta turma: a página repetida derruba o conteúdo dela, e quem
+      // estiver olhando qualquer turno precisa ver que ali falta informação — não só o primeiro.
       const existentes = [...grupos.values()].filter((g) => g.codigo.toLowerCase() === codigo.toLowerCase())
-      marcarProblema(existentes[0] ?? grupoDe(codigo, null, pagina, titulo, curso), motivo)
+      const alvos = existentes.length ? existentes : [grupoDe(codigo, null, pagina, titulo, curso)]
+      for (const grupoTurma of alvos) marcarProblema(grupoTurma, motivo)
       continue
     }
     vistas.set(codigo.toLowerCase(), pagina.pagina)

@@ -1,6 +1,6 @@
 import type { Turno } from "@/components/classes/classes-data"
 import { dias } from "@/components/classes/detail-data"
-import type { AulaConvertida, ResultadoConversao } from "@/lib/horario-oficial/conversor"
+import type { AulaConvertida, ResultadoConversao, TurmaConvertida } from "@/lib/horario-oficial/conversor"
 
 export type GrupoConferencia = {
   chave: string
@@ -58,6 +58,16 @@ export function gruposDaConferencia(aulas: AulaConvertida[]): GrupoConferencia[]
   )
 }
 
+/**
+ * Códigos de turma sem nenhuma aula em nenhum turno. Um grupo sem aula pode ser só o registro
+ * de um problema (curso não cadastrado) enquanto o mesmo código tem aulas no outro turno —
+ * chamar isso de "grade vazia" seria mentira.
+ */
+export function codigosSemNenhumaAula(turmas: TurmaConvertida[]): string[] {
+  const comAula = new Set(turmas.filter((t) => t.aulas.length).map((t) => t.codigo.toLowerCase()))
+  return [...new Set(turmas.filter((t) => !comAula.has(t.codigo.toLowerCase())).map((t) => t.codigo))]
+}
+
 export function resumoConferencia(resultado: ResultadoConversao): ResumoConferencia {
   return {
     // Uma turma pode aparecer em dois turnos; o resumo conta turmas, não grupos.
@@ -67,6 +77,6 @@ export function resumoConferencia(resultado: ResultadoConversao): ResumoConferen
     descompassos: resultado.aulas.filter((a) => a.descompasso).length,
     problemas: resultado.problemas.length,
     ignoradas: resultado.ignoradas.length,
-    semAula: resultado.turmas.filter((t) => t.aulas.length === 0).length,
+    semAula: codigosSemNenhumaAula(resultado.turmas).length,
   }
 }

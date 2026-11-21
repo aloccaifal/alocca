@@ -30,7 +30,7 @@ import { usuario } from "@/components/layout/header-data";
 import { converterPaginas } from "@/lib/horario-oficial/conversor";
 
 import { registrarImportacaoHorario } from "./schedule-store";
-import { gruposDaConferencia, resumoConferencia } from "./pdf-logica";
+import { codigosSemNenhumaAula, gruposDaConferencia, resumoConferencia } from "./pdf-logica";
 import { lerPdfLocal, type ResultadoLeitura } from "@/lib/horario-oficial/leitura";
 
 const ETAPAS = ["Selecionar PDF", "Conferir antes de gravar"];
@@ -60,8 +60,8 @@ export function ImportarPdfDialog({
   );
   const resumo = resultado ? resumoConferencia(resultado) : null;
   const grupos = resultado ? gruposDaConferencia(resultado.aulas) : [];
-  // Turmas sem nenhuma aula lida: aparecem no PDF, mas não viraram grade.
-  const semAula = resultado ? resultado.turmas.filter((t) => t.aulas.length === 0).map((t) => t.codigo) : [];
+  // Turmas sem nenhuma aula lida em nenhum turno: aparecem no PDF, mas não viraram grade.
+  const semAula = resultado ? codigosSemNenhumaAula(resultado.turmas) : [];
 
   // O arquivo chega de quem abriu o diálogo — a tela não pergunta de novo "cadê o PDF".
   useEffect(() => {

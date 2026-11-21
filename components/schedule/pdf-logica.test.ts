@@ -106,6 +106,15 @@ describe("resumoConferencia", () => {
     expect(resumoConferencia(r).turmas).toBe(1)
   })
 
+  it("turma com aula em um turno e grupo sem aula em outro não conta como grade vazia", () => {
+    // O curso não cadastrado cria um grupo sem turno; a turma tem aulas no outro grupo.
+    const r: ResultadoConversao = {
+      ...nada,
+      turmas: [turma("211C", "Manhã", [aula("Química", "211C", "Manhã", "Segunda", 1)]), turma("211C", null)],
+    }
+    expect(resumoConferencia(r).semAula).toBe(0)
+  })
+
   it("conta descompassos de relogio separado de celula ambigua", () => {
     const comDescompasso: AulaConvertida = {
       ...aula("Química", "211C", "Tarde", "Segunda", 1),
