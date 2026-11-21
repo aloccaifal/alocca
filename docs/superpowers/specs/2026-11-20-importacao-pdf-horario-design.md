@@ -132,6 +132,19 @@ o PDF real (é o que a POC já é); portar `grade.mjs` é tradução, não redes
 já está no servidor no momento em que a versão é registrada, então o arquivamento da
 próxima entrega é acrescentar uma escrita, não redesenhar transporte.
 
+> **Revisada na implementação — a escolha é C, e A foi o erro.** Medido no documento real de
+> 185 páginas: a rota congelava o event loop do Node por ~4,3 s (`GET /login` levou 4271 ms
+> durante um upload), porque o Node 24 não expõe `Worker` global e o pdfjs caía no fake worker.
+> No navegador, o mesmo documento leva **2,4 s** num Web Worker de verdade e nada fora da própria
+> aba é afetado. A premissa que ruiu é a terceira: o arquivo **não** precisa estar no servidor
+> para a entrega de arquivamento — o que ele precisa é de uma fila, e fila é trabalho assíncrono,
+> não request síncrono. O que se apaga com a rota: limite de corpo, timeout de leitura, semáforo,
+> checagem de sessão de extração e o hack de `workerSrc`. O custo real é ~784 KB de `pdfjs`
+> carregados quando o diálogo abre, e o ganho que não estava no cálculo: o PDF com nomes de
+> professores nunca sai da máquina. Ver `plans/2026-11-20-importacao-pdf-horario.md`, seção
+> "Reversão de arquitetura", para as medições, incluindo uma correção que foi escrita com base
+> em atribuição errada e revertida porque re-medi zero de efeito.
+
 ## Arquitetura
 
 ```
