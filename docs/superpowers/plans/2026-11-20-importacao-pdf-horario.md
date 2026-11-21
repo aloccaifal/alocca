@@ -669,3 +669,49 @@ não toca).
 **Deixei ligado de propósito** (a pessoa decide): `aloca-banco` na 5433, dev server na 3199,
 conta `verificacao.importacao` com senha `Verifica!2026-import`. Para desfazer o último:
 `docker exec aloca-banco psql -U aloca -d aloca -c 'delete from usuario where login=$$verificacao.importacao$$'`.
+
+## Rodada 4 — revisão de concorrência e da tela, com medição
+
+Veredito do revisor: **CHANGES_REQUESTED**. Confirmei cada achado antes de agir; um deles estava
+errado, e digo qual.
+
+**Corrigido e provado na rota viva:**
+
+| Achado | Prova antes | Prova depois |
+|---|---|---|
+| Rota sem autenticação | `POST` sem cookie → **HTTP 200, 675 KB** do horário de toda a instituição | `POST` sem cookie → **HTTP 401**; com sessão → 200, 185 páginas |
+| `loading task` vazado | `await leitura.promise` fora do `try` → `destroy()` nunca rodava quando o PDF não abre | abertura dentro do `try`; `destroy()` em todo caminho de saída |
+| Corpo lido sem prazo | `leitor.read()` esperava para sempre (slowloris) | prazo de 30s; corpo `cancel()` acima de 8 MB |
+| Extrações sem limite | nenhuma | semáforo (2 vagas, fila 3) com 429 antes de a pessoa enviar 8 MB |
+| Conferência sem página nem local | colunas: `Dia Faixa Disciplina Docente Situação` | `Pg Dia Faixa Disciplina Docente Local Situação` + título verbatim do PDF no cabeçalho do grupo |
+
+**Onde o revisor errou:** chamou de crítico "917 aulas com slot duvidoso só mostram contagem
+agregada". Não é verdade — o relógio por linha **já estava na tela**, dentro da nota de cada
+linha ("o PDF marca 13:00 e o semestre tem 13:30 na 1ª aula da Tarde"). 10 ocorrências na captura
+que eu tinha feito da conferência. O que faltava era página e local, não relógio.
+
+**A medição que mudou o diagnóstico.** Disparei um upload de 185 páginas e, durante ele, medi uma
+página banal do próprio app:
+
+```
+upload: HTTP 200 em 4.664509s
+t+300ms  GET /login  HTTP 200    200ms
+t+600ms  GET /login  HTTP 200   4271ms   <- o app inteiro parado
+t+900ms  GET /login  HTTP 200     89ms
+```
+
+O Node 24 não expõe `Worker` global, então o pdfjs cai no *fake worker*: o parse roda na thread
+que atende a requisição e **congela o event loop por ~4,3s**. Consequência medida: seis uploads
+concorrentes devolveram 200, 200, 200, 200, 200, 200 — **nenhum 429**, com tempos 4.8s, 9.3s,
+13.5s, 17.7s, 22.0s, 26.3s. O semáforo existe, está compartilhado (probe: uma instância do
+módulo, seis checagens), mas nunca vê concorrência, porque não há concorrência para ver: a requisição
+seguinte só começa quando a anterior devolve a thread. Ele continua valendo por duas razões —
+recusa antes de a pessoa enviar 8 MB, e passa a segurar de verdade quando a extração sair da
+thread principal.
+
+**Fica em aberto, e é a única coisa grande que falta:** tirar o parse da thread principal
+(`worker_threads` rodando o extrator, com bytes transferidos e resultado por mensagem). É entrega
+própria porque o empacotamento é a parte arriscada — o mesmo tipo de problema que o `workerSrc`
+já deu: o arquivo do worker precisa existir em disco no runtime, e em build do Next isso não é
+óbvio. Até lá, o custo real é conhecido: **~4s de app parado por importação de 185 páginas**, um
+gesto que a equipe faz uma vez por semestre.
