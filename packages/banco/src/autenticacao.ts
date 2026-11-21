@@ -72,6 +72,15 @@ export function criarAutenticacao(db: Executor, opcoes: OpcoesDaAutenticacao) {
       // test/autenticacao/entrada.test.ts garante os fluxos que usamos.
       database: { generateId: "serial", validateSchema: false },
     },
+    // Em desenvolvimento, a porta do `next dev` muda (3000 ocupado, verificação em outra porta)
+    // e o Better Auth compara a origem da requisição com `BETTER_AUTH_URL` assim que a requisição
+    // traz cookie — sem cookie, ele nem olha. O sintoma é `INVALID_ORIGIN` no login, para quem já
+    // tentou entrar antes, sem relação nenhuma com a senha. Confiar em localhost de qualquer porta
+    // resolve isso localmente e não se aplica à produção. É opção de topo: dentro de `advanced`
+    // ela é ignorada sem aviso.
+    ...(process.env.NODE_ENV === "production"
+      ? {}
+      : { trustedOrigins: ["http://localhost:*", "http://127.0.0.1:*"] }),
     user: {
       modelName: "usuario",
       fields: { name: "nome", emailVerified: "emailVerificado", ...datas },
