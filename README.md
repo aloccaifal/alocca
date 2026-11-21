@@ -157,10 +157,11 @@ pnpm db:migrar
 
 | Comando | O que roda |
 |---|---|
-| `pnpm test` | Vitest em modo de observação: telas (jsdom) e banco (Node) |
+| `pnpm test` | Vitest em modo de observação: telas (jsdom), banco, serviços e contratos (Node) |
 | `pnpm exec vitest run` | Os mesmos testes, uma vez |
 | `pnpm test:banco` | Só os testes do banco, inclusive a paridade com o modelo |
 | `pnpm test:banco:postgres` | Testes no PostgreSQL do Docker, como a disputa entre duas gravações na mesma sala. Precisa do `pnpm db:subir`; sem ele, os testes são pulados |
+| `pnpm test:servicos` | Testes dos contratos e dos serviços, no PGlite com a semente de demonstração |
 | `pnpm db:conferir` | Coerência das migrações (`drizzle-kit check`) |
 | `pnpm exec playwright test` | Playwright. Por enquanto, a pasta `tests/` tem só o exemplo que vem com ele |
 
@@ -173,7 +174,8 @@ Como usar o banco no código (ler, gravar com autor, validar e traduzir as recus
 - os testes do banco (`.github/workflows/banco.yml`):
   - `pnpm db:conferir`;
   - a conferência de que o schema não tem migração pendente;
-  - `pnpm test:banco`.
+  - `pnpm test:banco`;
+  - `pnpm test:servicos`.
 
 ## Onde está cada coisa
 
@@ -185,6 +187,8 @@ Como usar o banco no código (ler, gravar com autor, validar e traduzir as recus
 | `components/layout/` | Casca do app: sidebar, cabeçalho, modelo de navegação, marca |
 | `components/ui/` | Primitivas do shadcn, geradas por `npx shadcn add` |
 | `packages/banco/` | Schema, migrações, relações e testes do banco. Detalhes em [`packages/banco/LEIA-ME.md`](packages/banco/LEIA-ME.md) |
+| `packages/servicos/` | Camada de serviços: regras de negócio por área, permissões e gravações com autor. As páginas e as ações de servidor chamam estas funções; as telas não importam o banco (a regra de lint recusa) |
+| `packages/contratos/` | Esquemas Zod de entrada e saída de cada serviço, usados também pelos formulários |
 | `tests/` | Testes do Playwright |
 | `docker-compose.yml` | Banco de desenvolvimento |
 | `.env.example` | Variáveis de ambiente, com explicação |

@@ -10,6 +10,7 @@
     "test": "vitest",
     "test:banco": "pnpm --filter @aloca/banco test",
     "test:banco:postgres": "pnpm --filter @aloca/banco test:postgres",
+    "test:servicos": "pnpm --filter @aloca/servicos --filter @aloca/contratos test",
     "db:subir": "docker compose up -d banco",
     "db:descer": "docker compose down",
     "db:gerar": "pnpm --filter @aloca/banco gerar",
@@ -23,6 +24,8 @@
   },
   "dependencies": {
     "@aloca/banco": "workspace:*",
+    "@aloca/contratos": "workspace:*",
+    "@aloca/servicos": "workspace:*",
     "@date-fns/tz": "^1.5.0",
     "@phosphor-icons/react": "^2.1.10",
     "better-auth": "^1.7.19",
