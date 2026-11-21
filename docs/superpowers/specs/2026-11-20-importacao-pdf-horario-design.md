@@ -175,6 +175,15 @@ Mantém-se da POC: `revisar` quando a célula tem número de linhas ≠ 2 (corte
 vertical), `linhas_originais` sempre preservado, `bbox` de cada bloco, `pendencias` por
 página, `texto_original` quando o cabeçalho não é reconhecido.
 
+**Acrescentado depois de medir — laboratório (era não-meta).** O design dizia que o extrator não
+distinguiria célula de laboratório "até medir no documento real". Medido: **273 dos 1.918
+blocos (14%) terminam com uma linha de laboratório** — `INFORMÁTICA BÁSICA E APLICADA /
+WALDINIS / LAB. CAD 2`, `DESENHO ARQUITETÔNICO I / MARIA REGINA GONÇALVES / LAB. DESENHO 2`.
+Deixar isso de fora não era ficar incompleto: com vãos iguais entre linhas, o corte pelo maior
+vão **enterrava o laboratório dentro do docente**. A última linha, quando casa com
+`LAB`/`LABORATÓRIO`/`SALA`, sai da célula como `laboratorio` e o corte acontece no que sobra.
+O campo já existe no banco (`aula.laboratorioNoHorario`).
+
 ### O conversor — PDF → modelo da aplicação
 
 | O que o PDF dá | Vira | Como |
@@ -190,6 +199,7 @@ página, `texto_original` quando o cabeçalho não é reconhecido.
 | `Nª aula` + separadores de turno | `turno` e `faixa_horario.ordem` | Ordem lida do documento; o horário confere contra `faixa_horario.inicio` do semestre. |
 | Faixa sem correspondência no semestre configurado | pendência | Não se cria faixa em silêncio. |
 | Duas linhas da célula | disciplina, docente | Como na POC. |
+| Última linha `LAB`/`LABORATÓRIO`/`SALA` | `aula.laboratorioNoHorario` | Sai da célula antes do corte; 273 blocos no documento real. |
 | ` / ` em docente | vários docentes | — |
 | Célula com 1 linha | disciplina só | `revisar`. |
 | Célula com 3+ linhas | corte pelo maior vão | `revisar`. |
@@ -211,8 +221,8 @@ etapas como casca):
   páginas ignoradas com motivo, turmas novas vs. reaproveitadas.
 - **Tabela de aulas** com Turma · Dia e aula · Disciplina · Docente, mais o estado: ok /
   revisar / problema. Filtro por estado e busca por texto, como `mudancasFiltradas` faz hoje.
-  **Sem coluna Local**: o extrator não distingue célula de laboratório nesta entrega, e uma
-  coluna sempre vazia seria propaganda do que não foi feito.
+  **Sem coluna Local**: a conferência mostra a sala de referência; o laboratório vem como texto
+  na própria aula, não como sala cadastrada.
 - **Pendências por página**, em lista separada, com o texto original preservado.
 - **Sobreposição no PDF** (etapa opcional, desligável): renderizar a página em canvas a
   partir do `File` que está no navegador e desenhar os `bbox` por cima — verde para bloco

@@ -113,3 +113,43 @@ describe.skipIf(!tem)("extrator: estrutura da grade", () => {
     expect(resultado[3].pagina).toBe(3)
   })
 })
+
+describe.skipIf(!tem)("extrator: texto da célula", () => {
+  it("duas linhas viram disciplina e docente", () => {
+    const bloco = resultado[1].blocos.find(
+      (b) => b.dia === "Segunda" && b.faixas[0].inicio === "07:50",
+    )
+    expect(bloco?.disciplina).toBe("ARTESANATO E DESIGN")
+    expect(bloco?.docentes).toEqual(["DENISE LAGES"])
+    expect(bloco?.laboratorio).toBeNull()
+    expect(bloco?.revisar).toBe(false)
+    expect(bloco?.linhasOriginais).toEqual(["ARTESANATO E DESIGN", "DENISE LAGES"])
+  })
+
+  it("disciplina quebrada em tres linhas fica marcada para revisao", () => {
+    const bloco = resultado[1].blocos.find(
+      (b) => b.dia === "Terça" && b.faixas[0].inicio === "07:50",
+    )
+    expect(bloco?.disciplina).toBe("COMPOSIÇÃO PLÁSTICA E PRÁTICA ARTESANAL")
+    expect(bloco?.docentes).toEqual(["JULIANA AGUIAR"])
+    expect(bloco?.revisar).toBe(true)
+  })
+
+  it("linha final de laboratorio nao entra no docente", () => {
+    const bloco = resultado[5].blocos.find(
+      (b) => b.dia === "Segunda" && b.faixas[0].inicio === "20:40",
+    )
+    expect(bloco?.disciplina).toBe("INFORMÁTICA BÁSICA E APLICADA")
+    expect(bloco?.docentes).toEqual(["WALDINIS"])
+    expect(bloco?.laboratorio).toBe("LAB. CAD 2")
+  })
+
+  it("nenhum docente sai com barra e nenhuma disciplina e coisa de coordenação", () => {
+    for (const pagina of [1, 2, 3, 4, 5]) {
+      for (const b of resultado[pagina].blocos) {
+        for (const d of b.docentes) expect(d).not.toContain("/")
+        expect(b.disciplina ?? "").not.toMatch(/REUNI[ÃA]O PEDAG|COORDENAD|COORDENA[ÇC][ÃA]O/i)
+      }
+    }
+  })
+})

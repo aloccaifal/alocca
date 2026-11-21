@@ -12,6 +12,7 @@ export type BlocoLido = {
   faixas: FaixaLida[]
   disciplina: string | null
   docentes: string[]
+  laboratorio: string | null
   linhasOriginais: string[]
   revisar: boolean
   bbox: [number, number, number, number]

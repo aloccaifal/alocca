@@ -246,42 +246,52 @@ git commit -m "feat(horario): read aSc grid cells, day columns and numbered time
 
 ---
 
-### Task 3: Extrator — disciplina, docentes, revisão e o que não é aula
+### Task 3: Extrator — disciplina, docentes, laboratório, revisão e o que não é aula
 
 **Files:**
+- Create: `lib/horario-oficial/celula.ts`
+- Create: `lib/horario-oficial/celula.test.ts`
 - Modify: `lib/horario-oficial/extrator.ts`
+- Modify: `lib/horario-oficial/modelo.ts` (`BlocoLido` ganha `laboratorio: string | null`)
 - Modify: `lib/horario-oficial/extrator.test.ts`
 
 **Interfaces:**
-- Consumes: `BlocoLido` de `./modelo`.
-- Produces: `analisarPagina` completa, preenchendo `disciplina`, `docentes`, `linhasOriginais`, `revisar`.
+- Consumes/produz:
+  ```ts
+  export type CelulaInterpretada = {
+    disciplina: string | null
+    docentes: string[]
+    laboratorio: string | null
+    revisar: boolean
+  }
+  export function interpretarCelula(linhas: string[], ys?: number[]): CelulaInterpretada
+  ```
 
-- [ ] **Step 1: Escrever os testes que falham**, acrescentando a `extrator.test.ts`:
-- `pagina(1)`: o bloco `Segunda`/`07:50` tem `disciplina === "ARTESANATO E DESIGN"`, `docentes === ["DENISE LAGES"]`, `revisar === false`, `linhasOriginais === ["ARTESANATO E DESIGN","DENISE LAGES"]`.
-- `pagina(1)`: o bloco `Terça` com disciplina quebrada em 3 linhas tem `disciplina === "COMPOSIÇÃO PLÁSTICA E PRÁTICA ARTESANAL"`, `docentes === ["JULIANA AGUIAR"]`, `revisar === true`.
-- `pagina(3)`: existe bloco com `docentes.length > 1` e nenhum `docente` contém `" / "` — `PAULO DOS SANTOS / HÉLIO CARDOSO` sai como dois docentes.
-- `pagina(3)`: nenhum bloco tem `disciplina` contendo `REUNIÃO PEDAGÓG` e nenhum `docente` igual a texto de `Professor Coordenador`. *(Review Focus 5.)*
-- `pagina(2)`: `blocos.length === 0` continua verdadeiro.
+- [ ] **Step 1: Testar `interpretarCelula` com texto real medido no documento** — duas linhas;
+nome de disciplina quebrado em três com vãos 8/12; célula terminando em `LAB. CAD 2` com vãos
+iguais; `LABORATÓRIO DE ELETRICIDADE`; `PAULO DOS SANTOS / HÉLIO CARDOSO`; uma linha só;
+cinco linhas com professor quebrado; só laboratório; `REUNIÃO PEDAGÓGIA - RP` e
+`Professor Coordenador: : …/COORD`; célula vazia.
 
-- [ ] **Step 2: Rodar e ver falhar** — `pnpm vitest run lib/horario-oficial/extrator`. Esperado: falhas nos blocos que ainda têm `disciplina: null`.
+- [ ] **Step 2: Rodar e ver falhar** — `pnpm vitest run lib/horario-oficial/celula`.
 
-- [ ] **Step 3: Preencher o texto da célula** em `analisarPagina`:
-- Ordenar os `items` dentro do rect por `y`, depois `x` → `linhasOriginais` (textos).
-- Agrupar em linhas visuais por proximidade de `y` (tolerância 1pt, como o `linhas()` do `extrair_horarios.py`), ordenando cada linha por `x`.
-- Descartar linhas que são texto administrativo: `^Professor Coordenador`, `REUNIÃO PEDAGÓG`, `COORDENAÇÃO`, `^NDE\b`, `CHEFIA` — elas não viram bloco. *(Review Focus 5.)*
-- 1 linha → `disciplina = linha`, `docentes = []`, `revisar = true`.
-- 2 linhas → `disciplina = linhas[0]`, `docentes = dividir(docentes da linha 1)`, `revisar = false`.
-- 3+ linhas → cortar pelo maior vão vertical entre linhas consecutivas; `disciplina` = juntar as de cima; `docentes` = juntar as de baixo; `revisar = true`.
-- `dividir(texto)` = `texto.split("/").map(t => t.trim()).filter(Boolean)`.
-- Bloco sem linha restante depois do descarte → não entra em `blocos`.
+- [ ] **Step 3: Implementar `interpretarCelula`** — descartar célula com texto administrativo
+(`REUNIÃO PEDAG`, `PROFESSOR COORDENAD`, `COORDENAÇÃO`, `^NDE`, `CHEFIA` → tudo nulo); arrancar a
+última linha quando casa com `LAB`/`LABORATÓRIO`/`SALA` (só se sobrar ao menos uma linha);
+corte pelo maior vão entre `ys` consecutivos, **usando `ys.slice(0, corpo.length)`** — o
+laboratório sai do fim, as alturas que ficam são as da cabeça; `revisar = linhas_originais ≠ 2`;
+docentes divididos por `/`.
 
-- [ ] **Step 4: Rodar e ver passar** — `pnpm vitest run lib/horario-oficial/extrator`. Esperado: todos passam, incluindo os da Task 2.
+- [ ] **Step 4: Ligar no extrator** — chamar `interpretarCelula(textos, ys)` por célula; célula
+sem `disciplina` não entra em `blocos` (mas sai das sobras). Acrescentar asserções de
+extremo-a-extremo no fixture: disciplina/docente de `ARTESANATO E DESIGN`, revisão no bloco de
+três linhas, `laboratorio === "LAB. CAD 2"` sem barra em nenhum docente de nenhuma página.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 5: Rodar tudo e commitar** — `pnpm vitest run lib/horario-oficial`, `pnpm tsc --noEmit`.
 
 ```bash
-git add lib/horario-oficial/extrator.ts lib/horario-oficial/extrator.test.ts
-git commit -m "feat(horario): split disciplina, teachers and flag cells needing review"
+git add lib/horario-oficial && git add -f docs/superpowers
+git commit -m "feat(horario): split disciplina, teachers and lab out of each grid cell"
 ```
 
 ---
@@ -529,6 +539,6 @@ Opcional por design — é a única tarefa que pode ser cortada sem deixar a tel
 ## Fora deste plano
 
 - Escrita em `@aloca/banco` (`versao_horario`, `aula`, `aula_faixa`) e arquivamento dos bytes do PDF.
-- Laboratório indicado no horário (`aula.laboratorioNoHorario`) — o extrator não distingue célula de laboratório; precisa de medição no documento real antes de ser prometido.
-- Sábado, OCR, e ajuste manual de bloco em pendência dentro da própria tela.
+- Sábado, OCR, e ajuste manual de bloco em pendência dentro da própria tela (a correção é na
+tela da turma, que já tem editor de aula).
 </content>

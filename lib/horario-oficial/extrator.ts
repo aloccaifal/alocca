@@ -1,6 +1,7 @@
 import { OPS, Util, getDocument, type PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs"
 import type { TextItem } from "pdfjs-dist/types/src/display/api.js"
 import type { ExtracaoDocumento, FaixaLida, PaginaLida, TurnoNome } from "./modelo"
+import { interpretarCelula } from "./celula"
 
 type Rect = [number, number, number, number]
 type Item = { texto: string; x: number; y: number; altura: number }
@@ -133,13 +134,19 @@ export async function analisarPagina(page: PDFPageProxy): Promise<PaginaLida> {
       .sort((a, b) => a.y - b.y || a.x - b.x)
     if (dia < 0 || !slots.length || !celula.length) continue
     celula.forEach((p) => usadas.add(p))
+    const interpretada = interpretarCelula(
+      celula.map((p) => p.texto),
+      celula.map((p) => p.y),
+    )
+    if (!interpretada.disciplina) continue // reunião pedagógica, coordenação: não é aula
     base.blocos.push({
       dia: DIA_CURTO[dia],
       faixas: slots.map(({ ordem, turno, inicio, fim }) => ({ ordem, turno, inicio, fim })),
-      disciplina: null,
-      docentes: [],
-      linhasOriginais: [],
-      revisar: false,
+      disciplina: interpretada.disciplina,
+      docentes: interpretada.docentes,
+      laboratorio: interpretada.laboratorio,
+      linhasOriginais: celula.map((p) => p.texto),
+      revisar: interpretada.revisar,
       bbox: r,
     })
   }
