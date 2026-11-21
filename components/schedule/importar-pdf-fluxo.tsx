@@ -60,7 +60,7 @@ export function ImportarPdfFluxo({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [extracao, versaoCadastro],
   );
-  const turmas = conversao?.turmas ?? [];
+  const turmas = useMemo(() => conversao?.turmas ?? [], [conversao]);
 
   // O grupo sem turno (curso não cadastrado, grade vazia) vira grupos por turno quando o curso é
   // cadastrado. Sem levar a decisão junto, a aprovação ficaria órfã e a turma voltaria pendente.
