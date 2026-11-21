@@ -21,7 +21,19 @@ export {
   type TipoDeErro,
   traduzirErro,
 } from "./erros"
-export { alteracao, consulta, daSessao, type Definicao, type Operacao } from "./operacao"
+export { alteracao, consulta, daSessao, type Definicao, exigir, type Operacao } from "./operacao"
 
 // Sessão
 export { quemEntrou } from "./sessao/quem-entrou"
+
+// Administração
+export { historico, historicoDoRegistro } from "./administracao/historico"
+export { alterarPapel, definirPermissao, excluirPapel, incluirPapel, listarPapeis } from "./administracao/papeis"
+export {
+  alterarUsuario,
+  desativarUsuario,
+  incluirUsuario,
+  listarUsuarios,
+  reativarUsuario,
+  redefinirSenha,
+} from "./administracao/usuarios"
