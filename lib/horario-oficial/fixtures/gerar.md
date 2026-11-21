@@ -1,0 +1,43 @@
+# Como gerar o fixture
+
+O extrator só é conferível contra o PDF real do horário oficial. Esse PDF tem nomes de
+pessoas, então **não entra no git** — `.gitignore` ignora `lib/horario-oficial/fixtures/*.pdf`.
+Quem for rodar os testes do extrator gera o recorte uma vez na máquina.
+
+## Recorte de 4 páginas
+
+| Página original | O que exercita |
+| --- | --- |
+| 2 | grade com 11 blocos, bloco de duas faixas, disciplina quebrada em 3 linhas |
+| 3 | **grade publicada vazia**: título, dias e faixas presentes, nada dentro |
+| 43 | 20 blocos e texto que não caiu em célula (pendência) |
+| 55 | capa de curso, sem grade |
+
+```bash
+PDF=$(ls ~/Downloads/*CURSOS*.pdf)
+mkdir -p lib/horario-oficial/fixtures
+cd /tmp && rm -rf recorte && mkdir recorte && cd recorte
+pdfseparate "$PDF" p-%d.pdf
+pdfunite p-2.pdf p-3.pdf p-43.pdf p-55.pdf \
+  ~/Documents/aloca/lib/horario-oficial/fixtures/horario-recorte.pdf
+```
+
+## Por que não Ghostscript
+
+`gs -sPageList=2,3,43,55` reescreve os content streams, e o extrator passa a achar **zero
+células** — verificado. O detector de célula lê `getOperatorList()` e depende dos caminhos
+`moveTo`/`lineTo`/`closePath` + `fill` como o relatório aSc os emite; o Ghostscript os junta e
+eles deixam de aparecer. `pdfseparate` e `pdfunite` (poppler) copiam os streams sem reescrever.
+
+## Tamanho
+
+O recorte sai com ~1,75 MB — **maior que o PDF inteiro (1,39 MB)**, porque cada página separada
+carrega as fontes compartilhadas. É também a razão de não commitar nem o recorte nem o
+documento integral.
+
+## Rodando os testes sem o fixture
+
+Os testes de `extrator` e `route` pulam com um aviso. `titulo`, `conversor`, `pdf-logica` e o
+diálogo rodam sem PDF nenhum — é onde moram as regras de mapeamento.
+
+Para apontar para outro arquivo: `HORARIO_PDF=/caminho/para/horario.pdf pnpm vitest run lib/horario-oficial`.

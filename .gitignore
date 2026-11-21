@@ -57,3 +57,6 @@ node_modules/
 
 # artefatos do workspace (uploads do pi-web)
 /.pi-web/
+
+# Fixture do extrator: PDF real com nomes de pessoas. Como gerar: lib/horario-oficial/fixtures/gerar.md
+lib/horario-oficial/fixtures/*.pdf
