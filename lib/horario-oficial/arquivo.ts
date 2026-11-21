@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto"
 
 export const LIMITE_BYTES = 8 * 1024 * 1024
+/** Quem manda cabeçalho e um byte por vez não pode ficar segurando um handler aberto. */
+export const PRAZO_LEITURA_MS = 30_000
 
 /**
  * Problema com o que a pessoa enviou, explicável a ela. Qualquer outra exceção é interna:
@@ -17,6 +19,24 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
   return createHash("sha256").update(bytes).digest("hex")
 }
 
+/**
+ * Espera `promessa` até `ms`. Sem isso, um cliente que envia o corpo devagar segura um handler
+ * do servidor pelo tempo que quiser.
+ */
+async function comPrazo<T>(promessa: Promise<T>, ms: number): Promise<T> {
+  let temporizador: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      promessa,
+      new Promise<never>((_, rejeita) => {
+        temporizador = setTimeout(() => rejeita(new ErroDeEntrada("Tempo esgotado ao receber o PDF.")), ms)
+      }),
+    ])
+  } finally {
+    clearTimeout(temporizador)
+  }
+}
+
 export async function lerCorpo(requisicao: Request): Promise<Uint8Array> {
   const stream = requisicao.body
   if (!stream) throw new ErroDeEntrada("Envie o PDF no corpo da requisição.")
@@ -24,10 +44,14 @@ export async function lerCorpo(requisicao: Request): Promise<Uint8Array> {
   const pedacos: Uint8Array[] = []
   let total = 0
   for (;;) {
-    const { done, value } = await leitor.read()
+    const { done, value } = await comPrazo(leitor.read(), PRAZO_LEITURA_MS)
     if (done) break
     total += value.byteLength
-    if (total > LIMITE_BYTES) throw new ErroDeEntrada("PDF acima de 8 MB.")
+    if (total > LIMITE_BYTES) {
+      // Interrompe o corpo em vez de só parar de ler: senão o runtime segue entregando bytes.
+      await leitor.cancel().catch(() => {})
+      throw new ErroDeEntrada("PDF acima de 8 MB.")
+    }
     pedacos.push(value)
   }
   const bytes = new Uint8Array(total)

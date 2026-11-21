@@ -211,8 +211,10 @@ export async function extrairDocumento(
   paginas?: string,
 ): Promise<ExtracaoDocumento> {
   const leitura = getDocument({ data: bytes, isEvalSupported: false })
-  const doc = await leitura.promise
   try {
+    // Abrir fica DENTRO do try: se o PDF não abre — o caminho de erro mais comum, e o único
+    // que um estranho consegue provocar — o destroy() abaixo precisa rodar de qualquer jeito.
+    const doc = await leitura.promise
     const alvos = selecionarPaginas(paginas ?? "todas", doc.numPages)
     const paginasLidas: PaginaLida[] = []
     for (const n of alvos) {

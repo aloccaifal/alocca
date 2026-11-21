@@ -1,6 +1,14 @@
 import { readFile } from "node:fs/promises"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { caminhoFixture, fixtureDisponivel } from "../../../../lib/horario-oficial/fixtures/caminho"
+
+// A rota exige sessao. Simulamos o Better Auth sem subir banco nem segredo.
+const estado = vi.hoisted(() => ({ sessao: { user: { id: 1, ativo: true } } as unknown }))
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }))
+vi.mock("@/lib/auth", () => ({
+  autenticacao: () => ({ api: { getSession: async () => estado.sessao } }),
+}))
+
 import { POST } from "./route"
 
 const tem = fixtureDisponivel()
@@ -17,6 +25,33 @@ async function enviar(bytes: Uint8Array, tipo: string, query = "") {
 }
 
 describe("POST /api/horario-oficial/extrair", () => {
+  it("recusa quem nao tem sessao, antes de ler qualquer byte", async () => {
+    estado.sessao = null
+    try {
+      const { status, corpo } = await enviar(
+        new TextEncoder().encode("%PDF-1.7") as unknown as Uint8Array,
+        "application/pdf",
+      )
+      expect(status).toBe(401)
+      expect(String(corpo.erro)).toMatch(/entre no sistema/i)
+    } finally {
+      estado.sessao = { user: { id: 1, ativo: true } }
+    }
+  })
+
+  it("recusa sessao de usuario desativado", async () => {
+    estado.sessao = { user: { id: 1, ativo: false } }
+    try {
+      const { status } = await enviar(
+        new TextEncoder().encode("%PDF-1.7") as unknown as Uint8Array,
+        "application/pdf",
+      )
+      expect(status).toBe(401)
+    } finally {
+      estado.sessao = { user: { id: 1, ativo: true } }
+    }
+  })
+
   it("recusa o que nao e application/pdf", async () => {
     const { status, corpo } = await enviar(
       new TextEncoder().encode("coluna1,coluna2") as unknown as Uint8Array,

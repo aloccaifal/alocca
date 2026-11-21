@@ -1,5 +1,12 @@
 import { readFile } from "node:fs/promises"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+
+// A rota exige sessao; simulamos o Better Auth para o teste não precisar de banco.
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }))
+vi.mock("@/lib/auth", () => ({
+  autenticacao: () => ({ api: { getSession: async () => ({ user: { id: 1, ativo: true } }) } }),
+}))
+
 import { POST } from "@/app/api/horario-oficial/extrair/route"
 import { converterPaginas } from "./conversor"
 import { caminhoFixture, fixtureDisponivel } from "./fixtures/caminho"
