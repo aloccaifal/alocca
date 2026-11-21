@@ -60,7 +60,7 @@ Cada linha acima recebe seu teste na tarefa dona do código, nos passos indicado
 | `components/schedule/importar-pdf-button.tsx` *(novo)* | Botão, no padrão de `importar-planilha-button.tsx`. |
 | `app/(private)/preparacao/horario-oficial/page.tsx` *(modificar)* | Colocar o botão do PDF ao lado do da planilha. |
 | `vitest.config.mts` *(modificar)* | Projeto de teste em Node para `lib/` e `app/`. |
-| `lib/horario-oficial/fixtures/horario-recorte.pdf` *(novo)* | 4 páginas do documento real: grade com blocos, grade vazia, página com pendência, capa. |
+| `lib/horario-oficial/fixtures/horario-recorte.pdf` *(novo, gitignored)* | 5 páginas do documento real: grade com blocos, grade vazia, página com pendência, capa, turma só noturna. |
 
 ---
 
@@ -118,10 +118,14 @@ e `route`.
 PDF=$(ls ~/Downloads/*CURSOS*.pdf)
 mkdir -p lib/horario-oficial/fixtures && cd /tmp && rm -rf recorte && mkdir recorte && cd recorte
 pdfseparate "$PDF" p-%d.pdf
-pdfunite p-2.pdf p-3.pdf p-43.pdf p-55.pdf "$OLDPWD/lib/horario-oficial/fixtures/horario-recorte.pdf"
+pdfunite p-2.pdf p-3.pdf p-43.pdf p-55.pdf p-63.pdf "$OLDPWD/lib/horario-oficial/fixtures/horario-recorte.pdf"
 ```
 
-As 4 páginas são: orig. 2 (grade com 11 blocos), orig. 3 (grade vazia), orig. 43 (20 blocos + texto fora de célula), orig. 55 (capa de curso). **Ghostscript está fora**: `gs -sPageList` reescreve os content streams e o extrator passa a achar zero células — verificado. `pdfseparate`/`pdfunite` preservam os streams.
+As 5 páginas são: orig. 2 (grade com 11 blocos), orig. 3 (grade vazia), orig. 43 (20 blocos +
+texto fora de célula), orig. 55 (capa de curso), orig. 63 (turma **só noturna**, que é o que
+prova o avanço pelos dois separadores de turno, e título com acento errado). **Ghostscript está
+fora**: `gs -sPageList` reescreve os content streams e o extrator passa a achar zero células —
+verificado. `pdfseparate`/`pdfunite` preservam os streams.
 
 - [ ] **Step 2: Ignorar o fixture e escrever `fixtures/gerar.md` + `fixtures/caminho.ts`**
 
@@ -142,7 +146,7 @@ porque cada página carrega as fontes compartilhadas. O `caminho.ts` resolve
 if (!tem) console.warn("sem fixtures/horario-recorte.pdf — veja fixtures/gerar.md")
 ```
 
-Dentro do `describe`: `getDocument({ data: new Uint8Array(await readFile(caminhoFixture())), isEvalSupported: false })` e asserir `doc.numPages === 4`.
+Dentro do `describe`: `getDocument({ data: new Uint8Array(await readFile(caminhoFixture())), isEvalSupported: false })` e asserir `doc.numPages === 5`.
 
 - [ ] **Step 4: Rodar o teste e ver falhar** — `pnpm vitest run lib/horario-oficial/fixtures.test.ts`. Com o fixture no disco, esperado: falha — o projeto `telas` roda jsdom e `pdfjs-dist/legacy` não resolve lá.
 

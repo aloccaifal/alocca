@@ -4,7 +4,7 @@ O extrator só é conferível contra o PDF real do horário oficial. Esse PDF te
 pessoas, então **não entra no git** — `.gitignore` ignora `lib/horario-oficial/fixtures/*.pdf`.
 Quem for rodar os testes do extrator gera o recorte uma vez na máquina.
 
-## Recorte de 4 páginas
+## Recorte de 5 páginas
 
 | Página original | O que exercita |
 | --- | --- |
@@ -12,13 +12,14 @@ Quem for rodar os testes do extrator gera o recorte uma vez na máquina.
 | 3 | **grade publicada vazia**: título, dias e faixas presentes, nada dentro |
 | 43 | 20 blocos e texto que não caiu em célula (pendência) |
 | 55 | capa de curso, sem grade |
+| 63 | turma **só noturna**: prova que o contador de turno passou pelos dois separadores; título com acento errado (`ELETROTÉNICA`) e prefixo `SUBSEQUENTE EM` |
 
 ```bash
 PDF=$(ls ~/Downloads/*CURSOS*.pdf)
 mkdir -p lib/horario-oficial/fixtures
 cd /tmp && rm -rf recorte && mkdir recorte && cd recorte
 pdfseparate "$PDF" p-%d.pdf
-pdfunite p-2.pdf p-3.pdf p-43.pdf p-55.pdf \
+pdfunite p-2.pdf p-3.pdf p-43.pdf p-55.pdf p-63.pdf \
   ~/Documents/aloca/lib/horario-oficial/fixtures/horario-recorte.pdf
 ```
 
@@ -31,7 +32,7 @@ eles deixam de aparecer. `pdfseparate` e `pdfunite` (poppler) copiam os streams 
 
 ## Tamanho
 
-O recorte sai com ~1,75 MB — **maior que o PDF inteiro (1,39 MB)**, porque cada página separada
+O recorte sai com ~2,2 MB — **maior que o PDF inteiro (1,39 MB)**, porque cada página separada
 carrega as fontes compartilhadas. É também a razão de não commitar nem o recorte nem o
 documento integral.
 
