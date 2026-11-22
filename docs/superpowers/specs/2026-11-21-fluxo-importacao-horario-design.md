@@ -237,3 +237,70 @@ o relatório passou a listar **12** cursos criados (antes 14) e o filtro de Elet
 - O nome do curso novo é o que o PDF escreveu, em maiúsculas (`MECÂNICA` ao lado de `Edificações`).
 - `semGrade` só esvazia a oferta quando o curso inteiro não tem aula; grupo sem aula cujo curso tem
   aulas em outro turno não aparece no relatório como ignorado.
+
+---
+
+# Adendo (2026-11-22): a importação vai para o Postgres e volta ao abrir
+
+Até aqui os stores eram memória do navegador: recarregar a página jogava fora a importação inteira.
+
+## O que o banco já tinha
+
+O schema acadêmico existia, migrado e **vazio** (`curso`, `turma`, `aula`, `aula_faixa`,
+`versao_horario`, `disciplina`, `docente` com zero linhas). Só auth gravava nele. O modelo é
+normalizado: `aula` não guarda disciplina nem docente — aponta para `disciplina_turma`, e os docentes
+vêm por `disciplina_turma_docente`; faixa entra por `aula_faixa → faixa_horario`.
+
+## Decisões que o modelo impôs
+
+- **`turma.nome` é único no semestre** (`turma_nome_no_semestre`), mas o PDF usa `211C` no Manhã e no
+  Tarde. O nome grava os dois (`"211C Manhã"`) e a leitura desfaz. Mora em `nomeDaTurma` e na função
+  que desfaz, e só ali.
+- **`semestre.codigo` é `^[0-9]{4}\.[12]$`** e só um semestre pode estar `de_trabalho` (índice único
+  parcial). O "2026.1/2026.2" da tela é o ano letivo; a importação escreve no primeiro semestre do par.
+- **Nome de curso e docente casam por `chave_texto(nome)`**, função SQL imutável. Comparar a coluna
+  normalizada com o valor bruto do PDF furava a constraint.
+- **O banco manda na numeração da versão.** A memória usa o número que o banco deu; duas contagens
+  convivendo é a tela mentindo.
+- **Histórico de importações vem do banco.** O fixture anunciava "versão 1 = horario_oficial_v2.pdf"
+  para um PDF que ninguém importou, ao lado de turmas que vieram de outro lugar.
+
+## Escrita e leitura
+
+`packages/banco/src/horario.ts`: `registrarImportacaoOficial` numa transação só, com `comAutor` (o
+gatilho de histórico precisa de `app.usuario_id`); `lerHorarioOficial` e `listarVersoesDoHorario` para
+a hidratação. Rota `POST/GET /api/horario-oficial/versao`, autenticada; o payload passa por zod antes
+de virar escrita. `HidratarHorario` no layout privado põe o que está no banco de volta nos stores.
+
+## Medido no Postgres, não assumido
+
+Importação do PDF real (185 páginas) pelo navegador, banco antes com zero linhas:
+
+```
+curso=19  turma=179  disciplina=714  docente=362  disciplina_turma=1316
+disciplina_turma_docente=1322  faixa_horario=16  aula=3177  aula_faixa=3177
+versao_horario=1  semestre=1
+```
+
+Depois de **recarregar a página**: `/alocacao/turmas` com **184 turmas** (o seed sozinho dá 21) e
+`311C · ELETRÔNICA — Aulas na semana: 29 · Origem: horário oficial`. Histórico passou a mostrar
+`real.pdf · 22/11/2026 por Verificacao Importacao · versão 1`.
+
+## Três defeitos que só apareceram contra o banco real
+
+1. `tx.execute()` do node-postgres devolve `{ rows }`, não um array.
+2. Comparar `chave_texto(nome)` com o valor bruto do PDF nunca casava e estourava a constraint de
+   disciplina e docente — duplicaria os dois.
+3. Minha validação tinha teto de 120 caracteres para disciplina (o PDF real chega a 148, porque célula
+   empilhada junta nomes) e rejeitava string vazia em `laboratorio` (45 aulas trazem `""`, 1131 trazem
+   `null`). Os tetos eram invenção minha; as colunas são `text` e a validação do projeto é "preenchido".
+
+## O que continua fora
+
+- **Total de páginas não é gravado** — não há coluna em `versao_horario`; a tela mostra "—".
+- **`aula.local` não tem onde ir** além de `laboratorio_no_horario`: "usar a sala de referência" fica
+  implícito, não gravado.
+- **Sala de referência, uso fixo, vistoria e o resto do fixture continuam só em memória.** A
+  persistência cobre o caminho do horário oficial; as outras telas ainda acordam do fixture.
+- **`mudancas` (o diff por versão) não é gravado** — a tela de "Nova versão" mostra as versões do banco
+  sem indicadores, porque o diff não foi calculado contra a versão anterior que está no banco.
