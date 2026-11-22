@@ -89,3 +89,24 @@ export {
   listarSemestres,
   tornarSemestreDeTrabalho,
 } from "./semesters/semesters"
+
+// Alocação
+export {
+  alterarTurma,
+  detalharTurma,
+  excluirTurma,
+  incluirTurma,
+  listarTurmas,
+  registrarEstimativa,
+  turmasDeOrigemPossiveis,
+} from "./allocation/classes"
+export {
+  destinarSala,
+  listarDestinacoes,
+  listarUsosFixos,
+  registrarUsoFixo,
+  removerDestinacao,
+  removerUsoFixo,
+} from "./allocation/fixed-uses"
+export { alterarAula, excluirAula, incluirAula } from "./allocation/lessons"
+export { alterarDisciplina, excluirDisciplina, incluirDisciplina } from "./allocation/subjects"

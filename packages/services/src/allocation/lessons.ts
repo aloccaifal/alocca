@@ -1,0 +1,201 @@
+/**
+ * Aulas da turma (UC09; RF028; RN19, RN20, RN23, RN24, RN32).
+ *
+ * A aula nova recebe a sala de referência da turma quando ela está livre;
+ * senão, fica sem sala e vira pendência. No semestre de trabalho, mudar ou
+ * excluir uma aula que já começou encerra a antiga na véspera e o que passou
+ * fica na agenda (RN56).
+ */
+import { comAutor, type Executor, schema, type Transacao } from "@aloca/database"
+import { alocacao as c } from "@aloca/contracts"
+import { and, eq, gte, inArray, isNull, lte, ne, or } from "drizzle-orm"
+
+import { NaoEncontrado, RegraRecusada } from "../errors"
+import { alteracao } from "../operation"
+import { lerAulas } from "./classes-read"
+import { lerTurma, travarTurma } from "./classes"
+import { inicioDasMudancas, lerSemestre, type Semestre } from "./periods"
+import { darSalaAAula } from "./room-use"
+import { encerrarAulas, lerDisciplinaDaTurma } from "./subjects"
+
+const ROTULO_DO_DIA = c.ROTULO_DO_DIA
+
+/** As faixas existem no semestre e são de um turno só. */
+async function conferirFaixas(db: Executor, semestreId: number, faixaIds: number[]) {
+  const faixas = await db
+    .select({ id: schema.faixaHorario.id, turnoId: schema.faixaHorario.turnoId })
+    .from(schema.faixaHorario)
+    .where(and(eq(schema.faixaHorario.semestreId, semestreId), inArray(schema.faixaHorario.id, faixaIds)))
+  if (faixas.length !== faixaIds.length) {
+    throw new RegraRecusada("Uma das faixas não é deste semestre. Atualize a tela e tente de novo.")
+  }
+  if (new Set(faixas.map((f) => f.turnoId)).size > 1) throw new RegraRecusada("As faixas de uma aula são de um turno só.")
+}
+
+/** A turma não tem duas aulas na mesma faixa do mesmo dia, no mesmo período. */
+async function conferirChoqueNaTurma(
+  db: Executor,
+  turmaId: number,
+  pedido: { diaSemana: number; faixaIds: number[]; de: string; ate: string; exceto?: number },
+) {
+  const { aula, aulaFaixa, disciplinaTurma, disciplina } = schema
+  const [choque] = await db
+    .select({ disciplina: disciplina.nome })
+    .from(aula)
+    .innerJoin(disciplinaTurma, eq(disciplinaTurma.id, aula.disciplinaTurmaId))
+    .innerJoin(disciplina, eq(disciplina.id, disciplinaTurma.disciplinaId))
+    .innerJoin(aulaFaixa, eq(aulaFaixa.aulaId, aula.id))
+    .where(
+      and(
+        eq(disciplinaTurma.turmaId, turmaId),
+        eq(aula.diaSemana, pedido.diaSemana),
+        inArray(aulaFaixa.faixaHorarioId, pedido.faixaIds),
+        lte(aula.vigenteDesde, pedido.ate),
+        or(isNull(aula.vigenteAte), gte(aula.vigenteAte, pedido.de)),
+        pedido.exceto ? ne(aula.id, pedido.exceto) : undefined,
+      ),
+    )
+  if (choque) {
+    throw new RegraRecusada(`A turma já tem aula de ${choque.disciplina} na ${ROTULO_DO_DIA[pedido.diaSemana]} nessa faixa.`)
+  }
+}
+
+async function lerAula(db: Executor, id: number) {
+  const [linha] = await db.select().from(schema.aula).where(eq(schema.aula.id, id))
+  if (!linha) throw new NaoEncontrado("A aula não está mais na turma. Atualize a tela.")
+  return linha
+}
+
+async function aulaGravada(db: Executor, aulaId: number, semestre: Semestre, motivoSemSala: c.MotivoSemSala | null): Promise<c.AulaGravada> {
+  const aula = await lerAula(db, aulaId)
+  const lida = (await lerAulas(db, [aula], semestre.fim)).get(aulaId)!
+  return { aula: lida, motivoSemSala }
+}
+
+/** Grava a aula e as faixas, e dá a ela a sala que deve ter. */
+async function gravarAula(
+  tx: Transacao,
+  dados: {
+    disciplinaTurmaId: number
+    diaSemana: number
+    faixaIds: number[]
+    laboratorioNoHorario: string | null
+    vigenteDesde: string
+    versaoHorarioId?: number | null
+  },
+  turma: { salaReferenciaId: number | null; turnoId: number },
+  semestre: Semestre,
+  usuarioId: number,
+  preferida?: { salaId: number; origem: c.OrigemDaSala },
+) {
+  const [nova] = await tx
+    .insert(schema.aula)
+    .values({
+      disciplinaTurmaId: dados.disciplinaTurmaId,
+      diaSemana: dados.diaSemana,
+      laboratorioNoHorario: dados.laboratorioNoHorario,
+      versaoHorarioId: dados.versaoHorarioId ?? null,
+      vigenteDesde: dados.vigenteDesde,
+    })
+    .returning({ id: schema.aula.id })
+  await tx.insert(schema.aulaFaixa).values(dados.faixaIds.map((faixaHorarioId) => ({ aulaId: nova.id, faixaHorarioId })))
+  const motivo = await darSalaAAula(
+    tx,
+    { id: nova.id, diaSemana: dados.diaSemana, faixaIds: dados.faixaIds, laboratorioNoHorario: dados.laboratorioNoHorario, turma },
+    { de: dados.vigenteDesde, ate: semestre.fim },
+    usuarioId,
+    preferida,
+  )
+  return { id: nova.id, motivo }
+}
+
+export const incluirAula = alteracao({
+  area: "alocacao",
+  entrada: c.incluirAula,
+  async executar(ctx, { disciplinaTurmaId, diaSemana, faixaIds, laboratorioNoHorario, aPartirDe }): Promise<c.AulaGravada> {
+    const dt = await lerDisciplinaDaTurma(ctx.db, disciplinaTurmaId)
+    const turma = await lerTurma(ctx.db, dt.turmaId)
+    const semestre = await lerSemestre(ctx.db, turma.semestreId)
+    const inicio = inicioDasMudancas(semestre, aPartirDe)
+    await conferirFaixas(ctx.db, semestre.id, faixaIds)
+
+    const { id, motivo } = await comAutor(ctx.db, ctx.usuario.id, async (tx) => {
+      // Com a turma travada, outra aula gravada nela ao mesmo tempo espera e vê esta no choque.
+      const atual = await travarTurma(tx, turma.id)
+      await conferirChoqueNaTurma(tx, turma.id, { diaSemana, faixaIds, de: inicio, ate: semestre.fim })
+      return gravarAula(tx, { disciplinaTurmaId, diaSemana, faixaIds, laboratorioNoHorario, vigenteDesde: inicio }, atual, semestre, ctx.usuario.id)
+    })
+    return aulaGravada(ctx.db, id, semestre, motivo)
+  },
+})
+
+/**
+ * Muda o dia e as faixas da aula. A sala ajustada continua, se estiver livre
+ * nas faixas novas (RN20); a sala de referência é dada de novo (RN19).
+ */
+export const alterarAula = alteracao({
+  area: "alocacao",
+  entrada: c.alterarAula,
+  async executar(ctx, { id, diaSemana, faixaIds }): Promise<c.AulaGravada> {
+    const lida = await lerAula(ctx.db, id)
+    const dt = await lerDisciplinaDaTurma(ctx.db, lida.disciplinaTurmaId)
+    const turma = await lerTurma(ctx.db, dt.turmaId)
+    const semestre = await lerSemestre(ctx.db, turma.semestreId)
+    const inicio = inicioDasMudancas(semestre)
+    await conferirFaixas(ctx.db, semestre.id, faixaIds)
+
+    const resultado = await comAutor(ctx.db, ctx.usuario.id, async (tx) => {
+      // Com a turma travada, a aula é relida: duas mudanças nela ao mesmo tempo não gravam duas aulas novas.
+      const turmaAtual = await travarTurma(tx, turma.id)
+      const atual = await lerAula(tx, id)
+      if (atual.vigenteAte !== null && atual.vigenteAte < inicio) throw new RegraRecusada("Essa aula já terminou.")
+      const desde = atual.vigenteDesde > inicio ? atual.vigenteDesde : inicio
+      await conferirChoqueNaTurma(tx, turma.id, { diaSemana, faixaIds, de: desde, ate: semestre.fim, exceto: id })
+
+      // A sala que a aula tem desde a mudança: o ajuste e o encaixe continuam, se couberem (RN20).
+      const [alocada] = await tx
+        .select({ salaId: schema.alocacao.salaId, origem: schema.alocacao.origem })
+        .from(schema.alocacao)
+        .where(
+          and(
+            eq(schema.alocacao.aulaId, id),
+            lte(schema.alocacao.vigenteDesde, desde),
+            or(isNull(schema.alocacao.vigenteAte), gte(schema.alocacao.vigenteAte, desde)),
+          ),
+        )
+      const preferida = alocada && (alocada.origem === "ajuste_disciplina" || alocada.origem === "encaixe") ? alocada : undefined
+
+      await encerrarAulas(tx, [id], desde)
+      return gravarAula(
+        tx,
+        {
+          disciplinaTurmaId: atual.disciplinaTurmaId,
+          diaSemana,
+          faixaIds,
+          laboratorioNoHorario: atual.laboratorioNoHorario,
+          vigenteDesde: desde,
+          versaoHorarioId: atual.versaoHorarioId,
+        },
+        turmaAtual,
+        semestre,
+        ctx.usuario.id,
+        preferida,
+      )
+    })
+    return aulaGravada(ctx.db, resultado.id, semestre, resultado.motivo)
+  },
+})
+
+/** Exclui a aula. No semestre de trabalho, a que já começou termina ontem (RN56). */
+export const excluirAula = alteracao({
+  area: "alocacao",
+  entrada: c.daAula,
+  async executar(ctx, { id }): Promise<void> {
+    const atual = await lerAula(ctx.db, id)
+    const dt = await lerDisciplinaDaTurma(ctx.db, atual.disciplinaTurmaId)
+    const turma = await lerTurma(ctx.db, dt.turmaId)
+    const inicio = inicioDasMudancas(await lerSemestre(ctx.db, turma.semestreId))
+    await comAutor(ctx.db, ctx.usuario.id, (tx) => encerrarAulas(tx, [id], inicio))
+  },
+})
+

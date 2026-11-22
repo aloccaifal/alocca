@@ -16,6 +16,7 @@ z.config(z.locales.ptBR())
 
 export * from "./access"
 export * as administracao from "./administration"
+export * as alocacao from "./allocation"
 export * as cadastros from "./registry"
 export * from "./common"
 export * as historico from "./history"
