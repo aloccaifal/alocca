@@ -298,6 +298,22 @@ describe("usos fixos e destinações (UC17, UC18, RN33)", () => {
     })
   })
 
+  it("does not put a fixed use and a destination in the same room and shift", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const semestreId = await id(db, "semestre", "2026.2")
+      const salaId = await id(db, "sala", "BPRI-1-07")
+      await destinarSala(ctx, { semestreId, salaId, turnoId: 3, cursoId: await id(db, "curso", "LET") })
+      expect((await recusa(registrarUsoFixo(ctx, { semestreId, salaId, turnoId: 3, atividade: "Coral" }), "regra")).message).toBe(
+        "A sala já tem destinação nesse turno do semestre.",
+      )
+      await registrarUsoFixo(ctx, { semestreId, salaId, turnoId: 1, atividade: "Monitoria" })
+      expect((await recusa(destinarSala(ctx, { semestreId, salaId, turnoId: 1, cursoId: await id(db, "curso", "LET") }), "regra")).message).toBe(
+        "A sala já tem uso fixo não letivo nesse turno do semestre.",
+      )
+    })
+  })
+
   it("destines a room to a course and removes it", async () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "marina.costa")

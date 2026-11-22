@@ -4,7 +4,7 @@
  * O uso fixo ocupa a sala em todas as faixas do turno, o semestre todo (RN33).
  * A destinação reserva a sala a um curso no turno, para a alocação considerar.
  */
-import { comAutor, type Executor, schema, travarSalas } from "@aloca/database"
+import { comAutor, type Executor, schema, type Transacao, travarSalas } from "@aloca/database"
 import { alocacao as c, type Lista } from "@aloca/contracts"
 import { and, asc, eq } from "drizzle-orm"
 
@@ -31,6 +31,19 @@ async function conferirSalaDeTurma(db: Executor, semestreId: number, salaId: num
   if (turma) {
     throw new RegraRecusada(`A ${codigo} é sala de referência da ${turma.nome} nesse turno. Troque a sala de referência da turma antes.`)
   }
+}
+
+/**
+ * Uso fixo e destinação na mesma sala e turno disputam o lugar: um bloqueia o
+ * outro, como na herança do semestre. Roda na transação, com a sala travada.
+ */
+async function conferirLugarLivre(tx: Transacao, semestreId: number, salaId: number, turnoId: number) {
+  const mesmaSalaETurno = (tabela: typeof schema.usoFixo | typeof schema.destinacao) =>
+    and(eq(tabela.semestreId, semestreId), eq(tabela.salaId, salaId), eq(tabela.turnoId, turnoId))
+  const [uso] = await tx.select({ id: schema.usoFixo.id }).from(schema.usoFixo).where(mesmaSalaETurno(schema.usoFixo))
+  if (uso) throw new RegraRecusada("A sala já tem uso fixo não letivo nesse turno do semestre.", { regra: "RN33" })
+  const [destinacao] = await tx.select({ id: schema.destinacao.id }).from(schema.destinacao).where(mesmaSalaETurno(schema.destinacao))
+  if (destinacao) throw new RegraRecusada("A sala já tem destinação nesse turno do semestre.")
 }
 
 export const listarUsosFixos = consulta({
@@ -60,12 +73,6 @@ export const registrarUsoFixo = alteracao({
     const semestre = await lerSemestre(ctx.db, semestreId)
     exigirSemestreAberto(semestre)
     const { sala, turno } = await conferirSalaETurno(ctx.db, salaId, turnoId)
-    const [existente] = await ctx.db
-      .select({ id: schema.usoFixo.id })
-      .from(schema.usoFixo)
-      .where(and(eq(schema.usoFixo.semestreId, semestreId), eq(schema.usoFixo.salaId, salaId), eq(schema.usoFixo.turnoId, turnoId)))
-    if (existente) throw new RegraRecusada("A sala já tem uso fixo não letivo nesse turno do semestre.")
-    await conferirSalaDeTurma(ctx.db, semestreId, salaId, turnoId, sala.codigo)
     const faixas = await ctx.db
       .select({ id: schema.faixaHorario.id })
       .from(schema.faixaHorario)
@@ -73,6 +80,8 @@ export const registrarUsoFixo = alteracao({
 
     const id = await comAutor(ctx.db, ctx.usuario.id, async (tx) => {
       await travarSalas(tx, [salaId])
+      await conferirLugarLivre(tx, semestreId, salaId, turnoId)
+      await conferirSalaDeTurma(tx, semestreId, salaId, turnoId, sala.codigo)
       for (let dia = 1; dia <= 6; dia++) {
         const conflitos = await conflitosNoPeriodo(tx, {
           salaId,
@@ -138,13 +147,10 @@ export const destinarSala = alteracao({
     const [curso] = await ctx.db.select().from(schema.curso).where(eq(schema.curso.id, cursoId))
     if (!curso) throw new NaoEncontrado("O curso não está cadastrado. Atualize a tela e tente de novo.")
     if (curso.situacao !== "ativo") throw new RegraRecusada(`O curso ${curso.nome} está desativado.`)
-    const [existente] = await ctx.db
-      .select({ id: schema.destinacao.id })
-      .from(schema.destinacao)
-      .where(and(eq(schema.destinacao.semestreId, semestreId), eq(schema.destinacao.salaId, salaId), eq(schema.destinacao.turnoId, turnoId)))
-    if (existente) throw new RegraRecusada("A sala já tem destinação nesse turno do semestre.")
-    await conferirSalaDeTurma(ctx.db, semestreId, salaId, turnoId, sala.codigo)
     const id = await comAutor(ctx.db, ctx.usuario.id, async (tx) => {
+      await travarSalas(tx, [salaId])
+      await conferirLugarLivre(tx, semestreId, salaId, turnoId)
+      await conferirSalaDeTurma(tx, semestreId, salaId, turnoId, sala.codigo)
       const [nova] = await tx.insert(schema.destinacao).values({ semestreId, salaId, turnoId, cursoId }).returning({ id: schema.destinacao.id })
       return nova.id
     })
