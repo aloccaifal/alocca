@@ -16,26 +16,30 @@ const DIA = z.enum(["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"]
 const TURNO = z.enum(["Manhã", "Tarde", "Noite"])
 const HORA = /^\d{2}:\d{2}$/
 
+// Os nomes não têm teto de comprimento — no projeto as colunas são `text` e a validação própria é
+// "preenchido". Limite inventado rejeita dado real: disciplina do PDF chega a 148 caracteres porque
+// célula empilhada junta several nomes. O que tem limite é o que o banco impõe com CHECK.
+const texto = z.string().trim().min(1)
 const aulaImportada = z.object({
-  turma: z.string().min(1).max(60),
+  turma: texto,
   turno: TURNO,
-  cursoSigla: z.string().regex(/^[A-Z0-9]{2,8}$/),
-  cursoNome: z.string().min(1).max(120),
+  cursoSigla: z.string().regex(/^[A-Z0-9]{2,8}$/, "Sigla de 2 a 8 caracteres A-Z0-9."),
+  cursoNome: texto,
   nivel: z.enum(["Técnico integrado", "Subsequente", "PROEJA", "Superior"]),
   dia: DIA,
   ordem: z.number().int().min(1).max(8),
   inicio: z.string().regex(HORA),
   fim: z.string().regex(HORA),
-  disciplina: z.string().min(1).max(120),
-  docente: z.string().max(160).nullable(),
-  laboratorio: z.string().max(120).nullable(),
+  disciplina: texto,
+  docente: texto.nullable(),
+  laboratorio: texto.nullable(),
 })
 
 export const payloadDaImportacao = z.object({
   semestreCodigo: z.string().regex(/^\d{4}\.[12]$/),
   semestreInicio: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   semestreFim: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  arquivo: z.string().min(1).max(200),
+  arquivo: z.string().trim().min(1).max(300),
   formato: z.enum(["pdf", "planilha"]),
   aulas: z.array(aulaImportada).min(1).max(20_000),
 })
@@ -71,8 +75,10 @@ export function payloadDasTurmas(
         inicio: a.horario.inicio,
         fim: a.horario.fim,
         disciplina: a.aula.disciplina,
-        docente: a.aula.docente || null,
-        laboratorio: a.laboratorio,
+        // "Sem laboratório" chega como string vazia em 45 aulas do PDF real e como null em 1131:
+        // as duas viram null. Guardar "" no banco é um estado que significa a mesma coisa duas vezes.
+        docente: a.aula.docente.trim() || null,
+        laboratorio: a.laboratorio?.trim() || null,
       })
     }
   }
