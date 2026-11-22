@@ -51,12 +51,4 @@ export function gerarSenha() {
   return randomBytes(12).toString("base64url")
 }
 
-/** Nome para comparar: sem acento, sem diferença de maiúsculas e com um espaço só entre as palavras. */
-export function chaveDoNome(nome: string) {
-  return nome
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .trim()
-    .replace(/\s+/g, " ")
-}
+export { chaveDoNome } from "../common"

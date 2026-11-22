@@ -16,7 +16,9 @@ z.config(z.locales.ptBR())
 
 export * from "./access"
 export * as administracao from "./administration"
+export * as cadastros from "./registry"
 export * from "./common"
 export * as historico from "./history"
 export * from "./session"
+export * as vistoria from "./inspection"
 export { z }

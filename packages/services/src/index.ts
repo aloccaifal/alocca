@@ -37,3 +37,42 @@ export {
   reativarUsuario,
   redefinirSenha,
 } from "./administration/users"
+
+// Cadastros
+export { excluirBloco, incluirBloco, listarBlocos, renomearBloco } from "./registry/blocks"
+export { alterarCurso, desativarCurso, incluirCurso, listarCursos, reativarCurso } from "./registry/courses"
+export {
+  incluirDisciplinaForaDaSala,
+  listarDisciplinasForaDaSala,
+  removerDisciplinaForaDaSala,
+} from "./registry/out-of-class"
+export {
+  alterarSala,
+  desativarSala,
+  detalharSala,
+  encerrarIndisponibilidade,
+  incluirSala,
+  listarSalas,
+  marcarIndisponibilidade,
+  previaDaIndisponibilidade,
+  reativarSala,
+} from "./registry/rooms"
+export { listarTurnos, salvarFaixas } from "./registry/time-slots"
+
+// Vistoria
+export {
+  devolverItemAoFormulario,
+  incluirItemVistoria,
+  listarItensVistoria,
+  renomearItemVistoria,
+  tirarItemDoFormulario,
+} from "./inspection/catalog"
+export {
+  andamentoDaVistoria,
+  concluirVistoria,
+  descartarRascunho,
+  detalharVistoria,
+  formularioDaVistoria,
+  salvarRascunho,
+  vistoriasDaSala,
+} from "./inspection/inspections"
