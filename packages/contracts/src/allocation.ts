@@ -284,3 +284,180 @@ export interface Destinacao {
   turno: { id: number; nome: string }
   curso: { id: number; sigla: string; nome: string }
 }
+
+// ===========================================================================
+// Parte 2: sugestões, sala de referência, ajuste, troca, encaixe e pendências
+// (UC11 a UC16, UC19; RF036, RF037, RF043 a RF053, RF086, RF087;
+// RN18 a RN26, RN28 a RN31, RN56)
+// ===========================================================================
+
+/** Filtros das sugestões e das salas para encaixe (RF045). */
+export const filtrosDeSala = z
+  .object({
+    blocoId: id.optional(),
+    capacidadeMinima: z.number().int().positive().optional(),
+    /** Itens de vistoria que precisam estar funcionando, como "Projetor". */
+    itens: z.array(z.string().trim().min(1)).default([]),
+  })
+  .prefault({})
+export type FiltrosDeSala = z.input<typeof filtrosDeSala>
+
+export const sugestoesDeSala = z.object({
+  turmaId: id,
+  /** Para a troca: as faixas contam a partir desta data (RN23). */
+  aPartirDe: data.optional(),
+  filtros: filtrosDeSala,
+})
+export type PedidoDeSugestoes = z.input<typeof sugestoesDeSala>
+
+/** Uma sala avaliada para a turma ou para a aula, com o motivo da posição (RF044). */
+export interface SalaCandidata {
+  sala: { id: number; codigo: string; bloco: { id: number; sigla: string }; tipo: "convencional" | "laboratorio"; capacidade: number | null }
+  /** Aulas (ou faixas, no encaixe) livres na sala, de quantas. */
+  livres: number
+  total: number
+  doBloco: boolean
+  cabe: boolean
+  sobra: boolean
+  /** Destinada ao curso da turma no turno. */
+  destinada: boolean
+  /** A sala que a turma, ou a turma de origem, usou no semestre anterior (RF047). */
+  anterior: boolean
+  defeitos: string[]
+  /** Por que a sala não entra nas sugestões (RN30); vazio quando entra. */
+  impedimentos: string[]
+  /** As razões da posição, na ordem dos critérios (RN29). */
+  motivo: string[]
+}
+
+export interface Sugestoes {
+  /** A quantidade que a sala precisa comportar (RN16); `null` é desconhecida (RN17). */
+  quantidadeConsiderada: number | null
+  /** A disciplina que define o pico, quando é maior que a estimativa da turma (RF036). */
+  picoDefinidoPor: string | null
+  /** Quantas aulas da turma usam a sala de referência. */
+  aulasNaSala: number
+  sugestoes: SalaCandidata[]
+  /** As salas que não podem ser sugeridas, com os impedimentos (RN30). */
+  foraDasSugestoes: SalaCandidata[]
+}
+
+export const definirSalaDeReferencia = z.object({
+  turmaId: id,
+  salaId: id,
+  aPartirDe: data.optional(),
+  /** Confirmação explícita quando a quantidade passa da capacidade ou é desconhecida (RN25). */
+  confirmarCapacidade: z.boolean().default(false),
+})
+export type DefinirSalaDeReferencia = z.input<typeof definirSalaDeReferencia>
+
+/** A troca pede a data: antes dela, vale a sala antiga (RN23). */
+export const trocarSala = definirSalaDeReferencia.extend({ aPartirDe: data })
+export type TrocarSala = z.input<typeof trocarSala>
+
+export const ajustarSalaDaDisciplina = z.object({
+  disciplinaTurmaId: id,
+  /** A sala da disciplina; `null` volta às salas da turma. */
+  salaId: id.nullable(),
+  aPartirDe: data.optional(),
+  confirmarCapacidade: z.boolean().default(false),
+})
+export type AjustarSalaDaDisciplina = z.input<typeof ajustarSalaDaDisciplina>
+
+/** Uma aula, como a tela a mostra: "segunda-feira, 1ª e 2ª aulas da manhã". */
+export interface AulaResumida {
+  id: number
+  disciplina: string
+  quando: string
+}
+
+export interface UsoQueImpede {
+  data: string
+  tipo: "aula" | "troca_na_data" | "remanejamento" | "uso_fixo" | "indisponivel" | "reserva"
+}
+
+export interface CapacidadeNaPrevia {
+  quantidade: number | null
+  capacidade: number | null
+  situacao: "cabe" | "acima" | "desconhecida"
+}
+
+/** O que a gravação faria, sem gravar (RN18, RNF007). */
+export interface PreviaDaSala {
+  sala: SalaResumida | null
+  salaAnterior: SalaResumida | null
+  /** A partir de quando a mudança vale. */
+  desde: string
+  /** Aulas que recebem a sala. */
+  recebem: AulaResumida[]
+  /** Aulas que ficam sem sala por conflito, com os usos que impedem (RN24). */
+  semSala: (AulaResumida & { conflitos: UsoQueImpede[] })[]
+  /** Aulas que continuam onde estão: ajuste, encaixe ou laboratório (RN20). */
+  mantidas: (AulaResumida & { sala: string; origem: OrigemDaSala })[]
+  capacidade: CapacidadeNaPrevia
+  /** Pede `confirmarCapacidade` para gravar (RN25). */
+  precisaConfirmar: boolean
+  avisos: string[]
+  /** A turma de mesmo nome no outro semestre do ano letivo, que recebe a mesma sala (RN22). */
+  tambemEm: { turmaId: number; turma: string; semestre: string } | null
+}
+
+export interface SalaGravada {
+  turma: TurmaDetalhada
+  semSala: AulaResumida[]
+  tambemEm: PreviaDaSala["tambemEm"]
+}
+
+// Encaixe (UC15, RF053)
+
+export const aulasSemSala = z.object({ semestreId: id })
+
+export interface AulaSemSala {
+  aula: AulaResumida & { turnoId: number }
+  turma: { id: number; nome: string }
+  curso: { sigla: string; nome: string }
+  quantidade: number | null
+  motivo: MotivoSemSala
+}
+
+export const salasParaEncaixe = z.object({ aulaId: id, aPartirDe: data.optional(), filtros: filtrosDeSala })
+export type PedidoDeSalasParaEncaixe = z.input<typeof salasParaEncaixe>
+
+export interface SalasParaEncaixe {
+  quantidade: number | null
+  salas: SalaCandidata[]
+}
+
+export const encaixarAula = z.object({
+  aulaId: id,
+  salaId: id,
+  aPartirDe: data.optional(),
+  confirmarCapacidade: z.boolean().default(false),
+})
+export type EncaixarAula = z.input<typeof encaixarAula>
+
+export const soltarAula = z.object({ aulaId: id, aPartirDe: data.optional() })
+
+// Pendências (UC19, RF037, RF051)
+
+export const TIPOS_DE_PENDENCIA = ["turma_sem_sala", "acima_da_capacidade", "aula_sem_sala", "sem_estimativa"] as const
+export type TipoDePendencia = (typeof TIPOS_DE_PENDENCIA)[number]
+
+export const ROTULO_DA_PENDENCIA: Readonly<Record<TipoDePendencia, string>> = {
+  turma_sem_sala: "Turma sem sala",
+  acima_da_capacidade: "Acima da capacidade",
+  aula_sem_sala: "Aula sem sala",
+  sem_estimativa: "Sem estimativa de alunos",
+}
+
+export const pendencias = z.object({ semestreId: id })
+
+export interface Pendencia {
+  tipo: TipoDePendencia
+  turma: { id: number; nome: string }
+  curso: { sigla: string; nome: string }
+  turno: string
+  detalhe: string
+  /** A aula, nas pendências de aula sem sala. */
+  aulaId: number | null
+}

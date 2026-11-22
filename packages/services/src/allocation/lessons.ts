@@ -15,7 +15,7 @@ import { alteracao } from "../operation"
 import { lerAulas } from "./classes-read"
 import { lerTurma, travarTurma } from "./classes"
 import { inicioDasMudancas, lerSemestre, type Semestre } from "./periods"
-import { darSalaAAula } from "./room-use"
+import { darSalaAAula, type SalaPreferida } from "./room-use"
 import { encerrarAulas, lerDisciplinaDaTurma } from "./subjects"
 
 const ROTULO_DO_DIA = c.ROTULO_DO_DIA
@@ -83,10 +83,10 @@ async function gravarAula(
     vigenteDesde: string
     versaoHorarioId?: number | null
   },
-  turma: { salaReferenciaId: number | null; turnoId: number },
+  turma: { id: number; turnoId: number },
   semestre: Semestre,
   usuarioId: number,
-  preferida?: { salaId: number; origem: c.OrigemDaSala },
+  preferidas: SalaPreferida[] = [],
 ) {
   const [nova] = await tx
     .insert(schema.aula)
@@ -104,7 +104,7 @@ async function gravarAula(
     { id: nova.id, diaSemana: dados.diaSemana, faixaIds: dados.faixaIds, laboratorioNoHorario: dados.laboratorioNoHorario, turma },
     { de: dados.vigenteDesde, ate: semestre.fim },
     usuarioId,
-    preferida,
+    preferidas,
   )
   return { id: nova.id, motivo }
 }
@@ -130,8 +130,9 @@ export const incluirAula = alteracao({
 })
 
 /**
- * Muda o dia e as faixas da aula. A sala ajustada continua, se estiver livre
- * nas faixas novas (RN20); a sala de referência é dada de novo (RN19).
+ * Muda o dia e as faixas da aula. A sala ajustada ou encaixada continua nos
+ * mesmos trechos, se estiver livre nas faixas novas (RN20); nas outras datas, a
+ * aula recebe de novo a sala de referência de cada data (RN19, RN23).
  */
 export const alterarAula = alteracao({
   area: "alocacao",
@@ -152,18 +153,21 @@ export const alterarAula = alteracao({
       const desde = atual.vigenteDesde > inicio ? atual.vigenteDesde : inicio
       await conferirChoqueNaTurma(tx, turma.id, { diaSemana, faixaIds, de: desde, ate: semestre.fim, exceto: id })
 
-      // A sala que a aula tem desde a mudança: o ajuste e o encaixe continuam, se couberem (RN20).
-      const [alocada] = await tx
-        .select({ salaId: schema.alocacao.salaId, origem: schema.alocacao.origem })
-        .from(schema.alocacao)
-        .where(
-          and(
-            eq(schema.alocacao.aulaId, id),
-            lte(schema.alocacao.vigenteDesde, desde),
-            or(isNull(schema.alocacao.vigenteAte), gte(schema.alocacao.vigenteAte, desde)),
-          ),
-        )
-      const preferida = alocada && (alocada.origem === "ajuste_disciplina" || alocada.origem === "encaixe") ? alocada : undefined
+      // Os trechos de ajuste e de encaixe da aula desde a mudança continuam na aula nova, com as
+      // mesmas datas, se couberem (RN20); o que vem depois deles, como a volta à sala da turma, também.
+      const { alocacao } = schema
+      const preferidas = (
+        await tx
+          .select({ salaId: alocacao.salaId, origem: alocacao.origem, de: alocacao.vigenteDesde, ate: alocacao.vigenteAte })
+          .from(alocacao)
+          .where(
+            and(
+              eq(alocacao.aulaId, id),
+              inArray(alocacao.origem, ["ajuste_disciplina", "encaixe"]),
+              or(isNull(alocacao.vigenteAte), gte(alocacao.vigenteAte, desde)),
+            ),
+          )
+      ).map((p) => ({ ...p, de: p.de > desde ? p.de : desde }))
 
       await encerrarAulas(tx, [id], desde)
       return gravarAula(
@@ -179,7 +183,7 @@ export const alterarAula = alteracao({
         turmaAtual,
         semestre,
         ctx.usuario.id,
-        preferida,
+        preferidas,
       )
     })
     return aulaGravada(ctx.db, resultado.id, semestre, resultado.motivo)

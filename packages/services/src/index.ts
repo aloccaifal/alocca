@@ -110,3 +110,12 @@ export {
 } from "./allocation/fixed-uses"
 export { alterarAula, excluirAula, incluirAula } from "./allocation/lessons"
 export { alterarDisciplina, excluirDisciplina, incluirDisciplina } from "./allocation/subjects"
+export { ajustarSalaDaDisciplina, previaDoAjuste } from "./allocation/adjustments"
+export { aulasSemSala, encaixarAula, pendenciasDoSemestre, salasParaEncaixe, soltarAula } from "./allocation/fits"
+export {
+  alocarSalaDeReferencia,
+  previaDaAlocacao,
+  previaDaTroca,
+  sugestoesDeSala,
+  trocarSalaAPartirDe,
+} from "./allocation/reference-room"

@@ -91,13 +91,15 @@ export interface DiaSemAula {
 
 /**
  * O que a herança traz do semestre anterior. As salas de referência das turmas
- * do técnico entram com a Alocação; as disciplinas fora da sala valem para
- * todos os semestres e não precisam de herança.
+ * do técnico integrado vêm só no 2º semestre do mesmo ano letivo (RN22), para a
+ * turma de mesmo nome. As disciplinas fora da sala valem para todos os
+ * semestres e não precisam de herança.
  */
-export const GRUPOS_DA_HERANCA = ["usos_fixos", "destinacoes", "vistorias"] as const
+export const GRUPOS_DA_HERANCA = ["salas_de_referencia", "usos_fixos", "destinacoes", "vistorias"] as const
 export type GrupoDaHeranca = (typeof GRUPOS_DA_HERANCA)[number]
 
 export const ROTULO_DO_GRUPO_DA_HERANCA: Readonly<Record<GrupoDaHeranca, string>> = {
+  salas_de_referencia: "Salas de referência do técnico",
   usos_fixos: "Usos fixos não letivos",
   destinacoes: "Destinações de salas",
   vistorias: "Vistorias das salas",
@@ -109,6 +111,12 @@ export const previaDaHeranca = z.object({ semestreId: id })
 export const herdar = z.object({
   semestreId: id,
   escolhidos: z.array(z.string().min(1)).default([]),
+  /**
+   * O aviso que a prévia mostrou em cada registro escolhido, pela chave (RN25).
+   * Escolher o registro com o aviso à vista é a confirmação: o registro cujo
+   * aviso de agora não é o que veio aqui fica de fora, com o aviso novo.
+   */
+  avisosVistos: z.record(z.string(), z.string()).default({}),
 })
 export type Herdar = z.input<typeof herdar>
 
@@ -120,6 +128,12 @@ export interface RegistroHerdavel {
   descricao: string
   /** Por que não pode entrar; `null` quando pode. */
   motivo: string | null
+  /**
+   * O que pede atenção mas não impede, como a sala de referência acima da
+   * capacidade da turma (RN25): escolher o registro com o aviso à vista é a
+   * confirmação. `null` sem aviso.
+   */
+  aviso: string | null
 }
 
 export interface PreviaDaHeranca {

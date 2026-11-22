@@ -390,6 +390,10 @@ async function gravarDadosAcademicos(
         salaReferenciaId: t.sala ? salas.get(t.sala)! : null,
       })
       .returning({ id: s.turma.id })
+    // A sala de referência vale desde o início das aulas, como as alocações abaixo.
+    if (t.sala) {
+      await tx.insert(s.turmaSalaReferencia).values({ turmaId: nova.id, salaId: salas.get(t.sala)!, vigenteDesde: INICIO_DAS_AULAS })
+    }
     turmas.set(t.id, { id: nova.id, curso: t.curso, turno: t.turno, sala: t.sala })
   }
   for (const r of reofertas) {

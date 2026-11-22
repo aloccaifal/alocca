@@ -41,7 +41,11 @@ async function turmaNova(db: Executor, nome: string, salaCodigo?: string) {
   const turma = await incluirTurma(ctx, { semestreId: await id(db, "semestre", "2026.2"), cursoId: await id(db, "curso", "DS"), turnoId: 1, nome })
   if (salaCodigo) {
     const salaId = await id(db, "sala", salaCodigo)
-    await comAutor(db, ctx.usuario.id, (tx) => tx.update(schema.turma).set({ salaReferenciaId: salaId }).where(eq(schema.turma.id, turma.id)))
+    // A sala vale desde o início do 2026.2, como a alocação gravaria (RN23).
+    await comAutor(db, ctx.usuario.id, async (tx) => {
+      await tx.update(schema.turma).set({ salaReferenciaId: salaId }).where(eq(schema.turma.id, turma.id))
+      await tx.insert(schema.turmaSalaReferencia).values({ turmaId: turma.id, salaId, vigenteDesde: "2026-08-03" })
+    })
   }
   const comDisciplina = await incluirDisciplina(ctx, { turmaId: turma.id, nome: "Matemática", docentes: ["Sílvia Moura"] })
   return { ctx, turma: comDisciplina, dt: comDisciplina.disciplinas[0].id }

@@ -1,6 +1,7 @@
 /**
  * Área 4. Alocação e usos do semestre (modelo lógico, seção 4).
- * Alocação das aulas, usos fixos, destinações e a configuração do sistema.
+ * Alocação das aulas, vigências da sala de referência, usos fixos, destinações
+ * e a configuração do sistema.
  *
  * A interface atribui a sala à turma, mas a alocação é gravada por aula, com
  * vigência, para guardar as mudanças no semestre.
@@ -12,7 +13,7 @@ import { sql } from "drizzle-orm"
 import { boolean, check, date, index, integer, numeric, pgTable, smallint, text, unique } from "drizzle-orm/pg-core"
 
 import { usuario } from "./access"
-import { aula, curso } from "./academic"
+import { aula, curso, turma } from "./academic"
 import { sala } from "./campus"
 import { atualizadoEm, criadoEm, id, momento } from "./common"
 import { origemSala } from "./enums"
@@ -43,6 +44,36 @@ export const alocacao = pgTable(
     check("alocacao_check", sql`${t.vigenteAte} is null or ${t.vigenteAte} >= ${t.vigenteDesde}`),
     index("alocacao_sala_id_vigente_desde_idx").on(t.salaId, t.vigenteDesde),
     index("alocacao_confirmada_por_idx").on(t.confirmadaPor),
+  ],
+)
+
+/**
+ * Sala de referência da turma em cada vigência (RN23). A troca a partir de uma
+ * data encerra a vigência anterior na véspera; `turma.sala_referencia_id` guarda
+ * a sala da vigência mais recente. A aula gravada depois recebe, em cada data, a
+ * sala que valia nela.
+ *
+ * Fica na migração `regras_sala_referencia`: a restrição de exclusão que impede
+ * duas vigências sobrepostas na mesma turma.
+ */
+export const turmaSalaReferencia = pgTable(
+  "turma_sala_referencia",
+  {
+    id: id(),
+    turmaId: integer("turma_id")
+      .notNull()
+      .references(() => turma.id, { name: "turma_sala_referencia_turma_id_fkey", onDelete: "cascade" }),
+    salaId: integer("sala_id")
+      .notNull()
+      .references(() => sala.id, { name: "turma_sala_referencia_sala_id_fkey" }),
+    vigenteDesde: date("vigente_desde").notNull(),
+    vigenteAte: date("vigente_ate"),
+    criadoEm: criadoEm(),
+    atualizadoEm: atualizadoEm(),
+  },
+  (t) => [
+    check("turma_sala_referencia_check", sql`${t.vigenteAte} is null or ${t.vigenteAte} >= ${t.vigenteDesde}`),
+    index("turma_sala_referencia_sala_id_idx").on(t.salaId),
   ],
 )
 

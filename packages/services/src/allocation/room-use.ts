@@ -5,9 +5,12 @@
  * A alocação é por aula e tem vigência (RN23). Toda gravação de uso de sala
  * trava a sala antes de conferir o conflito, na mesma transação (D6).
  */
-import { type Transacao, travarSalas, type UsoDaSala, usosDaSala, schema } from "@aloca/database"
+import { type Executor, type Transacao, travarSalas, type UsoDaSala, usosDaSala, schema } from "@aloca/database"
 import type { alocacao as c } from "@aloca/contracts"
-import { and, eq, inArray, sql } from "drizzle-orm"
+import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm"
+
+import { somarDias } from "../common"
+import { vespera } from "./periods"
 
 /** Dia da semana de uma data `aaaa-mm-dd`: 1 é segunda, 7 é domingo. */
 function diaDaSemana(data: string) {
@@ -35,26 +38,154 @@ export async function conflitosNoPeriodo(
 }
 
 /** A aula não usa a sala de referência: laboratório ou disciplina fora da sala (RN32). */
-export async function motivoForaDaSala(tx: Transacao, aulaId: number): Promise<"laboratorio" | "disciplina_fora_da_sala" | null> {
-  const [linha] = await tx.select().from(schema.vwAulaForaDaSala).where(eq(schema.vwAulaForaDaSala.aulaId, aulaId))
+export async function motivoForaDaSala(db: Executor, aulaId: number): Promise<"laboratorio" | "disciplina_fora_da_sala" | null> {
+  const [linha] = await db.select().from(schema.vwAulaForaDaSala).where(eq(schema.vwAulaForaDaSala.aulaId, aulaId))
   return linha?.motivo ?? null
 }
 
-interface AulaParaAlocar {
+/** Um trecho de uma vigência: `ate` nulo vai até o fim do semestre. */
+export interface TrechoDaSala {
+  salaId: number
+  de: string
+  ate: string | null
+}
+
+/**
+ * A sala de referência da turma em cada trecho do período (RN23). Antes de uma
+ * troca vale a sala antiga; a turma sem vigência no começo do período fica sem
+ * sala nesse começo.
+ */
+export async function salasDeReferenciaNoPeriodo(db: Executor, turmaId: number, periodo: { de: string; ate: string }): Promise<TrechoDaSala[]> {
+  const { turmaSalaReferencia: v } = schema
+  const linhas = await db
+    .select({ salaId: v.salaId, de: v.vigenteDesde, ate: v.vigenteAte })
+    .from(v)
+    .where(and(eq(v.turmaId, turmaId), lte(v.vigenteDesde, periodo.ate), or(isNull(v.vigenteAte), gte(v.vigenteAte, periodo.de))))
+    .orderBy(asc(v.vigenteDesde))
+  return linhas.map((l) => ({ salaId: l.salaId, de: l.de > periodo.de ? l.de : periodo.de, ate: l.ate }))
+}
+
+/**
+ * A turma já está na sala em todo o período: as vigências são dessa sala,
+ * começam na primeira data, seguem sem buraco e a última vai até o fim.
+ */
+export async function jaEstaNaSala(db: Executor, turmaId: number, salaId: number, periodo: { de: string; ate: string }) {
+  const vigencias = await salasDeReferenciaNoPeriodo(db, turmaId, periodo)
+  if (vigencias.length === 0 || vigencias[0].de !== periodo.de) return false
+  let cobreAte = periodo.de
+  for (const v of vigencias) {
+    if (v.salaId !== salaId || v.de > somarDias(cobreAte, 1)) return false
+    if (v.ate === null) return true
+    if (v.ate > cobreAte) cobreAte = v.ate
+  }
+  return cobreAte >= periodo.ate
+}
+
+/**
+ * Um pedaço de período sem sala. `fim` é o `vigente_ate` da alocação que o
+ * preencher: a data em que ele acaba, ou nulo quando vai até o fim da aula.
+ */
+export interface Janela {
+  de: string
+  ate: string
+  fim: string | null
+}
+
+/** Os pedaços do período que as alocações dadas não cobrem. */
+export function janelasLivres(periodo: { de: string; ate: string }, ocupadas: { de: string; ate: string | null }[]): Janela[] {
+  const janelas: Janela[] = []
+  let cursor = periodo.de
+  for (const o of [...ocupadas].sort((a, b) => a.de.localeCompare(b.de))) {
+    if (cursor > periodo.ate) break
+    if (o.de > cursor) {
+      const ate = vespera(o.de) < periodo.ate ? vespera(o.de) : periodo.ate
+      janelas.push({ de: cursor, ate, fim: ate })
+    }
+    if (o.ate === null) return janelas
+    const depois = somarDias(o.ate, 1)
+    if (depois > cursor) cursor = depois
+  }
+  if (cursor <= periodo.ate) janelas.push({ de: cursor, ate: periodo.ate, fim: null })
+  return janelas
+}
+
+/** Divide a janela nos pedaços de cada segmento, com o `fim` de cada pedaço. */
+function dividir<T extends { de: string; ate: string | null }>(janela: Janela, segmentos: T[]): (Janela & { segmento: T | null })[] {
+  const pedacos: (Janela & { segmento: T | null })[] = []
+  const comFim = (de: string, ate: string, segmento: T | null) =>
+    pedacos.push({ de, ate, fim: ate < janela.ate ? ate : janela.fim, segmento })
+  let cursor = janela.de
+  for (const s of [...segmentos].sort((a, b) => a.de.localeCompare(b.de))) {
+    if (cursor > janela.ate) break
+    const ateDoSegmento = s.ate ?? janela.ate
+    if (ateDoSegmento < cursor || s.de > janela.ate) continue
+    if (s.de > cursor) comFim(cursor, vespera(s.de), null)
+    const de = s.de > cursor ? s.de : cursor
+    const ate = ateDoSegmento < janela.ate ? ateDoSegmento : janela.ate
+    comFim(de, ate, s)
+    cursor = somarDias(ate, 1)
+  }
+  if (cursor <= janela.ate) comFim(cursor, janela.ate, null)
+  return pedacos
+}
+
+export interface AulaParaAlocar {
   id: number
   diaSemana: number
   faixaIds: number[]
   laboratorioNoHorario: string | null
-  turma: { salaReferenciaId: number | null; turnoId: number }
+  turma: { id: number; turnoId: number }
 }
 
-/** Grava a sala da aula no período, se ela estiver livre. Devolve se gravou. */
+/** Para onde a aula vai, sem gravar nada: a gravação e a prévia usam a mesma decisão. */
+export type DestinoDaAula =
+  | { tipo: "fora_da_sala" }
+  | { tipo: "laboratorio"; salaId: number | null }
+  | { tipo: "contraturno" }
+  | { tipo: "sala_referencia"; trechos: TrechoDaSala[] }
+
+/**
+ * A sala que a aula deve ter no período, como a gravação manual do protótipo
+ * (RN19, RN21, RN24, RN32):
+ *
+ * - laboratório do horário associado a uma sala: o laboratório (RN21);
+ * - disciplina fora da sala: nenhuma sala, e não é pendência (RN32);
+ * - aula no outro turno: fica sem sala, como contraturno;
+ * - senão, a sala de referência da turma em cada trecho do período (RN23).
+ */
+export async function destinoDaAula(db: Executor, aula: AulaParaAlocar, periodo: { de: string; ate: string }): Promise<DestinoDaAula> {
+  if (aula.laboratorioNoHorario) {
+    const [laboratorio] = await db
+      .select({ id: schema.sala.id })
+      .from(schema.sala)
+      .where(and(eq(schema.sala.situacao, "ativa"), sql`lower(${schema.sala.nomeNoHorario}) = lower(${aula.laboratorioNoHorario})`))
+    return { tipo: "laboratorio", salaId: laboratorio?.id ?? null }
+  }
+  if (await motivoForaDaSala(db, aula.id)) return { tipo: "fora_da_sala" }
+
+  const turnos = await db
+    .selectDistinct({ turnoId: schema.faixaHorario.turnoId })
+    .from(schema.faixaHorario)
+    .where(inArray(schema.faixaHorario.id, aula.faixaIds))
+  if (turnos.some((t) => t.turnoId !== aula.turma.turnoId)) return { tipo: "contraturno" }
+  return { tipo: "sala_referencia", trechos: await salasDeReferenciaNoPeriodo(db, aula.turma.id, periodo) }
+}
+
+/** As salas que o destino pode usar: travadas juntas, em ordem de id, antes de gravar. */
+export function salasDoDestino(destino: DestinoDaAula): number[] {
+  if (destino.tipo === "laboratorio") return destino.salaId === null ? [] : [destino.salaId]
+  if (destino.tipo === "sala_referencia") return destino.trechos.map((t) => t.salaId)
+  return []
+}
+
+/** Grava a sala da aula no período, se ela estiver livre. `fim` nulo deixa a alocação aberta. Devolve se gravou. */
 async function alocarSeLivre(
   tx: Transacao,
   aula: AulaParaAlocar,
   sala: { salaId: number; origem: c.OrigemDaSala },
   periodo: { de: string; ate: string },
   usuarioId: number,
+  fim: string | null,
 ) {
   await travarSalas(tx, [sala.salaId])
   const conflitos = await conflitosNoPeriodo(tx, {
@@ -71,49 +202,89 @@ async function alocarSeLivre(
     salaId: sala.salaId,
     origem: sala.origem,
     vigenteDesde: periodo.de,
+    vigenteAte: fim,
     confirmadaPor: usuarioId,
   })
   return true
 }
 
+/** Dá ao pedaço a sala do destino: o laboratório, ou a sala de referência de cada trecho. */
+async function gravarDestino(
+  tx: Transacao,
+  aula: AulaParaAlocar,
+  destino: DestinoDaAula,
+  pedaco: Janela,
+  usuarioId: number,
+): Promise<c.MotivoSemSala | null> {
+  switch (destino.tipo) {
+    case "fora_da_sala":
+      return null
+    case "contraturno":
+      return "contraturno"
+    case "laboratorio":
+      if (destino.salaId === null) return null
+      return (await alocarSeLivre(tx, aula, { salaId: destino.salaId, origem: "horario_oficial" }, pedaco, usuarioId, pedaco.fim))
+        ? null
+        : "sala_ocupada"
+    case "sala_referencia": {
+      const trechos = destino.trechos.filter((t) => t.de <= pedaco.ate && (t.ate === null || t.ate >= pedaco.de))
+      if (trechos.length === 0) return "turma_sem_sala"
+      let ocupada = false
+      for (const trecho of trechos) {
+        const de = trecho.de > pedaco.de ? trecho.de : pedaco.de
+        const ate = trecho.ate !== null && trecho.ate < pedaco.ate ? trecho.ate : pedaco.ate
+        const fim = ate < pedaco.ate ? ate : pedaco.fim
+        if (!(await alocarSeLivre(tx, aula, { salaId: trecho.salaId, origem: "sala_referencia" }, { de, ate }, usuarioId, fim))) ocupada = true
+      }
+      if (ocupada) return "sala_ocupada"
+      return trechos[0].de > pedaco.de ? "turma_sem_sala" : null
+    }
+  }
+}
+
+/** Uma sala que a aula já tinha num trecho (ajuste ou encaixe), para continuar nele (RN20). */
+export interface SalaPreferida {
+  salaId: number
+  origem: c.OrigemDaSala
+  de: string
+  ate: string | null
+}
+
 /**
- * Dá à aula a sala que ela deve ter no período, como a gravação manual do
- * protótipo (RN19, RN21, RN24):
- *
- * - `preferida` (a sala ajustada antes, RN20): fica, se estiver livre;
- * - laboratório do horário associado a uma sala: o laboratório (RN21);
- * - disciplina fora da sala: nenhuma sala, e não é pendência (RN32);
- * - aula no outro turno: fica sem sala, como contraturno;
- * - senão, a sala de referência da turma, se estiver livre (RN24).
+ * Dá à aula, nas datas em que ela ainda não tem sala, a sala que ela deve ter
+ * (`destinoDaAula`). As `preferidas` (a sala ajustada ou encaixada antes,
+ * RN20) ficam nos trechos delas, se estiverem livres; o resto recebe a sala de
+ * referência que vale em cada data (RN23). A aula fica sem sala onde a sala
+ * estiver ocupada (RN24) ou onde a turma não tinha sala. As salas são travadas
+ * juntas, em ordem de id, antes de conferir o conflito.
  */
 export async function darSalaAAula(
   tx: Transacao,
   aula: AulaParaAlocar,
   periodo: { de: string; ate: string },
   usuarioId: number,
-  preferida?: { salaId: number; origem: c.OrigemDaSala },
+  preferidas: SalaPreferida[] = [],
 ): Promise<c.MotivoSemSala | null> {
-  if (preferida) return (await alocarSeLivre(tx, aula, preferida, periodo, usuarioId)) ? null : "sala_ocupada"
+  const { alocacao } = schema
+  const ocupadas = await tx
+    .select({ de: alocacao.vigenteDesde, ate: alocacao.vigenteAte })
+    .from(alocacao)
+    .where(and(eq(alocacao.aulaId, aula.id), lte(alocacao.vigenteDesde, periodo.ate), or(isNull(alocacao.vigenteAte), gte(alocacao.vigenteAte, periodo.de))))
+  const janelas = janelasLivres(periodo, ocupadas)
+  if (janelas.length === 0) return null
 
-  if (aula.laboratorioNoHorario) {
-    const [laboratorio] = await tx
-      .select({ id: schema.sala.id })
-      .from(schema.sala)
-      .where(and(eq(schema.sala.situacao, "ativa"), sql`lower(${schema.sala.nomeNoHorario}) = lower(${aula.laboratorioNoHorario})`))
-    if (!laboratorio) return null
-    return (await alocarSeLivre(tx, aula, { salaId: laboratorio.id, origem: "horario_oficial" }, periodo, usuarioId))
-      ? null
-      : "sala_ocupada"
+  const destino = await destinoDaAula(tx, aula, periodo)
+  await travarSalas(tx, [...salasDoDestino(destino), ...preferidas.map((p) => p.salaId)])
+  const motivos: (c.MotivoSemSala | null)[] = []
+  for (const janela of janelas) {
+    for (const pedaco of dividir(janela, preferidas)) {
+      if (pedaco.segmento) {
+        const { salaId, origem } = pedaco.segmento
+        motivos.push((await alocarSeLivre(tx, aula, { salaId, origem }, pedaco, usuarioId, pedaco.fim)) ? null : "sala_ocupada")
+      } else {
+        motivos.push(await gravarDestino(tx, aula, destino, pedaco, usuarioId))
+      }
+    }
   }
-  if (await motivoForaDaSala(tx, aula.id)) return null
-
-  const turnos = await tx
-    .selectDistinct({ turnoId: schema.faixaHorario.turnoId })
-    .from(schema.faixaHorario)
-    .where(inArray(schema.faixaHorario.id, aula.faixaIds))
-  if (turnos.some((t) => t.turnoId !== aula.turma.turnoId)) return "contraturno"
-  if (!aula.turma.salaReferenciaId) return "turma_sem_sala"
-  return (await alocarSeLivre(tx, aula, { salaId: aula.turma.salaReferenciaId, origem: "sala_referencia" }, periodo, usuarioId))
-    ? null
-    : "sala_ocupada"
+  return motivos.find((m) => m === "sala_ocupada") ?? motivos.find((m) => m !== null) ?? null
 }

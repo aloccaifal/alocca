@@ -1,0 +1,315 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "e8e55009-7ca0-4381-a394-27c9ec2b83a6",
+  "prevIds": [
+    "a0a2b9d4-7814-48b1-b240-505801e7b440"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "turma_sala_referencia"
+      ],
+      "writes": [
+        "s|tbl|public.turma_sala_referencia",
+        "n|tbl|public.turma_sala_referencia",
+        "e|tbl|public.turma_sala_referencia",
+        "n|rel|public.turma_sala_referencia",
+        "n|type|public.turma_sala_referencia",
+        "n|rel|public.turma_sala_referencia_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "turma_sala_referencia",
+        "turma_sala_referencia_sala_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.turma_sala_referencia_sala_id_idx",
+        "n|idx|public.turma_sala_referencia_sala_id_idx",
+        "e|idx|public.turma_sala_referencia_sala_id_idx",
+        "n|rel|public.turma_sala_referencia_sala_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.turma_sala_referencia",
+        "n|sch|public",
+        "n|col|public.turma_sala_referencia.sala_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "turma_sala_referencia"
+      ],
+      "writes": [
+        "s|fk|public.turma_sala_referencia.turma_sala_referencia_turma_id_fkey",
+        "n|fk|public.turma_sala_referencia.turma_sala_referencia_turma_id_fkey",
+        "e|fk|public.turma_sala_referencia.turma_sala_referencia_turma_id_fkey",
+        "n|con|public.turma_sala_referencia.turma_sala_referencia_turma_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.turma_sala_referencia",
+        "n|sch|public",
+        "n|tbl|public.turma",
+        "n|sch|public",
+        "n|col|public.turma_sala_referencia.turma_id",
+        "n|col|public.turma.id",
+        "e|uniqueness|public.turma.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "turma_sala_referencia"
+      ],
+      "writes": [
+        "s|fk|public.turma_sala_referencia.turma_sala_referencia_sala_id_fkey",
+        "n|fk|public.turma_sala_referencia.turma_sala_referencia_sala_id_fkey",
+        "e|fk|public.turma_sala_referencia.turma_sala_referencia_sala_id_fkey",
+        "n|con|public.turma_sala_referencia.turma_sala_referencia_sala_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.turma_sala_referencia",
+        "n|sch|public",
+        "n|tbl|public.sala",
+        "n|sch|public",
+        "n|col|public.turma_sala_referencia.sala_id",
+        "n|col|public.sala.id",
+        "e|uniqueness|public.sala.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "turma_sala_referencia",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "turma_sala_referencia",
+        "name": "id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": {
+          "type": "always",
+          "name": "turma_sala_referencia_id_seq",
+          "increment": "1",
+          "startWith": "1",
+          "minValue": "1",
+          "maxValue": "2147483647",
+          "cache": 1,
+          "cycle": false
+        },
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "turma_sala_referencia",
+        "name": "turma_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "turma_sala_referencia",
+        "name": "sala_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "turma_sala_referencia",
+        "name": "vigente_desde",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "turma_sala_referencia",
+        "name": "vigente_ate",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "turma_sala_referencia",
+        "name": "criado_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "turma_sala_referencia",
+        "name": "atualizado_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "turma_sala_referencia",
+        "name": "turma_sala_referencia_sala_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "sala_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "turma_sala_referencia",
+        "name": "turma_sala_referencia_turma_id_fkey",
+        "nameExplicit": true,
+        "columns": [
+          "turma_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "turma",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "turma_sala_referencia",
+        "name": "turma_sala_referencia_sala_id_fkey",
+        "nameExplicit": true,
+        "columns": [
+          "sala_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "sala",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "turma_sala_referencia",
+        "name": "turma_sala_referencia_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "turma_sala_referencia",
+        "name": "turma_sala_referencia_check",
+        "value": "\"vigente_ate\" is null or \"vigente_ate\" >= \"vigente_desde\"",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

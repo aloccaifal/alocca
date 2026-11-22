@@ -1,4 +1,4 @@
--- Cópia do 05-banco/03-esquema.sql do repositório modelagem-aloca (versão de 17/11/2026: retidos_no_ano virou repetentes_no_ano).
+-- Cópia do 05-banco/03-esquema.sql do repositório modelagem-aloca (versão de 22/11/2026: nova tabela turma_sala_referencia, com a vigência da sala de referência).
 -- Usada só pelo test/parity.test.ts: as migrações precisam criar o mesmo banco que este SQL.
 -- Mudança de propósito no schema: atualize este arquivo, e o modelo na modelagem, no mesmo PR.
 
@@ -381,6 +381,21 @@ create table alocacao (
 create index on alocacao (sala_id, vigente_desde);
 create index on alocacao (confirmada_por);
 
+-- Sala de referência da turma em cada vigência. turma.sala_referencia_id guarda a da
+-- vigência mais recente; a aula gravada depois recebe, em cada data, a que valia nela.
+create table turma_sala_referencia (
+  id            integer generated always as identity primary key,
+  turma_id      integer not null references turma on delete cascade,
+  sala_id       integer not null references sala,
+  vigente_desde date not null,
+  vigente_ate   date,
+  criado_em     timestamptz not null default now(),
+  atualizado_em timestamptz not null default now(),
+  check (vigente_ate is null or vigente_ate >= vigente_desde),
+  exclude using gist (turma_id with =, daterange(vigente_desde, vigente_ate, '[]') with &&)  -- RN23
+);
+create index on turma_sala_referencia (sala_id);
+
 create table uso_fixo (
   id            integer generated always as identity primary key,
   semestre_id   integer not null references semestre,
@@ -629,7 +644,7 @@ begin
       ('curso', null), ('disciplina', null), ('disciplina_fora_da_sala', null), ('docente', null),
       ('turma', null), ('disciplina_turma', null), ('disciplina_turma_docente', 'disciplina_turma_id,docente_id'),
       ('versao_horario', null), ('aula', null), ('aula_faixa', 'aula_id,faixa_horario_id'),
-      ('alocacao', null), ('uso_fixo', null), ('destinacao', null),
+      ('alocacao', null), ('turma_sala_referencia', null), ('uso_fixo', null), ('destinacao', null),
       ('reserva_recorrente', null), ('reserva', null), ('reserva_faixa', 'reserva_id,faixa_horario_id'),
       ('eventualidade', null), ('eventualidade_ocorrencia', 'eventualidade_id,faixa_horario_id'),
       ('eventualidade_faixa_destino', 'eventualidade_id,faixa_horario_id'),
