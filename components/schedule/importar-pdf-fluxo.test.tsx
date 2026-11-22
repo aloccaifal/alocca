@@ -40,6 +40,8 @@ const PAGINAS = [
   pagina(3, "MECÂNICA-311C", [celula("Quarta")]),
   pagina(4, "ARTESANATO-700C"),
   pagina(5, "LETRAS-512C", [celula("Quinta", "Manhã", 1, "07:00", true)]),
+  // O PDF real escreve ELETROTÉNICA sem o T: não casa exato, mas é a Eletrotécnica semeada.
+  pagina(6, "ELETROTÉNICA-441C", [celula("Sexta")]),
 ]
 
 const leitura = vi.hoisted(() => ({
@@ -176,6 +178,7 @@ describe("ImportarPdfFluxo: plano de importação", () => {
     expect([...new Set(ultimaVersao().mudancas.map((m) => m.turma))].sort()).toEqual([
       "311C",
       "431C",
+      "441C",
       "512C",
       "914C",
     ])
@@ -190,13 +193,29 @@ describe("ImportarPdfFluxo: plano de importação", () => {
     expect(ultimaVersao().mudancas.map((m) => m.turma)).not.toContain("311C")
   })
 
+  it("oferece o curso que já existe no cadastro, escrito de outro jeito no PDF", async () => {
+    await ateOPiano()
+    expect(screen.getByText(/parece ser/)).toBeTruthy()
+    expect(screen.getByRole("button", { name: "usar ELE" })).toBeTruthy()
+  })
+
+  it("vincular em vez de criar escreve a turma no curso existente e não cria sigla nova", async () => {
+    await ateOPiano()
+    fireEvent.click(screen.getByRole("button", { name: "usar ELE" }))
+    fireEvent.click(botao(/^Importar tudo/))
+    await waitFor(() => expect(screen.getByText(/Versão \d+ registrada/)).toBeTruthy())
+    expect(cursosAtuais().some((c) => c.sigla === "ELETROTE")).toBe(false)
+    expect(ultimaVersao().mudancas.map((m) => m.turma)).toContain("441C")
+    expect(cursosAtuais().find((c) => c.sigla === "ELE")).toBeTruthy()
+  })
+
   it("relatório lista como pendência só a célula ambígua, não o desacordo de relógio", async () => {
     await ateOPiano()
     fireEvent.click(botao(/^Importar tudo/))
     await waitFor(() => expect(screen.getByText(/Versão \d+ registrada/)).toBeTruthy())
     expect(screen.getByText(/turma tem célula que precisa ser conferida/)).toBeTruthy()
-    expect(screen.getByRole("button", { name: "512C" })).toBeTruthy()
-    expect(screen.queryByRole("button", { name: "431C" })).toBeNull()
+    expect(screen.getByRole("button", { name: "512C · Manhã" })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: /^431C/ })).toBeNull()
   })
 })
 
@@ -212,7 +231,7 @@ describe("ImportarPdfFluxo: revisar turma por turma", () => {
   async function ateAsTurmas() {
     await ateOPiano()
     fireEvent.click(botao("Revisar turma por turma"))
-    await waitFor(() => expect(screen.getByText("1 de 5")).toBeTruthy())
+    await waitFor(() => expect(screen.getByText("1 de 6")).toBeTruthy())
   }
 
   it("grava só as turmas aprovadas e nenhuma outra", async () => {
@@ -234,7 +253,7 @@ describe("ImportarPdfFluxo: revisar turma por turma", () => {
   it("navegação troca de turma e o contador acompanha", async () => {
     await ateAsTurmas()
     fireEvent.click(botao("Próxima turma"))
-    await waitFor(() => expect(screen.getByText("2 de 5")).toBeTruthy())
+    await waitFor(() => expect(screen.getByText("2 de 6")).toBeTruthy())
     expect(screen.getByText("431C")).toBeTruthy()
   })
 })

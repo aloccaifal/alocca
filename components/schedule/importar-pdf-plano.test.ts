@@ -23,7 +23,9 @@ describe("planoDaImportacao", () => {
       turma({ codigo: "311C", cursoNoPdf: "MECÂNICA", cursoSigla: null, situacao: "problema", aulas: [aula()] }),
     ])
     expect(plano.prontas.map((t) => t.codigo)).toEqual(["914C"])
-    expect(plano.cursosFaltando).toEqual([{ nome: "MECÂNICA", sigla: "MECANICA", nivel: null, turmas: 1, aulas: 1 }])
+    expect(plano.cursosFaltando).toEqual([
+      { nome: "MECÂNICA", sigla: "MECANICA", nivel: null, turmas: 1, aulas: 1, possivel: null },
+    ])
   })
 
   it("não oferece cadastro para turma de curso sem nenhuma aula", () => {
@@ -64,6 +66,15 @@ describe("turmasGravaveis", () => {
     expect(turmasGravaveis(todas, { "431c|Manhã": "pulada" }).map((t) => t.codigo)).toEqual(["914C"])
   })
 })
+
+  it("marca o curso que pode já existir no cadastro, escrito de outro jeito", () => {
+    const plano = planoDaImportacao(
+      [turma({ codigo: "431C", cursoNoPdf: "ELETROTÉNICA", cursoSigla: null, aulas: [aula()] })],
+      [{ sigla: "ELE", nome: "Eletrotécnica" }],
+    )
+    expect(plano.cursosFaltando[0].possivel).toEqual({ sigla: "ELE", nome: "Eletrotécnica" })
+  })
+
 
 describe("turmasAprovadas", () => {
   it("sem decisão não é aprovação", () => {

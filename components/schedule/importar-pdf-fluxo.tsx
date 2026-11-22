@@ -9,14 +9,15 @@ import { WizardSteps } from "@/components/shared/wizard-steps";
 import { Notice } from "@/components/shared/notice";
 import { SectionCard } from "@/components/shared/section-card";
 import type { NivelCurso } from "@/components/registry/registry-data";
-import { criarCurso } from "@/components/registry/registry-store";
+import { criarCurso, cursosAtuais } from "@/components/registry/registry-store";
 import { aplicarHorarioOficial } from "@/components/classes/store";
 import { usuario } from "@/components/layout/header-data";
 import { type ResultadoLeitura, lerPdfLocal } from "@/lib/horario-oficial/leitura";
-import { converterPaginas } from "@/lib/horario-oficial/conversor";
+import { contextoAtual, converterPaginas } from "@/lib/horario-oficial/conversor";
 import { ExtracaoCancelada } from "@/lib/horario-oficial/extrator";
 import { ConferenciaTurma, type DecisaoTurma, chaveTurma } from "./conferencia-turma";
 import {
+  chaveDoNome,
   type CursoParaCriar,
   planoDaImportacao,
   turmasAprovadas,
@@ -27,7 +28,13 @@ import { registrarImportacaoHorario, ultimaVersao } from "./schedule-store";
 const ETAPAS = ["Arquivo", "Processando", "Importar", "Pronto"];
 const NIVEIS: NivelCurso[] = ["Técnico integrado", "Subsequente", "PROEJA", "Superior"];
 
-type EdicaoCurso = { sigla: string; nivel: NivelCurso; marcado: boolean };
+type EdicaoCurso = {
+  sigla: string;
+  nivel: NivelCurso;
+  marcado: boolean;
+  /** Sigla de curso já cadastrado que é o mesmo curso; null é criar um novo. */
+  vincular: string | null;
+};
 type Registro = { aulas: number; turmas: number; criados: string[]; recusas: string[]; versao: number | null };
 
 /**
@@ -54,7 +61,8 @@ export function ImportarPdfFluxo({ arquivo, onDescartar }: { arquivo: File; onDe
     [extracao, versaoCadastro],
   );
   const turmas = useMemo(() => conversao?.turmas ?? [], [conversao]);
-  const plano = useMemo(() => planoDaImportacao(turmas), [turmas]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const plano = useMemo(() => planoDaImportacao(turmas, cursosAtuais()), [turmas, versaoCadastro]);
   const aulasTotais = turmas.reduce((s, t) => s + t.aulas.length, 0);
 
   // O que a pessoa vê é o que decide: uma aprovação órfã de um grupo que mudou de chave não pode
@@ -128,7 +136,10 @@ export function ImportarPdfFluxo({ arquivo, onDescartar }: { arquivo: File; onDe
   }
 
   function edicaoDe(curso: CursoParaCriar): EdicaoCurso {
-    return edicoes[curso.nome] ?? { sigla: curso.sigla, nivel: curso.nivel ?? "Técnico integrado", marcado: true };
+    return (
+      edicoes[curso.nome] ??
+      { sigla: curso.sigla, nivel: curso.nivel ?? "Técnico integrado", marcado: true, vincular: null }
+    );
   }
 
   function editar(curso: CursoParaCriar, parte: Partial<EdicaoCurso>) {
@@ -148,13 +159,19 @@ export function ImportarPdfFluxo({ arquivo, onDescartar }: { arquivo: File; onDe
       for (const curso of plano.cursosFaltando) {
         const edicao = edicaoDe(curso);
         if (!edicao.marcado) continue;
+        if (edicao.vincular) continue;
         const sigla = edicao.sigla.trim().toUpperCase();
         const resultado = criarCurso({ sigla, nome: curso.nome, nivel: edicao.nivel, bloco: "" });
         if (resultado.ok) criados.push(sigla);
         else recusas.push(`${curso.nome}: ${resultado.motivo}`);
       }
     }
-    const agora = converterPaginas(extracao.paginas);
+    const apelidos: Record<string, string> = {};
+    for (const curso of plano.cursosFaltando) {
+      const edicao = edicaoDe(curso);
+      if (edicao.marcado && edicao.vincular) apelidos[chaveDoNome(curso.nome)] = edicao.vincular;
+    }
+    const agora = converterPaginas(extracao.paginas, { ...contextoAtual(), apelidos });
     const gravaveis = auto
       ? turmasGravaveis(agora.turmas, decisoesEficazes)
       : turmasAprovadas(agora.turmas, decisoesEficazes);
@@ -289,6 +306,8 @@ export function ImportarPdfFluxo({ arquivo, onDescartar }: { arquivo: File; onDe
                   <tbody>
                     {plano.cursosFaltando.map((curso) => {
                       const edicao = edicaoDe(curso);
+                      const possivel = curso.possivel;
+                      const vinculado = possivel !== null && edicao.vincular === possivel.sigla;
                       return (
                         <tr key={curso.nome} className="border-b last:border-b-0">
                           <td className="px-2 py-1.5">
@@ -300,30 +319,74 @@ export function ImportarPdfFluxo({ arquivo, onDescartar }: { arquivo: File; onDe
                             />
                           </td>
                           <td className="px-2 py-1.5">
-                            <Input
-                              value={edicao.sigla}
-                              onChange={(e) => editar(curso, { sigla: e.target.value })}
-                              className="h-8 px-2 font-mono"
-                              aria-label={`sigla de ${curso.nome}`}
-                            />
+                            {possivel && vinculado ? (
+                              <span className="font-mono text-xs">{possivel.sigla}</span>
+                            ) : (
+                              <Input
+                                value={edicao.sigla}
+                                onChange={(e) => editar(curso, { sigla: e.target.value })}
+                                className="h-8 px-2 font-mono"
+                                aria-label={`sigla de ${curso.nome}`}
+                              />
+                            )}
                           </td>
-                          <td className="px-2 py-1.5">{curso.nome}</td>
                           <td className="px-2 py-1.5">
-                            <select
-                              value={edicao.nivel}
-                              onChange={(e) => editar(curso, { nivel: e.target.value as NivelCurso })}
-                              aria-label={`nível de ${curso.nome}`}
-                              className="h-8 w-full rounded-md border border-input bg-transparent px-2"
-                            >
-                              {NIVEIS.map((n) => (
-                                <option key={n} value={n}>
-                                  {n}
-                                </option>
-                              ))}
-                            </select>
-                            {curso.nivel === null ? (
-                              <span className="text-[11px] text-warning-foreground">o título não diz</span>
+                            {curso.nome}
+                            {possivel ? (
+                              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-warning-foreground">
+                                {vinculado ? (
+                                  <span>
+                                    vai usar <b>{possivel.nome}</b> do cadastro
+                                  </span>
+                                ) : (
+                                  <span>
+                                    parece ser <b>{possivel.nome}</b> do cadastro
+                                  </span>
+                                )}
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-6 px-1.5 text-[11px]"
+                                  onClick={() =>
+                                    editar(curso, {
+                                      vincular: vinculado ? null : possivel.sigla,
+                                    })
+                                  }
+                                >
+                                  {vinculado
+                                    ? `criar ${curso.sigla} mesmo assim`
+                                    : `usar ${possivel.sigla}`}
+                                </Button>
+                              </div>
                             ) : null}
+                          </td>
+                          <td className="px-2 py-1.5">
+                            {possivel && vinculado ? (
+                              <span className="text-xs text-muted-foreground">já cadastrado</span>
+                            ) : (
+                              <>
+                                <select
+                                  value={edicao.nivel}
+                                  onChange={(e) =>
+                                    editar(curso, { nivel: e.target.value as NivelCurso })
+                                  }
+                                  aria-label={`nível de ${curso.nome}`}
+                                  className="h-8 w-full rounded-md border border-input bg-transparent px-2"
+                                >
+                                  {NIVEIS.map((n) => (
+                                    <option key={n} value={n}>
+                                      {n}
+                                    </option>
+                                  ))}
+                                </select>
+                                {curso.nivel === null ? (
+                                  <span className="text-[11px] text-warning-foreground">
+                                    o título não diz
+                                  </span>
+                                ) : null}
+                              </>
+                            )}
                           </td>
                           <td className="px-2 py-1.5 tabular-nums">{curso.turmas}</td>
                           <td className="px-2 py-1.5 tabular-nums">{curso.aulas}</td>
@@ -380,7 +443,7 @@ export function ImportarPdfFluxo({ arquivo, onDescartar }: { arquivo: File; onDe
                       size="sm"
                       onClick={() => setPendencia(i)}
                     >
-                      {t.codigo}
+                      {`${t.codigo} · ${t.turno ?? "sem turno"}`}
                     </Button>
                   ))}
                 </div>

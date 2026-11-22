@@ -1,5 +1,5 @@
 import type { NivelCurso } from "@/components/registry/registry-data"
-import { sugerirSigla } from "@/lib/horario-oficial/curso"
+import { chaveDoNome, sugerirCursoExistente, sugerirSigla } from "@/lib/horario-oficial/curso"
 import type { TurmaConvertida } from "@/lib/horario-oficial/conversor"
 import { type DecisaoTurma, chaveTurma } from "./conferencia-turma"
 
@@ -9,6 +9,8 @@ export type CursoParaCriar = {
   nivel: NivelCurso | null
   turmas: number
   aulas: number
+  /** Curso do cadastro que pode ser o mesmo, escrito de outro jeito no PDF. */
+  possivel: { sigla: string; nome: string } | null
 }
 
 export type PlanoImportacao = {
@@ -26,7 +28,10 @@ export type PlanoImportacao = {
  * O que uma importação automática precisa decidir, separado de tela: o que entra sozinho, o que
  * precisa de um curso novo, o que fica de fora e o que precisa de olhar depois.
  */
-export function planoDaImportacao(turmas: TurmaConvertida[]): PlanoImportacao {
+export function planoDaImportacao(
+  turmas: TurmaConvertida[],
+  cursos: { sigla: string; nome: string }[] = [],
+): PlanoImportacao {
   const prontas = turmas.filter((t) => t.cursoSigla !== null)
   const faltando = new Map<string, { turmas: Set<string>; aulas: number; nivel: NivelCurso | null }>()
   for (const t of turmas) {
@@ -45,12 +50,14 @@ export function planoDaImportacao(turmas: TurmaConvertida[]): PlanoImportacao {
       for (const t of turmas) if (t.cursoNoPdf === nome && t.aulas.length === 0) semGrade.add(t.codigo)
       continue
     }
+    const possivel = sugerirCursoExistente(nome, cursos)
     cursosFaltando.push({
       nome,
       sigla: sugerirSigla(nome),
       nivel: info.nivel,
       turmas: info.turmas.size,
       aulas: info.aulas,
+      possivel: possivel ? { sigla: possivel.sigla, nome: possivel.nome } : null,
     })
   }
   return {
@@ -71,6 +78,9 @@ export function turmasGravaveis(
 ): TurmaConvertida[] {
   return turmas.filter((t) => t.cursoSigla !== null && decisoes[chaveTurma(t)] !== "pulada")
 }
+
+/** A chave que o conversor usa para o apelido de um curso escrito no PDF. */
+export { chaveDoNome }
 
 /**
  * Caminho manual: entra o que a pessoa aprovou, nada além disso. "Não decidiu" não é aprovação —

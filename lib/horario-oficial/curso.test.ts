@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { sugerirSigla } from "./curso"
+import { sugerirCursoExistente, sugerirSigla } from "./curso"
 
 describe("sugerirSigla", () => {
   it("deriva do nome próprio do curso, sem acento, em maiúsculas e em no máximo 8", () => {
@@ -25,5 +25,37 @@ describe("sugerirSigla", () => {
 
   it("nunca devolve acento nem caractere que o cadastro recusaria", () => {
     expect(sugerirSigla("MANUTENÇÃO ELETROMECÂNICA")).toBe("MANUTENC")
+  })
+})
+
+describe("sugerirCursoExistente", () => {
+  const CADASTRO = [
+    { nome: "Desenvolvimento de Sistemas" },
+    { nome: "Edificações" },
+    { nome: "Eletrotécnica" },
+    { nome: "Engenharia Civil" },
+    { nome: "Gestão de Turismo" },
+    { nome: "Letras" },
+    { nome: "Química" },
+  ]
+  const nomeDe = (s: string) => sugerirCursoExistente(s, CADASTRO)?.nome ?? null
+
+  it("reconhece o curso escrito no PDF sem uma letra", () => {
+    expect(nomeDe("ELETROTÉNICA")).toBe("Eletrotécnica")
+  })
+
+  it("reconhece quando o cadastro abrevia o nome do PDF", () => {
+    expect(nomeDe("LETRAS/ PORTUGUÊS")).toBe("Letras")
+  })
+
+  it("não casa por uma palavra compartilhada: sistemas de informação não é desenvolvimento", () => {
+    expect(nomeDe("SISTEMAS DE INFORMAÇÃO")).toBeNull()
+  })
+
+  it("não casa cursos parecidos que são outros cursos", () => {
+    expect(nomeDe("ELETRÔNICA")).toBeNull()
+    expect(nomeDe("MECÂNICA")).toBeNull()
+    expect(nomeDe("CIÊNCIAS BIOLÓGICAS")).toBeNull()
+    expect(nomeDe("FÍSICA")).toBeNull()
   })
 })

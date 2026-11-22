@@ -64,6 +64,8 @@ export type ContextoConversao = {
   turmas: { codigo: string; curso: string; turno: Turno }[]
   faixas: Record<Turno, AulaNoTurno[]>
   disciplinasFora: string[]
+  /** Nome do PDF (normalizado) → sigla do cadastro, para quando o PDF escreve o nome torto. */
+  apelidos?: Record<string, string>
 }
 
 const DIAS: readonly string[] = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta"]
@@ -83,9 +85,18 @@ function horaDeRelogio(horario: string): string | null {
   return m ? `${m[1].padStart(2, "0")}:${m[2]}` : null
 }
 
-function acharCurso(nome: string, cursos: Curso[]): Curso | null {
+function acharCurso(
+  nome: string,
+  cursos: Curso[],
+  apelidos: Record<string, string> = {},
+): Curso | null {
   if (!nome) return null
   const alvo = normalizarTitulo(nome)
+  const apelido = apelidos[alvo]
+  if (apelido) {
+    const apontado = cursos.find((c) => c.sigla.toUpperCase() === apelido.toUpperCase())
+    if (apontado) return apontado
+  }
   return (
     cursos.find((c) => normalizarTitulo(c.nome) === alvo) ??
     cursos.find((c) => normalizarTitulo(c.sigla) === alvo) ??
@@ -183,7 +194,7 @@ export function converterPaginas(
       continue
     }
     const codigo = CODIGO_TURMA.test(titulo.identificador) ? titulo.identificador : titulo.nomeTurma
-    const curso = acharCurso(titulo.curso, contexto.cursos)
+    const curso = acharCurso(titulo.curso, contexto.cursos, contexto.apelidos)
     const motivoCurso = `Curso ${titulo.curso || pagina.titulo} não cadastrado.`
     // O nome que vai na aula: o do cadastro quando existe; o do PDF quando não. Ler a página mesmo
     // sem curso é o que permite dizer quais turmas têm grade — e só essas valem um cadastro.
