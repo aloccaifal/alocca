@@ -20,6 +20,8 @@ export type AulaConvertida = {
   descompasso: { pdf: string; semestre: string } | null
   /** O texto da célula não separou com certeza (duas turmas no mesmo slot, célula dividida). */
   ambigua: boolean
+  /** Horário da faixa como o PDF escreve — é o que vira `faixa_horario.inicio/fim` no banco. */
+  horario: { inicio: string; fim: string }
   /** Página do PDF onde a célula foi lida — sem isso, "vou conferir no arquivo" é impossível. */
   pagina: number
   /** Título da página como o PDF o escreve, para conferir contra o curso do cadastro. */
@@ -286,6 +288,7 @@ export function converterPaginas(
             local,
           },
           ambigua: bloco.revisar,
+          horario: { inicio: faixa.inicio, fim: faixa.fim },
           estado: descompasso ? "revisar" : estado,
           acao,
           nota: [nota, descompasso ? notaDescompasso : null].filter(Boolean).join(" · "),

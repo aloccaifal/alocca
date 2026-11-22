@@ -21,6 +21,7 @@ function aula(parte: Partial<AulaConvertida> = {}): AulaConvertida {
     nota: "",
     laboratorio: null,
     descompasso: null,
+    horario: { inicio: "07:00", fim: "07:50" },
     ambigua: false,
     pagina: 47,
     tituloVerbatim: "EDIFICAÇÕES-211C",

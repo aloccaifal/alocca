@@ -23,7 +23,8 @@ import {
   turmasAprovadas,
   turmasGravaveis,
 } from "./importar-pdf-plano";
-import { registrarImportacaoHorario, ultimaVersao } from "./schedule-store";
+import { registrarImportacaoHorario } from "./schedule-store";
+import { payloadDasTurmas } from "@/lib/horario-oficial/payload";
 
 const ETAPAS = ["Arquivo", "Processando", "Importar", "Pronto"];
 const NIVEIS: NivelCurso[] = ["Técnico integrado", "Subsequente", "PROEJA", "Superior"];
@@ -53,6 +54,7 @@ export function ImportarPdfFluxo({ arquivo, onDescartar }: { arquivo: File; onDe
   const [pendencia, setPendencia] = useState<number | null>(null);
   const [versaoCadastro, setVersaoCadastro] = useState(0);
   const [registro, setRegistro] = useState<Registro | null>(null);
+  const [avisoPersistencia, setAvisoPersistencia] = useState<string | null>(null);
   const controller = useRef<AbortController | null>(null);
 
   const conversao = useMemo(
@@ -151,7 +153,7 @@ export function ImportarPdfFluxo({ arquivo, onDescartar }: { arquivo: File; onDe
    * em seguida, porque é ela que descobre quais turmas passaram a ter curso. No caminho manual só
    * entram as turmas aprovadas uma a uma — "sem decisão" nunca é aprovação.
    */
-  function escrever(auto: boolean) {
+  async function escrever(auto: boolean) {
     if (!extracao) return;
     const criados: string[] = [];
     const recusas: string[] = [];
@@ -181,13 +183,37 @@ export function ImportarPdfFluxo({ arquivo, onDescartar }: { arquivo: File; onDe
       return;
     }
     const { mudancas } = aplicarHorarioOficial(aulas);
-    registrarImportacaoHorario({
+
+    // O banco manda na numeração: se ele der o número, é esse que a tela mostra, para não ter duas
+    // contagens de versão convivendo. Se ele falhar, a memória segura o resto e diz a verdade.
+    const payload = payloadDasTurmas(gravaveis, extracao.arquivo.nome, "pdf");
+    let versaoNoBanco: number | null = null;
+    let avisoPersistencia: string | null = null;
+    if ("erro" in payload) {
+      avisoPersistencia = payload.erro;
+    } else {
+      try {
+        const resposta = await fetch("/api/horario-oficial/versao", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const resultado = await resposta.json();
+        if (resposta.ok && resultado.ok) versaoNoBanco = resultado.versao as number;
+        else avisoPersistencia = String(resultado.motivo ?? "falha desconhecida no banco");
+      } catch (e) {
+        avisoPersistencia = e instanceof Error ? e.message : "o servidor não respondeu";
+      }
+    }
+    const versao = registrarImportacaoHorario({
       arquivo: extracao.arquivo.nome,
       paginas: extracao.totalPaginas,
       por: usuario.nome,
       mudancas,
+      versao: versaoNoBanco ?? undefined,
     });
     setErro("");
+    setAvisoPersistencia(avisoPersistencia ? `Não gravou no banco (${avisoPersistencia}). Está só neste navegador, e some ao recarregar.` : null);
     setVersaoCadastro((v) => v + 1);
     setPendencia(null);
     setRegistro({
@@ -195,7 +221,7 @@ export function ImportarPdfFluxo({ arquivo, onDescartar }: { arquivo: File; onDe
       turmas: gravaveis.length,
       criados,
       recusas,
-      versao: ultimaVersao()?.versao ?? null,
+      versao,
     });
     setEtapa(3);
   }
@@ -399,7 +425,7 @@ export function ImportarPdfFluxo({ arquivo, onDescartar }: { arquivo: File; onDe
             ) : null}
 
             <div className="flex flex-wrap items-center gap-2 border-t pt-3">
-              <Button type="button" size="sm" onClick={() => escrever(true)}>
+              <Button type="button" size="sm" onClick={() => void escrever(true)}>
                 {`Importar tudo (${aulasTotais} aulas)`}
               </Button>
               <Button type="button" variant="outline" size="sm" onClick={() => setEtapa(4)}>
@@ -417,6 +443,11 @@ export function ImportarPdfFluxo({ arquivo, onDescartar }: { arquivo: File; onDe
 
         {etapa === 3 && registro ? (
           <div className="grid gap-3">
+            {avisoPersistencia ? (
+              <Notice tom="atencao" titulo="Gravado só neste navegador.">
+                {avisoPersistencia}
+              </Notice>
+            ) : null}
             <Notice tom="ok" titulo={`Versão ${registro.versao} registrada.`}>
               {`${registro.aulas} aulas de ${registro.turmas} turmas entraram na grade.`}
               {registro.criados.length
@@ -540,7 +571,7 @@ export function ImportarPdfFluxo({ arquivo, onDescartar }: { arquivo: File; onDe
               <Button type="button" variant="ghost" size="sm" onClick={() => setEtapa(2)}>
                 Voltar ao plano
               </Button>
-              <Button type="button" size="sm" className="ml-auto" onClick={() => escrever(false)}>
+              <Button type="button" size="sm" className="ml-auto" onClick={() => void escrever(false)}>
                 Gravar só as aprovadas
               </Button>
             </div>

@@ -781,3 +781,14 @@ export function importarDisciplinasFora(nomes: string[]): number {
 export function resetarCadastro() {
   publicar(inicial)
 }
+
+/**
+ * Cursos que existem no banco mas não no store — é o que aparece quando a importação criou um curso e
+ * a página foi aberta de novo. Sem isso, a turma importada existe mas o cadastro não a conhece.
+ */
+export function restaurarCursosDoBanco(cursos: Curso[]): number {
+  const novos = cursos.filter((c) => !estado.cursos.some((atual) => atual.sigla === c.sigla))
+  if (!novos.length) return 0
+  publicar({ ...estado, cursos: [...estado.cursos, ...novos] })
+  return novos.length
+}

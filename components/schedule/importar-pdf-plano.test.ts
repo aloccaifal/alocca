@@ -12,7 +12,7 @@ function aula(ambigua = false): TurmaConvertida["aulas"][number] {
   return {
     aula: { curso: "Edificações", codigo: "211C", turno: "Manhã", dia: "Segunda", faixa: 1, disciplina: "M", docente: "A", local: "" },
     estado: ambigua ? "revisar" : "ok", acao: "inclui", nota: "", laboratorio: null,
-    descompasso: null, ambigua, pagina: 8, tituloVerbatim: "T",
+    descompasso: null, horario: { inicio: "07:00", fim: "07:50" }, ambigua, pagina: 8, tituloVerbatim: "T",
   }
 }
 

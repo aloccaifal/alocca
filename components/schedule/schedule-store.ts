@@ -60,13 +60,16 @@ export function registrarImportacaoHorario({
   paginas,
   por,
   mudancas,
+  versao: versaoDoBanco,
 }: {
   arquivo: string
   paginas: number | null
   por: string
   mudancas: MudancaHorario[]
+  /** Número que o banco deu à versão. Ele manda: duas numerações diferentes na mesma tela é mentira. */
+  versao?: number
 }): number {
-  const versao = (estado.importes[0]?.versao ?? 0) + 1
+  const versao = versaoDoBanco ?? (estado.importes[0]?.versao ?? 0) + 1
   const em = rotuloData(DATA_HOJE)
   publicar({
     importes: [{ arquivo, paginas, em, por, versao }, ...estado.importes],
@@ -86,4 +89,26 @@ export function registrarImportacaoHorario({
 
 export function resetarHorarioOficial() {
   publicar(inicial)
+}
+
+/**
+ * Registra no histórico a importação que já está no banco. A tela abre mostrando "versão N" em vez de
+ * fingir que nada foi importado nunca; sem mudanças porque o diff se mede contra a versão anterior,
+ * que não está na memória desta sessão.
+ */
+export function registrarImportacaoDoBanco(importe: {
+  arquivo: string
+  paginas: number | null
+  em: string
+  por: string
+  versao: number
+}) {
+  if (estado.importes.some((i) => i.versao === importe.versao)) return
+  publicar({
+    importes: [importe, ...estado.importes],
+    versoes: estado.versoes.some((v) => v.versao === importe.versao)
+      ? estado.versoes
+      : [...estado.versoes, { versao: importe.versao, em: importe.em, por: importe.por, mudancas: [] }],
+    aviso: null,
+  })
 }

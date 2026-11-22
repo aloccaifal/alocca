@@ -9,6 +9,7 @@
     "./schema": "./src/schema/index.ts",
     "./validacao": "./src/validacao.ts",
     "./erros": "./src/erros.ts",
+    "./horario": "./src/horario.ts",
     "./autenticacao": "./src/autenticacao-index.ts"
   },
   "scripts": {
