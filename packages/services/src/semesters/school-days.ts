@@ -37,18 +37,21 @@ export const marcarDiaSemAula = alteracao({
   area: "semestres",
   entrada: c.marcarDiaSemAula,
   async executar(ctx, { data, motivo }): Promise<c.DiaSemAula> {
-    const [semestre] = await ctx.db
-      .select()
-      .from(schema.semestre)
-      .where(and(lte(schema.semestre.inicio, data), gte(schema.semestre.fim, data)))
-    if (!semestre) throw new RegraRecusada(`O dia ${data.split("-").reverse().join("/")} não cai em nenhum semestre cadastrado.`)
-    if (semestre.situacao === "encerrado") throw new RegraRecusada(`O semestre ${semestre.codigo} já foi encerrado.`)
-    const [marcado] = await ctx.db
-      .select({ id: schema.diaSemAula.id })
-      .from(schema.diaSemAula)
-      .where(and(eq(schema.diaSemAula.semestreId, semestre.id), eq(schema.diaSemAula.data, data)))
-    if (marcado) throw new RegraRecusada("Este dia já está marcado como dia sem aula.")
     return comAutor(ctx.db, ctx.usuario.id, async (tx) => {
+      // O semestre é lido com a linha travada: uma mudança de datas ao mesmo tempo espera
+      // esta gravação, e o dia não fica fora do semestre.
+      const [semestre] = await tx
+        .select()
+        .from(schema.semestre)
+        .where(and(lte(schema.semestre.inicio, data), gte(schema.semestre.fim, data)))
+        .for("update")
+      if (!semestre) throw new RegraRecusada(`O dia ${data.split("-").reverse().join("/")} não cai em nenhum semestre cadastrado.`)
+      if (semestre.situacao === "encerrado") throw new RegraRecusada(`O semestre ${semestre.codigo} já foi encerrado.`)
+      const [marcado] = await tx
+        .select({ id: schema.diaSemAula.id })
+        .from(schema.diaSemAula)
+        .where(and(eq(schema.diaSemAula.semestreId, semestre.id), eq(schema.diaSemAula.data, data)))
+      if (marcado) throw new RegraRecusada("Este dia já está marcado como dia sem aula.")
       const [novo] = await tx.insert(schema.diaSemAula).values({ semestreId: semestre.id, data, motivo }).returning(campos)
       return novo
     })
