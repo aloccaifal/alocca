@@ -7,7 +7,7 @@
  */
 import { capacidadeDasSalas, comAutor, type Executor, schema, type Transacao } from "@aloca/database"
 import { type ListaPaginada, vistoria as c } from "@aloca/contracts"
-import { and, asc, count, desc, eq, inArray } from "drizzle-orm"
+import { and, asc, count, desc, eq, inArray, ne } from "drizzle-orm"
 import type { z } from "zod"
 
 import { emIso, hoje } from "../common"
@@ -92,7 +92,12 @@ async function conferirItens(db: Executor, itens: { itemVistoriaId: number }[]) 
   }
 }
 
-/** Grava a contagem como rascunho ou como concluída, trocando os itens contados. */
+/**
+ * Grava a contagem como rascunho ou como concluída, trocando os itens contados.
+ * O rascunho só sobrescreve uma vistoria que não esteja concluída: a condição
+ * vai no próprio `upsert`, então uma conclusão gravada ao mesmo tempo não é
+ * desfeita. Nesse caso, nada é gravado e a função devolve `undefined`.
+ */
 async function gravarContagem(tx: Transacao, v: Contagem, situacao: "rascunho" | "concluida") {
   const valores = {
     salaId: v.salaId,
@@ -108,8 +113,13 @@ async function gravarContagem(tx: Transacao, v: Contagem, situacao: "rascunho" |
   const [linha] = await tx
     .insert(schema.vistoria)
     .values(valores)
-    .onConflictDoUpdate({ target: [schema.vistoria.salaId, schema.vistoria.semestreId], set: valores })
+    .onConflictDoUpdate({
+      target: [schema.vistoria.salaId, schema.vistoria.semestreId],
+      set: valores,
+      setWhere: situacao === "rascunho" ? ne(schema.vistoria.situacao, "concluida") : undefined,
+    })
     .returning()
+  if (!linha) return undefined
   await tx.delete(schema.itemVistoriado).where(eq(schema.itemVistoriado.vistoriaId, linha.id))
   if (v.itens.length) {
     await tx.insert(schema.itemVistoriado).values(v.itens.map((item) => ({ vistoriaId: linha.id, ...item })))
@@ -260,13 +270,12 @@ export const salvarRascunho = alteracao({
   async executar(ctx, dados): Promise<c.Vistoria> {
     const { sala, semestre } = await conferirSalaESemestre(ctx.db, dados.salaId, dados.semestreId)
     await conferirItens(ctx.db, dados.itens)
-    const atual = await vistoriaDoSemestre(ctx.db, dados.salaId, dados.semestreId)
-    if (atual?.situacao === "concluida") {
+    const linha = await comAutor(ctx.db, ctx.usuario.id, (tx) => gravarContagem(tx, dados, "rascunho"))
+    if (!linha) {
       throw new RegraRecusada(
         `A vistoria da ${sala.codigo} em ${semestre.codigo} já foi concluída. Para corrigir, conclua de novo com as contagens certas.`,
       )
     }
-    const linha = await comAutor(ctx.db, ctx.usuario.id, (tx) => gravarContagem(tx, dados, "rascunho"))
     return montarVistoria(ctx.db, linha)
   },
 })
@@ -275,12 +284,23 @@ export const descartarRascunho = alteracao({
   area: "vistoria",
   entrada: c.daSalaNoSemestre,
   async executar(ctx, { salaId, semestreId }): Promise<void> {
-    const atual = await vistoriaDoSemestre(ctx.db, salaId, semestreId)
-    if (atual?.situacao !== "rascunho") {
+    // A condição de rascunho vai no próprio delete: uma conclusão gravada ao mesmo tempo não é apagada.
+    const apagadas = await comAutor(ctx.db, ctx.usuario.id, (tx) =>
+      tx
+        .delete(schema.vistoria)
+        .where(
+          and(
+            eq(schema.vistoria.salaId, salaId),
+            eq(schema.vistoria.semestreId, semestreId),
+            eq(schema.vistoria.situacao, "rascunho"),
+          ),
+        )
+        .returning({ id: schema.vistoria.id }),
+    )
+    if (apagadas.length === 0) {
       const [sala] = await ctx.db.select({ codigo: schema.sala.codigo }).from(schema.sala).where(eq(schema.sala.id, salaId))
       throw new RegraRecusada(`A ${sala?.codigo ?? "sala"} não tem rascunho de vistoria neste semestre.`)
     }
-    await comAutor(ctx.db, ctx.usuario.id, (tx) => tx.delete(schema.vistoria).where(eq(schema.vistoria.id, atual.id)))
   },
 })
 
@@ -295,7 +315,7 @@ export const concluirVistoria = alteracao({
     await conferirSalaESemestre(ctx.db, dados.salaId, dados.semestreId)
     await conferirItens(ctx.db, dados.itens)
     const [antes] = await capacidadeDasSalas(ctx.db, [dados.salaId])
-    const linha = await comAutor(ctx.db, ctx.usuario.id, (tx) => gravarContagem(tx, dados, "concluida"))
+    const linha = await comAutor(ctx.db, ctx.usuario.id, async (tx) => (await gravarContagem(tx, dados, "concluida"))!)
     const [depois] = await capacidadeDasSalas(ctx.db, [dados.salaId])
     return {
       vistoria: await montarVistoria(ctx.db, linha),

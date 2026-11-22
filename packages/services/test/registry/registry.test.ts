@@ -1,4 +1,4 @@
-import { type Executor, schema } from "@aloca/database"
+import { comAutor, type Executor, schema } from "@aloca/database"
 import { eq } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 
@@ -154,6 +154,27 @@ describe("salas (UC21, RN06)", () => {
       expect(desativar.message).toBe(
         `A BPRI-1-24 é sala de referência da ${detalhe.turmasDeReferencia.join(", ")}: troque a sala dessas turmas antes de desativar.`,
       )
+    })
+  })
+
+  it("protects the room of reference of a class that has no lessons yet", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "joana.prado")
+      const sala = await incluirSala(ctx, { blocoId: await blocoId(db, "BEDI"), andar: 1, numero: "52" })
+      const [semestre] = await db.select().from(schema.semestre).where(eq(schema.semestre.codigo, "2026.2"))
+      await comAutor(db, ctx.usuario.id, (tx) =>
+        tx.insert(schema.turma).values({
+          semestreId: semestre.id,
+          cursoId: 1,
+          turnoId: 1,
+          nome: "111C",
+          origemCadastro: "manual",
+          salaReferenciaId: sala.id,
+        }),
+      )
+      expect((await detalharSala(ctx, { id: sala.id })).turmasDeReferencia).toEqual(["111C"])
+      const erro = await recusa(desativarSala(ctx, { id: sala.id }), "regra")
+      expect(erro.message).toBe("A BEDI-1-52 é sala de referência da 111C: troque a sala dessas turmas antes de desativar.")
     })
   })
 

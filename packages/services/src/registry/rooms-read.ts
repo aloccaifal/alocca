@@ -78,31 +78,48 @@ export async function lerSalas(
 }
 
 /**
- * Turmas que têm a sala como sala de referência, nos semestres em preparação
- * ou de trabalho, com a alocação ainda valendo. Por sala, em ordem de nome.
+ * Turmas que têm a sala como sala de referência, nos semestres em preparação ou
+ * de trabalho. Por sala, em ordem de nome. Conta de duas fontes:
+ *
+ * - a sala de referência da própria turma (`turma.sala_referencia_id`), tenha
+ *   a turma aulas ou não: é a que vale, sem prazo;
+ * - as alocações de sala de referência que ainda valem hoje (`vigente_ate`
+ *   vazio ou de hoje em diante), que cobrem a sala antiga depois de uma troca
+ *   a partir de uma data, até a data da troca.
  */
 export async function turmasDeReferencia(db: Executor, salaIds: readonly number[]): Promise<Map<number, string[]>> {
-  const { alocacao, aula, disciplinaTurma, turma, semestre } = schema
-  const linhas = salaIds.length
-    ? await db
-        .selectDistinct({ salaId: alocacao.salaId, turma: turma.nome })
-        .from(alocacao)
-        .innerJoin(aula, eq(aula.id, alocacao.aulaId))
-        .innerJoin(disciplinaTurma, eq(disciplinaTurma.id, aula.disciplinaTurmaId))
-        .innerJoin(turma, eq(turma.id, disciplinaTurma.turmaId))
-        .innerJoin(semestre, eq(semestre.id, turma.semestreId))
-        .where(
-          and(
-            inArray(alocacao.salaId, [...salaIds]),
-            eq(alocacao.origem, "sala_referencia"),
-            inArray(semestre.situacao, ["em_preparacao", "de_trabalho"]),
-            or(isNull(alocacao.vigenteAte), gte(alocacao.vigenteAte, hoje())),
-          ),
-        )
-        .orderBy(asc(turma.nome))
-    : []
   const porSala = new Map<number, string[]>()
-  for (const { salaId, turma: nome } of linhas) porSala.set(salaId, [...(porSala.get(salaId) ?? []), nome])
+  if (salaIds.length === 0) return porSala
+  const { alocacao, aula, disciplinaTurma, turma, semestre } = schema
+  const semestresAbertos = inArray(semestre.situacao, ["em_preparacao", "de_trabalho"])
+
+  const [daTurma, dasAlocacoes] = await Promise.all([
+    db
+      .select({ salaId: turma.salaReferenciaId, turma: turma.nome })
+      .from(turma)
+      .innerJoin(semestre, eq(semestre.id, turma.semestreId))
+      .where(and(inArray(turma.salaReferenciaId, [...salaIds]), semestresAbertos)),
+    db
+      .selectDistinct({ salaId: alocacao.salaId, turma: turma.nome })
+      .from(alocacao)
+      .innerJoin(aula, eq(aula.id, alocacao.aulaId))
+      .innerJoin(disciplinaTurma, eq(disciplinaTurma.id, aula.disciplinaTurmaId))
+      .innerJoin(turma, eq(turma.id, disciplinaTurma.turmaId))
+      .innerJoin(semestre, eq(semestre.id, turma.semestreId))
+      .where(
+        and(
+          inArray(alocacao.salaId, [...salaIds]),
+          eq(alocacao.origem, "sala_referencia"),
+          semestresAbertos,
+          or(isNull(alocacao.vigenteAte), gte(alocacao.vigenteAte, hoje())),
+        ),
+      ),
+  ])
+  for (const { salaId, turma: nome } of [...daTurma, ...dasAlocacoes]) {
+    if (salaId === null) continue
+    const turmas = porSala.get(salaId) ?? []
+    if (!turmas.includes(nome)) porSala.set(salaId, [...turmas, nome].sort((a, b) => a.localeCompare(b)))
+  }
   return porSala
 }
 

@@ -177,8 +177,15 @@ describe("vistoria da sala (UC24, RN09, RN50)", () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "joana.prado")
       const base = { salaId: await salaId(db, "BPRI-1-04"), semestreId: await semestreId(db, "2026.1") }
-      const erro = await recusa(salvarRascunho(ctx, { ...base, cadeirasPresentes: 40 }), "regra")
+      const erro = await recusa(salvarRascunho(ctx, { ...base, cadeirasPresentes: 7 }), "regra")
       expect(erro.message).toContain("já foi concluída")
+      // A recusa vem do próprio upsert: a vistoria continua concluída, com as contagens de antes.
+      const formulario = await formularioDaVistoria(ctx, base)
+      expect(formulario.vistoria?.situacao).toBe("concluida")
+      expect(formulario.vistoria?.cadeirasPresentes).not.toBe(7)
+      // Descartar não apaga a vistoria concluída.
+      await recusa(descartarRascunho(ctx, base), "regra")
+      expect((await formularioDaVistoria(ctx, base)).vistoria?.situacao).toBe("concluida")
     })
   })
 
