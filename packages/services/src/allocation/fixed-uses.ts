@@ -4,7 +4,7 @@
  * O uso fixo ocupa a sala em todas as faixas do turno, o semestre todo (RN33).
  * A destinação reserva a sala a um curso no turno, para a alocação considerar.
  */
-import { comAutor, type Executor, schema, type Transacao, travarSalas } from "@aloca/database"
+import { comAutor, type Executor, schema, type Transacao, travarSalas, type UsoDaSala } from "@aloca/database"
 import { alocacao as c, type Lista } from "@aloca/contracts"
 import { and, asc, eq } from "drizzle-orm"
 
@@ -82,20 +82,18 @@ export const registrarUsoFixo = alteracao({
       await travarSalas(tx, [salaId])
       await conferirLugarLivre(tx, semestreId, salaId, turnoId)
       await conferirSalaDeTurma(tx, semestreId, salaId, turnoId, sala.codigo)
+      // Junta os usos de todos os dias antes de recusar: a mensagem conta as faixas do semestre inteiro.
+      const conflitos: UsoDaSala[] = []
       for (let dia = 1; dia <= 6; dia++) {
-        const conflitos = await conflitosNoPeriodo(tx, {
-          salaId,
-          diaSemana: dia,
-          faixaIds: faixas.map((f) => f.id),
-          de: semestre.inicio,
-          ate: semestre.fim,
-        })
-        if (conflitos.length) {
-          throw new Conflito(
-            `A ${sala.codigo} já tem uso no turno da ${turno.nome.toLowerCase()} em ${conflitos.length} ${conflitos.length === 1 ? "faixa" : "faixas"} do semestre.`,
-            { regra: "RN31", conflitos },
-          )
-        }
+        const doDia = await conflitosNoPeriodo(tx, { salaId, diaSemana: dia, faixaIds: faixas.map((f) => f.id), de: semestre.inicio, ate: semestre.fim })
+        conflitos.push(...doDia)
+      }
+      if (conflitos.length) {
+        const ocupadas = new Set(conflitos.map((u) => `${u.data}|${u.faixaHorarioId}`)).size
+        throw new Conflito(
+          `A ${sala.codigo} já tem uso no turno da ${turno.nome.toLowerCase()} em ${ocupadas} ${ocupadas === 1 ? "faixa" : "faixas"} do semestre.`,
+          { regra: "RN31", conflitos },
+        )
       }
       const [novo] = await tx.insert(schema.usoFixo).values({ semestreId, salaId, turnoId, atividade }).returning({ id: schema.usoFixo.id })
       return novo.id

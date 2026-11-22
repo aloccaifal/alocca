@@ -2,7 +2,7 @@ import { comAutor, type Executor, schema } from "@aloca/database"
 import { and, eq } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 
-import { EntradaInvalida } from "../../src/errors"
+import { type Conflito, EntradaInvalida } from "../../src/errors"
 import {
   alterarTurma,
   detalharTurma,
@@ -168,7 +168,25 @@ describe("estimativa de alunos (UC10, RN14)", () => {
         estimativaAlunos: 40,
         turmaOrigem: null,
       })
-      expect((await registrarEstimativa(ctx, { modo: "direta", turmaId: turma.id, alunos: 25 })).estimativaAlunos).toBe(25)
+      // A estimativa informada não é a das vagas: a turma deixa de ser de ingresso, como na origem.
+      expect(await registrarEstimativa(ctx, { modo: "direta", turmaId: turma.id, alunos: 25 })).toMatchObject({ estimativaAlunos: 25, deIngresso: false })
+    })
+  })
+
+  it("does not change the course of a class with an origin, or of the origin of another (RF033)", async () => {
+    await emTransacao(async (db) => {
+      const { ctx, turma } = await turmaNova(db, "931C")
+      const origem = await id(db, "turma", "912C")
+      await comAutor(db, ctx.usuario.id, (tx) => tx.update(schema.turma).set({ turmaOrigemId: origem }).where(eq(schema.turma.id, turma.id)))
+      const edi = await id(db, "curso", "EDI")
+
+      const comOrigem = await recusa(alterarTurma(ctx, { id: turma.id, nome: "931C", cursoId: edi, reoferta: false }), "regra")
+      expect(comOrigem.message).toBe("A 931C tem turma de origem do curso atual. Registre a estimativa sem turma de origem antes de trocar o curso.")
+      const daOrigem = await recusa(alterarTurma(ctx, { id: origem, nome: "912C", cursoId: edi, reoferta: false }), "regra")
+      expect(daOrigem.message).toBe("A 912C é a turma de origem da 931C. Troque a origem da 931C antes de trocar o curso.")
+
+      await registrarEstimativa(ctx, { modo: "direta", turmaId: turma.id, alunos: 30 })
+      expect((await alterarTurma(ctx, { id: turma.id, nome: "931C", cursoId: edi, reoferta: false })).curso.sigla).toBe("EDI")
     })
   })
 })
@@ -286,15 +304,21 @@ describe("usos fixos e destinações (UC17, UC18, RN33)", () => {
   it("refuses a fixed use in a room that already has lessons in the shift (RN31)", async () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "marina.costa")
-      // Uma aula de laboratório no 2026.2 ocupa o BINF-1-02 na 2ª aula da manhã de segunda.
+      // Aulas de laboratório no 2026.2 ocupam o BINF-1-02 na 2ª aula da manhã de segunda e de terça.
       const { dt } = await turmaNova(db, "931C")
-      await incluirAula(ctx, { disciplinaTurmaId: dt, diaSemana: 1, faixaIds: await faixas(db, "2026.2", 1, [2]), laboratorioNoHorario: "LAB. 1-02 (40)" })
-      const erro = await recusa(
+      for (const diaSemana of [1, 2]) {
+        await incluirAula(ctx, { disciplinaTurmaId: dt, diaSemana, faixaIds: await faixas(db, "2026.2", 1, [2]), laboratorioNoHorario: "LAB. 1-02 (40)" })
+      }
+      const erro = (await recusa(
         registrarUsoFixo(ctx, { semestreId: await id(db, "semestre", "2026.2"), salaId: await id(db, "sala", "BINF-1-02"), turnoId: 1, atividade: "Projeto" }),
         "conflito",
-      )
+      )) as Conflito
       expect(erro.regra).toBe("RN31")
-      expect(erro.message).toMatch(/^A BINF-1-02 já tem uso no turno da manhã em \d+ faixas? do semestre\.$/)
+      // A contagem é do semestre inteiro, com os dois dias, e não só do primeiro dia com conflito.
+      const dias = new Set(erro.conflitos!.map((u) => new Date(`${u.data}T00:00:00Z`).getUTCDay()))
+      expect([...dias].sort((a, b) => a - b)).toEqual([1, 2])
+      const ocupadas = new Set(erro.conflitos!.map((u) => `${u.data}|${u.faixaHorarioId}`)).size
+      expect(erro.message).toBe(`A BINF-1-02 já tem uso no turno da manhã em ${ocupadas} faixas do semestre.`)
     })
   })
 

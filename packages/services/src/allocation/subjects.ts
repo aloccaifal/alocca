@@ -13,26 +13,39 @@ import { lerTurmaDetalhada } from "./classes-read"
 import { lerTurma } from "./classes"
 import { inicioDasMudancas, lerSemestre, vespera } from "./periods"
 
-/** A disciplina do curso com esse nome, sem diferença de acento nem de caixa; criada se não existir. */
-async function disciplinaDoCurso(tx: Transacao, cursoId: number, nome: string) {
-  const [existente] = await tx
-    .select({ id: schema.disciplina.id })
-    .from(schema.disciplina)
-    .where(and(eq(schema.disciplina.cursoId, cursoId), sql`chave_texto(${schema.disciplina.nome}) = chave_texto(${nome})`))
+/**
+ * Acha pelo nome ou cria. Se outro pedido cria o mesmo nome ao mesmo tempo, o
+ * `on conflict` espera por ele e não grava; a releitura acha a linha dele.
+ */
+async function acharOuCriar(achar: () => Promise<{ id: number }[]>, criar: () => Promise<{ id: number }[]>) {
+  const [existente] = await achar()
   if (existente) return existente.id
-  const [nova] = await tx.insert(schema.disciplina).values({ cursoId, nome }).returning({ id: schema.disciplina.id })
-  return nova.id
+  const [nova] = await criar()
+  return nova?.id ?? (await achar())[0].id
+}
+
+/** A disciplina do curso com esse nome, sem diferença de acento nem de caixa; criada se não existir. */
+function disciplinaDoCurso(tx: Transacao, cursoId: number, nome: string) {
+  return acharOuCriar(
+    () =>
+      tx
+        .select({ id: schema.disciplina.id })
+        .from(schema.disciplina)
+        .where(and(eq(schema.disciplina.cursoId, cursoId), sql`chave_texto(${schema.disciplina.nome}) = chave_texto(${nome})`)),
+    () => tx.insert(schema.disciplina).values({ cursoId, nome }).onConflictDoNothing().returning({ id: schema.disciplina.id }),
+  )
 }
 
 /** Os docentes com esses nomes, criados se não existirem. */
 async function docentes(tx: Transacao, nomes: string[]) {
   const ids: number[] = []
   for (const nome of nomes) {
-    const [existente] = await tx
-      .select({ id: schema.docente.id })
-      .from(schema.docente)
-      .where(sql`chave_texto(${schema.docente.nome}) = chave_texto(${nome})`)
-    ids.push(existente?.id ?? (await tx.insert(schema.docente).values({ nome }).returning({ id: schema.docente.id }))[0].id)
+    ids.push(
+      await acharOuCriar(
+        () => tx.select({ id: schema.docente.id }).from(schema.docente).where(sql`chave_texto(${schema.docente.nome}) = chave_texto(${nome})`),
+        () => tx.insert(schema.docente).values({ nome }).onConflictDoNothing().returning({ id: schema.docente.id }),
+      ),
+    )
   }
   return ids
 }

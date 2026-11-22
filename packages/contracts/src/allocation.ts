@@ -107,7 +107,10 @@ export interface TurmaDaLista {
   quantidadeConsiderada: number | null
   salaReferencia: SalaResumida | null
   situacao: SituacaoDaTurma
-  /** Aulas no turno da turma que não têm sala, fora as de laboratório e fora da sala. */
+  /**
+   * Aulas que ainda valem e não têm sala, inclusive as de contraturno (vão para
+   * os encaixes), fora as de laboratório e as de disciplina fora da sala.
+   */
   aulasSemSala: number
 }
 

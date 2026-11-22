@@ -1,7 +1,7 @@
 /**
  * Turmas e estimativa de alunos (UC09, UC10; RF028, RF031 a RF034; RN07, RN14, RN16, RN17).
  */
-import { comAutor, type Executor, schema } from "@aloca/database"
+import { comAutor, type Executor, schema, type Transacao } from "@aloca/database"
 import { alocacao as c, type Lista, semestres } from "@aloca/contracts"
 import { and, eq, ne, or, sql } from "drizzle-orm"
 
@@ -17,6 +17,35 @@ export async function lerTurma(db: Executor, id: number): Promise<Turma> {
   const [turma] = await db.select().from(schema.turma).where(eq(schema.turma.id, id))
   if (!turma) throw new NaoEncontrado("Turma não encontrada. Atualize a tela e tente de novo.")
   return turma
+}
+
+/**
+ * Trava a turma até o fim da transação e devolve a linha como está: outra
+ * gravação na mesma turma espera esta terminar e confere já vendo o resultado.
+ */
+export async function travarTurma(tx: Transacao, id: number): Promise<Turma> {
+  const [turma] = await tx.select().from(schema.turma).where(eq(schema.turma.id, id)).for("update")
+  if (!turma) throw new NaoEncontrado("Turma não encontrada. Atualize a tela e tente de novo.")
+  return turma
+}
+
+/**
+ * A turma de origem é do mesmo curso (RF033): a turma que tem origem, ou que é
+ * origem de outra, não troca de curso. Roda com a turma travada.
+ */
+async function conferirOrigemNaTrocaDeCurso(tx: Transacao, turma: Turma) {
+  if (turma.turmaOrigemId) {
+    throw new RegraRecusada(
+      `A ${turma.nome} tem turma de origem do curso atual. Registre a estimativa sem turma de origem antes de trocar o curso.`,
+      { regra: "RF033" },
+    )
+  }
+  const [destino] = await tx.select({ nome: schema.turma.nome }).from(schema.turma).where(eq(schema.turma.turmaOrigemId, turma.id))
+  if (destino) {
+    throw new RegraRecusada(`A ${turma.nome} é a turma de origem da ${destino.nome}. Troque a origem da ${destino.nome} antes de trocar o curso.`, {
+      regra: "RF033",
+    })
+  }
 }
 
 /** O nome não se repete no semestre, sem diferença de caixa (RN07). */
@@ -107,9 +136,11 @@ export const alterarTurma = alteracao({
     exigirSemestreAberto(await lerSemestre(ctx.db, turma.semestreId))
     if (cursoId !== turma.cursoId) await conferirCurso(ctx.db, cursoId)
     await conferirNome(ctx.db, turma.semestreId, nome, id)
-    await comAutor(ctx.db, ctx.usuario.id, (tx) =>
-      tx.update(schema.turma).set({ nome, cursoId, reoferta }).where(eq(schema.turma.id, id)),
-    )
+    await comAutor(ctx.db, ctx.usuario.id, async (tx) => {
+      const atual = await travarTurma(tx, id)
+      if (cursoId !== atual.cursoId) await conferirOrigemNaTrocaDeCurso(tx, atual)
+      await tx.update(schema.turma).set({ nome, cursoId, reoferta }).where(eq(schema.turma.id, id))
+    })
     return lerTurmaDetalhada(ctx.db, id)
   },
 })
@@ -201,27 +232,33 @@ export const registrarEstimativa = alteracao({
     exigirSemestreAberto(await lerSemestre(ctx.db, turma.semestreId))
     const semOrigem = { turmaOrigemId: null, aprovadosTurmaOrigem: null, repetentesNoAno: null }
 
-    let valores: Partial<Turma>
-    if (entrada.modo === "origem") {
-      if (entrada.turmaOrigemId !== null) {
-        const possiveis = await origensPossiveis(ctx.db, turma)
-        if (!possiveis.some((t) => t.id === entrada.turmaOrigemId)) {
-          throw new RegraRecusada("A turma de origem precisa ser do mesmo curso, no período anterior.", { regra: "RF033" })
+    await comAutor(ctx.db, ctx.usuario.id, async (tx) => {
+      // Com a turma e a origem travadas, nenhuma das duas troca de curso enquanto a origem é conferida.
+      const atual = await travarTurma(tx, turma.id)
+      let valores: Partial<Turma>
+      if (entrada.modo === "origem") {
+        if (entrada.turmaOrigemId !== null) {
+          await tx.select({ id: schema.turma.id }).from(schema.turma).where(eq(schema.turma.id, entrada.turmaOrigemId)).for("share")
+          const possiveis = await origensPossiveis(tx, atual)
+          if (!possiveis.some((t) => t.id === entrada.turmaOrigemId)) {
+            throw new RegraRecusada("A turma de origem precisa ser do mesmo curso, no período anterior.", { regra: "RF033" })
+          }
         }
+        valores = {
+          turmaOrigemId: entrada.turmaOrigemId,
+          aprovadosTurmaOrigem: entrada.aprovados,
+          repetentesNoAno: entrada.repetentes,
+          estimativaAlunos: entrada.aprovados + entrada.repetentes,
+          deIngresso: false,
+        }
+      } else if (entrada.modo === "ingresso") {
+        valores = { ...semOrigem, deIngresso: true, vagasOfertadas: entrada.vagas, estimativaAlunos: entrada.vagas }
+      } else {
+        // Como na origem, a estimativa informada não é a das vagas: a turma deixa de ser de ingresso (RN14).
+        valores = { ...semOrigem, deIngresso: false, estimativaAlunos: entrada.alunos }
       }
-      valores = {
-        turmaOrigemId: entrada.turmaOrigemId,
-        aprovadosTurmaOrigem: entrada.aprovados,
-        repetentesNoAno: entrada.repetentes,
-        estimativaAlunos: entrada.aprovados + entrada.repetentes,
-        deIngresso: false,
-      }
-    } else if (entrada.modo === "ingresso") {
-      valores = { ...semOrigem, deIngresso: true, vagasOfertadas: entrada.vagas, estimativaAlunos: entrada.vagas }
-    } else {
-      valores = { ...semOrigem, estimativaAlunos: entrada.alunos }
-    }
-    await comAutor(ctx.db, ctx.usuario.id, (tx) => tx.update(schema.turma).set(valores).where(eq(schema.turma.id, turma.id)))
+      await tx.update(schema.turma).set(valores).where(eq(schema.turma.id, turma.id))
+    })
     return lerTurmaDetalhada(ctx.db, turma.id)
   },
 })
