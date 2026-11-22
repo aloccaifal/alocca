@@ -13,6 +13,7 @@ import { and, eq, gte, inArray, isNull, lte } from "drizzle-orm"
 
 import { RegraRecusada } from "../errors"
 import { alteracao, consulta } from "../operation"
+import { gravarSala, lerSala } from "../allocation/reference-room"
 import { lerSemestre } from "./semesters"
 
 type Semestre = typeof schema.semestre.$inferSelect
@@ -23,7 +24,7 @@ interface Candidato extends c.RegistroHerdavel {
   salaId: number
   /** Sala e turno que o registro ocupa, para o choque entre os escolhidos. */
   ocupa: string | null
-  gravar: (tx: Transacao, destinoId: number) => Promise<void>
+  gravar: (tx: Transacao, destino: Semestre, usuarioId: number) => Promise<void>
 }
 
 const dataBr = (data: string | null) => (data ? data.split("-").reverse().join("/") : "data não informada")
@@ -116,8 +117,8 @@ async function candidatos(db: Executor, origem: Semestre, destino: Semestre): Pr
       motivo: motivoDaSala(s) ?? ocupadasNoDestino.get(`${s.id}|${uso.turnoId}`) ?? null,
       salaId: s.id,
       ocupa: `${s.id}|${uso.turnoId}`,
-      gravar: async (tx, destinoId) => {
-        await tx.insert(usoFixo).values({ semestreId: destinoId, salaId: s.id, turnoId: uso.turnoId, atividade: uso.atividade })
+      gravar: async (tx, novo) => {
+        await tx.insert(usoFixo).values({ semestreId: novo.id, salaId: s.id, turnoId: uso.turnoId, atividade: uso.atividade })
       },
     })
   }
@@ -131,8 +132,8 @@ async function candidatos(db: Executor, origem: Semestre, destino: Semestre): Pr
         (cursoDestinado.situacao !== "ativo" ? "O curso está desativado." : (ocupadasNoDestino.get(`${s.id}|${d.turnoId}`) ?? null)),
       salaId: s.id,
       ocupa: `${s.id}|${d.turnoId}`,
-      gravar: async (tx, destinoId) => {
-        await tx.insert(destinacao).values({ semestreId: destinoId, salaId: s.id, turnoId: d.turnoId, cursoId: d.cursoId })
+      gravar: async (tx, novo) => {
+        await tx.insert(destinacao).values({ semestreId: novo.id, salaId: s.id, turnoId: d.turnoId, cursoId: d.cursoId })
       },
     })
   }
@@ -146,12 +147,12 @@ async function candidatos(db: Executor, origem: Semestre, destino: Semestre): Pr
       motivo: s.situacao !== "ativa" ? "Sala desativada ou ausente do cadastro." : jaTem ? "A sala já tem vistoria no novo semestre." : null,
       salaId: s.id,
       ocupa: null,
-      gravar: async (tx, destinoId) => {
+      gravar: async (tx, novo) => {
         const [nova] = await tx
           .insert(vistoria)
           .values({
             salaId: s.id,
-            semestreId: destinoId,
+            semestreId: novo.id,
             situacao: "rascunho",
             cadeirasPresentes: v.cadeirasPresentes,
             cadeirasComProblema: v.cadeirasComProblema,
@@ -174,6 +175,47 @@ async function candidatos(db: Executor, origem: Semestre, destino: Semestre): Pr
         }
       },
     })
+  }
+  // Salas de referência do técnico integrado, só dentro do mesmo ano letivo (RN22):
+  // a turma de mesmo nome do 2º semestre recebe a sala que tinha no 1º.
+  const [ano] = await db
+    .select()
+    .from(schema.anoLetivoTecnico)
+    .where(and(eq(schema.anoLetivoTecnico.primeiroSemestreId, origem.id), eq(schema.anoLetivoTecnico.segundoSemestreId, destino.id)))
+  if (ano) {
+    const { turma, curso } = schema
+    const [daOrigem, doDestino] = await Promise.all([
+      db
+        .select({ turma, sala: { id: sala.id, codigo: sala.codigo, situacao: sala.situacao }, turno: turno.nome })
+        .from(turma)
+        .innerJoin(curso, eq(curso.id, turma.cursoId))
+        .innerJoin(sala, eq(sala.id, turma.salaReferenciaId))
+        .innerJoin(turno, eq(turno.id, turma.turnoId))
+        .where(and(eq(turma.semestreId, origem.id), eq(curso.nivel, "tecnico_integrado"))),
+      db.select().from(turma).where(eq(turma.semestreId, destino.id)),
+    ])
+    for (const { turma: t, sala: s, turno: nomeDoTurno } of daOrigem) {
+      const mesma = doDestino.find((d) => d.nome.toLowerCase() === t.nome.toLowerCase())
+      const ocupa = `${s.id}|${t.turnoId}`
+      lista.push({
+        chave: `sala_referencia:${t.id}`,
+        grupo: "salas_de_referencia",
+        descricao: `${t.nome} · ${nomeDoTurno} → ${s.codigo}`,
+        motivo:
+          motivoDaSala(s) ??
+          (!mesma
+            ? "A turma ainda não está no novo semestre. Importe o horário antes."
+            : mesma.salaReferenciaId
+              ? "A turma já tem sala de referência no novo semestre."
+              : (ocupadasNoDestino.get(ocupa) ?? null)),
+        salaId: s.id,
+        ocupa,
+        gravar: async (tx, novo, usuarioId) => {
+          if (!mesma) return
+          await gravarSala(tx, mesma, novo, novo.inicio, await lerSala(tx, s.id), usuarioId)
+        },
+      })
+    }
   }
   return lista
 }
@@ -263,7 +305,7 @@ export const herdarDoSemestreAnterior = alteracao({
             recusas.push({ descricao: atual.descricao, motivo: atual.motivo })
             continue
           }
-          await atual.gravar(tx, destinoAtual.id)
+          await atual.gravar(tx, destinoAtual, ctx.usuario.id)
           gravados.push(atual)
         }
         return gravados

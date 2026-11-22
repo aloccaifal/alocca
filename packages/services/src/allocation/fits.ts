@@ -1,0 +1,257 @@
+/**
+ * Encaixe de aulas sem sala e pendências do semestre (UC15, UC19; RF037, RF051,
+ * RF053; RN24, RN25, RN31).
+ *
+ * O encaixe dá a uma aula a sala livre nas faixas dela, só naquelas faixas,
+ * como no contraturno e na reoferta. A sala de uma turma que está fora da sala
+ * nessa faixa conta como livre (RN32).
+ */
+import { comAutor, type Executor, quantidadeConsideradaDasAulas, schema, travarSalas } from "@aloca/database"
+import { alocacao as c, type Lista } from "@aloca/contracts"
+import { and, eq, gte, isNull, lte, or } from "drizzle-orm"
+
+import { hoje } from "../common"
+import { Conflito, NaoEncontrado, RegraRecusada } from "../errors"
+import { alteracao, consulta } from "../operation"
+import { avaliarSalas, capacidadeDaPrevia, conflitosDaAula, mensagemDeCapacidade, quandoDaAula, usosParaAsAulas } from "./candidates"
+import { lerAulas, lerTurmas } from "./classes-read"
+import { lerTurma } from "./classes"
+import { inicioDasMudancas, lerSemestre, type Semestre } from "./periods"
+import { encerrarAlocacoes, lerSala } from "./reference-room"
+import { lerDisciplinaDaTurma } from "./subjects"
+
+/** Hoje, dentro das datas do semestre: o dia em que se olha a grade. */
+function diaDoSemestre(semestre: Semestre) {
+  const dia = hoje()
+  return dia < semestre.inicio ? semestre.inicio : dia > semestre.fim ? semestre.fim : dia
+}
+
+/** As aulas que valem no semestre e não têm sala, fora as de laboratório e as fora da sala. */
+async function lerAulasSemSala(db: Executor, semestre: Semestre): Promise<c.AulaSemSala[]> {
+  const { aula, disciplinaTurma, disciplina, turma, curso, turno } = schema
+  const dia = diaDoSemestre(semestre)
+  const linhas = await db
+    .select({
+      aula,
+      disciplina: disciplina.nome,
+      turma: { id: turma.id, nome: turma.nome, turnoId: turma.turnoId, salaReferenciaId: turma.salaReferenciaId },
+      curso: { sigla: curso.sigla, nome: curso.nome },
+    })
+    .from(aula)
+    .innerJoin(disciplinaTurma, eq(disciplinaTurma.id, aula.disciplinaTurmaId))
+    .innerJoin(disciplina, eq(disciplina.id, disciplinaTurma.disciplinaId))
+    .innerJoin(turma, eq(turma.id, disciplinaTurma.turmaId))
+    .innerJoin(curso, eq(curso.id, turma.cursoId))
+    .where(and(eq(turma.semestreId, semestre.id), or(isNull(aula.vigenteAte), gte(aula.vigenteAte, dia))))
+  if (linhas.length === 0) return []
+  const lidas = await lerAulas(db, linhas.map((l) => l.aula), semestre.fim)
+  const quantidades = await quantidadeConsideradaDasAulas(db, linhas.map((l) => l.aula.id))
+  const turnos = await db.select().from(turno)
+  const nomeDoTurno = new Map(turnos.map((t) => [t.id, t.nome]))
+
+  return linhas
+    .filter((l) => {
+      const lida = lidas.get(l.aula.id)!
+      return !lida.foraDaSala && !lida.sala
+    })
+    .map((l) => {
+      const lida = lidas.get(l.aula.id)!
+      const turnoDaAula = turnos.find((t) => t.nome === lida.faixas[0]?.turno)
+      const motivo: c.MotivoSemSala =
+        lida.faixas[0]?.turno !== nomeDoTurno.get(l.turma.turnoId)
+          ? "contraturno"
+          : l.turma.salaReferenciaId
+            ? "sala_ocupada"
+            : "turma_sem_sala"
+      return {
+        aula: { id: l.aula.id, disciplina: l.disciplina, quando: quandoDaAula(lida), turnoId: turnoDaAula?.id ?? l.turma.turnoId },
+        turma: { id: l.turma.id, nome: l.turma.nome },
+        curso: l.curso,
+        quantidade: quantidades.find((q) => q.aulaId === l.aula.id)?.quantidadeConsiderada ?? null,
+        motivo,
+      }
+    })
+    .sort((a, b) => a.turma.nome.localeCompare(b.turma.nome) || a.aula.quando.localeCompare(b.aula.quando))
+}
+
+export const aulasSemSala = consulta({
+  area: "alocacao",
+  entrada: c.aulasSemSala,
+  async executar(ctx, { semestreId }): Promise<Lista<c.AulaSemSala>> {
+    return { itens: await lerAulasSemSala(ctx.db, await lerSemestre(ctx.db, semestreId)) }
+  },
+})
+
+/** A aula, o período dela a partir de `desde` e a quantidade de alunos (RN15). */
+async function prepararEncaixe(db: Executor, aulaId: number, aPartirDe?: string) {
+  const [linha] = await db.select().from(schema.aula).where(eq(schema.aula.id, aulaId))
+  if (!linha) throw new NaoEncontrado("A aula não está mais na turma. Atualize a tela.")
+  const dt = await lerDisciplinaDaTurma(db, linha.disciplinaTurmaId)
+  const turma = await lerTurma(db, dt.turmaId)
+  const semestre = await lerSemestre(db, turma.semestreId)
+  const desde = inicioDasMudancas(semestre, aPartirDe)
+  const lida = (await lerAulas(db, [linha], semestre.fim)).get(aulaId)!
+  const [quantidade] = await quantidadeConsideradaDasAulas(db, [aulaId])
+  const periodo = {
+    id: aulaId,
+    diaSemana: linha.diaSemana,
+    faixaIds: lida.faixas.map((f) => f.id),
+    de: linha.vigenteDesde > desde ? linha.vigenteDesde : desde,
+    ate: linha.vigenteAte ?? semestre.fim,
+  }
+  if (periodo.de > periodo.ate) throw new RegraRecusada("Essa aula já terminou.")
+  const turnoDaAula = (await db.select().from(schema.turno)).find((t) => t.nome === lida.faixas[0]?.turno)
+  return { linha, turma, semestre, desde, lida, periodo, quantidade: quantidade?.quantidadeConsiderada ?? null, turnoId: turnoDaAula?.id ?? turma.turnoId }
+}
+
+/** Salas livres em todas as faixas da aula, da capacidade mais perto da quantidade (RF053). */
+export const salasParaEncaixe = consulta({
+  area: "alocacao",
+  entrada: c.salasParaEncaixe,
+  async executar(ctx, { aulaId, aPartirDe, filtros }): Promise<c.SalasParaEncaixe> {
+    const { turma, semestre, lida, periodo, quantidade, turnoId } = await prepararEncaixe(ctx.db, aulaId, aPartirDe)
+    const [curso] = await ctx.db.select().from(schema.curso).where(eq(schema.curso.id, turma.cursoId))
+    const candidatas = await avaliarSalas(ctx.db, {
+      semestreId: semestre.id,
+      turnoId,
+      cursoId: turma.cursoId,
+      blocoReferenciaId: curso.blocoReferenciaId,
+      quantidade,
+      aulas: [periodo],
+      periodo: { de: periodo.de, ate: periodo.ate },
+      filtros,
+      // Aula que não é de laboratório vai para sala convencional.
+      soConvencionais: !lida.laboratorioNoHorario,
+      contarPor: "faixa",
+    })
+    return { quantidade, salas: candidatas.filter((s) => s.impedimentos.length === 0 && s.livres === s.total) }
+  },
+})
+
+/**
+ * Encaixa a aula na sala, só nas faixas dela. A sala precisa estar livre em
+ * todas as datas (RN31); quantidade acima da capacidade pede confirmação (RN25).
+ */
+export const encaixarAula = alteracao({
+  area: "alocacao",
+  entrada: c.encaixarAula,
+  async executar(ctx, { aulaId, salaId, aPartirDe, confirmarCapacidade }): Promise<c.AulaGravada> {
+    const { semestre, periodo, quantidade } = await prepararEncaixe(ctx.db, aulaId, aPartirDe)
+    const sala = await lerSala(ctx.db, salaId)
+    if (sala.situacao !== "ativa") throw new RegraRecusada(`A ${sala.codigo} está desativada.`)
+    const { capacidade, precisaConfirmar } = capacidadeDaPrevia(quantidade, sala.capacidade)
+    if (precisaConfirmar && !confirmarCapacidade) throw new RegraRecusada(mensagemDeCapacidade(capacidade, sala.codigo), { regra: "RN25" })
+
+    await comAutor(
+      ctx.db,
+      ctx.usuario.id,
+      async (tx) => {
+        await travarSalas(tx, [salaId])
+        // A aula não pode ter outra sala no período: o encaixe é para aula sem sala.
+        const [atual] = await tx
+          .select({ codigo: schema.sala.codigo })
+          .from(schema.alocacao)
+          .innerJoin(schema.sala, eq(schema.sala.id, schema.alocacao.salaId))
+          .where(
+            and(
+              eq(schema.alocacao.aulaId, aulaId),
+              lte(schema.alocacao.vigenteDesde, periodo.ate),
+              or(isNull(schema.alocacao.vigenteAte), gte(schema.alocacao.vigenteAte, periodo.de)),
+            ),
+          )
+        if (atual) throw new RegraRecusada(`A aula já tem sala (${atual.codigo}). Solte-a antes de encaixar em outra.`)
+        const conflitos = conflitosDaAula(await usosParaAsAulas(tx, salaId, [periodo]), periodo)
+        if (conflitos.length) {
+          throw new Conflito(`A ${sala.codigo} já tem uso em ${conflitos.length} ${conflitos.length === 1 ? "data" : "datas"} dessa aula.`, {
+            regra: "RN31",
+            conflitos,
+          })
+        }
+        await tx.insert(schema.alocacao).values({ aulaId, salaId, origem: "encaixe", vigenteDesde: periodo.de, confirmadaPor: ctx.usuario.id })
+      },
+      { detalhe: `Encaixe na ${sala.codigo}` },
+    )
+    const aula = (await lerAulas(ctx.db, [(await ctx.db.select().from(schema.aula).where(eq(schema.aula.id, aulaId)))[0]], semestre.fim)).get(aulaId)!
+    return { aula, motivoSemSala: null }
+  },
+})
+
+/** Solta a aula encaixada a partir da data: ela volta a ficar sem sala. */
+export const soltarAula = alteracao({
+  area: "alocacao",
+  entrada: c.soltarAula,
+  async executar(ctx, { aulaId, aPartirDe }): Promise<c.AulaGravada> {
+    const { semestre, desde, periodo } = await prepararEncaixe(ctx.db, aulaId, aPartirDe)
+    const [encaixe] = await ctx.db
+      .select({ id: schema.alocacao.id })
+      .from(schema.alocacao)
+      .where(
+        and(
+          eq(schema.alocacao.aulaId, aulaId),
+          eq(schema.alocacao.origem, "encaixe"),
+          or(isNull(schema.alocacao.vigenteAte), gte(schema.alocacao.vigenteAte, periodo.de)),
+        ),
+      )
+    if (!encaixe) throw new RegraRecusada("A aula não está encaixada.")
+    await comAutor(ctx.db, ctx.usuario.id, (tx) => encerrarAlocacoes(tx, [aulaId], desde, ["encaixe"]), { detalhe: "Encaixe desfeito" })
+    const aula = (await lerAulas(ctx.db, [(await ctx.db.select().from(schema.aula).where(eq(schema.aula.id, aulaId)))[0]], semestre.fim)).get(aulaId)!
+    return { aula, motivoSemSala: null }
+  },
+})
+
+// ---------------------------------------------------------------------------
+// Pendências (UC19)
+// ---------------------------------------------------------------------------
+
+const ORDEM_DA_PENDENCIA: Record<c.TipoDePendencia, number> = {
+  turma_sem_sala: 0,
+  acima_da_capacidade: 1,
+  aula_sem_sala: 2,
+  sem_estimativa: 3,
+}
+
+/**
+ * As pendências do semestre, calculadas a cada leitura: turma sem sala, turma
+ * acima da capacidade (RF051), aula sem sala (RN24) e turma sem estimativa (RN17).
+ */
+export const pendenciasDoSemestre = consulta({
+  area: "alocacao",
+  entrada: c.pendencias,
+  async executar(ctx, { semestreId }): Promise<Lista<c.Pendencia>> {
+    const semestre = await lerSemestre(ctx.db, semestreId)
+    const [turmas, semSala, turnos, cursos] = await Promise.all([
+      lerTurmas(ctx.db, { semestreId }),
+      lerAulasSemSala(ctx.db, semestre),
+      ctx.db.select().from(schema.turno),
+      ctx.db.select({ id: schema.curso.id, sigla: schema.curso.sigla, nome: schema.curso.nome }).from(schema.curso),
+    ])
+    const itens: c.Pendencia[] = []
+    for (const t of turmas) {
+      const base = { turma: { id: t.id, nome: t.nome }, curso: cursos.find((x) => x.id === t.curso.id)!, turno: t.turno.nome, aulaId: null }
+      const daTurma = semSala.filter((a) => a.turma.id === t.id && a.motivo === "turma_sem_sala")
+      if (daTurma.length) {
+        itens.push({ ...base, tipo: "turma_sem_sala", detalhe: `${daTurma.length} ${daTurma.length === 1 ? "aula espera" : "aulas esperam"} a sala de referência` })
+      }
+      if (t.situacao === "acima_da_capacidade" && t.salaReferencia) {
+        itens.push({
+          ...base,
+          tipo: "acima_da_capacidade",
+          detalhe: `${t.quantidadeConsiderada} alunos para ${t.salaReferencia.capacidade} cadeiras na ${t.salaReferencia.codigo}`,
+        })
+      }
+      if (t.quantidadeConsiderada === null) itens.push({ ...base, tipo: "sem_estimativa", detalhe: "Sem estimativa de alunos" })
+    }
+    for (const a of semSala.filter((x) => x.motivo !== "turma_sem_sala")) {
+      const turma = turmas.find((t) => t.id === a.turma.id)!
+      itens.push({
+        tipo: "aula_sem_sala",
+        turma: a.turma,
+        curso: { sigla: a.curso.sigla, nome: a.curso.nome },
+        turno: turnos.find((x) => x.id === a.aula.turnoId)?.nome ?? turma.turno.nome,
+        detalhe: `${a.aula.disciplina}, ${a.aula.quando} (${c.ROTULO_DO_MOTIVO_SEM_SALA[a.motivo].toLowerCase()})`,
+        aulaId: a.aula.id,
+      })
+    }
+    return { itens: itens.sort((x, y) => ORDEM_DA_PENDENCIA[x.tipo] - ORDEM_DA_PENDENCIA[y.tipo] || x.turma.nome.localeCompare(y.turma.nome)) }
+  },
+})
