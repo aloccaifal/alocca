@@ -509,3 +509,26 @@ As 7 tarefas foram implementadas. Commits: `6daa4d6` (sigla), `54f2dcc` (progres
 - Arquivar o PDF importado (hash/tamanho já saem da leitura, nada é enviado para armazenamento).
 - `pnpm build` continua falhando em `/salas/mapa/placas` por `new Date()` no prerender — falha
   pré-existente, arquivo fora do diff desta branch.
+
+---
+
+## Adendo de entrega (2026-11-22): o plano acima foi substituído no caminho padrão
+
+As 7 tarefas deste plano foram executadas e provadas no navegador. Depois de usar a tela de verdade
+no PDF de 185 páginas, a revisão grupo a grupo (tarefas 4, 6 e 7) virou o trabalho em vez de resolver
+o trabalho: **206 grupos**. O padrão hoje é um **plano de importação** com um botão; a revisão por
+turma continua como caminho opcional.
+
+Delta sobre o plano:
+
+- `conversorPaginas` lê a grade mesmo sem curso cadastrado (o plano abandonava a página, o que
+  escondia 1795 das 3177 aulas do documento).
+- `components/schedule/importar-pdf-plano.ts` novo: `planoDaImportacao`, `turmasGravaveis`,
+  `turmasAprovadas`. `pdf-logica.ts` foi removido (ficou sem uso).
+- `lib/horario-oficial/curso.ts` ganhou `sugerirCursoExistente` e `chaveDoNome`;
+  `ContextoConversao` ganhou `apelidos` (nome do PDF → sigla).
+- `conferencia-turma.tsx` ganhou `modo="inspecionar"` para abrir pendência já gravada.
+- `components/classes/panel.tsx`: filtros de curso e turno leram o seed estático até aqui; agora
+  saem da lista viva, senão os cursos importados não apareciam no filtro.
+- Testes: 940 verdes. Escrevi menos testes que o plano pedia e só nos pontos que carregam regra de
+  escrita (o que entra, o que fica fora, o que não volta de pulada, o que não cria duplicata).
