@@ -1,0 +1,312 @@
+import { comAutor, type Executor, schema } from "@aloca/database"
+import { and, eq } from "drizzle-orm"
+import { describe, expect, it } from "vitest"
+
+import { EntradaInvalida } from "../../src/errors"
+import {
+  alterarTurma,
+  detalharTurma,
+  excluirTurma,
+  incluirTurma,
+  listarTurmas,
+  registrarEstimativa,
+  turmasDeOrigemPossiveis,
+} from "../../src/allocation/classes"
+import { destinarSala, listarDestinacoes, listarUsosFixos, registrarUsoFixo, removerDestinacao, removerUsoFixo } from "../../src/allocation/fixed-uses"
+import { alterarAula, excluirAula, incluirAula } from "../../src/allocation/lessons"
+import { alterarDisciplina, excluirDisciplina, incluirDisciplina } from "../../src/allocation/subjects"
+import { recusa, usarBancoDeDemonstracao } from "../support"
+
+const { emTransacao, contextoDe } = usarBancoDeDemonstracao()
+
+async function id(db: Executor, tabela: "semestre" | "curso" | "sala" | "turma", valor: string) {
+  const t = schema[tabela]
+  const coluna = tabela === "semestre" ? schema.semestre.codigo : tabela === "curso" ? schema.curso.sigla : tabela === "sala" ? schema.sala.codigo : schema.turma.nome
+  const [linha] = await db.select({ id: t.id }).from(t).where(eq(coluna, valor))
+  return linha.id
+}
+
+/** Faixas de um turno do semestre, pela ordem (1 é a 1ª aula). */
+async function faixas(db: Executor, semestre: string, turnoId: number, ordens: number[]) {
+  const linhas = await db
+    .select({ id: schema.faixaHorario.id, ordem: schema.faixaHorario.ordem })
+    .from(schema.faixaHorario)
+    .where(and(eq(schema.faixaHorario.semestreId, await id(db, "semestre", semestre)), eq(schema.faixaHorario.turnoId, turnoId)))
+  return ordens.map((o) => linhas.find((l) => l.ordem === o)!.id)
+}
+
+/** Uma turma de DS no 2026.2 (em preparação), de manhã, com a sala de referência dada. */
+async function turmaNova(db: Executor, nome: string, salaCodigo?: string) {
+  const ctx = await contextoDe(db, "marina.costa")
+  const turma = await incluirTurma(ctx, { semestreId: await id(db, "semestre", "2026.2"), cursoId: await id(db, "curso", "DS"), turnoId: 1, nome })
+  if (salaCodigo) {
+    const salaId = await id(db, "sala", salaCodigo)
+    await comAutor(db, ctx.usuario.id, (tx) => tx.update(schema.turma).set({ salaReferenciaId: salaId }).where(eq(schema.turma.id, turma.id)))
+  }
+  const comDisciplina = await incluirDisciplina(ctx, { turmaId: turma.id, nome: "Matemática", docentes: ["Sílvia Moura"] })
+  return { ctx, turma: comDisciplina, dt: comDisciplina.disciplinas[0].id }
+}
+
+describe("turmas (UC09)", () => {
+  it("lists the classes of the semester with quantity, room of reference and situation", async () => {
+    const { itens } = await emTransacao(async (db) =>
+      listarTurmas(await contextoDe(db, "joana.prado"), { semestreId: await id(db, "semestre", "2026.1") }),
+    )
+    expect(itens).toHaveLength(23)
+    expect(itens.find((t) => t.nome === "912C")).toMatchObject({
+      curso: { sigla: "DS" },
+      turno: { nome: "Manhã" },
+      quantidadeConsiderada: 35,
+      salaReferencia: { codigo: "BPRI-1-24" },
+      origemCadastro: "horario_oficial",
+    })
+    expect(itens.find((t) => t.nome === "911C")!.situacao).toBe("sem_sala")
+  })
+
+  it("filters by course, situation and name", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "joana.prado")
+      const semestreId = await id(db, "semestre", "2026.1")
+      const ds = await listarTurmas(ctx, { semestreId, cursoId: await id(db, "curso", "DS") })
+      // A reoferta de Biologia fica no primeiro curso que tem a disciplina, DS (semente de demonstração).
+      expect(ds.itens.map((t) => t.nome)).toEqual(["911C", "912C", "913C", "921C", "922C", "Reoferta de Biologia"])
+      const semSala = await listarTurmas(ctx, { semestreId, situacao: "sem_sala" })
+      expect(semSala.itens.every((t) => t.salaReferencia === null)).toBe(true)
+      expect((await listarTurmas(ctx, { semestreId, busca: "letras" })).itens).toHaveLength(4)
+    })
+  })
+
+  it("details a class with its subjects, lessons and the room of each one", async () => {
+    const turma = await emTransacao(async (db) => detalharTurma(await contextoDe(db, "joana.prado"), { id: await id(db, "turma", "912C") }))
+    expect(turma).toMatchObject({ aprovadosTurmaOrigem: 30, repetentesNoAno: 5, semestre: { codigo: "2026.1" } })
+    const aulas = turma.disciplinas.flatMap((d) => d.aulas.map((a) => ({ disciplina: d.disciplina.nome, ...a })))
+    expect(aulas.some((a) => a.sala?.codigo === "BPRI-1-24" && a.sala.origem === "sala_referencia")).toBe(true)
+    const educacaoFisica = aulas.filter((a) => a.disciplina === "Educação Física")
+    expect(educacaoFisica.length).toBeGreaterThan(0)
+    expect(educacaoFisica.every((a) => a.foraDaSala === "disciplina_fora_da_sala" && a.sala === null)).toBe(true)
+  })
+
+  it("creates a class by hand, refusing a repeated name (RN07)", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const semestreId = await id(db, "semestre", "2026.2")
+      const turma = await incluirTurma(ctx, { semestreId, cursoId: await id(db, "curso", "DS"), turnoId: 1, nome: "931C" })
+      expect(turma).toMatchObject({ origemCadastro: "manual", situacao: "sem_sala", estimativaAlunos: null })
+      const erro = await recusa(incluirTurma(ctx, { semestreId, cursoId: await id(db, "curso", "EDI"), turnoId: 2, nome: "931c" }), "regra")
+      expect(erro.message).toBe("Já existe a turma 931C (Desenvolvimento de Sistemas, Manhã) neste semestre. O nome não pode se repetir.")
+      const ingresso = (await recusa(
+        incluirTurma(ctx, { semestreId, cursoId: await id(db, "curso", "DS"), turnoId: 1, nome: "941C", deIngresso: true }),
+        "entrada_invalida",
+      )) as EntradaInvalida
+      expect(ingresso.campos.vagasOfertadas).toEqual(["Informe as vagas ofertadas da turma de ingresso."])
+    })
+  })
+
+  it("renames and deletes a class created by hand, but not one from the official timetable", async () => {
+    await emTransacao(async (db) => {
+      const { ctx, turma } = await turmaNova(db, "931C")
+      expect((await alterarTurma(ctx, { id: turma.id, nome: "931D", cursoId: turma.curso.id, reoferta: false })).nome).toBe("931D")
+      await excluirTurma(ctx, { id: turma.id })
+      await recusa(detalharTurma(ctx, { id: turma.id }), "nao_encontrado")
+      const erro = await recusa(excluirTurma(ctx, { id: await id(db, "turma", "912C") }), "regra")
+      expect(erro.message).toContain("veio do horário oficial")
+    })
+  })
+
+  it("does not change a closed semester, and is only for whoever can change Alocação", async () => {
+    await emTransacao(async (db) => {
+      await recusa(
+        incluirTurma(await contextoDe(db, "marina.costa"), { semestreId: await id(db, "semestre", "2025.2"), cursoId: 1, turnoId: 1, nome: "X" }),
+        "regra",
+      )
+      await recusa(
+        incluirTurma(await contextoDe(db, "joana.prado"), { semestreId: await id(db, "semestre", "2026.2"), cursoId: 1, turnoId: 1, nome: "X" }),
+        "sem_permissao",
+      )
+    })
+  })
+})
+
+describe("estimativa de alunos (UC10, RN14)", () => {
+  it("offers the classes of the same course in the previous period, without reading the names", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      // Uma turma de DS e uma de Letras no 2025.2, o período antes do ano letivo 2026.1/2026.2.
+      const semestre2025 = await id(db, "semestre", "2025.2")
+      await comAutor(db, ctx.usuario.id, async (tx) => {
+        await tx.insert(schema.turma).values({ semestreId: semestre2025, cursoId: await id(db, "curso", "DS"), turnoId: 1, nome: "Turma A de DS", origemCadastro: "manual" })
+        await tx.insert(schema.turma).values({ semestreId: semestre2025, cursoId: await id(db, "curso", "LET"), turnoId: 3, nome: "Turma de Letras", origemCadastro: "manual" })
+      })
+      const possiveis = await turmasDeOrigemPossiveis(ctx, { turmaId: await id(db, "turma", "912C") })
+      expect(possiveis.itens.map((t) => [t.nome, t.semestre])).toEqual([["Turma A de DS", "2025.2"]])
+
+      const turma = await registrarEstimativa(ctx, {
+        modo: "origem",
+        turmaId: await id(db, "turma", "912C"),
+        turmaOrigemId: possiveis.itens[0].id,
+        aprovados: 30,
+        repetentes: 3,
+      })
+      expect(turma).toMatchObject({ estimativaAlunos: 33, turmaOrigem: { nome: "Turma A de DS", semestre: "2025.2" }, repetentesNoAno: 3 })
+      expect(turma.estimativaAlteradaEm).not.toBeNull()
+
+      const outroCurso = (await db.select().from(schema.turma).where(eq(schema.turma.nome, "Turma de Letras")))[0]
+      const erro = await recusa(
+        registrarEstimativa(ctx, { modo: "origem", turmaId: turma.id, turmaOrigemId: outroCurso.id, aprovados: 1 }),
+        "regra",
+      )
+      expect(erro.message).toBe("A turma de origem precisa ser do mesmo curso, no período anterior.")
+    })
+  })
+
+  it("uses the offered places of an entry class, or the number given", async () => {
+    await emTransacao(async (db) => {
+      const { ctx, turma } = await turmaNova(db, "931C")
+      expect(await registrarEstimativa(ctx, { modo: "ingresso", turmaId: turma.id, vagas: 40 })).toMatchObject({
+        deIngresso: true,
+        vagasOfertadas: 40,
+        estimativaAlunos: 40,
+        turmaOrigem: null,
+      })
+      expect((await registrarEstimativa(ctx, { modo: "direta", turmaId: turma.id, alunos: 25 })).estimativaAlunos).toBe(25)
+    })
+  })
+})
+
+describe("disciplinas da turma (RF035, RF041)", () => {
+  it("adds, changes and removes a subject, reusing teachers by name", async () => {
+    await emTransacao(async (db) => {
+      const { ctx, turma, dt } = await turmaNova(db, "931C")
+      const docentes = (await db.select().from(schema.docente)).length
+      const com = await incluirDisciplina(ctx, { turmaId: turma.id, nome: "Física", docentes: ["otávio prado"], quantidadeAlunos: 30 })
+      expect((await db.select().from(schema.docente)).length).toBe(docentes)
+      expect(com.disciplinas.find((d) => d.disciplina.nome === "Física")).toMatchObject({ quantidadeAlunos: 30, docentes: ["Otávio Prado"] })
+      expect((await recusa(incluirDisciplina(ctx, { turmaId: turma.id, nome: "MATEMATICA" }), "regra")).message).toBe(
+        "A turma já tem a disciplina MATEMATICA.",
+      )
+      const alterada = await alterarDisciplina(ctx, { id: dt, nome: "Matemática Aplicada", docentes: [], quantidadeAlunos: null })
+      expect(alterada.disciplinas.map((d) => d.disciplina.nome)).toContain("Matemática Aplicada")
+      const sem = await excluirDisciplina(ctx, { id: dt })
+      expect(sem.disciplinas.map((d) => d.disciplina.nome)).toEqual(["Física"])
+    })
+  })
+})
+
+describe("aulas (RF028; RN19, RN24, RN32)", () => {
+  it("gives a new lesson the class's room of reference when it is free", async () => {
+    await emTransacao(async (db) => {
+      const { ctx, dt } = await turmaNova(db, "931C", "BPRI-1-03")
+      const { aula, motivoSemSala } = await incluirAula(ctx, { disciplinaTurmaId: dt, diaSemana: 1, faixaIds: await faixas(db, "2026.2", 1, [1, 2]) })
+      expect(motivoSemSala).toBeNull()
+      expect(aula.sala).toMatchObject({ codigo: "BPRI-1-03", origem: "sala_referencia" })
+      expect(aula).toMatchObject({ vigenteDesde: "2026-08-03", faixas: [{ ordem: 1, inicio: "07:00" }, { ordem: 2 }] })
+    })
+  })
+
+  it("leaves the lesson without a room when the room is taken, out of the class's shift or with no room (RN24)", async () => {
+    await emTransacao(async (db) => {
+      const primeira = await turmaNova(db, "931C", "BPRI-1-03")
+      await incluirAula(primeira.ctx, { disciplinaTurmaId: primeira.dt, diaSemana: 1, faixaIds: await faixas(db, "2026.2", 1, [1]) })
+      const segunda = await turmaNova(db, "932C", "BPRI-1-03")
+      const ocupada = await incluirAula(segunda.ctx, { disciplinaTurmaId: segunda.dt, diaSemana: 1, faixaIds: await faixas(db, "2026.2", 1, [1]) })
+      expect(ocupada).toMatchObject({ motivoSemSala: "sala_ocupada", aula: { sala: null } })
+      const contraturno = await incluirAula(segunda.ctx, { disciplinaTurmaId: segunda.dt, diaSemana: 2, faixaIds: await faixas(db, "2026.2", 2, [1]) })
+      expect(contraturno.motivoSemSala).toBe("contraturno")
+      const semSala = await turmaNova(db, "933C")
+      expect((await incluirAula(semSala.ctx, { disciplinaTurmaId: semSala.dt, diaSemana: 3, faixaIds: await faixas(db, "2026.2", 1, [3]) })).motivoSemSala).toBe(
+        "turma_sem_sala",
+      )
+      const lista = await listarTurmas(segunda.ctx, { semestreId: await id(db, "semestre", "2026.2") })
+      expect(lista.itens.find((t) => t.nome === "932C")!.aulasSemSala).toBe(2)
+    })
+  })
+
+  it("gives no room to a subject outside the classroom, and the lab to a lesson with a lab (RN21, RN32)", async () => {
+    await emTransacao(async (db) => {
+      const { ctx, turma } = await turmaNova(db, "931C", "BPRI-1-03")
+      const comEF = await incluirDisciplina(ctx, { turmaId: turma.id, nome: "Educação Física" })
+      const ef = comEF.disciplinas.find((d) => d.disciplina.nome === "Educação Física")!.id
+      const fora = await incluirAula(ctx, { disciplinaTurmaId: ef, diaSemana: 4, faixaIds: await faixas(db, "2026.2", 1, [1]) })
+      expect(fora).toMatchObject({ motivoSemSala: null, aula: { foraDaSala: "disciplina_fora_da_sala", sala: null } })
+      const mat = comEF.disciplinas.find((d) => d.disciplina.nome === "Matemática")!.id
+      const lab = await incluirAula(ctx, { disciplinaTurmaId: mat, diaSemana: 5, faixaIds: await faixas(db, "2026.2", 1, [1]), laboratorioNoHorario: "lab. 1-02 (40)" })
+      expect(lab.aula).toMatchObject({ foraDaSala: "laboratorio", sala: { codigo: "BINF-1-02", origem: "horario_oficial" } })
+    })
+  })
+
+  it("refuses two lessons of the class at the same time, and slots of two shifts", async () => {
+    await emTransacao(async (db) => {
+      const { ctx, dt } = await turmaNova(db, "931C", "BPRI-1-03")
+      await incluirAula(ctx, { disciplinaTurmaId: dt, diaSemana: 1, faixaIds: await faixas(db, "2026.2", 1, [1, 2]) })
+      expect((await recusa(incluirAula(ctx, { disciplinaTurmaId: dt, diaSemana: 1, faixaIds: await faixas(db, "2026.2", 1, [2]) }), "regra")).message).toBe(
+        "A turma já tem aula de Matemática na segunda-feira nessa faixa.",
+      )
+      const duas = [...(await faixas(db, "2026.2", 1, [6])), ...(await faixas(db, "2026.2", 2, [1]))]
+      await recusa(incluirAula(ctx, { disciplinaTurmaId: dt, diaSemana: 2, faixaIds: duas }), "regra")
+    })
+  })
+
+  it("moves a lesson to other slots keeping the room, and deletes it", async () => {
+    await emTransacao(async (db) => {
+      const { ctx, dt } = await turmaNova(db, "931C", "BPRI-1-03")
+      const { aula } = await incluirAula(ctx, { disciplinaTurmaId: dt, diaSemana: 1, faixaIds: await faixas(db, "2026.2", 1, [1]) })
+      const movida = await alterarAula(ctx, { id: aula.id, diaSemana: 2, faixaIds: await faixas(db, "2026.2", 1, [3, 4]) })
+      expect(movida.aula).toMatchObject({ diaSemana: 2, sala: { codigo: "BPRI-1-03" } })
+      await excluirAula(ctx, { id: movida.aula.id })
+      const turma = await detalharTurma(ctx, { id: (await db.select().from(schema.disciplinaTurma).where(eq(schema.disciplinaTurma.id, dt)))[0].turmaId })
+      expect(turma.disciplinas[0].aulas).toEqual([])
+    })
+  })
+})
+
+describe("usos fixos e destinações (UC17, UC18, RN33)", () => {
+  it("lists the fixed uses and the destinations of the semester", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "joana.prado")
+      const semestreId = await id(db, "semestre", "2026.1")
+      expect((await listarUsosFixos(ctx, { semestreId })).itens).toHaveLength(7)
+      expect((await listarDestinacoes(ctx, { semestreId })).itens).toHaveLength(7)
+    })
+  })
+
+  it("registers and removes a fixed use, refusing a repeated one and a class's room", async () => {
+    await emTransacao(async (db) => {
+      const { ctx } = await turmaNova(db, "931C", "BPRI-1-03")
+      const semestreId = await id(db, "semestre", "2026.2")
+      const uso = await registrarUsoFixo(ctx, { semestreId, salaId: await id(db, "sala", "BPRI-1-07"), turnoId: 1, atividade: "Monitoria" })
+      expect(uso).toMatchObject({ sala: { codigo: "BPRI-1-07" }, turno: { nome: "Manhã" } })
+      await recusa(registrarUsoFixo(ctx, { semestreId, salaId: await id(db, "sala", "BPRI-1-07"), turnoId: 1, atividade: "Outra" }), "regra")
+      const daTurma = await recusa(registrarUsoFixo(ctx, { semestreId, salaId: await id(db, "sala", "BPRI-1-03"), turnoId: 1, atividade: "X" }), "regra")
+      expect(daTurma.message).toBe("A BPRI-1-03 é sala de referência da 931C nesse turno. Troque a sala de referência da turma antes.")
+      await removerUsoFixo(ctx, { id: uso.id })
+      expect((await listarUsosFixos(ctx, { semestreId })).itens).toEqual([])
+    })
+  })
+
+  it("refuses a fixed use in a room that already has lessons in the shift (RN31)", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      // Uma aula de laboratório no 2026.2 ocupa o BINF-1-02 na 2ª aula da manhã de segunda.
+      const { dt } = await turmaNova(db, "931C")
+      await incluirAula(ctx, { disciplinaTurmaId: dt, diaSemana: 1, faixaIds: await faixas(db, "2026.2", 1, [2]), laboratorioNoHorario: "LAB. 1-02 (40)" })
+      const erro = await recusa(
+        registrarUsoFixo(ctx, { semestreId: await id(db, "semestre", "2026.2"), salaId: await id(db, "sala", "BINF-1-02"), turnoId: 1, atividade: "Projeto" }),
+        "conflito",
+      )
+      expect(erro.regra).toBe("RN31")
+      expect(erro.message).toMatch(/^A BINF-1-02 já tem uso no turno da manhã em \d+ faixas? do semestre\.$/)
+    })
+  })
+
+  it("destines a room to a course and removes it", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const semestreId = await id(db, "semestre", "2026.2")
+      const destinacao = await destinarSala(ctx, { semestreId, salaId: await id(db, "sala", "BPRI-1-07"), turnoId: 3, cursoId: await id(db, "curso", "LET") })
+      expect(destinacao).toMatchObject({ curso: { sigla: "LET" }, turno: { nome: "Noite" } })
+      await recusa(destinarSala(ctx, { semestreId, salaId: await id(db, "sala", "BPRI-1-07"), turnoId: 3, cursoId: await id(db, "curso", "MAT") }), "regra")
+      await removerDestinacao(ctx, { id: destinacao.id })
+      expect((await listarDestinacoes(ctx, { semestreId })).itens).toEqual([])
+    })
+  })
+})
