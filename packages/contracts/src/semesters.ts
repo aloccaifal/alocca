@@ -111,6 +111,12 @@ export const previaDaHeranca = z.object({ semestreId: id })
 export const herdar = z.object({
   semestreId: id,
   escolhidos: z.array(z.string().min(1)).default([]),
+  /**
+   * O aviso que a prévia mostrou em cada registro escolhido, pela chave (RN25).
+   * Escolher o registro com o aviso à vista é a confirmação: o registro cujo
+   * aviso de agora não é o que veio aqui fica de fora, com o aviso novo.
+   */
+  avisosVistos: z.record(z.string(), z.string()).default({}),
 })
 export type Herdar = z.input<typeof herdar>
 

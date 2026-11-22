@@ -252,7 +252,13 @@ describe("herança das salas de referência (RN22, RN27)", () => {
       expect(previa.registros.find((r) => r.grupo === "salas_de_referencia" && r.descricao.startsWith("211C"))!.motivo).toBe(
         "A turma ainda não está no novo semestre. Importe o horário antes.",
       )
-      const resultado = await herdarDoSemestreAnterior(ctx, { semestreId: destino, escolhidos: [registro.chave] })
+      // A turma nova ainda não tem quantidade: a escolha com o aviso à vista é a confirmação (RN25).
+      expect(registro.aviso).not.toBeNull()
+      const resultado = await herdarDoSemestreAnterior(ctx, {
+        semestreId: destino,
+        escolhidos: [registro.chave],
+        avisosVistos: { [registro.chave]: registro.aviso! },
+      })
       expect(resultado.gravados.salas_de_referencia).toBe(1)
       const turma = await detalharTurma(ctx, { id: nova.turmaId })
       expect(turma.salaReferencia?.codigo).toBe("BPRI-1-24")
@@ -290,6 +296,31 @@ describe("herança das salas de referência (RN22, RN27)", () => {
       expect(await registro()).toMatchObject({ motivo: null, aviso: `São ${capacidade! + 5} alunos da 912C para ${capacidade} cadeiras na BPRI-1-24 (RN25).` })
       await registrarEstimativa(ctx, { modo: "direta", turmaId: nova.turmaId, alunos: 1 })
       expect((await registro()).aviso).toBeNull()
+    })
+  })
+
+  it("leaves out an inherited room whose capacity warning changed after the preview (RN25)", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const destino = await idDe(db, "semestre", "2026.2")
+      const nova = await turmaComAulas(ctx, db, "912C")
+      const [{ capacidade }] = await capacidadeDasSalas(db, [await idDe(db, "sala", "BPRI-1-24")])
+      const visto = (await previaDaHeranca(ctx, { semestreId: destino })).registros.find(
+        (r) => r.grupo === "salas_de_referencia" && r.descricao.startsWith("912C"),
+      )!
+      // Depois da prévia, a turma passa da capacidade da sala: o aviso que o servidor viu não vale mais.
+      await registrarEstimativa(ctx, { modo: "direta", turmaId: nova.turmaId, alunos: capacidade! + 5 })
+      const resultado = await herdarDoSemestreAnterior(ctx, {
+        semestreId: destino,
+        escolhidos: [visto.chave],
+        avisosVistos: { [visto.chave]: visto.aviso! },
+      })
+      expect(resultado.gravados.salas_de_referencia).toBe(0)
+      expect(resultado.recusas).toContainEqual({
+        descricao: visto.descricao,
+        motivo: `A prévia não mostrou este aviso: São ${capacidade! + 5} alunos da 912C para ${capacidade} cadeiras na BPRI-1-24 (RN25). Confira e escolha de novo.`,
+      })
+      expect((await detalharTurma(ctx, { id: nova.turmaId })).salaReferencia).toBeNull()
     })
   })
 })

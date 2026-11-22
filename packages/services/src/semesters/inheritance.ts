@@ -290,7 +290,7 @@ export const previaDaHeranca = consulta({
 export const herdarDoSemestreAnterior = alteracao({
   area: "semestres",
   entrada: c.herdar,
-  async executar(ctx, { semestreId, escolhidos }): Promise<c.ResultadoDaHeranca> {
+  async executar(ctx, { semestreId, escolhidos, avisosVistos }): Promise<c.ResultadoDaHeranca> {
     const destino = await conferirDestino(ctx.db, semestreId)
     if (destino.herancaAplicadaEm) throw new RegraRecusada("A preparação deste semestre já foi confirmada.")
     const origem = await origemDe(ctx.db, destino)
@@ -335,8 +335,9 @@ export const herdarDoSemestreAnterior = alteracao({
         const [destinoAtual] = marcados
 
         // Confere de novo com as salas travadas e as datas atuais. Fica de fora, com o
-        // motivo, o que mudou depois da prévia: a sala desativada ou indisponível, e o
-        // registro que saiu do semestre anterior. O que entra é gravado como está agora.
+        // motivo, o que mudou depois da prévia: a sala desativada ou indisponível, o
+        // registro que saiu do semestre anterior e o aviso que o servidor não viu. O que
+        // entra é gravado como está agora.
         // As turmas que recebem a sala de referência são travadas antes das salas, na
         // ordem das aulas e da alocação: duas gravações não esperam uma pela outra.
         for (const turmaId of [...new Set(aceitos.flatMap((a) => (a.turmaId ? [a.turmaId] : [])))].sort((a, b) => a - b)) {
@@ -359,6 +360,12 @@ export const herdarDoSemestreAnterior = alteracao({
           // sala fica de fora, e o resto dos escolhidos entra.
           if (atual.salaId !== registro.salaId) {
             recusas.push({ descricao: atual.descricao, motivo: "A sala do registro mudou depois da prévia. Abra a prévia de novo." })
+            continue
+          }
+          // A escolha confirma só o aviso que o servidor viu (RN25): com a quantidade ou a
+          // capacidade de agora, o aviso novo ou diferente deixa o registro de fora.
+          if (atual.aviso && avisosVistos[atual.chave] !== atual.aviso) {
+            recusas.push({ descricao: atual.descricao, motivo: `A prévia não mostrou este aviso: ${atual.aviso} Confira e escolha de novo.` })
             continue
           }
           await atual.gravar(tx, destinoAtual, ctx.usuario.id)
