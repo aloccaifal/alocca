@@ -169,3 +169,71 @@ términa ou falha. O botão Cancelar da tela chama `controller.abort()`.
 - Navegação por teclado (`←`/`→`), atalhos de aprovar/pular, e o que acontece ao recarregar a página no meio (perde as decisões — stores são memória; dizer isso na UI).
 - Se a conferência mostra uma lista compacta de turmas ao lado para pular direto — permitido, desde que não volte a renderizar 1382 linhas.
 - Texto exato dos avisos de bloqueio e do resumo final.
+
+---
+
+# Adendo (2026-11-22): o padrão passou a ser importar tudo
+
+Revisto depois de medir o documento real e de usar a tela de conferência turma por turma. A
+revisão grupo a grupo virou o trabalho: o PDF traz **206 grupos**, ninguém revisa 206 cartões por
+semestre. O que estava certo no desenho (decidir por grupo, cadastrar curso na tela, gravar uma vez
+no fim) continua; o que mudou é o caminho padrão.
+
+## O que a medição do PDF real mostrou
+
+Medido com `extrairDocumento(bytes, "todas")` + `converterPaginas` sobre `HORÁRIO_2026.1_2026.2_CURSOS.pdf`
+(185 páginas, 1.390.349 bytes):
+
+| | com o conversor antigo | lendo a grade sempre |
+|---|---|---|
+| grupos | 180 | **206** |
+| turmas distintas | 163 | 163 |
+| aulas de curso cadastrado | 1382 | 1382 |
+| aulas presas em curso não cadastrado | **0 (invisíveis)** | **1795** |
+| cursos faltando com grade | 0 | **14 (todos)** |
+| grupos sem nenhuma aula | — | 27 |
+| grupos com célula ambígua | — | 62 |
+
+O número que mudou o desenho é o das aulas presas: **57% das aulas do documento estavam
+inacessíveis** porque 14 cursos não existiam no cadastro. O conversor abandonava a página quando não
+achava o curso, então "curso faltando" e "turma sem grade" eram indistinguíveis — e a tela oferecia
+cadastro para turma que não tinha nada para importar.
+
+## Decisões que substituem o texto acima
+
+1. **Ler a grade mesmo sem curso cadastrado.** A página é convertida com `cursoSigla: null` e o nome
+   que o PDF escreveu. Sem isso não dá para saber o que a importação destrava.
+2. **Uma tela de plano, não uma revisão por turma.** O plano diz: quantas turmas/aulas entram,
+   quais cursos faltam (com sigla sugerida editável, nível, turmas e aulas de cada), o que fica de
+   fora e quantas turmas têm célula ambígua. Um botão grava tudo.
+3. **Curso faltante se confirma em lista**, não um por turma: tabela com checkbox marcado por
+   padrão, sigla editável, nível. Desmarcar deixa as turmas daquele curso fora e não cria o curso.
+4. **Duplicata se oferece antes de criar.** `sugerirCursoExistente` casa por semelhança no nome
+   normalizado (≥ 0,8) ou por tokens contidos, e **não** casa por palavra solta compartilhada —
+   "Sistemas de Informação" não vira "Desenvolvimento de Sistemas". O PDF escreve `ELETROTÉNICA`
+   (sem o T) e `LETRAS/ PORTUGUÊS`; sem isso a importação criou curso duplicado, e sigla é
+   permanente. Vincular nunca é automático: a pessoa aperta "usar ELE".
+5. **Pendência é só célula ambígua.** Desacordo de relógio (`descompasso`) entra na grade com nota e
+   não vira pendência. A lista aparece na própria aba, depois de gravar, e abre o cartão da turma em
+   modo inspeção — o ajuste fino é na tela de turmas.
+6. **Revisar turma por turma continua**, como caminho opcional, com `turmasAprovadas` separada de
+   `turmasGravaveis`: "sem decisão" não é aprovação.
+
+## Correlação medida no navegador (não assumida)
+
+Fluxo completo com o PDF real, logado, `http://localhost:3199`: plano mostrou `74 turmas com curso
+cadastrado · 1382 aulas`, `14 cursos`, `1795 aulas ficam para fora`, `62 turmas com célula ambígua`,
+botão `Importar tudo (3177 aulas)`. Gravou `Versão 3 · 3177 aulas de 206 turmas`. `/alocacao/turmas`
+foi de **21** (seed) para **184** turmas no mesmo contexto de memória. Com `usar LET` e `usar ELE`,
+o relatório passou a listar **12** cursos criados (antes 14) e o filtro de Eletrotécnica mostrou
+**15 turmas** sob o curso único, sem `ELETROTÉNICA` em lugar nenhum.
+
+## Limitações que continuam
+
+- Stores são memória do navegador: recarregar a página volta ao seed. As decisões do plano vivem na
+  memória do componente e se perdem ao sair da aba.
+- A sigla sugerida é mecânica (`ELETRONI`, `SEGURANC`, `HOTELARI`): cortada em 8 caracteres. Ela é
+  editável na tabela exatamente por isso, mas continua feia por padrão.
+- O nome do curso novo é o que o PDF escreveu, em maiúsculas (`MECÂNICA` ao lado de `Edificações`).
+- `semGrade` só esvazia a oferta quando o curso inteiro não tem aula; grupo sem aula cujo curso tem
+  aulas em outro turno não aparece no relatório como ignorado.
