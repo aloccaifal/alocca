@@ -7,7 +7,7 @@
  * continua valendo é gravado. A vistoria herdada entra como rascunho: só vale
  * depois de concluída (estados da vistoria).
  */
-import { comAutor, type Executor, schema, type Transacao } from "@aloca/database"
+import { comAutor, type Executor, schema, type Transacao, travarSalas } from "@aloca/database"
 import { semestres as c } from "@aloca/contracts"
 import { and, eq, gte, inArray, isNull, lte } from "drizzle-orm"
 
@@ -19,6 +19,8 @@ type Semestre = typeof schema.semestre.$inferSelect
 
 /** Um registro herdável, com o que é preciso para gravá-lo no novo semestre. */
 interface Candidato extends c.RegistroHerdavel {
+  /** A sala do registro, travada na gravação. */
+  salaId: number
   /** Sala e turno que o registro ocupa, para o choque entre os escolhidos. */
   ocupa: string | null
   gravar: (tx: Transacao, destinoId: number) => Promise<void>
@@ -98,14 +100,21 @@ async function candidatos(db: Executor, origem: Semestre, destino: Semestre): Pr
         .where(inArray(itemVistoriado.vistoriaId, vistorias.map((v) => v.vistoria.id)))
     : []
 
+  // Uso fixo e destinação na mesma sala e turno disputam o lugar: o que o novo semestre
+  // já tem bloqueia os dois grupos.
+  const ocupadasNoDestino = new Map<string, string>([
+    ...fixosNoDestino.map((f) => [`${f.salaId}|${f.turnoId}`, "A sala já tem uso fixo neste turno do novo semestre."] as const),
+    ...destinacoesNoDestino.map((d) => [`${d.salaId}|${d.turnoId}`, "A sala já tem destinação neste turno do novo semestre."] as const),
+  ])
+
   const lista: Candidato[] = []
   for (const { uso, sala: s, turno: nomeDoTurno } of fixos) {
-    const jaTem = fixosNoDestino.some((f) => f.salaId === s.id && f.turnoId === uso.turnoId)
     lista.push({
       chave: `uso_fixo:${uso.id}`,
       grupo: "usos_fixos",
       descricao: `${s.codigo} · ${nomeDoTurno} · ${uso.atividade}`,
-      motivo: motivoDaSala(s) ?? (jaTem ? "A sala já tem uso fixo neste turno do novo semestre." : null),
+      motivo: motivoDaSala(s) ?? ocupadasNoDestino.get(`${s.id}|${uso.turnoId}`) ?? null,
+      salaId: s.id,
       ocupa: `${s.id}|${uso.turnoId}`,
       gravar: async (tx, destinoId) => {
         await tx.insert(usoFixo).values({ semestreId: destinoId, salaId: s.id, turnoId: uso.turnoId, atividade: uso.atividade })
@@ -113,18 +122,14 @@ async function candidatos(db: Executor, origem: Semestre, destino: Semestre): Pr
     })
   }
   for (const { destinacao: d, sala: s, turno: nomeDoTurno, curso: cursoDestinado } of destinacoes) {
-    const jaTem = destinacoesNoDestino.some((x) => x.salaId === s.id && x.turnoId === d.turnoId)
     lista.push({
       chave: `destinacao:${d.id}`,
       grupo: "destinacoes",
       descricao: `${s.codigo} · ${nomeDoTurno} · ${cursoDestinado.nome}`,
       motivo:
         motivoDaSala(s) ??
-        (cursoDestinado.situacao !== "ativo"
-          ? "O curso está desativado."
-          : jaTem
-            ? "A sala já tem destinação neste turno do novo semestre."
-            : null),
+        (cursoDestinado.situacao !== "ativo" ? "O curso está desativado." : (ocupadasNoDestino.get(`${s.id}|${d.turnoId}`) ?? null)),
+      salaId: s.id,
       ocupa: `${s.id}|${d.turnoId}`,
       gravar: async (tx, destinoId) => {
         await tx.insert(destinacao).values({ semestreId: destinoId, salaId: s.id, turnoId: d.turnoId, cursoId: d.cursoId })
@@ -139,6 +144,7 @@ async function candidatos(db: Executor, origem: Semestre, destino: Semestre): Pr
       grupo: "vistorias",
       descricao: `${s.codigo} · ${cadeiras} · vistoria de ${dataBr(v.data)}`,
       motivo: s.situacao !== "ativa" ? "Sala desativada ou ausente do cadastro." : jaTem ? "A sala já tem vistoria no novo semestre." : null,
+      salaId: s.id,
       ocupa: null,
       gravar: async (tx, destinoId) => {
         const [nova] = await tx
@@ -220,7 +226,7 @@ export const herdarDoSemestreAnterior = alteracao({
       }
     }
 
-    await comAutor(
+    const gravadosNaTransacao = await comAutor(
       ctx.db,
       ctx.usuario.id,
       async (tx) => {
@@ -238,12 +244,27 @@ export const herdarDoSemestreAnterior = alteracao({
           )
           .returning({ id: schema.semestre.id })
         if (marcados.length === 0) throw new RegraRecusada("A preparação deste semestre já foi confirmada.")
-        for (const registro of aceitos) await registro.gravar(tx, destino.id)
+
+        // Confere de novo com as salas travadas: uma sala desativada ou marcada indisponível
+        // depois da prévia não recebe o registro, que fica de fora com o motivo.
+        await travarSalas(tx, aceitos.map((a) => a.salaId))
+        const agora = new Map((await candidatos(tx, origem, destino)).map((r) => [r.chave, r]))
+        const gravados: Candidato[] = []
+        for (const registro of aceitos) {
+          const motivo = agora.get(registro.chave)?.motivo
+          if (motivo) {
+            recusas.push({ descricao: registro.descricao, motivo })
+            continue
+          }
+          await registro.gravar(tx, destino.id)
+          gravados.push(registro)
+        }
+        return gravados
       },
       { detalhe: `Herança de ${origem.codigo}` },
     )
 
-    const gravados = Object.fromEntries(c.GRUPOS_DA_HERANCA.map((g) => [g, aceitos.filter((a) => a.grupo === g).length]))
+    const gravados = Object.fromEntries(c.GRUPOS_DA_HERANCA.map((g) => [g, gravadosNaTransacao.filter((a) => a.grupo === g).length]))
     return { gravados: gravados as c.ResultadoDaHeranca["gravados"], recusas }
   },
 })
