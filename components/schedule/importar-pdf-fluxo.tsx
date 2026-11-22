@@ -3,60 +3,49 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { WizardSteps } from "@/components/shared/wizard-steps";
 import { Notice } from "@/components/shared/notice";
 import { SectionCard } from "@/components/shared/section-card";
 import type { NivelCurso } from "@/components/registry/registry-data";
+import { criarCurso } from "@/components/registry/registry-store";
+import { aplicarHorarioOficial } from "@/components/classes/store";
+import { usuario } from "@/components/layout/header-data";
 import { type ResultadoLeitura, lerPdfLocal } from "@/lib/horario-oficial/leitura";
 import { converterPaginas } from "@/lib/horario-oficial/conversor";
 import { ExtracaoCancelada } from "@/lib/horario-oficial/extrator";
 import { ConferenciaTurma, type DecisaoTurma, chaveTurma } from "./conferencia-turma";
-import { FormCursoFaltante } from "./form-curso-faltante";
-import { aplicarHorarioOficial } from "@/components/classes/store";
-import { usuario } from "@/components/layout/header-data";
+import {
+  type CursoParaCriar,
+  planoDaImportacao,
+  turmasAprovadas,
+  turmasGravaveis,
+} from "./importar-pdf-plano";
 import { registrarImportacaoHorario, ultimaVersao } from "./schedule-store";
 
-const ETAPAS = ["Arquivo", "Processando", "Conferir", "Gravar"];
+const ETAPAS = ["Arquivo", "Processando", "Importar", "Pronto"];
+const NIVEIS: NivelCurso[] = ["Técnico integrado", "Subsequente", "PROEJA", "Superior"];
+
+type EdicaoCurso = { sigla: string; nivel: NivelCurso; marcado: boolean };
+type Registro = { aulas: number; turmas: number; criados: string[]; recusas: string[]; versao: number | null };
 
 /**
- * Turma que pode ser aprovada sem ninguém olhar: grade lida limpa, curso já cadastrado e nenhum
- * desacordo de relógio. Qualquer uma dessas falhas tira a turma do lote — aprovar em bloco o que
- * precisa de julgamento é exatamente o jeito como um import errado entra silenciosamente.
+ * Importação do PDF do horário oficial. O padrão é automático: o sistema lê tudo, mostra UM plano
+ * (o que entra, quais cursos faltam, o que fica de fora) e grava num clique. Revisar turma por
+ * turma existe, mas é caminho opcional — 200 turmas por semestre não se revisam uma a uma.
  */
-function aprovavelEmBloco(t: {
-  situacao: string;
-  cursoSigla: string | null;
-  aulas: { descompasso: unknown; estado: string }[];
-}): boolean {
-  return (
-    t.situacao === "ok" &&
-    t.cursoSigla !== null &&
-    !t.aulas.some((a) => a.descompasso !== null || a.estado !== "ok")
-  );
-}
-
-/**
- * Importação do PDF do horário oficial, uma turma por vez. O PDF é lido no navegador, nada sai
- * da máquina, e nada é escrito até a pessoa decidir turma por turma.
- */
-export function ImportarPdfFluxo({
-  arquivo,
-  onDescartar,
-}: {
-  arquivo: File;
-  onDescartar: () => void;
-}) {
-  const [etapa, setEtapa] = useState<0 | 1 | 2 | 3>(0);
+export function ImportarPdfFluxo({ arquivo, onDescartar }: { arquivo: File; onDescartar: () => void }) {
+  const [etapa, setEtapa] = useState<0 | 1 | 2 | 3 | 4>(0);
   const [progresso, setProgresso] = useState<{ lidas: number; total: number } | null>(null);
   const [extracao, setExtracao] = useState<ResultadoLeitura | null>(null);
   const [erro, setErro] = useState("");
   const [decisoes, setDecisoes] = useState<Record<string, DecisaoTurma>>({});
+  const [edicoes, setEdicoes] = useState<Record<string, EdicaoCurso>>({});
   const [indice, setIndice] = useState(0);
-  const [cadastro, setCadastro] = useState<{ nome: string; nivel: NivelCurso | null } | null>(null);
-  // Cadastrar um curso muda o contexto do conversor; sem re-derivar, a turma continuaria "problema".
+  const [pendencia, setPendencia] = useState<number | null>(null);
   const [versaoCadastro, setVersaoCadastro] = useState(0);
-  const [versaoRegistrada, setVersaoRegistrada] = useState<number | null>(null);
+  const [registro, setRegistro] = useState<Registro | null>(null);
   const controller = useRef<AbortController | null>(null);
 
   const conversao = useMemo(
@@ -65,9 +54,11 @@ export function ImportarPdfFluxo({
     [extracao, versaoCadastro],
   );
   const turmas = useMemo(() => conversao?.turmas ?? [], [conversao]);
+  const plano = useMemo(() => planoDaImportacao(turmas), [turmas]);
+  const aulasTotais = turmas.reduce((s, t) => s + t.aulas.length, 0);
 
-  // O grupo sem turno (curso não cadastrado, grade vazia) vira grupos por turno quando o curso é
-  // cadastrado. Sem levar a decisão junto, a aprovação ficaria órfã e a turma voltaria pendente.
+  // O que a pessoa vê é o que decide: uma aprovação órfã de um grupo que mudou de chave não pode
+  // virar escrita, e uma turma pulada não pode voltar aprovada.
   const decisoesEficazes = useMemo(() => {
     const validas = new Set(turmas.map(chaveTurma));
     const eficazes: Record<string, DecisaoTurma> = {};
@@ -76,22 +67,29 @@ export function ImportarPdfFluxo({
         eficazes[chave] = decisao;
         continue;
       }
-      const codigo = chave.slice(0, chave.indexOf("|"));
-      // Só o grupo sem turno (problema detectado antes dos blocos) muda de chave ao cadastrar o
-      // curso. Uma decisão tomada sobre um turno real não migra: Manhã não é Tarde.
       if (!chave.endsWith("|")) continue;
+      const codigo = chave.slice(0, chave.indexOf("|"));
       const herdeiras = turmas.filter((t) => chaveTurma(t).startsWith(`${codigo}|`));
       if (herdeiras.length === 1) eficazes[chaveTurma(herdeiras[0])] = decisao;
     }
     return eficazes;
   }, [decisoes, turmas]);
 
-  const aprovaveis = useMemo(() => turmas.filter(aprovavelEmBloco), [turmas]);
+  const aprovaveis = useMemo(
+    () =>
+      turmas.filter(
+        (t) =>
+          t.situacao === "ok" &&
+          t.cursoSigla !== null &&
+          !t.aulas.some((a) => a.descompasso !== null || a.estado !== "ok"),
+      ),
+    [turmas],
+  );
   const atual = turmas[indice];
+  const pendentes = plano.ambiguas;
 
-  // Setas do teclado navegam entre turmas: a mão fica no teclado enquanto se confere a lista.
   useEffect(() => {
-    if (etapa !== 2 || turmas.length < 2) return;
+    if ((etapa !== 2 && etapa !== 4) || turmas.length < 2) return;
     function tecla(e: KeyboardEvent) {
       if (e.key === "ArrowRight") setIndice((i) => Math.min(turmas.length - 1, i + 1));
       if (e.key === "ArrowLeft") setIndice((i) => Math.max(0, i - 1));
@@ -115,7 +113,6 @@ export function ImportarPdfFluxo({
       setIndice(0);
       setEtapa(2);
     } catch (e) {
-      // Cancelar é decisão, não erro: volta para o arquivo sem aviso vermelho.
       if (e instanceof ExtracaoCancelada) {
         setProgresso(null);
         setEtapa(0);
@@ -130,60 +127,73 @@ export function ImportarPdfFluxo({
     }
   }
 
-  function cancelarLeitura() {
-    controller.current?.abort();
+  function edicaoDe(curso: CursoParaCriar): EdicaoCurso {
+    return edicoes[curso.nome] ?? { sigla: curso.sigla, nivel: curso.nivel ?? "Técnico integrado", marcado: true };
   }
 
-  function decidir(chave: string, decisao: DecisaoTurma) {
-    setDecisoes((d) => ({ ...d, [chave]: decisao }));
+  function editar(curso: CursoParaCriar, parte: Partial<EdicaoCurso>) {
+    setEdicoes((e) => ({ ...e, [curso.nome]: { ...edicaoDe(curso), ...parte } }));
   }
 
-  function aprovarLote() {
-    setDecisoes((d) => {
-      const novos = { ...d };
-      for (const t of aprovaveis) {
-        const chave = chaveTurma(t);
-        // Quem pulou uma turma decidiu, e o que a pessoa vê é a decisão eficaz — já migrada para a
-        // chave nova. Olhar o mapa cru deixaria voltar, aprovada, uma turma que foi recusada.
-        if (decisoesEficazes[chave] !== "pulada") novos[chave] = "aprovada";
+  /**
+   * Escreve. No caminho automático os cursos marcados são criados primeiro e a conversão é refeita
+   * em seguida, porque é ela que descobre quais turmas passaram a ter curso. No caminho manual só
+   * entram as turmas aprovadas uma a uma — "sem decisão" nunca é aprovação.
+   */
+  function escrever(auto: boolean) {
+    if (!extracao) return;
+    const criados: string[] = [];
+    const recusas: string[] = [];
+    if (auto) {
+      for (const curso of plano.cursosFaltando) {
+        const edicao = edicaoDe(curso);
+        if (!edicao.marcado) continue;
+        const sigla = edicao.sigla.trim().toUpperCase();
+        const resultado = criarCurso({ sigla, nome: curso.nome, nivel: edicao.nivel, bloco: "" });
+        if (resultado.ok) criados.push(sigla);
+        else recusas.push(`${curso.nome}: ${resultado.motivo}`);
       }
-      return novos;
-    });
-  }
-
-  function cursoCriado() {
-    setCadastro(null);
-    setVersaoCadastro((v) => v + 1);
-  }
-
-  const decididas = Object.keys(decisoesEficazes).length;
-  const puladas = Object.values(decisoesEficazes).filter((d) => d === "pulada").length;
-  const aprovadas = Object.values(decisoesEficazes).filter((d) => d === "aprovada").length;
-  // Só o que a pessoa aprovou é escrito. Turma sem decisão não entra — "importar tudo" era o
-  // jeito como uma turma com curso errado entrava sem ninguém ver.
-  const turmasAprovadas = turmas.filter((t) => decisoesEficazes[chaveTurma(t)] === "aprovada");
-  const aulasAprovadas = turmasAprovadas.flatMap((t) => t.aulas.map((a) => a.aula));
-  const semDecisao = turmas.length - decididas;
-
-  function gravar() {
-    if (!extracao || aulasAprovadas.length === 0) return;
-    const { mudancas } = aplicarHorarioOficial(aulasAprovadas);
+    }
+    const agora = converterPaginas(extracao.paginas);
+    const gravaveis = auto
+      ? turmasGravaveis(agora.turmas, decisoesEficazes)
+      : turmasAprovadas(agora.turmas, decisoesEficazes);
+    const aulas = gravaveis.flatMap((t) => t.aulas.map((a) => a.aula));
+    if (aulas.length === 0) {
+      setErro("Nada para gravar: nenhuma turma com curso cadastrado.");
+      return;
+    }
+    const { mudancas } = aplicarHorarioOficial(aulas);
     registrarImportacaoHorario({
       arquivo: extracao.arquivo.nome,
       paginas: extracao.totalPaginas,
       por: usuario.nome,
       mudancas,
     });
-    setVersaoRegistrada(ultimaVersao()?.versao ?? null);
+    setErro("");
+    setVersaoCadastro((v) => v + 1);
+    setPendencia(null);
+    setRegistro({
+      aulas: aulas.length,
+      turmas: gravaveis.length,
+      criados,
+      recusas,
+      versao: ultimaVersao()?.versao ?? null,
+    });
+    setEtapa(3);
   }
+
+  const decididas = Object.keys(decisoesEficazes).length;
+  const puladas = Object.values(decisoesEficazes).filter((d) => d === "pulada").length;
+  const aprovadas = Object.values(decisoesEficazes).filter((d) => d === "aprovada").length;
 
   return (
     <SectionCard>
       <div className="grid gap-3.5 px-6 py-5">
-        <WizardSteps etapas={ETAPAS} atual={etapa} />
+        <WizardSteps etapas={ETAPAS} atual={etapa === 4 ? 2 : etapa} />
 
         {erro ? (
-          <Notice tom="critico" titulo="A leitura do PDF falhou.">
+          <Notice tom="critico" titulo="A importação parou.">
             {erro}
           </Notice>
         ) : null}
@@ -199,7 +209,7 @@ export function ImportarPdfFluxo({
             </Button>
             <span className="w-full text-xs text-muted-foreground">
               A leitura acontece neste navegador, página por página. Nada é gravado antes de você
-              conferir.
+              confirmar o plano.
             </span>
           </div>
         ) : null}
@@ -215,14 +225,189 @@ export function ImportarPdfFluxo({
               value={progresso && progresso.total ? (progresso.lidas / progresso.total) * 100 : 0}
             />
             <div>
-              <Button type="button" variant="outline" size="sm" onClick={cancelarLeitura}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => controller.current?.abort()}
+              >
                 Cancelar leitura
               </Button>
             </div>
           </div>
         ) : null}
 
-        {etapa === 2 && atual ? (
+        {etapa === 2 ? (
+          <div className="grid gap-3">
+            <div className="grid gap-1 text-sm">
+              <p>
+                <b>{plano.prontas.length}</b> turmas com curso cadastrado ·{" "}
+                <b>{plano.prontas.reduce((s, t) => s + t.aulas.length, 0)}</b> aulas prontas para
+                entrar.
+              </p>
+              {plano.cursosFaltando.length ? (
+                <p>
+                  <b>{plano.cursosFaltando.length}</b> cursos do PDF ainda não estão no cadastro.
+                  Sem eles,{" "}
+                  <b>
+                    {plano.cursosFaltando.reduce((s, c) => s + c.aulas, 0)} aulas{" "}
+                    {plano.cursosFaltando.reduce((s, c) => s + c.aulas, 0) === 1 ? "fica" : "ficam"}{" "}
+                    para fora
+                  </b>
+                  . Confira a sigla — depois de criada, ela não muda mais.
+                </p>
+              ) : null}
+              {plano.semGrade.length ? (
+                <p className="text-muted-foreground">
+                  {plano.semGrade.length}{" "}
+                  {plano.semGrade.length === 1 ? "turma anunciada" : "turmas anunciadas"} sem nenhuma
+                  aula no PDF ficam de fora — não vale cadastrar curso por elas.
+                </p>
+              ) : null}
+              {plano.ambiguas.length ? (
+                <p className="text-muted-foreground">
+                  {plano.ambiguas.length}{" "}
+                  {plano.ambiguas.length === 1 ? "turma tem" : "turmas têm"} célula que o leitor não
+                  separou com certeza. Entram igual e ficam listadas para conferir depois.
+                </p>
+              ) : null}
+            </div>
+
+            {plano.cursosFaltando.length ? (
+              <div className="overflow-hidden rounded-md border border-border">
+                <table className="w-full text-[13px]">
+                  <thead>
+                    <tr className="border-b bg-muted/40 text-left text-muted-foreground">
+                      <th className="w-8 px-2 py-1.5" aria-label="usar" />
+                      <th className="w-28 px-2 py-1.5">Sigla</th>
+                      <th className="px-2 py-1.5">Curso no PDF</th>
+                      <th className="w-44 px-2 py-1.5">Nível</th>
+                      <th className="w-28 px-2 py-1.5">Turmas</th>
+                      <th className="w-24 px-2 py-1.5">Aulas</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {plano.cursosFaltando.map((curso) => {
+                      const edicao = edicaoDe(curso);
+                      return (
+                        <tr key={curso.nome} className="border-b last:border-b-0">
+                          <td className="px-2 py-1.5">
+                            <input
+                              type="checkbox"
+                              checked={edicao.marcado}
+                              onChange={(e) => editar(curso, { marcado: e.target.checked })}
+                              aria-label={`cadastrar ${curso.nome}`}
+                            />
+                          </td>
+                          <td className="px-2 py-1.5">
+                            <Input
+                              value={edicao.sigla}
+                              onChange={(e) => editar(curso, { sigla: e.target.value })}
+                              className="h-8 px-2 font-mono"
+                              aria-label={`sigla de ${curso.nome}`}
+                            />
+                          </td>
+                          <td className="px-2 py-1.5">{curso.nome}</td>
+                          <td className="px-2 py-1.5">
+                            <select
+                              value={edicao.nivel}
+                              onChange={(e) => editar(curso, { nivel: e.target.value as NivelCurso })}
+                              aria-label={`nível de ${curso.nome}`}
+                              className="h-8 w-full rounded-md border border-input bg-transparent px-2"
+                            >
+                              {NIVEIS.map((n) => (
+                                <option key={n} value={n}>
+                                  {n}
+                                </option>
+                              ))}
+                            </select>
+                            {curso.nivel === null ? (
+                              <span className="text-[11px] text-warning-foreground">o título não diz</span>
+                            ) : null}
+                          </td>
+                          <td className="px-2 py-1.5 tabular-nums">{curso.turmas}</td>
+                          <td className="px-2 py-1.5 tabular-nums">{curso.aulas}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+
+            <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+              <Button type="button" size="sm" onClick={() => escrever(true)}>
+                {`Importar tudo (${aulasTotais} aulas)`}
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={() => setEtapa(4)}>
+                Revisar turma por turma
+              </Button>
+              <Button type="button" variant="ghost" size="sm" onClick={onDescartar}>
+                Descartar
+              </Button>
+              <span className="ml-auto text-xs text-muted-foreground">
+                {turmas.length} turmas · {aulasTotais} aulas lidas
+              </span>
+            </div>
+          </div>
+        ) : null}
+
+        {etapa === 3 && registro ? (
+          <div className="grid gap-3">
+            <Notice tom="ok" titulo={`Versão ${registro.versao} registrada.`}>
+              {`${registro.aulas} aulas de ${registro.turmas} turmas entraram na grade.`}
+              {registro.criados.length
+                ? ` Cursos criados: ${registro.criados.join(", ")}.`
+                : ""}
+              {registro.recusas.length ? ` Não foi possível: ${registro.recusas.join("; ")}.` : ""}
+            </Notice>
+
+            {pendentes.length ? (
+              <div className="grid gap-2">
+                <p className="text-sm">
+                  <b>{pendentes.length}</b>{" "}
+                  {pendentes.length === 1
+                    ? "turma tem célula que precisa ser conferida"
+                    : "turmas têm célula que precisa ser conferida"}
+                  .
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {pendentes.map((t, i) => (
+                    <Button
+                      key={chaveTurma(t)}
+                      type="button"
+                      variant={pendencia === i ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => setPendencia(i)}
+                    >
+                      {t.codigo}
+                    </Button>
+                  ))}
+                </div>
+                {pendencia !== null && pendentes[pendencia] ? (
+                  <ConferenciaTurma
+                    turma={pendentes[pendencia]}
+                    indice={pendencia + 1}
+                    total={pendentes.length}
+                    decisao={null}
+                    onAprovar={() => {}}
+                    onPular={() => {}}
+                    onCadastrarCurso={() => {}}
+                    modo="inspecionar"
+                  />
+                ) : null}
+              </div>
+            ) : null}
+
+            <div>
+              <Button type="button" size="sm" onClick={onDescartar}>
+                Concluir
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
+        {etapa === 4 ? (
           <div className="grid gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <Button
@@ -250,90 +435,52 @@ export function ImportarPdfFluxo({
                 {puladas === 1 ? "" : "s"} · {turmas.length - decididas} sem decisão
               </span>
               {aprovaveis.length ? (
-                <Button type="button" variant="outline" size="sm" onClick={aprovarLote}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    setDecisoes((d) => {
+                      const novos = { ...d };
+                      for (const t of aprovaveis) {
+                        const chave = chaveTurma(t);
+                        if (decisoesEficazes[chave] !== "pulada") novos[chave] = "aprovada";
+                      }
+                      return novos;
+                    })
+                  }
+                >
                   {`Aprovar as ${aprovaveis.length} sem problema`}
                 </Button>
               ) : null}
             </div>
 
-            {cadastro ? (
-              <FormCursoFaltante
-                cursoNoPdf={cadastro.nome}
-                nivelDoPdf={cadastro.nivel}
-                onCriado={cursoCriado}
-                onCancelar={() => setCadastro(null)}
+            {atual ? (
+              <ConferenciaTurma
+                turma={atual}
+                indice={indice + 1}
+                total={turmas.length}
+                decisao={decisoesEficazes[chaveTurma(atual)] ?? null}
+                onAprovar={(chave) => setDecisoes((d) => ({ ...d, [chave]: "aprovada" }))}
+                onPular={(chave) => setDecisoes((d) => ({ ...d, [chave]: "pulada" }))}
+                onCadastrarCurso={() =>
+                  setErro("Para cadastrar curso e importar o resto, volte ao plano de importação.")
+                }
               />
-            ) : null}
-
-            <ConferenciaTurma
-              turma={atual}
-              indice={indice + 1}
-              total={turmas.length}
-              decisao={decisoesEficazes[chaveTurma(atual)] ?? null}
-              onAprovar={(chave) => decidir(chave, "aprovada")}
-              onPular={(chave) => decidir(chave, "pulada")}
-              onCadastrarCurso={(cursoNoPdf) => setCadastro({ nome: cursoNoPdf, nivel: atual.nivel })}
-            />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Este PDF não trouxe nenhuma turma de horário — só páginas de capa.
+              </p>
+            )}
 
             <div className="flex flex-wrap items-center gap-2 border-t pt-3">
-              <span className="mr-auto text-sm text-muted-foreground">
-                {aprovadas} aprovada{aprovadas === 1 ? "" : "s"} · {puladas} pulada
-                {puladas === 1 ? "" : "s"} · {semDecisao} sem decisão
-              </span>
-              <Button type="button" size="sm" onClick={() => setEtapa(3)}>
-                Revisar e gravar
+              <Button type="button" variant="ghost" size="sm" onClick={() => setEtapa(2)}>
+                Voltar ao plano
+              </Button>
+              <Button type="button" size="sm" className="ml-auto" onClick={() => escrever(false)}>
+                Gravar só as aprovadas
               </Button>
             </div>
-          </div>
-        ) : null}
-
-        {etapa === 2 && !atual ? (
-          <p className="text-sm text-muted-foreground">
-            Este PDF não trouxe nenhuma turma de horário — só páginas de capa.
-          </p>
-        ) : null}
-
-        {etapa === 3 ? (
-          <div className="grid gap-3">
-            {versaoRegistrada !== null ? (
-              <>
-                <Notice tom="ok" titulo={`Versão ${versaoRegistrada} registrada.`}>
-                  {`${aulasAprovadas.length} ${aulasAprovadas.length === 1 ? "aula" : "aulas"} de ${turmasAprovadas.length} ${turmasAprovadas.length === 1 ? "turma" : "turmas"} entraram na grade.`}
-                </Notice>
-                <div>
-                  <Button type="button" size="sm" onClick={onDescartar}>
-                    Concluir
-                  </Button>
-                </div>
-              </>
-            ) : (
-              <>
-                <p className="text-sm">
-                  {`${turmasAprovadas.length} ${turmasAprovadas.length === 1 ? "turma aprovada" : "turmas aprovadas"} · ${aulasAprovadas.length} ${aulasAprovadas.length === 1 ? "aula" : "aulas"}`}
-                </p>
-                <ul className="grid gap-1 text-[13px] text-muted-foreground">
-                  {puladas ? (
-                    <li>{`${puladas} ${puladas === 1 ? "turma pulada" : "turmas puladas"} — nada delas é gravado.`}</li>
-                  ) : null}
-                  {semDecisao ? (
-                    <li>{`${semDecisao} ${semDecisao === 1 ? "turma fica" : "turmas ficam"} de fora por falta de decisão.`}</li>
-                  ) : null}
-                </ul>
-                {aulasAprovadas.length === 0 ? (
-                  <p className="text-sm text-warning-foreground">
-                    Nada aprovado — nada é gravado. Volte e aprove ao menos uma turma.
-                  </p>
-                ) : null}
-                <div className="flex flex-wrap gap-2">
-                  <Button type="button" size="sm" disabled={!aulasAprovadas.length} onClick={gravar}>
-                    {`Gravar ${aulasAprovadas.length} ${aulasAprovadas.length === 1 ? "aula" : "aulas"}`}
-                  </Button>
-                  <Button type="button" variant="outline" size="sm" onClick={() => setEtapa(2)}>
-                    Voltar à conferência
-                  </Button>
-                </div>
-              </>
-            )}
           </div>
         ) : null}
       </div>

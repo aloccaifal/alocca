@@ -18,6 +18,8 @@ export type AulaConvertida = {
   laboratorio: string | null
   /** Relógio da margem do PDF diferente do semestre configurado no mesmo slot. */
   descompasso: { pdf: string; semestre: string } | null
+  /** O texto da célula não separou com certeza (duas turmas no mesmo slot, célula dividida). */
+  ambigua: boolean
   /** Página do PDF onde a célula foi lida — sem isso, "vou conferir no arquivo" é impossível. */
   pagina: number
   /** Título da página como o PDF o escreve, para conferir contra o curso do cadastro. */
@@ -182,13 +184,11 @@ export function converterPaginas(
     }
     const codigo = CODIGO_TURMA.test(titulo.identificador) ? titulo.identificador : titulo.nomeTurma
     const curso = acharCurso(titulo.curso, contexto.cursos)
-    if (!curso) {
-      const motivo = `Curso ${titulo.curso || pagina.titulo} não cadastrado: importe os cursos antes.`
-      problemas.push({ pagina: pagina.pagina, turma: titulo.nomeTurma, motivo })
-      // A turma entra na conferência mesmo assim: é aqui que se cadastra o curso ou se pula a turma.
-      marcarProblema(grupoDe(codigo, null, pagina, titulo, null), motivo)
-      continue
-    }
+    const motivoCurso = `Curso ${titulo.curso || pagina.titulo} não cadastrado.`
+    // O nome que vai na aula: o do cadastro quando existe; o do PDF quando não. Ler a página mesmo
+    // sem curso é o que permite dizer quais turmas têm grade — e só essas valem um cadastro.
+    const nomeDoCurso = curso?.nome ?? (titulo.curso || pagina.titulo)
+    if (!curso) problemas.push({ pagina: pagina.pagina, turma: titulo.nomeTurma, motivo: motivoCurso })
     const origem = vistas.get(codigo.toLowerCase())
     if (origem !== undefined) {
       const motivo = `Página repetida para esta turma: a página ${origem} já a definiu.`
@@ -256,6 +256,7 @@ export function converterPaginas(
           jaEscrita.laboratorio = [jaEscrita.laboratorio, bloco.laboratorio]
             .filter(Boolean)
             .join(" / ")
+          jaEscrita.ambigua = true
           jaEscrita.estado = "revisar"
           jaEscrita.nota = [jaEscrita.nota, `outro grupo no mesmo slot: ${outro}`]
             .filter(Boolean)
@@ -264,7 +265,7 @@ export function converterPaginas(
         }
         const convertida: AulaConvertida = {
           aula: {
-            curso: curso.nome,
+            curso: nomeDoCurso,
             codigo,
             turno: faixa.turno,
             dia: bloco.dia as Dia,
@@ -273,6 +274,7 @@ export function converterPaginas(
             docente: bloco.docentes.join(" / "),
             local,
           },
+          ambigua: bloco.revisar,
           estado: descompasso ? "revisar" : estado,
           acao,
           nota: [nota, descompasso ? notaDescompasso : null].filter(Boolean).join(" · "),
@@ -284,6 +286,13 @@ export function converterPaginas(
         grupoDe(codigo, faixa.turno, pagina, titulo, curso).aulas.push(convertida)
         escritas.set(chave, convertida)
       }
+    }
+    if (!curso) {
+      // O curso falta, mas a grade foi lida: marca os grupos criados para a tela oferecer o cadastro
+      // sabendo quantas aulas estão presas ali. Sem blocos, fica o registro sem turno.
+      const criados = [...grupos.values()].filter((g) => g.codigo.toLowerCase() === codigo.toLowerCase())
+      const alvos = criados.length ? criados : [grupoDe(codigo, null, pagina, titulo, null)]
+      for (const grupoTurma of alvos) marcarProblema(grupoTurma, `${motivoCurso} Importe os cursos antes.`)
     }
   }
   // Situação do grupo: problema fica; senão qualquer aula imperfeita leva o grupo a revisar.

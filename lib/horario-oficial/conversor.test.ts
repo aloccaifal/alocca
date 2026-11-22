@@ -172,15 +172,19 @@ describe("converterPaginas", () => {
     expect(r.turmas[0].situacao).toBe("revisar")
   })
 
-  it("curso fora do cadastro vira problema e nenhuma aula daquela pagina entra", () => {
+  it("curso fora do cadastro vira problema, mas a grade é lida para dizer se vale cadastrar", () => {
     const r = converterPaginas(
       [pagina({ pagina: 7, titulo: "SUBSEQUENTE EM ELETROTÉNICA-431C", blocos: [aula({ dia: "Segunda" })] })],
       contexto,
     )
-    expect(r.aulas).toHaveLength(0)
     expect(r.problemas).toHaveLength(1)
     expect(r.problemas[0].pagina).toBe(7)
     expect(r.problemas[0].motivo).toMatch(/não cadastrado/)
+    // A aula é lida com o nome que o PDF escreveu: sem isso, "turma sem grade" e "curso faltando"
+    // ficam indistinguíveis e a tela oferece cadastro para quem não tem nada para importar.
+    expect(r.turmas[0]).toMatchObject({ cursoSigla: null, situacao: "problema" })
+    expect(r.turmas[0].aulas).toHaveLength(1)
+    expect(r.turmas[0].aulas[0].aula.curso).toBe("ELETROTÉNICA")
   })
 
   it("capa de curso e ignorada com motivo, nao problema", () => {
@@ -369,8 +373,8 @@ describe("turmas que o conversor devolve", () => {
       situacao: "problema",
       motivo: expect.stringContaining("não cadastrado"),
       pagina: 47,
-      aulas: [],
     })
+    expect(r.turmas[0].aulas).toHaveLength(1)
   })
 
   it("grade vazia aparece como turma com problema, não como lista de códigos", () => {

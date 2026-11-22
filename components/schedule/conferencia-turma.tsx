@@ -35,6 +35,7 @@ export function ConferenciaTurma({
   onAprovar,
   onPular,
   onCadastrarCurso,
+  modo = "decidir",
 }: {
   turma: TurmaConvertida;
   indice: number;
@@ -43,6 +44,8 @@ export function ConferenciaTurma({
   onAprovar: (chave: string) => void;
   onPular: (chave: string) => void;
   onCadastrarCurso: (cursoNoPdf: string) => void;
+  /** "decidir" antes de gravar; "inspecionar" depois de gravado, quando não há o que aprovar. */
+  modo?: "decidir" | "inspecionar";
 }) {
   const chave = chaveTurma(turma);
   const semCurso = turma.cursoSigla === null;
@@ -77,7 +80,7 @@ export function ConferenciaTurma({
         </Notice>
       ) : null}
 
-      {semCurso ? (
+      {semCurso && modo === "decidir" ? (
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
@@ -141,17 +144,23 @@ export function ConferenciaTurma({
         </Table>
       )}
 
-      <footer className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" onClick={() => onAprovar(chave)}>
-          Aprovar turma
-        </Button>
-        <Button type="button" variant="outline" size="sm" onClick={() => onPular(chave)}>
-          Pular turma
-        </Button>
-        <span className="ml-auto text-xs text-muted-foreground">
-          {turma.aulas.length} {turma.aulas.length === 1 ? "aula" : "aulas"} nesta decisão
-        </span>
-      </footer>
+      {modo === "decidir" ? (
+        <footer className="flex flex-wrap items-center gap-2">
+          <Button type="button" size="sm" onClick={() => onAprovar(chave)}>
+            Aprovar turma
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => onPular(chave)}>
+            Pular turma
+          </Button>
+          <span className="ml-auto text-xs text-muted-foreground">
+            {turma.aulas.length} {turma.aulas.length === 1 ? "aula" : "aulas"} nesta decisão
+          </span>
+        </footer>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          Esta turma já foi gravada. O ajuste fino de cada aula é na tela de turmas.
+        </p>
+      )}
     </section>
   );
 }
