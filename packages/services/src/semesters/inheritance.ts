@@ -259,6 +259,16 @@ function avisoDeCapacidade(turma: string, codigo: string, quantidade: number | n
   return quantidade > capacidade ? `São ${quantidade} alunos da ${turma} para ${capacidade} cadeiras na ${codigo} (RN25).` : null
 }
 
+/**
+ * A escolha confirma só o aviso que o servidor viu (RN25): o aviso novo ou
+ * diferente, com a quantidade ou a capacidade de agora, deixa o registro de fora.
+ */
+function avisoNaoVisto(registro: Candidato, avisosVistos: Record<string, string>) {
+  return registro.aviso && avisosVistos[registro.chave] !== registro.aviso
+    ? `A prévia não mostrou este aviso: ${registro.aviso} A sala não entrou: aloque-a na turma pela alocação, se ainda valer.`
+    : null
+}
+
 const semFuncoes = ({ chave, grupo, descricao, motivo, aviso }: Candidato): c.RegistroHerdavel => ({
   chave,
   grupo,
@@ -285,7 +295,8 @@ export const previaDaHeranca = consulta({
 /**
  * Confirma a preparação: grava os registros escolhidos que continuam valendo e
  * marca a herança como aplicada. Dois escolhidos na mesma sala e turno: entra o
- * primeiro, o outro fica de fora com o motivo.
+ * primeiro, o outro fica de fora com o motivo. O que já não pode entrar não toma
+ * a sala e o turno de outro escolhido.
  */
 export const herdarDoSemestreAnterior = alteracao({
   area: "semestres",
@@ -301,10 +312,12 @@ export const herdarDoSemestreAnterior = alteracao({
     const ocupadas = new Set<string>()
     for (const chave of new Set(escolhidos)) {
       const registro = porChave.get(chave)
+      // O aviso não visto é conferido antes de o registro tomar a sala e o turno.
+      const motivo = registro && (registro.motivo ?? avisoNaoVisto(registro, avisosVistos))
       if (!registro) {
         recusas.push({ descricao: chave, motivo: "O registro não está mais no semestre anterior." })
-      } else if (registro.motivo) {
-        recusas.push({ descricao: registro.descricao, motivo: registro.motivo })
+      } else if (motivo) {
+        recusas.push({ descricao: registro.descricao, motivo })
       } else if (registro.ocupa && ocupadas.has(registro.ocupa)) {
         recusas.push({ descricao: registro.descricao, motivo: "A sala já tem outro uso escolhido neste turno." })
       } else {
@@ -370,13 +383,10 @@ export const herdarDoSemestreAnterior = alteracao({
             })
             continue
           }
-          // A escolha confirma só o aviso que o servidor viu (RN25): com a quantidade ou a
-          // capacidade de agora, o aviso novo ou diferente deixa o registro de fora.
-          if (atual.aviso && avisosVistos[atual.chave] !== atual.aviso) {
-            recusas.push({
-              descricao: atual.descricao,
-              motivo: `A prévia não mostrou este aviso: ${atual.aviso} A sala não entrou: aloque-a na turma pela alocação, se ainda valer.`,
-            })
+          // De novo com a turma e as salas travadas: o aviso pode ter mudado desde a conferência de cima.
+          const naoVisto = avisoNaoVisto(atual, avisosVistos)
+          if (naoVisto) {
+            recusas.push({ descricao: atual.descricao, motivo: naoVisto })
             continue
           }
           await atual.gravar(tx, destinoAtual, ctx.usuario.id)

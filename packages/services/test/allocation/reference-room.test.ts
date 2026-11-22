@@ -323,6 +323,39 @@ describe("herança das salas de referência (RN22, RN27)", () => {
       expect((await detalharTurma(ctx, { id: nova.turmaId })).salaReferencia).toBeNull()
     })
   })
+
+  it("lets a fixed use in the same room and shift in when the room of reference chosen before it has a warning not seen (RN25)", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const destino = await idDe(db, "semestre", "2026.2")
+      const sala = await idDe(db, "sala", "BPRI-1-24")
+      // A 912C vai para a tarde no 2026.2, o turno de um uso fixo da mesma sala no 2026.1.
+      const nova = await incluirTurma(ctx, { semestreId: destino, cursoId: await idDe(db, "curso", "DS"), turnoId: 2, nome: "912C" })
+      await comAutor(db, ctx.usuario.id, async (tx) => {
+        await tx.insert(schema.usoFixo).values({ semestreId: await idDe(tx, "semestre", "2026.1"), salaId: sala, turnoId: 2, atividade: "Monitoria" })
+      })
+      const previa = await previaDaHeranca(ctx, { semestreId: destino })
+      const referencia = previa.registros.find((r) => r.grupo === "salas_de_referencia" && r.descricao.startsWith("912C"))!
+      const fixo = previa.registros.find((r) => r.grupo === "usos_fixos" && r.descricao === "BPRI-1-24 · Tarde · Monitoria")!
+      expect([referencia.motivo, fixo.motivo]).toEqual([null, null])
+
+      // Depois da prévia, o aviso da sala de referência muda: ela fica de fora sem tirar o lugar do uso fixo.
+      const [{ capacidade }] = await capacidadeDasSalas(db, [sala])
+      await registrarEstimativa(ctx, { modo: "direta", turmaId: nova.id, alunos: capacidade! + 5 })
+      const resultado = await herdarDoSemestreAnterior(ctx, {
+        semestreId: destino,
+        escolhidos: [referencia.chave, fixo.chave],
+        avisosVistos: { [referencia.chave]: referencia.aviso! },
+      })
+      expect(resultado.gravados).toMatchObject({ salas_de_referencia: 0, usos_fixos: 1 })
+      expect(resultado.recusas).toEqual([
+        {
+          descricao: referencia.descricao,
+          motivo: `A prévia não mostrou este aviso: São ${capacidade! + 5} alunos da 912C para ${capacidade} cadeiras na BPRI-1-24 (RN25). A sala não entrou: aloque-a na turma pela alocação, se ainda valer.`,
+        },
+      ])
+    })
+  })
 })
 
 describe("vigência da sala de referência (RF086, RN23)", () => {
