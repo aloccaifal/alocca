@@ -81,6 +81,7 @@ export interface PedidoDeAvaliacao {
   cursoId: number
   blocoReferenciaId: number | null
   quantidade: number | null
+  /** As aulas, uma entrada por trecho; nas sugestões, a aula conta uma vez, pelo id. */
   aulas: AulaNoPeriodo[]
   /** O período das aulas, para conferir indisponibilidade. */
   periodo: { de: string; ate: string }
@@ -148,10 +149,13 @@ export async function avaliarSalas(db: Executor, pedido: PedidoDeAvaliacao): Pro
 
     const usos = await usosParaAsAulas(db, s.id, pedido.aulas)
     const conflitosPorAula = pedido.aulas.map((a) => conflitosDaAula(usos, a))
-    const total = pedido.contarPor === "aula" ? pedido.aulas.length : pedido.aulas.reduce((t, a) => t + a.faixaIds.length, 0)
+    // Uma aula pode vir em mais de um trecho, com o mesmo id: ela é livre se for livre em todos.
+    const livrePorAula = new Map<number, boolean>()
+    pedido.aulas.forEach((a, i) => livrePorAula.set(a.id, (livrePorAula.get(a.id) ?? true) && conflitosPorAula[i].length === 0))
+    const total = pedido.contarPor === "aula" ? livrePorAula.size : pedido.aulas.reduce((t, a) => t + a.faixaIds.length, 0)
     const livres =
       pedido.contarPor === "aula"
-        ? conflitosPorAula.filter((cs) => cs.length === 0).length
+        ? [...livrePorAula.values()].filter(Boolean).length
         : pedido.aulas.reduce((t, a, i) => t + a.faixaIds.filter((f) => !conflitosPorAula[i].some((u) => u.faixaHorarioId === f)).length, 0)
 
     const impedimentos: string[] = []

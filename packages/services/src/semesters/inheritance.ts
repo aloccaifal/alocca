@@ -355,6 +355,12 @@ export const herdarDoSemestreAnterior = alteracao({
             recusas.push({ descricao: atual.descricao, motivo: atual.motivo })
             continue
           }
+          // Só as salas da prévia estão travadas e conferidas: o registro que passou a usar outra
+          // sala fica de fora, e o resto dos escolhidos entra.
+          if (atual.salaId !== registro.salaId) {
+            recusas.push({ descricao: atual.descricao, motivo: "A sala do registro mudou depois da prévia. Abra a prévia de novo." })
+            continue
+          }
           await atual.gravar(tx, destinoAtual, ctx.usuario.id)
           gravados.push(atual)
         }

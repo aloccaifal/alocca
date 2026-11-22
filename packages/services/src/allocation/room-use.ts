@@ -65,10 +65,20 @@ export async function salasDeReferenciaNoPeriodo(db: Executor, turmaId: number, 
   return linhas.map((l) => ({ salaId: l.salaId, de: l.de > periodo.de ? l.de : periodo.de, ate: l.ate }))
 }
 
-/** A turma já está na sala em todo o período a partir de `desde`: a vigência na data é dessa sala, e as depois também. */
+/**
+ * A turma já está na sala em todo o período: as vigências são dessa sala,
+ * começam na primeira data, seguem sem buraco e a última vai até o fim.
+ */
 export async function jaEstaNaSala(db: Executor, turmaId: number, salaId: number, periodo: { de: string; ate: string }) {
   const vigencias = await salasDeReferenciaNoPeriodo(db, turmaId, periodo)
-  return vigencias.length > 0 && vigencias[0].de === periodo.de && vigencias.every((v) => v.salaId === salaId)
+  if (vigencias.length === 0 || vigencias[0].de !== periodo.de) return false
+  let cobreAte = periodo.de
+  for (const v of vigencias) {
+    if (v.salaId !== salaId || v.de > somarDias(cobreAte, 1)) return false
+    if (v.ate === null) return true
+    if (v.ate > cobreAte) cobreAte = v.ate
+  }
+  return cobreAte >= periodo.ate
 }
 
 /**

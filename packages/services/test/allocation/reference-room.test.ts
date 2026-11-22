@@ -1,4 +1,4 @@
-import { capacidadeDasSalas, type Executor, schema } from "@aloca/database"
+import { capacidadeDasSalas, comAutor, type Executor, schema } from "@aloca/database"
 import { and, asc, eq } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 
@@ -429,6 +429,56 @@ describe("trechos de uma aula com ajuste que acaba (RN20, RN23)", () => {
         ["BPRI-1-11", "ajuste_disciplina", "2026-09-01", "2026-09-30"],
         ["BPRI-1-03", "sala_referencia", "2026-10-01", null],
       ])
+    })
+  })
+
+  it("suggests rooms by every period in which the lesson uses the room of reference", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const { turmaId } = await comAjusteDeSetembro(ctx, db)
+      // Em 15/09 a Matemática está no ajuste, e volta à sala de referência em 1º/10: ela conta.
+      expect((await sugestoesDeSala(ctx, { turmaId, aPartirDe: "2026-09-15" })).aulasNaSala).toBe(2)
+
+      // Outra turma ocupa a BPRI-1-04 nas mesmas faixas a partir de 1º/10: livre em agosto não basta.
+      const outra = await turmaComAulas(ctx, db, "932C")
+      await trocarSalaAPartirDe(ctx, { turmaId: outra.turmaId, salaId: await idDe(db, "sala", "BPRI-1-04"), aPartirDe: "2026-10-01", confirmarCapacidade: true })
+      const s = await sugestoesDeSala(ctx, { turmaId })
+      expect([...s.sugestoes, ...s.foraDasSugestoes].find((x) => x.sala.codigo === "BPRI-1-04")).toMatchObject({ livres: 0, total: 2 })
+    })
+  })
+})
+
+describe("sala em que a turma já está, pela vigência (RN23)", () => {
+  it("does not hide from the suggestions the room the class moves to only later", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const { turmaId } = await turmaComAulas(ctx, db, "931C")
+      await alocarSalaDeReferencia(ctx, { turmaId, salaId: await idDe(db, "sala", "BPRI-1-03"), confirmarCapacidade: true })
+      await trocarSalaAPartirDe(ctx, { turmaId, salaId: await idDe(db, "sala", "BPRI-1-04"), aPartirDe: "2026-10-01", confirmarCapacidade: true })
+      const codigos = (s: Awaited<ReturnType<typeof sugestoesDeSala>>) => [...s.sugestoes, ...s.foraDasSugestoes].map((x) => x.sala.codigo)
+      expect(codigos(await sugestoesDeSala(ctx, { turmaId, aPartirDe: "2026-09-01" }))).toContain("BPRI-1-04")
+      expect(codigos(await sugestoesDeSala(ctx, { turmaId, aPartirDe: "2026-10-01" }))).not.toContain("BPRI-1-04")
+    })
+  })
+
+  it("does not take a room with a gap or an early end as the room of the whole period", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const { turmaId } = await turmaComAulas(ctx, db, "931C")
+      const salaId = await idDe(db, "sala", "BPRI-1-03")
+      const v = schema.turmaSalaReferencia
+      // Um histórico que os serviços não gravam: a BPRI-1-03 só até 30/09.
+      await comAutor(db, ctx.usuario.id, async (tx) => {
+        await tx.update(schema.turma).set({ salaReferenciaId: salaId }).where(eq(schema.turma.id, turmaId))
+        await tx.insert(v).values({ turmaId, salaId, vigenteDesde: "2026-08-03", vigenteAte: "2026-09-30" })
+      })
+      expect((await previaDaAlocacao(ctx, { turmaId, salaId })).desde).toBe("2026-08-03")
+      // E com um buraco de 1º a 14/09.
+      await comAutor(db, ctx.usuario.id, async (tx) => {
+        await tx.update(v).set({ vigenteAte: "2026-08-31" }).where(eq(v.turmaId, turmaId))
+        await tx.insert(v).values({ turmaId, salaId, vigenteDesde: "2026-09-15" })
+      })
+      expect((await previaDaAlocacao(ctx, { turmaId, salaId })).desde).toBe("2026-08-03")
     })
   })
 })

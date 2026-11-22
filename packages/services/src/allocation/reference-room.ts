@@ -334,9 +334,8 @@ export const sugestoesDeSala = consulta({
     const turma = await lerTurma(ctx.db, turmaId)
     const semestre = await lerSemestre(ctx.db, turma.semestreId)
     const desde = inicioDasMudancas(semestre, aPartirDe)
-    const aulas = (await aulasDaTurma(ctx.db, turma, semestre, desde)).filter(
-      (a) => !a.alocacao || a.alocacao.origem === "sala_referencia",
-    )
+    // As aulas que usam a sala de referência em algum trecho, inclusive a que volta a ela depois de um ajuste.
+    const aulas = (await aulasDaTurma(ctx.db, turma, semestre, desde)).filter((a) => a.janelas.length > 0)
     const [curso] = await ctx.db.select().from(schema.curso).where(eq(schema.curso.id, turma.cursoId))
     const quantidade = await quantidadeDaTurma(ctx.db, turma.id)
 
@@ -365,16 +364,22 @@ export const sugestoesDeSala = consulta({
       if (mesma?.sala) anteriores.add(mesma.sala)
     }
 
+    // Fica de fora só a sala em que a turma já está no período todo, pela vigência (RN23).
+    const [naData] = await salasDeReferenciaNoPeriodo(ctx.db, turma.id, { de: desde, ate: desde })
+    const periodo = { de: desde, ate: semestre.fim }
+    const exceto = naData && (await jaEstaNaSala(ctx.db, turma.id, naData.salaId, periodo)) ? [naData.salaId] : []
+
     const candidatas = await avaliarSalas(ctx.db, {
       semestreId: semestre.id,
       turnoId: turma.turnoId,
       cursoId: turma.cursoId,
       blocoReferenciaId: curso.blocoReferenciaId,
       quantidade,
-      aulas: aulas.map((a) => a.periodo),
-      periodo: { de: desde, ate: semestre.fim },
+      // Cada trecho de cada aula, para a sala livre em agosto e ocupada em outubro não parecer livre.
+      aulas: aulas.flatMap((a) => a.janelas.map((j) => ({ ...a.periodo, de: j.de, ate: j.ate }))),
+      periodo,
       filtros,
-      exceto: turma.salaReferenciaId ? [turma.salaReferenciaId] : [],
+      exceto,
       anteriores,
       soConvencionais: true,
       contarPor: "aula",
