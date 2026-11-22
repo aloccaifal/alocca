@@ -13,7 +13,7 @@ import { and, eq, gte, inArray, isNull, lte, ne, or } from "drizzle-orm"
 import { NaoEncontrado, RegraRecusada } from "../errors"
 import { alteracao } from "../operation"
 import { lerAulas } from "./classes-read"
-import { lerTurma } from "./classes"
+import { lerTurma, travarTurma } from "./classes"
 import { inicioDasMudancas, lerSemestre, type Semestre } from "./periods"
 import { darSalaAAula } from "./room-use"
 import { encerrarAulas, lerDisciplinaDaTurma } from "./subjects"
@@ -118,11 +118,13 @@ export const incluirAula = alteracao({
     const semestre = await lerSemestre(ctx.db, turma.semestreId)
     const inicio = inicioDasMudancas(semestre, aPartirDe)
     await conferirFaixas(ctx.db, semestre.id, faixaIds)
-    await conferirChoqueNaTurma(ctx.db, turma.id, { diaSemana, faixaIds, de: inicio, ate: semestre.fim })
 
-    const { id, motivo } = await comAutor(ctx.db, ctx.usuario.id, (tx) =>
-      gravarAula(tx, { disciplinaTurmaId, diaSemana, faixaIds, laboratorioNoHorario, vigenteDesde: inicio }, turma, semestre, ctx.usuario.id),
-    )
+    const { id, motivo } = await comAutor(ctx.db, ctx.usuario.id, async (tx) => {
+      // Com a turma travada, outra aula gravada nela ao mesmo tempo espera e vê esta no choque.
+      const atual = await travarTurma(tx, turma.id)
+      await conferirChoqueNaTurma(tx, turma.id, { diaSemana, faixaIds, de: inicio, ate: semestre.fim })
+      return gravarAula(tx, { disciplinaTurmaId, diaSemana, faixaIds, laboratorioNoHorario, vigenteDesde: inicio }, atual, semestre, ctx.usuario.id)
+    })
     return aulaGravada(ctx.db, id, semestre, motivo)
   },
 })
@@ -135,30 +137,34 @@ export const alterarAula = alteracao({
   area: "alocacao",
   entrada: c.alterarAula,
   async executar(ctx, { id, diaSemana, faixaIds }): Promise<c.AulaGravada> {
-    const atual = await lerAula(ctx.db, id)
-    const dt = await lerDisciplinaDaTurma(ctx.db, atual.disciplinaTurmaId)
+    const lida = await lerAula(ctx.db, id)
+    const dt = await lerDisciplinaDaTurma(ctx.db, lida.disciplinaTurmaId)
     const turma = await lerTurma(ctx.db, dt.turmaId)
     const semestre = await lerSemestre(ctx.db, turma.semestreId)
     const inicio = inicioDasMudancas(semestre)
-    if (atual.vigenteAte !== null && atual.vigenteAte < inicio) throw new RegraRecusada("Essa aula já terminou.")
     await conferirFaixas(ctx.db, semestre.id, faixaIds)
-    const desde = atual.vigenteDesde > inicio ? atual.vigenteDesde : inicio
-    await conferirChoqueNaTurma(ctx.db, turma.id, { diaSemana, faixaIds, de: desde, ate: semestre.fim, exceto: id })
-
-    // A sala que a aula tem desde a mudança: o ajuste e o encaixe continuam, se couberem (RN20).
-    const [alocada] = await ctx.db
-      .select({ salaId: schema.alocacao.salaId, origem: schema.alocacao.origem })
-      .from(schema.alocacao)
-      .where(
-        and(
-          eq(schema.alocacao.aulaId, id),
-          lte(schema.alocacao.vigenteDesde, desde),
-          or(isNull(schema.alocacao.vigenteAte), gte(schema.alocacao.vigenteAte, desde)),
-        ),
-      )
-    const preferida = alocada && (alocada.origem === "ajuste_disciplina" || alocada.origem === "encaixe") ? alocada : undefined
 
     const resultado = await comAutor(ctx.db, ctx.usuario.id, async (tx) => {
+      // Com a turma travada, a aula é relida: duas mudanças nela ao mesmo tempo não gravam duas aulas novas.
+      const turmaAtual = await travarTurma(tx, turma.id)
+      const atual = await lerAula(tx, id)
+      if (atual.vigenteAte !== null && atual.vigenteAte < inicio) throw new RegraRecusada("Essa aula já terminou.")
+      const desde = atual.vigenteDesde > inicio ? atual.vigenteDesde : inicio
+      await conferirChoqueNaTurma(tx, turma.id, { diaSemana, faixaIds, de: desde, ate: semestre.fim, exceto: id })
+
+      // A sala que a aula tem desde a mudança: o ajuste e o encaixe continuam, se couberem (RN20).
+      const [alocada] = await tx
+        .select({ salaId: schema.alocacao.salaId, origem: schema.alocacao.origem })
+        .from(schema.alocacao)
+        .where(
+          and(
+            eq(schema.alocacao.aulaId, id),
+            lte(schema.alocacao.vigenteDesde, desde),
+            or(isNull(schema.alocacao.vigenteAte), gte(schema.alocacao.vigenteAte, desde)),
+          ),
+        )
+      const preferida = alocada && (alocada.origem === "ajuste_disciplina" || alocada.origem === "encaixe") ? alocada : undefined
+
       await encerrarAulas(tx, [id], desde)
       return gravarAula(
         tx,
@@ -170,7 +176,7 @@ export const alterarAula = alteracao({
           vigenteDesde: desde,
           versaoHorarioId: atual.versaoHorarioId,
         },
-        turma,
+        turmaAtual,
         semestre,
         ctx.usuario.id,
         preferida,
