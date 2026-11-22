@@ -318,7 +318,7 @@ describe("herança das salas de referência (RN22, RN27)", () => {
       expect(resultado.gravados.salas_de_referencia).toBe(0)
       expect(resultado.recusas).toContainEqual({
         descricao: visto.descricao,
-        motivo: `A prévia não mostrou este aviso: São ${capacidade! + 5} alunos da 912C para ${capacidade} cadeiras na BPRI-1-24 (RN25). Confira e escolha de novo.`,
+        motivo: `A prévia não mostrou este aviso: São ${capacidade! + 5} alunos da 912C para ${capacidade} cadeiras na BPRI-1-24 (RN25). A sala não entrou: aloque-a na turma pela alocação, se ainda valer.`,
       })
       expect((await detalharTurma(ctx, { id: nova.turmaId })).salaReferencia).toBeNull()
     })

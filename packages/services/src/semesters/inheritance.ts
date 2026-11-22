@@ -356,16 +356,27 @@ export const herdarDoSemestreAnterior = alteracao({
             recusas.push({ descricao: atual.descricao, motivo: atual.motivo })
             continue
           }
-          // Só as salas da prévia estão travadas e conferidas: o registro que passou a usar outra
-          // sala fica de fora, e o resto dos escolhidos entra.
+          // Só as salas e as turmas da prévia estão travadas e conferidas: o registro que passou a
+          // usar outra sala, ou outra turma de mesmo nome, fica de fora, e o resto dos escolhidos
+          // entra. A herança fica aplicada: o que ficou de fora é gravado à mão, se ainda valer.
           if (atual.salaId !== registro.salaId) {
-            recusas.push({ descricao: atual.descricao, motivo: "A sala do registro mudou depois da prévia. Abra a prévia de novo." })
+            recusas.push({ descricao: atual.descricao, motivo: "A sala do registro mudou depois da prévia, e ele não entrou. Grave-o à mão, se ainda valer." })
+            continue
+          }
+          if (atual.turmaId !== registro.turmaId) {
+            recusas.push({
+              descricao: atual.descricao,
+              motivo: "A turma do novo semestre mudou depois da prévia, e a sala não entrou. Aloque a sala na turma pela alocação, se ainda valer.",
+            })
             continue
           }
           // A escolha confirma só o aviso que o servidor viu (RN25): com a quantidade ou a
           // capacidade de agora, o aviso novo ou diferente deixa o registro de fora.
           if (atual.aviso && avisosVistos[atual.chave] !== atual.aviso) {
-            recusas.push({ descricao: atual.descricao, motivo: `A prévia não mostrou este aviso: ${atual.aviso} Confira e escolha de novo.` })
+            recusas.push({
+              descricao: atual.descricao,
+              motivo: `A prévia não mostrou este aviso: ${atual.aviso} A sala não entrou: aloque-a na turma pela alocação, se ainda valer.`,
+            })
             continue
           }
           await atual.gravar(tx, destinoAtual, ctx.usuario.id)
