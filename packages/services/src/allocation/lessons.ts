@@ -83,7 +83,7 @@ async function gravarAula(
     vigenteDesde: string
     versaoHorarioId?: number | null
   },
-  turma: { salaReferenciaId: number | null; turnoId: number },
+  turma: { id: number; turnoId: number },
   semestre: Semestre,
   usuarioId: number,
   preferida?: { salaId: number; origem: c.OrigemDaSala },

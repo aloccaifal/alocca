@@ -15,7 +15,7 @@ import { Conflito, NaoEncontrado, RegraRecusada } from "../errors"
 import { alteracao, consulta } from "../operation"
 import { avaliarSalas, capacidadeDaPrevia, conflitosDaAula, mensagemDeCapacidade, quandoDaAula, usosParaAsAulas } from "./candidates"
 import { lerAulas, lerTurmas } from "./classes-read"
-import { lerTurma } from "./classes"
+import { lerTurma, travarTurma } from "./classes"
 import { inicioDasMudancas, lerSemestre, type Semestre } from "./periods"
 import { encerrarAlocacoes, lerSala } from "./reference-room"
 import { lerDisciplinaDaTurma } from "./subjects"
@@ -130,23 +130,33 @@ export const salasParaEncaixe = consulta({
 
 /**
  * Encaixa a aula na sala, só nas faixas dela. A sala precisa estar livre em
- * todas as datas (RN31); quantidade acima da capacidade pede confirmação (RN25).
+ * todas as datas (RN31); quantidade acima da capacidade pede confirmação (RN25);
+ * aula sem laboratório vai para sala convencional, como em `salasParaEncaixe`.
  */
 export const encaixarAula = alteracao({
   area: "alocacao",
   entrada: c.encaixarAula,
   async executar(ctx, { aulaId, salaId, aPartirDe, confirmarCapacidade }): Promise<c.AulaGravada> {
-    const { semestre, periodo, quantidade } = await prepararEncaixe(ctx.db, aulaId, aPartirDe)
+    const { turma, semestre } = await prepararEncaixe(ctx.db, aulaId, aPartirDe)
     const sala = await lerSala(ctx.db, salaId)
-    if (sala.situacao !== "ativa") throw new RegraRecusada(`A ${sala.codigo} está desativada.`)
-    const { capacidade, precisaConfirmar } = capacidadeDaPrevia(quantidade, sala.capacidade)
-    if (precisaConfirmar && !confirmarCapacidade) throw new RegraRecusada(mensagemDeCapacidade(capacidade, sala.codigo), { regra: "RN25" })
 
     await comAutor(
       ctx.db,
       ctx.usuario.id,
       async (tx) => {
+        // Com a turma travada, dois encaixes da mesma aula esperam a vez, e a aula é relida
+        // como está na gravação. A ordem das travas é a das aulas: a turma, depois a sala.
+        await travarTurma(tx, turma.id)
+        const { lida, periodo, quantidade } = await prepararEncaixe(tx, aulaId, aPartirDe)
         await travarSalas(tx, [salaId])
+        const destino = await lerSala(tx, salaId)
+        if (destino.situacao !== "ativa") throw new RegraRecusada(`A ${destino.codigo} está desativada.`)
+        if (!lida.laboratorioNoHorario && destino.tipo !== "convencional") {
+          throw new RegraRecusada(`A aula não é de laboratório: o encaixe é numa sala convencional, e a ${destino.codigo} não é.`)
+        }
+        const { capacidade, precisaConfirmar } = capacidadeDaPrevia(quantidade, destino.capacidade)
+        if (precisaConfirmar && !confirmarCapacidade) throw new RegraRecusada(mensagemDeCapacidade(capacidade, destino.codigo), { regra: "RN25" })
+
         // A aula não pode ter outra sala no período: o encaixe é para aula sem sala.
         const [atual] = await tx
           .select({ codigo: schema.sala.codigo })

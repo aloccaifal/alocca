@@ -52,7 +52,7 @@ describe("todas as restrições têm tradução", () => {
       select conname as nome, conrelid::regclass::text as tabela from pg_constraint
        where connamespace = 'public'::regnamespace and contype = 'f' order by 1`)
 
-    expect(chaves).toHaveLength(66) // 64 do modelo e 2 do Better Auth
+    expect(chaves).toHaveLength(68) // 66 do modelo e 2 do Better Auth
     for (const { nome, tabela } of chaves) {
       expect(TABELA_DA_CHAVE.get(nome), nome).toBe(tabela)
       expect(USADO_EM[tabela], tabela).toBeTruthy()

@@ -9,7 +9,7 @@
  */
 import { capacidadeDasSalas, comAutor, type Executor, quantidadeConsideradaDasTurmas, schema, type Transacao, travarSalas } from "@aloca/database"
 import { alocacao as c } from "@aloca/contracts"
-import { and, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm"
+import { and, asc, eq, gt, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm"
 
 import type { Contexto as ContextoDoServico } from "../context"
 import { NaoEncontrado, RegraRecusada } from "../errors"
@@ -24,16 +24,22 @@ import {
   usosParaAsAulas,
 } from "./candidates"
 import { lerAulas, lerTurmaDetalhada } from "./classes-read"
-import { lerTurma } from "./classes"
+import { lerTurma, travarTurma } from "./classes"
 import { inicioDasMudancas, lerSemestre, type Semestre, vespera } from "./periods"
+import { salasDeReferenciaNoPeriodo } from "./room-use"
 
 type Turma = typeof schema.turma.$inferSelect
 
-/** Uma aula da turma que pode receber a sala de referência, com a sala que ela tem na data. */
+/**
+ * Uma aula da turma que pode receber a sala de referência, com a sala que ela
+ * tem na data. `fim` é a véspera do ajuste, encaixe ou laboratório que começa
+ * depois: a sala de referência para ali, sem se sobrepor a ele.
+ */
 interface AulaDaTurmaNoPeriodo {
   resumo: c.AulaResumida
   periodo: AulaNoPeriodo
   alocacao: { salaId: number; codigo: string; origem: c.OrigemDaSala } | null
+  fim: string | null
 }
 
 /**
@@ -64,10 +70,19 @@ async function aulasDaTurma(db: Executor, turma: Turma, semestre: Semestre, desd
     // Laboratório e disciplina fora da sala não usam a sala de referência (RN32): sem sala
     // própria, ficam de fora; com laboratório ou ajuste, aparecem entre as que continuam.
     if (lida.foraDaSala && !atual) continue
+    const [protegida] = await db
+      .select({ de: alocacao.vigenteDesde })
+      .from(alocacao)
+      .where(and(eq(alocacao.aulaId, linha.id), ne(alocacao.origem, "sala_referencia"), gt(alocacao.vigenteDesde, de)))
+      .orderBy(asc(alocacao.vigenteDesde))
+      .limit(1)
+    const fim = protegida ? vespera(protegida.de) : null
+    const ate = linha.vigenteAte ?? semestre.fim
     resultado.push({
       resumo: { id: linha.id, disciplina: nome, quando: quandoDaAula(lida) },
-      periodo: { id: linha.id, diaSemana: linha.diaSemana, faixaIds: lida.faixas.map((f) => f.id), de, ate: linha.vigenteAte ?? semestre.fim },
+      periodo: { id: linha.id, diaSemana: linha.diaSemana, faixaIds: lida.faixas.map((f) => f.id), de, ate: fim && fim < ate ? fim : ate },
       alocacao: atual ?? null,
+      fim,
     })
   }
   return resultado.sort((a, b) => a.periodo.diaSemana - b.periodo.diaSemana || a.resumo.quando.localeCompare(b.resumo.quando))
@@ -122,12 +137,22 @@ async function montarPrevia(db: Executor, turmaId: number, salaId: number, aPart
   const desde = inicioDasMudancas(semestre, aPartirDe)
   const sala = await lerSala(db, salaId)
   if (sala.situacao !== "ativa") throw new RegraRecusada(`A ${sala.codigo} está desativada.`)
-  if (turma.salaReferenciaId === salaId) throw new RegraRecusada(`A ${turma.nome} já está na ${sala.codigo}.`)
-  const anterior = turma.salaReferenciaId ? await lerSala(db, turma.salaReferenciaId) : null
+  // A sala que vale na data, e nas trocas depois dela (RN23): já estando nessa sala o tempo todo, não há o que gravar.
+  const vigencias = await salasDeReferenciaNoPeriodo(db, turma.id, { de: desde, ate: semestre.fim })
+  const naData = vigencias.find((v) => v.de === desde)
+  if (naData && vigencias.every((v) => v.salaId === salaId)) throw new RegraRecusada(`A ${turma.nome} já está na ${sala.codigo}.`)
+  const anterior = naData ? await lerSala(db, naData.salaId) : null
   const plano = await planejar(db, turma, semestre, desde, sala)
   const { capacidade, precisaConfirmar } = capacidadeDaPrevia(await quantidadeDaTurma(db, turma.id), sala.capacidade)
 
+  // A turma de mesmo nome no 2º semestre do ano letivo também recebe a sala (RN22): a capacidade vale para ela (RN25).
+  const par = await turmaDoAnoLetivo(db, turma)
+  const capacidadeDoPar =
+    par && par.turma.salaReferenciaId !== salaId ? capacidadeDaPrevia(await quantidadeDaTurma(db, par.turma.id), sala.capacidade) : null
+  const avisoDoPar = par && capacidadeDoPar?.precisaConfirmar && sala.capacidade !== null ? mensagemDoPar(par, capacidadeDoPar.capacidade, sala.codigo) : null
+
   const avisos: string[] = []
+  if (avisoDoPar) avisos.push(avisoDoPar)
   if (sala.tipo === "laboratorio") avisos.push(`A ${sala.codigo} é um laboratório.`)
   const [destinacao] = await db
     .select({ cursoId: schema.destinacao.cursoId, curso: schema.curso.nome })
@@ -136,7 +161,7 @@ async function montarPrevia(db: Executor, turmaId: number, salaId: number, aPart
     .where(and(eq(schema.destinacao.semestreId, semestre.id), eq(schema.destinacao.salaId, salaId), eq(schema.destinacao.turnoId, turma.turnoId)))
   if (destinacao && destinacao.cursoId !== turma.cursoId) avisos.push(`A ${sala.codigo} está destinada a ${destinacao.curso} nesse turno (RN28).`)
 
-  const par = await turmaDoAnoLetivo(db, turma)
+  const confirmacao = precisaConfirmar ? mensagemDeCapacidade(capacidade, sala.codigo) : avisoDoPar
   return {
     sala: { id: sala.id, codigo: sala.codigo, capacidade: sala.capacidade },
     salaAnterior: anterior && { id: anterior.id, codigo: anterior.codigo, capacidade: anterior.capacidade },
@@ -145,11 +170,19 @@ async function montarPrevia(db: Executor, turmaId: number, salaId: number, aPart
     semSala: plano.semSala.map((a) => ({ ...a.resumo, conflitos: a.conflitos })),
     mantidas: plano.mantidas.map((a) => ({ ...a.resumo, sala: a.alocacao!.codigo, origem: a.alocacao!.origem })),
     capacidade,
-    precisaConfirmar,
+    precisaConfirmar: confirmacao !== null,
     avisos,
     tambemEm: par && { turmaId: par.turma.id, turma: par.turma.nome, semestre: par.semestre.codigo },
-    contexto: { turma, semestre, desde, sala },
+    contexto: { turma, semestre, desde, sala, confirmacao },
   }
+}
+
+/** O aviso de capacidade da turma par (RN22, RN25), que também pede confirmação. */
+function mensagemDoPar(par: { turma: Turma; semestre: Semestre }, cap: c.CapacidadeNaPrevia, codigo: string) {
+  const quem = `A ${par.turma.nome} do ${par.semestre.codigo} também recebe a ${codigo} (RN22)`
+  return cap.quantidade === null
+    ? `${quem}, e a quantidade de alunos dela é desconhecida. Confirme para gravar mesmo assim.`
+    : `${quem}: são ${cap.quantidade} alunos para ${cap.capacidade} cadeiras. Confirme para gravar acima da capacidade.`
 }
 
 /** A prévia sem o contexto interno, que a tela não recebe. */
@@ -164,6 +197,8 @@ interface Contexto {
   semestre: Semestre
   desde: string
   sala: c.SalaResumida
+  /** A mensagem da confirmação de capacidade (RN25), da turma ou da turma par; nula quando não precisa. */
+  confirmacao: string | null
 }
 
 /**
@@ -182,9 +217,25 @@ export async function encerrarAlocacoes(tx: Transacao, aulaIds: number[], desde:
 }
 
 /**
+ * Grava a vigência da sala de referência a partir de `desde` (RN23): a que
+ * ainda não começou sai, a que começou termina na véspera.
+ */
+async function gravarVigencia(tx: Transacao, turmaId: number, salaId: number, desde: string) {
+  const { turmaSalaReferencia: v } = schema
+  await tx.delete(v).where(and(eq(v.turmaId, turmaId), gte(v.vigenteDesde, desde)))
+  await tx
+    .update(v)
+    .set({ vigenteAte: vespera(desde) })
+    .where(and(eq(v.turmaId, turmaId), or(isNull(v.vigenteAte), gte(v.vigenteAte, desde))))
+  await tx.insert(v).values({ turmaId, salaId, vigenteDesde: desde })
+}
+
+/**
  * Grava a sala de referência da turma a partir de `desde`: encerra as alocações
- * de sala de referência, cria as novas nas aulas sem conflito e guarda a sala na
- * turma. Roda com as salas travadas, e confere o conflito de novo (RNF012).
+ * de sala de referência, cria as novas nas aulas sem conflito, grava a vigência
+ * e guarda a sala na turma. A alocação nova para na véspera de um ajuste ou
+ * encaixe que começa depois. Roda com as salas travadas, e confere o conflito
+ * de novo (RNF012).
  */
 export async function gravarSala(tx: Transacao, turma: Turma, semestre: Semestre, desde: string, sala: c.SalaResumida, usuarioId: number) {
   await travarSalas(tx, [sala.id, ...(turma.salaReferenciaId ? [turma.salaReferenciaId] : [])])
@@ -197,10 +248,12 @@ export async function gravarSala(tx: Transacao, turma: Turma, semestre: Semestre
         salaId: sala.id,
         origem: "sala_referencia" as const,
         vigenteDesde: a.periodo.de,
+        vigenteAte: a.fim,
         confirmadaPor: usuarioId,
       })),
     )
   }
+  await gravarVigencia(tx, turma.id, sala.id, desde)
   await tx.update(schema.turma).set({ salaReferenciaId: sala.id }).where(eq(schema.turma.id, turma.id))
   return plano.semSala.map((a) => a.resumo)
 }
@@ -210,10 +263,8 @@ async function definir(
   { turmaId, salaId, aPartirDe, confirmarCapacidade }: { turmaId: number; salaId: number; aPartirDe?: string; confirmarCapacidade: boolean },
 ): Promise<c.SalaGravada> {
   const previa = await montarPrevia(ctx.db, turmaId, salaId, aPartirDe)
-  if (previa.precisaConfirmar && !confirmarCapacidade) {
-    throw new RegraRecusada(mensagemDeCapacidade(previa.capacidade, previa.sala!.codigo), { regra: "RN25" })
-  }
-  const { turma, semestre, desde, sala } = previa.contexto
+  if (previa.contexto.confirmacao && !confirmarCapacidade) throw new RegraRecusada(previa.contexto.confirmacao, { regra: "RN25" })
+  const { turma, desde, sala } = previa.contexto
   const detalhe = aPartirDe
     ? `Troca da sala da ${turma.nome} para a ${sala.codigo} a partir de ${desde.split("-").reverse().join("/")}`
     : `Sala de referência da ${turma.nome}: ${sala.codigo}`
@@ -222,11 +273,16 @@ async function definir(
     ctx.db,
     ctx.usuario.id,
     async (tx) => {
-      const naTurma = await gravarSala(tx, turma, semestre, desde, sala, ctx.usuario.id)
+      // Com a turma e a sala travadas, a prévia é refeita: a quantidade e a capacidade valem na gravação (RN25).
+      await travarTurma(tx, turmaId)
+      await travarSalas(tx, [salaId])
+      const revista = (await montarPrevia(tx, turmaId, salaId, aPartirDe)).contexto
+      if (revista.confirmacao && !confirmarCapacidade) throw new RegraRecusada(revista.confirmacao, { regra: "RN25" })
+      const naTurma = await gravarSala(tx, revista.turma, revista.semestre, revista.desde, revista.sala, ctx.usuario.id)
       // No técnico integrado, a sala vale no ano letivo todo (RN22).
-      const par = await turmaDoAnoLetivo(tx, turma)
-      if (par && par.turma.salaReferenciaId !== sala.id) {
-        await gravarSala(tx, par.turma, par.semestre, inicioDasMudancas(par.semestre), sala, ctx.usuario.id)
+      const par = await turmaDoAnoLetivo(tx, revista.turma)
+      if (par && par.turma.salaReferenciaId !== salaId) {
+        await gravarSala(tx, par.turma, par.semestre, inicioDasMudancas(par.semestre), revista.sala, ctx.usuario.id)
       }
       return naTurma
     },

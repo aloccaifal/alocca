@@ -184,23 +184,25 @@ async function candidatos(db: Executor, origem: Semestre, destino: Semestre): Pr
     .where(and(eq(schema.anoLetivoTecnico.primeiroSemestreId, origem.id), eq(schema.anoLetivoTecnico.segundoSemestreId, destino.id)))
   if (ano) {
     const { turma, curso } = schema
-    const [daOrigem, doDestino] = await Promise.all([
+    const [daOrigem, doDestino, turnos] = await Promise.all([
       db
-        .select({ turma, sala: { id: sala.id, codigo: sala.codigo, situacao: sala.situacao }, turno: turno.nome })
+        .select({ turma, sala: { id: sala.id, codigo: sala.codigo, situacao: sala.situacao } })
         .from(turma)
         .innerJoin(curso, eq(curso.id, turma.cursoId))
         .innerJoin(sala, eq(sala.id, turma.salaReferenciaId))
-        .innerJoin(turno, eq(turno.id, turma.turnoId))
         .where(and(eq(turma.semestreId, origem.id), eq(curso.nivel, "tecnico_integrado"))),
       db.select().from(turma).where(eq(turma.semestreId, destino.id)),
+      db.select({ id: turno.id, nome: turno.nome }).from(turno),
     ])
-    for (const { turma: t, sala: s, turno: nomeDoTurno } of daOrigem) {
+    for (const { turma: t, sala: s } of daOrigem) {
       const mesma = doDestino.find((d) => d.nome.toLowerCase() === t.nome.toLowerCase())
-      const ocupa = `${s.id}|${t.turnoId}`
+      // A sala fica ocupada no turno da turma do novo semestre, que pode não ser o do 1º.
+      const turnoId = (mesma ?? t).turnoId
+      const ocupa = `${s.id}|${turnoId}`
       lista.push({
         chave: `sala_referencia:${t.id}`,
         grupo: "salas_de_referencia",
-        descricao: `${t.nome} · ${nomeDoTurno} → ${s.codigo}`,
+        descricao: `${t.nome} · ${turnos.find((x) => x.id === turnoId)?.nome ?? ""} → ${s.codigo}`,
         motivo:
           motivoDaSala(s) ??
           (!mesma

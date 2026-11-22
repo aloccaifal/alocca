@@ -11,7 +11,7 @@ Schema do Drizzle, migrações e acesso ao banco (PostgreSQL 18). O modelo de re
 - **Segundo fator (RNF016):** ficou para versões futuras.
 - **Paridade:** as migrações criam o mesmo banco que o `03-esquema.sql` da modelagem, e o teste `test/parity.test.ts` prova isso a cada execução.
 - **Regras:** os 47 testes de regra de negócio do 05-banco rodam aqui, em `test/rules/`.
-- **Schema:** as 38 tabelas do modelo e as 3 do Better Auth (`sessao`, `conta` e `verificacao`), com os 17 tipos enumerados, as 64 chaves estrangeiras do modelo, os `check`, os índices e as colunas calculadas.
+- **Schema:** as 39 tabelas do modelo e as 3 do Better Auth (`sessao`, `conta` e `verificacao`), com os 17 tipos enumerados, as 66 chaves estrangeiras do modelo, os `check`, os índices e as colunas calculadas.
 - **Migrações próprias:**
   - restrições de exclusão;
   - histórico com os gatilhos;

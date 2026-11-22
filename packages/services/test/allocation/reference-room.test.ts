@@ -1,4 +1,4 @@
-import { type Executor, schema } from "@aloca/database"
+import { capacidadeDasSalas, type Executor, schema } from "@aloca/database"
 import { and, asc, eq } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 
@@ -259,6 +259,135 @@ describe("herança das salas de referência (RN22, RN27)", () => {
       expect(turma.disciplinas.find((d) => d.disciplina.nome === "Matemática")!.aulas.every((a) => a.sala?.codigo === "BPRI-1-24")).toBe(true)
       expect((await listarTurmas(ctx, { semestreId: destino })).itens.find((t) => t.nome === "912C")!.situacao).not.toBe("sem_sala")
 
+    })
+  })
+
+  it("checks the fixed uses in the shift of the class in the new semester", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const destino = await idDe(db, "semestre", "2026.2")
+      // A 912C da manhã no 2026.1 vai para a tarde no 2026.2; o uso fixo da manhã não a impede.
+      await incluirTurma(ctx, { semestreId: destino, cursoId: await idDe(db, "curso", "DS"), turnoId: 2, nome: "912C" })
+      await registrarUsoFixo(ctx, { semestreId: destino, salaId: await idDe(db, "sala", "BPRI-1-24"), turnoId: 1, atividade: "Monitoria" })
+      const previa = await previaDaHeranca(ctx, { semestreId: destino })
+      const registro = previa.registros.find((r) => r.grupo === "salas_de_referencia" && r.descricao.startsWith("912C"))!
+      expect(registro).toMatchObject({ descricao: "912C · Tarde → BPRI-1-24", motivo: null })
+    })
+  })
+})
+
+describe("vigência da sala de referência (RF086, RN23)", () => {
+  it("gives a lesson added after a future swap the old room before the swap and the new one from it", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const { turmaId, semestreId, matematica } = await turmaComAulas(ctx, db, "931C")
+      await alocarSalaDeReferencia(ctx, { turmaId, salaId: await idDe(db, "sala", "BPRI-1-03"), confirmarCapacidade: true })
+      await trocarSalaAPartirDe(ctx, { turmaId, salaId: await idDe(db, "sala", "BPRI-1-04"), aPartirDe: "2026-09-01", confirmarCapacidade: true })
+      const { aula, motivoSemSala } = await incluirAula(ctx, { disciplinaTurmaId: matematica, diaSemana: 5, faixaIds: await faixas(db, semestreId, 1, [1]) })
+      expect(motivoSemSala).toBeNull()
+      const daAula = (await alocacoesDa(db, turmaId)).filter((a) => a.aulaId === aula.id)
+      expect(daAula.map((a) => [a.sala, a.origem, a.de, a.ate])).toEqual([
+        ["BPRI-1-03", "sala_referencia", "2026-08-03", "2026-08-31"],
+        ["BPRI-1-04", "sala_referencia", "2026-09-01", null],
+      ])
+    })
+  })
+
+  it("stops the new room of reference the day before a later adjustment, without two rooms at once", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const { turmaId, matematica } = await turmaComAulas(ctx, db, "931C")
+      await alocarSalaDeReferencia(ctx, { turmaId, salaId: await idDe(db, "sala", "BPRI-1-03"), confirmarCapacidade: true })
+      const ajustada = await idDe(db, "sala", "BPRI-1-11")
+      await ajustarSalaDaDisciplina(ctx, { disciplinaTurmaId: matematica, salaId: ajustada, aPartirDe: "2026-10-01", confirmarCapacidade: true })
+      await trocarSalaAPartirDe(ctx, { turmaId, salaId: await idDe(db, "sala", "BPRI-1-04"), aPartirDe: "2026-09-01", confirmarCapacidade: true })
+      const alocacoes = await alocacoesDa(db, turmaId)
+      const primeira = alocacoes.filter((a) => a.aulaId === alocacoes[0].aulaId)
+      expect(primeira.map((a) => [a.sala, a.origem, a.de, a.ate])).toEqual([
+        ["BPRI-1-03", "sala_referencia", "2026-08-03", "2026-08-31"],
+        ["BPRI-1-04", "sala_referencia", "2026-09-01", "2026-09-30"],
+        ["BPRI-1-11", "ajuste_disciplina", "2026-10-01", null],
+      ])
+    })
+  })
+})
+
+describe("ajuste e volta às salas da turma (UC14; RN20, RN21, RN23)", () => {
+  it("goes back to the class's rooms from a date before the adjustment, and refuses it without an adjustment", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const { turmaId, matematica } = await turmaComAulas(ctx, db, "931C")
+      await alocarSalaDeReferencia(ctx, { turmaId, salaId: await idDe(db, "sala", "BPRI-1-03"), confirmarCapacidade: true })
+      const semAjuste = await recusa(ajustarSalaDaDisciplina(ctx, { disciplinaTurmaId: matematica, salaId: null }), "regra")
+      expect(semAjuste.message).toBe("A disciplina não tem ajuste de sala a partir dessa data.")
+
+      const ajustada = await idDe(db, "sala", "BPRI-1-11")
+      await ajustarSalaDaDisciplina(ctx, { disciplinaTurmaId: matematica, salaId: ajustada, aPartirDe: "2026-10-01", confirmarCapacidade: true })
+      await ajustarSalaDaDisciplina(ctx, { disciplinaTurmaId: matematica, salaId: null, aPartirDe: "2026-09-01" })
+      const alocacoes = await alocacoesDa(db, turmaId)
+      const primeira = alocacoes.filter((a) => a.aulaId === alocacoes[0].aulaId)
+      expect(primeira.map((a) => [a.sala, a.origem, a.de, a.ate])).toEqual([
+        ["BPRI-1-03", "sala_referencia", "2026-08-03", "2026-08-31"],
+        ["BPRI-1-03", "sala_referencia", "2026-09-01", null],
+      ])
+    })
+  })
+
+  it("previews the way back with the lab of each lab lesson (RN21)", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const semestreId = await idDe(db, "semestre", "2026.2")
+      const turma = await incluirTurma(ctx, { semestreId, cursoId: await idDe(db, "curso", "DS"), turnoId: 1, nome: "931C" })
+      const dt = (await incluirDisciplina(ctx, { turmaId: turma.id, nome: "Informática" })).disciplinas[0].id
+      const teorica = await incluirAula(ctx, { disciplinaTurmaId: dt, diaSemana: 1, faixaIds: await faixas(db, semestreId, 1, [1]) })
+      await incluirAula(ctx, { disciplinaTurmaId: dt, diaSemana: 2, faixaIds: await faixas(db, semestreId, 1, [2]), laboratorioNoHorario: "LAB. 1-02 (40)" })
+      await alocarSalaDeReferencia(ctx, { turmaId: turma.id, salaId: await idDe(db, "sala", "BPRI-1-03"), confirmarCapacidade: true })
+      await ajustarSalaDaDisciplina(ctx, { disciplinaTurmaId: dt, salaId: await idDe(db, "sala", "BPRI-1-11"), confirmarCapacidade: true })
+
+      const volta = await previaDoAjuste(ctx, { disciplinaTurmaId: dt, salaId: null })
+      expect(volta.recebem.map((a) => a.id)).toEqual([teorica.aula.id])
+      expect(volta.mantidas).toMatchObject([{ sala: "BINF-1-02", origem: "horario_oficial" }])
+      expect(volta.semSala).toEqual([])
+    })
+  })
+})
+
+describe("capacidade e tipo da sala (RN22, RN25)", () => {
+  it("refuses to fit a lesson without a lab into a lab", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const { turmaId, semestreId } = await turmaComAulas(ctx, db, "931C")
+      const fisica = (await aulasSemSala(ctx, { semestreId })).itens.find((a) => a.turma.id === turmaId && a.aula.disciplina === "Física")!
+      const erro = await recusa(encaixarAula(ctx, { aulaId: fisica.aula.id, salaId: await idDe(db, "sala", "BINF-1-02"), confirmarCapacidade: true }), "regra")
+      expect(erro.message).toBe("A aula não é de laboratório: o encaixe é numa sala convencional, e a BINF-1-02 não é.")
+    })
+  })
+
+  it("asks for confirmation when the class of the same name in the second semester does not fit the room", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const primeiro = await incluirSemestre(ctx, { codigo: "2027.1", inicio: "2027-02-08", fim: "2027-07-09" })
+      await incluirSemestre(ctx, { codigo: "2027.2", inicio: "2027-08-02", fim: "2027-12-17", parId: primeiro.id })
+      const noPrimeiro = await turmaComAulas(ctx, db, "941C", "2027.1")
+      const noSegundo = await turmaComAulas(ctx, db, "941C", "2027.2")
+      // Uma sala ativa com a capacidade da vistoria.
+      const capacidades = await capacidadeDasSalas(db)
+      const ativas = await db.select({ id: schema.sala.id, codigo: schema.sala.codigo }).from(schema.sala).where(eq(schema.sala.situacao, "ativa"))
+      const sala = ativas
+        .map((s) => ({ ...s, capacidade: capacidades.find((cap) => cap.salaId === s.id)?.capacidade ?? null }))
+        .find((s) => s.capacidade !== null && s.capacidade >= 10)!
+      await registrarEstimativa(ctx, { modo: "direta", turmaId: noPrimeiro.turmaId, alunos: 5 })
+      await registrarEstimativa(ctx, { modo: "direta", turmaId: noSegundo.turmaId, alunos: sala.capacidade! + 10 })
+
+      const previa = await previaDaAlocacao(ctx, { turmaId: noPrimeiro.turmaId, salaId: sala.id })
+      const aviso = `A 941C do 2027.2 também recebe a ${sala.codigo} (RN22): são ${sala.capacidade! + 10} alunos para ${sala.capacidade} cadeiras. Confirme para gravar acima da capacidade.`
+      expect(previa).toMatchObject({ capacidade: { situacao: "cabe" }, precisaConfirmar: true })
+      expect(previa.avisos).toContain(aviso)
+      const erro = await recusa(alocarSalaDeReferencia(ctx, { turmaId: noPrimeiro.turmaId, salaId: sala.id }), "regra")
+      expect(erro).toMatchObject({ regra: "RN25", message: aviso })
+      expect((await alocarSalaDeReferencia(ctx, { turmaId: noPrimeiro.turmaId, salaId: sala.id, confirmarCapacidade: true })).tambemEm).toMatchObject({
+        turma: "941C",
+      })
     })
   })
 })
