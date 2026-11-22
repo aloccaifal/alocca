@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 
 import { restaurarHorarioDoBanco, type AulaDoHorario } from "@/components/classes/store";
 import { restaurarCursosDoBanco } from "@/components/registry/registry-store";
-import { registrarImportacaoDoBanco } from "./schedule-store";
+import { registrarHistoricoDoBanco } from "./schedule-store";
 
 type AulaLida = {
   turma: string;
@@ -22,6 +22,7 @@ type AulaLida = {
 type Resposta = {
   versao: number | null;
   importadaPor?: string;
+  versoes?: { numero: number; arquivo: string; em: string; por: string }[];
   arquivo: string | null;
   importadoEm: string | null;
   turmas: { codigo: string; turno: string; cursoSigla: string; cursoNome: string; nivel: string }[];
@@ -66,15 +67,14 @@ export function HidratarHorario() {
             local: a.laboratorio ?? "",
           })),
         );
-        if (dados.arquivo) {
-          registrarImportacaoDoBanco({
-            arquivo: dados.arquivo,
-            paginas: null,
-            em: dados.importadoEm ? new Date(dados.importadoEm).toLocaleDateString("pt-BR") : "—",
-            por: dados.importadaPor ?? "banco",
-            versao: dados.versao,
-          });
-        }
+        registrarHistoricoDoBanco(
+          (dados.versoes ?? []).map((v) => ({
+            numero: v.numero,
+            arquivo: v.arquivo,
+            em: new Date(v.em).toLocaleDateString("pt-BR"),
+            por: v.por,
+          })),
+        );
       } catch {
         // Sem banco, sem hidratação: a tela continua com o que já tinha.
       }

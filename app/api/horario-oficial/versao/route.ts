@@ -1,5 +1,5 @@
 import { banco } from "@aloca/banco"
-import { lerHorarioOficial, registrarImportacaoOficial } from "@aloca/banco/horario"
+import { lerHorarioOficial, listarVersoesDoHorario, registrarImportacaoOficial } from "@aloca/banco/horario"
 import { NextResponse } from "next/server"
 
 import { SEMESTRE_DE_TRABALHO } from "@/components/semesters/semester-data"
@@ -39,6 +39,9 @@ export async function POST(requisicao: Request) {
 
 export async function GET() {
   const usuario = await usuarioAtual()
-  const horario = await lerHorarioOficial(banco(), SEMESTRE_DE_TRABALHO)
-  return NextResponse.json({ ok: true, importadaPor: usuario.nome, ...horario })
+  const [horario, versoes] = await Promise.all([
+    lerHorarioOficial(banco(), SEMESTRE_DE_TRABALHO),
+    listarVersoesDoHorario(banco(), SEMESTRE_DE_TRABALHO),
+  ])
+  return NextResponse.json({ ok: true, importadaPor: usuario.nome, versoes, ...horario })
 }

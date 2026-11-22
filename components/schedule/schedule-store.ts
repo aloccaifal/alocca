@@ -92,6 +92,30 @@ export function resetarHorarioOficial() {
 }
 
 /**
+ * Troca o histórico de importações pelo que está no banco. Substitui, não acrescenta: enquanto o
+ * histórico veio do fixture, a tela podia anunciar "versão 1 = tal PDF" de um PDF que nunca foi
+ * importado, ao lado de turmas que vieram de outro lugar. Uma tela que contradiz o próprio dado é
+ * pior que uma tela vazia.
+ */
+export function registrarHistoricoDoBanco(
+  versoes: { numero: number; arquivo: string; em: string; por: string }[],
+) {
+  if (!versoes.length) return
+  publicar({
+    importes: versoes.map((v) => ({
+      arquivo: v.arquivo,
+      // O banco não guarda o total de páginas (não há coluna para isso): fica null, e a tela mostra "—".
+      paginas: null,
+      em: v.em,
+      por: v.por,
+      versao: v.numero,
+    })),
+    versoes: versoes.map((v) => ({ versao: v.numero, em: v.em, por: v.por, mudancas: [] })),
+    aviso: null,
+  })
+}
+
+/**
  * Registra no histórico a importação que já está no banco. A tela abre mostrando "versão N" em vez de
  * fingir que nada foi importado nunca; sem mudanças porque o diff se mede contra a versão anterior,
  * que não está na memória desta sessão.

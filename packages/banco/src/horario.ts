@@ -3,6 +3,7 @@ import { and, eq, inArray, sql } from "drizzle-orm"
 import {
   aula,
   aulaFaixa,
+  usuario,
   curso,
   disciplina,
   disciplinaTurma,
@@ -618,6 +619,43 @@ export async function lerHorarioOficial(de: Executor, semestreCodigo: string): P
     turmas: [...turmas.values()],
     aulas,
   }
+}
+
+export type VersaoLidaDoBanco = {
+  numero: number
+  arquivo: string
+  formato: "pdf" | "planilha"
+  em: string
+  por: string
+}
+
+/**
+ * Histórico de importações do semestre, na ordem que a tela mostra (mais nova primeiro). O histórico é
+ * do banco: enquanto ele veio do fixture, a tela podia dizer "versão 1 = tal PDF" para um PDF que
+ * ninguém importou, contradizendo as turmas que estavam gravadas.
+ */
+export async function listarVersoesDoHorario(de: Executor, semestreCodigo: string): Promise<VersaoLidaDoBanco[]> {
+  const [sem] = await db(de).select().from(semestre).where(eq(semestre.codigo, semestreCodigo)).limit(1)
+  if (!sem) return []
+  const linhas = await db(de)
+    .select({
+      numero: versaoHorario.numero,
+      arquivo: versaoHorario.arquivo,
+      formato: versaoHorario.formato,
+      em: versaoHorario.importadaEm,
+      por: usuario.nome,
+    })
+    .from(versaoHorario)
+    .innerJoin(usuario, eq(versaoHorario.importadaPor, usuario.id))
+    .where(eq(versaoHorario.semestreId, sem.id))
+    .orderBy(sql`${versaoHorario.numero} desc`)
+  return linhas.map((l) => ({
+    numero: l.numero,
+    arquivo: l.arquivo,
+    formato: l.formato,
+    em: l.em instanceof Date ? l.em.toISOString() : String(l.em),
+    por: l.por,
+  }))
 }
 
 function db(de: Executor) {
