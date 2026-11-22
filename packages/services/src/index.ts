@@ -119,3 +119,6 @@ export {
   sugestoesDeSala,
   trocarSalaAPartirDe,
 } from "./allocation/reference-room"
+
+// Mapa de salas
+export { divulgarMapa, mapaDoSemestre, versoesDoMapa } from "./map/map"
