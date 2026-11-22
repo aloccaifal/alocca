@@ -77,6 +77,9 @@ export function ImportarPdfFluxo({
         continue;
       }
       const codigo = chave.slice(0, chave.indexOf("|"));
+      // Só o grupo sem turno (problema detectado antes dos blocos) muda de chave ao cadastrar o
+      // curso. Uma decisão tomada sobre um turno real não migra: Manhã não é Tarde.
+      if (!chave.endsWith("|")) continue;
       const herdeiras = turmas.filter((t) => chaveTurma(t).startsWith(`${codigo}|`));
       if (herdeiras.length === 1) eficazes[chaveTurma(herdeiras[0])] = decisao;
     }
@@ -140,8 +143,9 @@ export function ImportarPdfFluxo({
       const novos = { ...d };
       for (const t of aprovaveis) {
         const chave = chaveTurma(t);
-        // Quem pulou uma turma decidiu; o lote não desfaz decisão contrária.
-        if (novos[chave] !== "pulada") novos[chave] = "aprovada";
+        // Quem pulou uma turma decidiu, e o que a pessoa vê é a decisão eficaz — já migrada para a
+        // chave nova. Olhar o mapa cru deixaria voltar, aprovada, uma turma que foi recusada.
+        if (decisoesEficazes[chave] !== "pulada") novos[chave] = "aprovada";
       }
       return novos;
     });

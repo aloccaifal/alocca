@@ -199,6 +199,23 @@ describe("ImportarPdfFluxo", () => {
     expect(screen.getByText("1 de 4")).toBeTruthy()
   })
 
+  it("turma pulada antes de cadastrar o curso não volta aprovada no lote", async () => {
+    await ateConferir()
+    fireEvent.click(screen.getByRole("button", { name: "Próxima turma" }))
+    fireEvent.click(screen.getByRole("button", { name: "Próxima turma" }))
+    await waitFor(() => expect(screen.getByText("3 de 4")).toBeTruthy())
+    fireEvent.click(screen.getByRole("button", { name: "Pular turma" }))
+
+    fireEvent.click(screen.getByRole("button", { name: /Cadastrar curso ARQUIVAMENTO/ }))
+    fireEvent.change(screen.getByLabelText("Nível"), { target: { value: "Técnico integrado" } })
+    fireEvent.click(screen.getByRole("button", { name: "Cadastrar curso" }))
+
+    // Agora a turma tem curso e entraria no lote — mas a pessoa já disse "pular".
+    fireEvent.click(screen.getByRole("button", { name: /Aprovar as \d+ sem problema/ }))
+    expect(screen.getByText(/Pulada/)).toBeTruthy()
+    expect(screen.queryByText(/Aprovada/)).toBeNull()
+  })
+
   it("mostra a mensagem de erro de quem escolheu o arquivo, sem sumir com ela", async () => {
     leitura.falha = "Isso não é um PDF: o arquivo começa com outro conteúdo."
     abrir()
