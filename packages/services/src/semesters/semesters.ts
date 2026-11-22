@@ -169,6 +169,9 @@ export const alterarSemestre = alteracao({
     }
     await conferirDatas(ctx.db, semestre.codigo, inicio, fim, id)
     await comAutor(ctx.db, ctx.usuario.id, async (tx) => {
+      // Trava a linha do semestre antes de conferir os dias sem aula: uma marcação de dia
+      // ao mesmo tempo, que trava a mesma linha, espera esta mudança, ou esta a vê gravada.
+      await tx.select({ id: schema.semestre.id }).from(schema.semestre).where(eq(schema.semestre.id, id)).for("update")
       // Os dias sem aula do semestre continuam dentro das datas dele (RN36).
       const [fora] = await tx
         .select({ data: schema.diaSemAula.data })

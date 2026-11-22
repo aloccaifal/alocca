@@ -242,22 +242,29 @@ export const herdarDoSemestreAnterior = alteracao({
               isNull(schema.semestre.herancaAplicadaEm),
             ),
           )
-          .returning({ id: schema.semestre.id })
+          .returning()
         if (marcados.length === 0) throw new RegraRecusada("A preparação deste semestre já foi confirmada.")
+        // O update travou a linha do semestre: daqui em diante, as datas dele não mudam.
+        const [destinoAtual] = marcados
 
-        // Confere de novo com as salas travadas: uma sala desativada ou marcada indisponível
-        // depois da prévia não recebe o registro, que fica de fora com o motivo.
+        // Confere de novo com as salas travadas e as datas atuais. Fica de fora, com o
+        // motivo, o que mudou depois da prévia: a sala desativada ou indisponível, e o
+        // registro que saiu do semestre anterior. O que entra é gravado como está agora.
         await travarSalas(tx, aceitos.map((a) => a.salaId))
-        const agora = new Map((await candidatos(tx, origem, destino)).map((r) => [r.chave, r]))
+        const agora = new Map((await candidatos(tx, origem, destinoAtual)).map((r) => [r.chave, r]))
         const gravados: Candidato[] = []
         for (const registro of aceitos) {
-          const motivo = agora.get(registro.chave)?.motivo
-          if (motivo) {
-            recusas.push({ descricao: registro.descricao, motivo })
+          const atual = agora.get(registro.chave)
+          if (!atual) {
+            recusas.push({ descricao: registro.descricao, motivo: "O registro não está mais no semestre anterior." })
             continue
           }
-          await registro.gravar(tx, destino.id)
-          gravados.push(registro)
+          if (atual.motivo) {
+            recusas.push({ descricao: atual.descricao, motivo: atual.motivo })
+            continue
+          }
+          await atual.gravar(tx, destinoAtual.id)
+          gravados.push(atual)
         }
         return gravados
       },
