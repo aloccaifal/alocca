@@ -76,3 +76,16 @@ export {
   salvarRascunho,
   vistoriasDaSala,
 } from "./inspection/inspections"
+
+// Semestres
+export { herdarDoSemestreAnterior, previaDaHeranca } from "./semesters/inheritance"
+export { desmarcarDiaSemAula, listarDiasSemAula, marcarDiaSemAula } from "./semesters/school-days"
+export {
+  alterarSemestre,
+  desfazerAnoLetivo,
+  excluirSemestre,
+  formarAnoLetivo,
+  incluirSemestre,
+  listarSemestres,
+  tornarSemestreDeTrabalho,
+} from "./semesters/semesters"
