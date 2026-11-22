@@ -274,6 +274,24 @@ describe("herança das salas de referência (RN22, RN27)", () => {
       expect(registro).toMatchObject({ descricao: "912C · Tarde → BPRI-1-24", motivo: null })
     })
   })
+
+  it("warns in the preview when the class of the new semester may not fit the inherited room (RN25)", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const destino = await idDe(db, "semestre", "2026.2")
+      const nova = await turmaComAulas(ctx, db, "912C")
+      const [{ capacidade }] = await capacidadeDasSalas(db, [await idDe(db, "sala", "BPRI-1-24")])
+      expect(capacidade).not.toBeNull()
+      const registro = async () =>
+        (await previaDaHeranca(ctx, { semestreId: destino })).registros.find((r) => r.grupo === "salas_de_referencia" && r.descricao.startsWith("912C"))!
+
+      expect((await registro()).aviso).toBe("A 912C ainda não tem quantidade de alunos: confira se ela cabe na BPRI-1-24 (RN25).")
+      await registrarEstimativa(ctx, { modo: "direta", turmaId: nova.turmaId, alunos: capacidade! + 5 })
+      expect(await registro()).toMatchObject({ motivo: null, aviso: `São ${capacidade! + 5} alunos da 912C para ${capacidade} cadeiras na BPRI-1-24 (RN25).` })
+      await registrarEstimativa(ctx, { modo: "direta", turmaId: nova.turmaId, alunos: 1 })
+      expect((await registro()).aviso).toBeNull()
+    })
+  })
 })
 
 describe("vigência da sala de referência (RF086, RN23)", () => {

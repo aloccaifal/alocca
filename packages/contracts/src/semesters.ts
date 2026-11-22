@@ -122,6 +122,12 @@ export interface RegistroHerdavel {
   descricao: string
   /** Por que não pode entrar; `null` quando pode. */
   motivo: string | null
+  /**
+   * O que pede atenção mas não impede, como a sala de referência acima da
+   * capacidade da turma (RN25): escolher o registro com o aviso à vista é a
+   * confirmação. `null` sem aviso.
+   */
+  aviso: string | null
 }
 
 export interface PreviaDaHeranca {

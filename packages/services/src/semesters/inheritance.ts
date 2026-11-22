@@ -7,7 +7,15 @@
  * continua valendo é gravado. A vistoria herdada entra como rascunho: só vale
  * depois de concluída (estados da vistoria).
  */
-import { comAutor, type Executor, schema, type Transacao, travarSalas } from "@aloca/database"
+import {
+  capacidadeDasSalas,
+  comAutor,
+  type Executor,
+  quantidadeConsideradaDasTurmas,
+  schema,
+  type Transacao,
+  travarSalas,
+} from "@aloca/database"
 import { semestres as c } from "@aloca/contracts"
 import { and, eq, gte, inArray, isNull, lte } from "drizzle-orm"
 
@@ -20,7 +28,8 @@ import { lerSemestre } from "./semesters"
 type Semestre = typeof schema.semestre.$inferSelect
 
 /** Um registro herdável, com o que é preciso para gravá-lo no novo semestre. */
-interface Candidato extends c.RegistroHerdavel {
+interface Candidato extends Omit<c.RegistroHerdavel, "aviso"> {
+  aviso?: string | null
   /** A sala do registro, travada na gravação. */
   salaId: number
   /** Sala e turno que o registro ocupa, para o choque entre os escolhidos. */
@@ -197,22 +206,36 @@ async function candidatos(db: Executor, origem: Semestre, destino: Semestre): Pr
       db.select().from(turma).where(eq(turma.semestreId, destino.id)),
       db.select({ id: turno.id, nome: turno.nome }).from(turno),
     ])
+    const [quantidades, capacidades] = await Promise.all([
+      doDestino.length ? quantidadeConsideradaDasTurmas(db, doDestino.map((d) => d.id)) : Promise.resolve([]),
+      daOrigem.length ? capacidadeDasSalas(db, daOrigem.map((o) => o.sala.id)) : Promise.resolve([]),
+    ])
     for (const { turma: t, sala: s } of daOrigem) {
       const mesma = doDestino.find((d) => d.nome.toLowerCase() === t.nome.toLowerCase())
       // A sala fica ocupada no turno da turma do novo semestre, que pode não ser o do 1º.
       const turnoId = (mesma ?? t).turnoId
       const ocupa = `${s.id}|${turnoId}`
+      const motivo =
+        motivoDaSala(s) ??
+        (!mesma
+          ? "A turma ainda não está no novo semestre. Importe o horário antes."
+          : mesma.salaReferenciaId
+            ? "A turma já tem sala de referência no novo semestre."
+            : (ocupadasNoDestino.get(ocupa) ?? null))
       lista.push({
         chave: `sala_referencia:${t.id}`,
         grupo: "salas_de_referencia",
         descricao: `${t.nome} · ${turnos.find((x) => x.id === turnoId)?.nome ?? ""} → ${s.codigo}`,
-        motivo:
-          motivoDaSala(s) ??
-          (!mesma
-            ? "A turma ainda não está no novo semestre. Importe o horário antes."
-            : mesma.salaReferenciaId
-              ? "A turma já tem sala de referência no novo semestre."
-              : (ocupadasNoDestino.get(ocupa) ?? null)),
+        motivo,
+        aviso:
+          mesma && !motivo
+            ? avisoDeCapacidade(
+                mesma.nome,
+                s.codigo,
+                quantidades.find((q) => q.turmaId === mesma.id)?.quantidadeConsiderada ?? null,
+                capacidades.find((cap) => cap.salaId === s.id)?.capacidade ?? null,
+              )
+            : null,
         salaId: s.id,
         ocupa,
         turmaId: mesma?.id,
@@ -226,7 +249,23 @@ async function candidatos(db: Executor, origem: Semestre, destino: Semestre): Pr
   return lista
 }
 
-const semFuncoes = ({ chave, grupo, descricao, motivo }: Candidato): c.RegistroHerdavel => ({ chave, grupo, descricao, motivo })
+/**
+ * O aviso de capacidade da sala herdada (RN25). A herança não pede a
+ * confirmação à parte: o servidor escolhe o registro vendo o aviso na prévia.
+ */
+function avisoDeCapacidade(turma: string, codigo: string, quantidade: number | null, capacidade: number | null) {
+  if (quantidade === null) return `A ${turma} ainda não tem quantidade de alunos: confira se ela cabe na ${codigo} (RN25).`
+  if (capacidade === null) return `A ${codigo} ainda não tem a capacidade da vistoria (RN25).`
+  return quantidade > capacidade ? `São ${quantidade} alunos da ${turma} para ${capacidade} cadeiras na ${codigo} (RN25).` : null
+}
+
+const semFuncoes = ({ chave, grupo, descricao, motivo, aviso }: Candidato): c.RegistroHerdavel => ({
+  chave,
+  grupo,
+  descricao,
+  motivo,
+  aviso: aviso ?? null,
+})
 
 /** O que o semestre anterior tem para herdar, cada registro com o motivo de não poder entrar. */
 export const previaDaHeranca = consulta({
