@@ -1,4 +1,4 @@
-import { type Executor, schema } from "@aloca/database"
+import { comAutor, type Executor, schema } from "@aloca/database"
 import { and, eq } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 
@@ -109,6 +109,15 @@ describe("alterarSemestre e excluirSemestre", () => {
         inicio: "2026-08-10",
       })
       await recusa(alterarSemestre(ctx, { id: await semestreId(db, "2026.1"), inicio: "2026-02-09", fim: "2026-07-17" }), "regra")
+    })
+  })
+
+  it("keeps the days without classes inside the new dates", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      await marcarDiaSemAula(ctx, { data: "2026-12-15", motivo: "Recesso" })
+      const erro = await recusa(alterarSemestre(ctx, { id: await semestreId(db, "2026.2"), inicio: "2026-08-03", fim: "2026-12-10" }), "regra")
+      expect(erro.message).toBe("O dia sem aula 15/12/2026 ficaria fora do semestre. Desmarque-o antes de mudar as datas.")
     })
   })
 
@@ -228,6 +237,23 @@ describe("herança do semestre anterior (UC02, RF060, RF061)", () => {
     expect(porGrupo("destinacoes")).toHaveLength(7)
     expect(porGrupo("vistorias").length).toBeGreaterThan(15)
     expect(previa.registros.some((r) => r.motivo === "Sala indisponível nas datas do novo semestre.")).toBe(true)
+  })
+
+  it("does not bring a fixed use to a room and shift that already has a destination, and the reverse", async () => {
+    const previa = await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const destino = await semestreId(db, "2026.2")
+      const [fixo] = await db.select().from(schema.usoFixo).limit(1)
+      const [curso] = await db.select().from(schema.curso).limit(1)
+      await comAutor(db, ctx.usuario.id, (tx) =>
+        tx.insert(schema.destinacao).values({ semestreId: destino, salaId: fixo.salaId, turnoId: fixo.turnoId, cursoId: curso.id }),
+      )
+      const resultado = await previaDaHeranca(ctx, { semestreId: destino })
+      return { resultado, chave: `uso_fixo:${fixo.id}` }
+    })
+    expect(previa.resultado.registros.find((r) => r.chave === previa.chave)?.motivo).toBe(
+      "A sala já tem destinação neste turno do novo semestre.",
+    )
   })
 
   it("writes what was chosen, keeps inspections as drafts and confirms the preparation once", async () => {

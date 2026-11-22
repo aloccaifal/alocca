@@ -7,7 +7,7 @@
  */
 import { comAutor, type Executor, schema } from "@aloca/database"
 import { type Lista, nada, semestres as c } from "@aloca/contracts"
-import { and, asc, count, eq, ne, or } from "drizzle-orm"
+import { and, asc, count, eq, gt, lt, ne, or } from "drizzle-orm"
 
 import { emIso } from "../common"
 import { NaoEncontrado, RegraRecusada } from "../errors"
@@ -168,7 +168,29 @@ export const alterarSemestre = alteracao({
       throw new RegraRecusada(`As datas do ${semestre.codigo} não mudam: só as do semestre em preparação.`)
     }
     await conferirDatas(ctx.db, semestre.codigo, inicio, fim, id)
-    await comAutor(ctx.db, ctx.usuario.id, (tx) => tx.update(schema.semestre).set({ inicio, fim }).where(eq(schema.semestre.id, id)))
+    await comAutor(ctx.db, ctx.usuario.id, async (tx) => {
+      // Os dias sem aula do semestre continuam dentro das datas dele (RN36).
+      const [fora] = await tx
+        .select({ data: schema.diaSemAula.data })
+        .from(schema.diaSemAula)
+        .where(and(eq(schema.diaSemAula.semestreId, id), or(lt(schema.diaSemAula.data, inicio), gt(schema.diaSemAula.data, fim))))
+        .orderBy(asc(schema.diaSemAula.data))
+        .limit(1)
+      if (fora) {
+        throw new RegraRecusada(
+          `O dia sem aula ${fora.data.split("-").reverse().join("/")} ficaria fora do semestre. Desmarque-o antes de mudar as datas.`,
+        )
+      }
+      // A condição vai no próprio update: se o semestre deixou de estar em preparação, nada muda.
+      const alterados = await tx
+        .update(schema.semestre)
+        .set({ inicio, fim })
+        .where(and(eq(schema.semestre.id, id), eq(schema.semestre.situacao, "em_preparacao")))
+        .returning({ id: schema.semestre.id })
+      if (alterados.length === 0) {
+        throw new RegraRecusada(`As datas do ${semestre.codigo} não mudam: só as do semestre em preparação.`)
+      }
+    })
     return lerSemestreDaLista(ctx.db, id)
   },
 })
@@ -182,10 +204,14 @@ export const excluirSemestre = alteracao({
   area: "semestres",
   entrada: c.doSemestre,
   async executar(ctx, { id }): Promise<void> {
-    const semestre = await lerSemestre(ctx.db, id)
-    const motivo = await motivoParaNaoExcluir(ctx.db, semestre)
-    if (motivo) throw new RegraRecusada(motivo)
+    await lerSemestre(ctx.db, id)
     await comAutor(ctx.db, ctx.usuario.id, async (tx) => {
+      // A conferência roda na transação, com a linha do semestre travada: uma confirmação
+      // da herança ao mesmo tempo espera esta exclusão, ou esta vê a confirmação gravada.
+      const [semestre] = await tx.select().from(schema.semestre).where(eq(schema.semestre.id, id)).for("update")
+      if (!semestre) throw new NaoEncontrado("Semestre não encontrado. Atualize a tela e tente de novo.")
+      const motivo = await motivoParaNaoExcluir(tx, semestre)
+      if (motivo) throw new RegraRecusada(motivo)
       const { anoLetivoTecnico, vistoria, usoFixo, destinacao } = schema
       await tx
         .delete(anoLetivoTecnico)
