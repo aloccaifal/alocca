@@ -420,7 +420,7 @@ describe("turmas que o conversor devolve", () => {
     expect(r.turmas).toHaveLength(2)
   })
 
-  it("turma limpa tem situacao ok, sigla do cadastro e nivel nulo quando o titulo nao diz", () => {
+  it("turma limpa tem situacao ok, sigla do cadastro e nivel pelo formato do titulo", () => {
     const r = converterPaginas(
       [pagina({ pagina: 1, titulo: "DESENVOLVIMENTO DE SISTEMAS-914C", blocos: [aula({ dia: "Segunda" })] })],
       contexto,
@@ -428,9 +428,21 @@ describe("turmas que o conversor devolve", () => {
     expect(r.turmas[0]).toMatchObject({
       situacao: "ok",
       cursoSigla: "DS",
-      nivel: null,
+      nivel: "Técnico integrado",
       tituloVerbatim: "DESENVOLVIMENTO DE SISTEMAS-914C",
     })
+  })
+
+  it("nivel do curso vale para todas as turmas, e a palavra do titulo vence o codigo", () => {
+    // A página que abre o grupo é a que não diz nada; outra página do mesmo curso diz "SUBSEQUENTE".
+    const r = converterPaginas(
+      [
+        pagina({ pagina: 1, titulo: "MECÂNICA - 611C", blocos: [aula({ dia: "Segunda" })] }),
+        pagina({ pagina: 2, titulo: "SUBSEQUENTE EM MECÂNICA-612C", blocos: [aula({ dia: "Segunda" })] }),
+      ],
+      contexto,
+    )
+    expect(r.turmas.map((t) => t.nivel)).toEqual(["Subsequente", "Subsequente"])
   })
 
   it("página repetida marca todos os grupos da turma, não só o primeiro criado", () => {

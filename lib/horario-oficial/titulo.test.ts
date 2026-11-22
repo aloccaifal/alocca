@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest"
 import { interpretarTitulo } from "./titulo"
 
 const casos: [string, Partial<ReturnType<typeof interpretarTitulo>>][] = [
-  ["EDIFICAÇÕES - 213A", { tipo: "turma", curso: "EDIFICAÇÕES", nivel: null, identificador: "213A", reoferta: false }],
-  ["DESENVOLVIMENTO DE SISTEMAS-923A", { tipo: "turma", curso: "DESENVOLVIMENTO DE SISTEMAS", nivel: null, identificador: "923A", reoferta: false }],
+  // Código NNN+letra é técnico integrado: o próprio código diz (curso, turno, ano, subturma).
+  ["EDIFICAÇÕES - 213A", { tipo: "turma", curso: "EDIFICAÇÕES", nivel: "Técnico integrado", identificador: "213A", reoferta: false }],
+  ["DESENVOLVIMENTO DE SISTEMAS-923A", { tipo: "turma", curso: "DESENVOLVIMENTO DE SISTEMAS", nivel: "Técnico integrado", identificador: "923A", reoferta: false }],
   ["PROEJA EM ARTESANATO - 1º P", { tipo: "turma", curso: "ARTESANATO", nivel: "PROEJA", identificador: "1º Período", reoferta: false }],
   ["SUBSEQUENTE EM MECÂNICA-631C", { tipo: "turma", curso: "MECÂNICA", nivel: "Subsequente", identificador: "631C", reoferta: false }],
   ["LICENCIATURA EM QUÍMICA - REOFERTA", { tipo: "turma", curso: "QUÍMICA", nivel: "Superior", identificador: "Reoferta", reoferta: true }],
@@ -14,7 +15,8 @@ const casos: [string, Partial<ReturnType<typeof interpretarTitulo>>][] = [
   ["COORDENAÇÃO DE SEGURANÇA DO TRABALHO", { tipo: "capa", curso: "SEGURANÇA DO TRABALHO", nivel: null, identificador: "", reoferta: false }],
   ["LICENCIATURA EM CIÊNCIAS BIOLÓGICAS", { tipo: "capa", curso: "CIÊNCIAS BIOLÓGICAS", nivel: "Superior", identificador: "", reoferta: false }],
   ["SISTEMAS DE INFORMAÇÃO - ELETIVAS", { tipo: "turma", curso: "SISTEMAS DE INFORMAÇÃO", nivel: null, identificador: "ELETIVAS", reoferta: false }],
-  ["ALIMENTOS - 1º Período", { tipo: "turma", curso: "ALIMENTOS", nivel: null, identificador: "1º Período", reoferta: false }],
+  // Sem "BACHARELADO" escrito, o período é o que separa superior de técnico.
+  ["ALIMENTOS - 1º Período", { tipo: "turma", curso: "ALIMENTOS", nivel: "Superior", identificador: "1º Período", reoferta: false }],
   ["SUBSEQUENTE EM ELETROTÉNICA-431C", { tipo: "turma", curso: "ELETROTÉNICA", nivel: "Subsequente", identificador: "431C", reoferta: false }],
 ]
 
@@ -36,5 +38,23 @@ describe("interpretarTitulo", () => {
 
   it("titulo vazio nao explode", () => {
     expect(interpretarTitulo("").tipo).toBe("capa")
+  })
+})
+
+describe("nivelDe pelo formato do título", () => {
+  it("código de turma é técnico integrado, período é superior", () => {
+    expect(interpretarTitulo("ESTRADAS - 511C").nivel).toBe("Técnico integrado")
+    expect(interpretarTitulo("HOTELARIA - 2º P").nivel).toBe("Superior")
+    expect(interpretarTitulo("DESIGN DE INTERIORES - 3º Período").nivel).toBe("Superior")
+  })
+
+  it("a palavra do documento vence o formato do código", () => {
+    expect(interpretarTitulo("SUBSEQUENTE EM MECÂNICA-611C").nivelPorPalavra).toBe(true)
+    expect(interpretarTitulo("MECÂNICA - 611C").nivelPorPalavra).toBe(false)
+  })
+
+  it("nada inventa nível quando o título não é turma nem período", () => {
+    expect(interpretarTitulo("SISTEMAS DE INFORMAÇÃO - ELETIVAS").nivel).toBeNull()
+    expect(interpretarTitulo("COORDENAÇÃO DE QUÍMICA").nivel).toBeNull()
   })
 })

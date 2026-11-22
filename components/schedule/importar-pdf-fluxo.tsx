@@ -31,7 +31,8 @@ const NIVEIS: NivelCurso[] = ["Técnico integrado", "Subsequente", "PROEJA", "Su
 
 type EdicaoCurso = {
   sigla: string;
-  nivel: NivelCurso;
+  /** null enquanto ninguém escolheu: o título não dizia e a tela não chuta no lugar da pessoa. */
+  nivel: NivelCurso | null;
   marcado: boolean;
   /** Sigla de curso já cadastrado que é o mesmo curso; null é criar um novo. */
   vincular: string | null;
@@ -66,6 +67,10 @@ export function ImportarPdfFluxo({ arquivo, onDescartar }: { arquivo: File; onDe
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const plano = useMemo(() => planoDaImportacao(turmas, cursosAtuais()), [turmas, versaoCadastro]);
   const aulasTotais = turmas.reduce((s, t) => s + t.aulas.length, 0);
+  // Curso marcado sem nível é decisão que ninguém tomou: a tela não escreve por inércia.
+  const semNivel = plano.cursosFaltando.filter(
+    (c) => edicaoDe(c).marcado && !edicaoDe(c).vincular && !edicaoDe(c).nivel,
+  );
 
   // O que a pessoa vê é o que decide: uma aprovação órfã de um grupo que mudou de chave não pode
   // virar escrita, e uma turma pulada não pode voltar aprovada.
@@ -140,7 +145,7 @@ export function ImportarPdfFluxo({ arquivo, onDescartar }: { arquivo: File; onDe
   function edicaoDe(curso: CursoParaCriar): EdicaoCurso {
     return (
       edicoes[curso.nome] ??
-      { sigla: curso.sigla, nivel: curso.nivel ?? "Técnico integrado", marcado: true, vincular: null }
+      { sigla: curso.sigla, nivel: curso.nivel, marcado: true, vincular: null }
     );
   }
 
@@ -163,6 +168,10 @@ export function ImportarPdfFluxo({ arquivo, onDescartar }: { arquivo: File; onDe
         if (!edicao.marcado) continue;
         if (edicao.vincular) continue;
         const sigla = edicao.sigla.trim().toUpperCase();
+        if (!edicao.nivel) {
+          recusas.push(`${curso.nome}: escolha o nível antes de importar`);
+          continue;
+        }
         const resultado = criarCurso({ sigla, nome: curso.nome, nivel: edicao.nivel, bloco: "" });
         if (resultado.ok) criados.push(sigla);
         else recusas.push(`${curso.nome}: ${resultado.motivo}`);
@@ -393,13 +402,16 @@ export function ImportarPdfFluxo({ arquivo, onDescartar }: { arquivo: File; onDe
                             ) : (
                               <>
                                 <select
-                                  value={edicao.nivel}
+                                  value={edicao.nivel ?? ""}
                                   onChange={(e) =>
-                                    editar(curso, { nivel: e.target.value as NivelCurso })
+                                    editar(curso, {
+                                      nivel: e.target.value === "" ? null : (e.target.value as NivelCurso),
+                                    })
                                   }
                                   aria-label={`nível de ${curso.nome}`}
                                   className="h-8 w-full rounded-md border border-input bg-transparent px-2"
                                 >
+                                  <option value="">— escolher —</option>
                                   {NIVEIS.map((n) => (
                                     <option key={n} value={n}>
                                       {n}
@@ -408,7 +420,7 @@ export function ImportarPdfFluxo({ arquivo, onDescartar }: { arquivo: File; onDe
                                 </select>
                                 {curso.nivel === null ? (
                                   <span className="text-[11px] text-warning-foreground">
-                                    o título não diz
+                                    o título não dizia
                                   </span>
                                 ) : null}
                               </>
@@ -425,9 +437,16 @@ export function ImportarPdfFluxo({ arquivo, onDescartar }: { arquivo: File; onDe
             ) : null}
 
             <div className="flex flex-wrap items-center gap-2 border-t pt-3">
-              <Button type="button" size="sm" onClick={() => void escrever(true)}>
+              <Button type="button" size="sm" disabled={semNivel.length > 0} onClick={() => void escrever(true)}>
                 {`Importar tudo (${aulasTotais} aulas)`}
               </Button>
+              {semNivel.length > 0 ? (
+                <span className="text-xs text-warning-foreground">
+                  {`${semNivel.length} ${semNivel.length === 1 ? "curso" : "cursos"} sem nível: ${semNivel
+                    .map((c) => c.nome)
+                    .join(", ")}`}
+                </span>
+              ) : null}
               <Button type="button" variant="outline" size="sm" onClick={() => setEtapa(4)}>
                 Revisar turma por turma
               </Button>

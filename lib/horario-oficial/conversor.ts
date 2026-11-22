@@ -137,6 +137,10 @@ export function converterPaginas(
   const ignoradas: PaginaIgnorada[] = []
   const problemas: ProblemaPagina[] = []
   const vistas = new Map<string, number>()
+  // Nível é por CURSO, não por grupo: o documento escreve "MECÂNICA - 611C" numa página e
+  // "SUBSEQUENTE EM MECÂNICA-612C" em outra. A palavra que o próprio documento usa vence o formato
+  // do código, e o que se decide aqui vale para todas as turmas daquele curso no documento.
+  const nivelPorCurso = new Map<string, { nivel: NivelCurso | null; porPalavra: boolean }>()
   // Um grupo por (turma, turno). Tudo que a conferência decide é por grupo, nunca por linha.
   const grupos = new Map<string, TurmaConvertida>()
   const grupoDe = (
@@ -197,6 +201,13 @@ export function converterPaginas(
     }
     const codigo = CODIGO_TURMA.test(titulo.identificador) ? titulo.identificador : titulo.nomeTurma
     const curso = acharCurso(titulo.curso, contexto.cursos, contexto.apelidos)
+    if (titulo.nivel) {
+      const chaveCurso = titulo.curso || titulo.nomeTurma
+      const atual = nivelPorCurso.get(chaveCurso)
+      if (!atual || (titulo.nivelPorPalavra && !atual.porPalavra)) {
+        nivelPorCurso.set(chaveCurso, { nivel: titulo.nivel, porPalavra: titulo.nivelPorPalavra })
+      }
+    }
     const motivoCurso = `Curso ${titulo.curso || pagina.titulo} não cadastrado.`
     // O nome que vai na aula: o do cadastro quando existe; o do PDF quando não. Ler a página mesmo
     // sem curso é o que permite dizer quais turmas têm grade — e só essas valem um cadastro.
@@ -314,5 +325,12 @@ export function converterPaginas(
   for (const grupo of turmas) {
     if (grupo.situacao !== "problema" && grupo.aulas.some((a) => a.estado !== "ok")) grupo.situacao = "revisar"
   }
+  // Fecha o nível de cada grupo pelo que se decidiu para o curso inteiro, não pela página que abriu o
+  // grupo: a primeira página de um curso pode ser a que não diz nada.
+  for (const grupo of grupos.values()) {
+    const doCurso = nivelPorCurso.get(grupo.cursoNoPdf)
+    if (doCurso?.nivel) grupo.nivel = doCurso.nivel
+  }
+
   return { turmas, aulas: turmas.flatMap((t) => t.aulas), ignoradas, problemas }
 }
