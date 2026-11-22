@@ -7,7 +7,7 @@ import { ajustarSalaDaDisciplina, previaDoAjuste } from "../../src/allocation/ad
 import { detalharTurma, incluirTurma, listarTurmas, registrarEstimativa } from "../../src/allocation/classes"
 import { aulasSemSala, encaixarAula, pendenciasDoSemestre, salasParaEncaixe, soltarAula } from "../../src/allocation/fits"
 import { registrarUsoFixo } from "../../src/allocation/fixed-uses"
-import { incluirAula } from "../../src/allocation/lessons"
+import { alterarAula, incluirAula } from "../../src/allocation/lessons"
 import {
   alocarSalaDeReferencia,
   previaDaAlocacao,
@@ -350,6 +350,69 @@ describe("ajuste e volta às salas da turma (UC14; RN20, RN21, RN23)", () => {
       expect(volta.semSala).toEqual([])
     })
   })
+
+  it("previews the dates before the first room of reference as without a room, like the write", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const { turmaId, matematica } = await turmaComAulas(ctx, db, "931C")
+      // A turma só tem sala de referência a partir de 1º/10.
+      await trocarSalaAPartirDe(ctx, { turmaId, salaId: await idDe(db, "sala", "BPRI-1-03"), aPartirDe: "2026-10-01", confirmarCapacidade: true })
+      await ajustarSalaDaDisciplina(ctx, { disciplinaTurmaId: matematica, salaId: await idDe(db, "sala", "BPRI-1-11"), aPartirDe: "2026-09-01", confirmarCapacidade: true })
+
+      const volta = await previaDoAjuste(ctx, { disciplinaTurmaId: matematica, salaId: null, aPartirDe: "2026-09-01" })
+      expect(volta.recebem).toEqual([])
+      expect(volta.semSala).toHaveLength(2)
+      expect(volta.avisos).toContain("A turma não tem sala de referência nessas datas: as aulas ficam sem sala.")
+      const gravada = await ajustarSalaDaDisciplina(ctx, { disciplinaTurmaId: matematica, salaId: null, aPartirDe: "2026-09-01" })
+      expect(gravada.semSala).toHaveLength(2)
+    })
+  })
+})
+
+describe("trechos de uma aula com ajuste que acaba (RN20, RN23)", () => {
+  /** Matemática na BPRI-1-03 até 31/08, ajustada para a BPRI-1-11 em setembro e de volta à BPRI-1-03 em 1º/10. */
+  async function comAjusteDeSetembro(ctx: Contexto, db: Executor) {
+    const turma = await turmaComAulas(ctx, db, "931C")
+    await alocarSalaDeReferencia(ctx, { turmaId: turma.turmaId, salaId: await idDe(db, "sala", "BPRI-1-03"), confirmarCapacidade: true })
+    await ajustarSalaDaDisciplina(ctx, { disciplinaTurmaId: turma.matematica, salaId: await idDe(db, "sala", "BPRI-1-11"), aPartirDe: "2026-09-01", confirmarCapacidade: true })
+    await ajustarSalaDaDisciplina(ctx, { disciplinaTurmaId: turma.matematica, salaId: null, aPartirDe: "2026-10-01" })
+    const alocacoes = await alocacoesDa(db, turma.turmaId)
+    return { ...turma, aulaId: alocacoes[0].aulaId }
+  }
+
+  it("gives the new room of reference after the adjustment ends, when the class swaps rooms", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const { turmaId, aulaId } = await comAjusteDeSetembro(ctx, db)
+      const troca = await previaDaTroca(ctx, { turmaId, salaId: await idDe(db, "sala", "BPRI-1-04"), aPartirDe: "2026-09-15" })
+      expect(troca.mantidas.map((m) => [m.disciplina, m.sala])).toEqual([
+        ["Matemática", "BPRI-1-11"],
+        ["Matemática", "BPRI-1-11"],
+      ])
+      await trocarSalaAPartirDe(ctx, { turmaId, salaId: await idDe(db, "sala", "BPRI-1-04"), aPartirDe: "2026-09-15", confirmarCapacidade: true })
+      const daAula = (await alocacoesDa(db, turmaId)).filter((a) => a.aulaId === aulaId)
+      expect(daAula.map((a) => [a.sala, a.origem, a.de, a.ate])).toEqual([
+        ["BPRI-1-03", "sala_referencia", "2026-08-03", "2026-08-31"],
+        ["BPRI-1-11", "ajuste_disciplina", "2026-09-01", "2026-09-30"],
+        ["BPRI-1-04", "sala_referencia", "2026-10-01", null],
+      ])
+    })
+  })
+
+  it("keeps each period of the lesson when its day and slots change", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const { turmaId, semestreId, aulaId } = await comAjusteDeSetembro(ctx, db)
+      const { aula, motivoSemSala } = await alterarAula(ctx, { id: aulaId, diaSemana: 5, faixaIds: await faixas(db, semestreId, 1, [1, 2]) })
+      expect(motivoSemSala).toBeNull()
+      const daAula = (await alocacoesDa(db, turmaId)).filter((a) => a.aulaId === aula.id)
+      expect(daAula.map((a) => [a.sala, a.origem, a.de, a.ate])).toEqual([
+        ["BPRI-1-03", "sala_referencia", "2026-08-03", "2026-08-31"],
+        ["BPRI-1-11", "ajuste_disciplina", "2026-09-01", "2026-09-30"],
+        ["BPRI-1-03", "sala_referencia", "2026-10-01", null],
+      ])
+    })
+  })
 })
 
 describe("capacidade e tipo da sala (RN22, RN25)", () => {
@@ -388,6 +451,29 @@ describe("capacidade e tipo da sala (RN22, RN25)", () => {
       expect((await alocarSalaDeReferencia(ctx, { turmaId: noPrimeiro.turmaId, salaId: sala.id, confirmarCapacidade: true })).tambemEm).toMatchObject({
         turma: "941C",
       })
+    })
+  })
+})
+
+describe("turma de mesmo nome no 2º semestre (RN22, RN23)", () => {
+  it("rewrites the class of the second semester when it reaches the room only after a later swap", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const primeiro = await incluirSemestre(ctx, { codigo: "2027.1", inicio: "2027-02-08", fim: "2027-07-09" })
+      await incluirSemestre(ctx, { codigo: "2027.2", inicio: "2027-08-02", fim: "2027-12-17", parId: primeiro.id })
+      const noPrimeiro = await turmaComAulas(ctx, db, "941C", "2027.1")
+      const noSegundo = await turmaComAulas(ctx, db, "941C", "2027.2")
+      const [a, b] = [await idDe(db, "sala", "BPRI-1-03"), await idDe(db, "sala", "BPRI-1-04")]
+      // A 941C do 2027.2 está na BPRI-1-03 até 30/09 e vai para a BPRI-1-04 em 1º/10.
+      await alocarSalaDeReferencia(ctx, { turmaId: noSegundo.turmaId, salaId: a, confirmarCapacidade: true })
+      await trocarSalaAPartirDe(ctx, { turmaId: noSegundo.turmaId, salaId: b, aPartirDe: "2027-10-01", confirmarCapacidade: true })
+
+      await alocarSalaDeReferencia(ctx, { turmaId: noPrimeiro.turmaId, salaId: b, confirmarCapacidade: true })
+      const vigencias = await db
+        .select({ salaId: schema.turmaSalaReferencia.salaId, de: schema.turmaSalaReferencia.vigenteDesde, ate: schema.turmaSalaReferencia.vigenteAte })
+        .from(schema.turmaSalaReferencia)
+        .where(eq(schema.turmaSalaReferencia.turmaId, noSegundo.turmaId))
+      expect(vigencias).toEqual([{ salaId: b, de: "2027-08-02", ate: null }])
     })
   })
 })

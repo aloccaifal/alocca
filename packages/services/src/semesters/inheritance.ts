@@ -13,6 +13,7 @@ import { and, eq, gte, inArray, isNull, lte } from "drizzle-orm"
 
 import { RegraRecusada } from "../errors"
 import { alteracao, consulta } from "../operation"
+import { travarTurma } from "../allocation/classes"
 import { gravarSala, lerSala } from "../allocation/reference-room"
 import { lerSemestre } from "./semesters"
 
@@ -24,6 +25,8 @@ interface Candidato extends c.RegistroHerdavel {
   salaId: number
   /** Sala e turno que o registro ocupa, para o choque entre os escolhidos. */
   ocupa: string | null
+  /** A turma do novo semestre que o registro muda, travada antes das salas. */
+  turmaId?: number
   gravar: (tx: Transacao, destino: Semestre, usuarioId: number) => Promise<void>
 }
 
@@ -212,6 +215,7 @@ async function candidatos(db: Executor, origem: Semestre, destino: Semestre): Pr
               : (ocupadasNoDestino.get(ocupa) ?? null)),
         salaId: s.id,
         ocupa,
+        turmaId: mesma?.id,
         gravar: async (tx, novo, usuarioId) => {
           if (!mesma) return
           await gravarSala(tx, mesma, novo, novo.inicio, await lerSala(tx, s.id), usuarioId)
@@ -294,6 +298,11 @@ export const herdarDoSemestreAnterior = alteracao({
         // Confere de novo com as salas travadas e as datas atuais. Fica de fora, com o
         // motivo, o que mudou depois da prévia: a sala desativada ou indisponível, e o
         // registro que saiu do semestre anterior. O que entra é gravado como está agora.
+        // As turmas que recebem a sala de referência são travadas antes das salas, na
+        // ordem das aulas e da alocação: duas gravações não esperam uma pela outra.
+        for (const turmaId of [...new Set(aceitos.flatMap((a) => (a.turmaId ? [a.turmaId] : [])))].sort((a, b) => a - b)) {
+          await travarTurma(tx, turmaId)
+        }
         await travarSalas(tx, aceitos.map((a) => a.salaId))
         const agora = new Map((await candidatos(tx, origem, destinoAtual)).map((r) => [r.chave, r]))
         const gravados: Candidato[] = []

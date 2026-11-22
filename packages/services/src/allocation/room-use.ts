@@ -9,6 +9,7 @@ import { type Executor, type Transacao, travarSalas, type UsoDaSala, usosDaSala,
 import type { alocacao as c } from "@aloca/contracts"
 import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm"
 
+import { somarDias } from "../common"
 import { vespera } from "./periods"
 
 /** Dia da semana de uma data `aaaa-mm-dd`: 1 é segunda, 7 é domingo. */
@@ -64,6 +65,60 @@ export async function salasDeReferenciaNoPeriodo(db: Executor, turmaId: number, 
   return linhas.map((l) => ({ salaId: l.salaId, de: l.de > periodo.de ? l.de : periodo.de, ate: l.ate }))
 }
 
+/** A turma já está na sala em todo o período a partir de `desde`: a vigência na data é dessa sala, e as depois também. */
+export async function jaEstaNaSala(db: Executor, turmaId: number, salaId: number, periodo: { de: string; ate: string }) {
+  const vigencias = await salasDeReferenciaNoPeriodo(db, turmaId, periodo)
+  return vigencias.length > 0 && vigencias[0].de === periodo.de && vigencias.every((v) => v.salaId === salaId)
+}
+
+/**
+ * Um pedaço de período sem sala. `fim` é o `vigente_ate` da alocação que o
+ * preencher: a data em que ele acaba, ou nulo quando vai até o fim da aula.
+ */
+export interface Janela {
+  de: string
+  ate: string
+  fim: string | null
+}
+
+/** Os pedaços do período que as alocações dadas não cobrem. */
+export function janelasLivres(periodo: { de: string; ate: string }, ocupadas: { de: string; ate: string | null }[]): Janela[] {
+  const janelas: Janela[] = []
+  let cursor = periodo.de
+  for (const o of [...ocupadas].sort((a, b) => a.de.localeCompare(b.de))) {
+    if (cursor > periodo.ate) break
+    if (o.de > cursor) {
+      const ate = vespera(o.de) < periodo.ate ? vespera(o.de) : periodo.ate
+      janelas.push({ de: cursor, ate, fim: ate })
+    }
+    if (o.ate === null) return janelas
+    const depois = somarDias(o.ate, 1)
+    if (depois > cursor) cursor = depois
+  }
+  if (cursor <= periodo.ate) janelas.push({ de: cursor, ate: periodo.ate, fim: null })
+  return janelas
+}
+
+/** Divide a janela nos pedaços de cada segmento, com o `fim` de cada pedaço. */
+function dividir<T extends { de: string; ate: string | null }>(janela: Janela, segmentos: T[]): (Janela & { segmento: T | null })[] {
+  const pedacos: (Janela & { segmento: T | null })[] = []
+  const comFim = (de: string, ate: string, segmento: T | null) =>
+    pedacos.push({ de, ate, fim: ate < janela.ate ? ate : janela.fim, segmento })
+  let cursor = janela.de
+  for (const s of [...segmentos].sort((a, b) => a.de.localeCompare(b.de))) {
+    if (cursor > janela.ate) break
+    const ateDoSegmento = s.ate ?? janela.ate
+    if (ateDoSegmento < cursor || s.de > janela.ate) continue
+    if (s.de > cursor) comFim(cursor, vespera(s.de), null)
+    const de = s.de > cursor ? s.de : cursor
+    const ate = ateDoSegmento < janela.ate ? ateDoSegmento : janela.ate
+    comFim(de, ate, s)
+    cursor = somarDias(ate, 1)
+  }
+  if (cursor <= janela.ate) comFim(cursor, janela.ate, null)
+  return pedacos
+}
+
 export interface AulaParaAlocar {
   id: number
   diaSemana: number
@@ -106,20 +161,11 @@ export async function destinoDaAula(db: Executor, aula: AulaParaAlocar, periodo:
   return { tipo: "sala_referencia", trechos: await salasDeReferenciaNoPeriodo(db, aula.turma.id, periodo) }
 }
 
-/**
- * O trecho do período em que a aula ainda não tem sala: até a véspera da
- * próxima alocação dela, para a sala nova não se sobrepor a um ajuste ou
- * encaixe que começa depois. Nulo quando a aula já tem sala no começo.
- */
-async function periodoSemSala(tx: Transacao, aulaId: number, periodo: { de: string; ate: string }) {
-  const { alocacao } = schema
-  const linhas = await tx
-    .select({ de: alocacao.vigenteDesde })
-    .from(alocacao)
-    .where(and(eq(alocacao.aulaId, aulaId), lte(alocacao.vigenteDesde, periodo.ate), or(isNull(alocacao.vigenteAte), gte(alocacao.vigenteAte, periodo.de))))
-  if (linhas.some((l) => l.de <= periodo.de)) return null
-  const proxima = linhas.map((l) => l.de).sort()[0]
-  return proxima ? { de: periodo.de, ate: vespera(proxima), fim: vespera(proxima) as string | null } : { ...periodo, fim: null }
+/** As salas que o destino pode usar: travadas juntas, em ordem de id, antes de gravar. */
+export function salasDoDestino(destino: DestinoDaAula): number[] {
+  if (destino.tipo === "laboratorio") return destino.salaId === null ? [] : [destino.salaId]
+  if (destino.tipo === "sala_referencia") return destino.trechos.map((t) => t.salaId)
+  return []
 }
 
 /** Grava a sala da aula no período, se ela estiver livre. `fim` nulo deixa a alocação aberta. Devolve se gravou. */
@@ -152,24 +198,14 @@ async function alocarSeLivre(
   return true
 }
 
-/**
- * Dá à aula a sala que ela deve ter no período (`destinoDaAula`). A sala
- * ajustada antes (`preferida`, RN20) fica, se estiver livre. Na sala de
- * referência, cada trecho recebe a sala que valia nele; a aula fica sem sala
- * onde a sala estiver ocupada (RN24) ou onde a turma não tinha sala.
- */
-export async function darSalaAAula(
+/** Dá ao pedaço a sala do destino: o laboratório, ou a sala de referência de cada trecho. */
+async function gravarDestino(
   tx: Transacao,
   aula: AulaParaAlocar,
-  periodo: { de: string; ate: string },
+  destino: DestinoDaAula,
+  pedaco: Janela,
   usuarioId: number,
-  preferida?: { salaId: number; origem: c.OrigemDaSala },
 ): Promise<c.MotivoSemSala | null> {
-  const livre = await periodoSemSala(tx, aula.id, periodo)
-  if (!livre) return null
-  if (preferida) return (await alocarSeLivre(tx, aula, preferida, livre, usuarioId, livre.fim)) ? null : "sala_ocupada"
-
-  const destino = await destinoDaAula(tx, aula, livre)
   switch (destino.tipo) {
     case "fora_da_sala":
       return null
@@ -177,28 +213,68 @@ export async function darSalaAAula(
       return "contraturno"
     case "laboratorio":
       if (destino.salaId === null) return null
-      return (await alocarSeLivre(tx, aula, { salaId: destino.salaId, origem: "horario_oficial" }, livre, usuarioId, livre.fim))
+      return (await alocarSeLivre(tx, aula, { salaId: destino.salaId, origem: "horario_oficial" }, pedaco, usuarioId, pedaco.fim))
         ? null
         : "sala_ocupada"
     case "sala_referencia": {
-      if (destino.trechos.length === 0) return "turma_sem_sala"
+      const trechos = destino.trechos.filter((t) => t.de <= pedaco.ate && (t.ate === null || t.ate >= pedaco.de))
+      if (trechos.length === 0) return "turma_sem_sala"
       let ocupada = false
-      for (const trecho of destino.trechos) {
-        // O trecho que acaba antes do período livre tem fim próprio; o último segue o período.
-        const acabaAntes = trecho.ate !== null && trecho.ate < livre.ate
-        const ate = acabaAntes ? trecho.ate! : livre.ate
-        const gravou = await alocarSeLivre(
-          tx,
-          aula,
-          { salaId: trecho.salaId, origem: "sala_referencia" },
-          { de: trecho.de, ate },
-          usuarioId,
-          acabaAntes ? trecho.ate : livre.fim,
-        )
-        if (!gravou) ocupada = true
+      for (const trecho of trechos) {
+        const de = trecho.de > pedaco.de ? trecho.de : pedaco.de
+        const ate = trecho.ate !== null && trecho.ate < pedaco.ate ? trecho.ate : pedaco.ate
+        const fim = ate < pedaco.ate ? ate : pedaco.fim
+        if (!(await alocarSeLivre(tx, aula, { salaId: trecho.salaId, origem: "sala_referencia" }, { de, ate }, usuarioId, fim))) ocupada = true
       }
       if (ocupada) return "sala_ocupada"
-      return destino.trechos[0].de > livre.de ? "turma_sem_sala" : null
+      return trechos[0].de > pedaco.de ? "turma_sem_sala" : null
     }
   }
+}
+
+/** Uma sala que a aula já tinha num trecho (ajuste ou encaixe), para continuar nele (RN20). */
+export interface SalaPreferida {
+  salaId: number
+  origem: c.OrigemDaSala
+  de: string
+  ate: string | null
+}
+
+/**
+ * Dá à aula, nas datas em que ela ainda não tem sala, a sala que ela deve ter
+ * (`destinoDaAula`). As `preferidas` (a sala ajustada ou encaixada antes,
+ * RN20) ficam nos trechos delas, se estiverem livres; o resto recebe a sala de
+ * referência que vale em cada data (RN23). A aula fica sem sala onde a sala
+ * estiver ocupada (RN24) ou onde a turma não tinha sala. As salas são travadas
+ * juntas, em ordem de id, antes de conferir o conflito.
+ */
+export async function darSalaAAula(
+  tx: Transacao,
+  aula: AulaParaAlocar,
+  periodo: { de: string; ate: string },
+  usuarioId: number,
+  preferidas: SalaPreferida[] = [],
+): Promise<c.MotivoSemSala | null> {
+  const { alocacao } = schema
+  const ocupadas = await tx
+    .select({ de: alocacao.vigenteDesde, ate: alocacao.vigenteAte })
+    .from(alocacao)
+    .where(and(eq(alocacao.aulaId, aula.id), lte(alocacao.vigenteDesde, periodo.ate), or(isNull(alocacao.vigenteAte), gte(alocacao.vigenteAte, periodo.de))))
+  const janelas = janelasLivres(periodo, ocupadas)
+  if (janelas.length === 0) return null
+
+  const destino = await destinoDaAula(tx, aula, periodo)
+  await travarSalas(tx, [...salasDoDestino(destino), ...preferidas.map((p) => p.salaId)])
+  const motivos: (c.MotivoSemSala | null)[] = []
+  for (const janela of janelas) {
+    for (const pedaco of dividir(janela, preferidas)) {
+      if (pedaco.segmento) {
+        const { salaId, origem } = pedaco.segmento
+        motivos.push((await alocarSeLivre(tx, aula, { salaId, origem }, pedaco, usuarioId, pedaco.fim)) ? null : "sala_ocupada")
+      } else {
+        motivos.push(await gravarDestino(tx, aula, destino, pedaco, usuarioId))
+      }
+    }
+  }
+  return motivos.find((m) => m === "sala_ocupada") ?? motivos.find((m) => m !== null) ?? null
 }

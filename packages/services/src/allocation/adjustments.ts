@@ -17,7 +17,7 @@ import { lerAulas, lerTurmaDetalhada } from "./classes-read"
 import { lerTurma, travarTurma } from "./classes"
 import { inicioDasMudancas, lerSemestre, type Semestre } from "./periods"
 import { encerrarAlocacoes, lerSala } from "./reference-room"
-import { darSalaAAula, destinoDaAula, salasDeReferenciaNoPeriodo } from "./room-use"
+import { darSalaAAula, destinoDaAula, salasDeReferenciaNoPeriodo, salasDoDestino } from "./room-use"
 import { lerDisciplinaDaTurma } from "./subjects"
 
 type Turma = typeof schema.turma.$inferSelect
@@ -123,7 +123,10 @@ async function previaDaVolta(db: Executor, turma: Turma, aulas: AulaDaDisciplina
         const noTrecho = { ...periodo, de: trecho.de, ate: trecho.ate !== null && trecho.ate < periodo.ate ? trecho.ate : periodo.ate }
         conflitos.push(...conflitosDaAula(await usosParaAsAulas(db, trecho.salaId, [noTrecho]), noTrecho))
       }
-      if (conflitos.length) semSala.push(comConflitos(aula.resumo, conflitos))
+      // Antes da primeira vigência, a turma não tinha sala: a aula fica sem sala nessas datas, como na gravação.
+      const descoberta = destino.trechos[0].de > periodo.de
+      if (descoberta) semReferencia = true
+      if (conflitos.length || descoberta) semSala.push(comConflitos(aula.resumo, conflitos))
       else recebem.push(aula.resumo)
     }
     // Disciplina fora da sala e laboratório sem sala cadastrada ficam sem sala, e não são pendência (RN32).
@@ -187,24 +190,27 @@ async function gravarAjuste(
   const semSala: c.AulaResumida[] = []
 
   if (entrada.salaId === null) {
+    const paraAlocar = aulas.map((aula) => ({
+      aula,
+      dados: { id: aula.periodo.id, diaSemana: aula.periodo.diaSemana, faixaIds: aula.periodo.faixaIds, laboratorioNoHorario: aula.laboratorioNoHorario, turma },
+    }))
+    // As salas de todas as aulas são travadas juntas, em ordem de id, antes de gravar qualquer uma.
+    const destinos = await Promise.all(paraAlocar.map(({ aula, dados }) => destinoDaAula(tx, dados, aula.periodo)))
+    await travarSalas(tx, destinos.flatMap(salasDoDestino))
     // Sai o ajuste, e também a sala de referência e o laboratório a partir da data, que
     // `darSalaAAula` dá de novo: sem isso, a sala que a aula já tem cruzaria com a nova.
     await encerrarAlocacoes(tx, aulaIds, desde, ["ajuste_disciplina", "sala_referencia", "horario_oficial"])
-    for (const aula of aulas) {
-      const motivo = await darSalaAAula(
-        tx,
-        { id: aula.periodo.id, diaSemana: aula.periodo.diaSemana, faixaIds: aula.periodo.faixaIds, laboratorioNoHorario: aula.laboratorioNoHorario, turma },
-        { de: aula.periodo.de, ate: aula.periodo.ate },
-        ctx.usuario.id,
-      )
+    for (const { aula, dados } of paraAlocar) {
+      const motivo = await darSalaAAula(tx, dados, { de: aula.periodo.de, ate: aula.periodo.ate }, ctx.usuario.id)
       if (motivo) semSala.push(aula.resumo)
     }
     return { turmaId: turma.id, semSala }
   }
 
   await travarSalas(tx, [entrada.salaId])
-  // A capacidade é conferida de novo com a sala travada (RN25).
+  // A sala e a capacidade são conferidas de novo com a sala travada (RN25).
   const sala = await lerSala(tx, entrada.salaId)
+  if (sala.situacao !== "ativa") throw new RegraRecusada(`A ${sala.codigo} está desativada.`)
   const [quantidade] = await quantidadeConsideradaDasAulas(tx, [aulaIds[0]])
   const { capacidade, precisaConfirmar } = capacidadeDaPrevia(quantidade?.quantidadeConsiderada ?? null, sala.capacidade)
   if (precisaConfirmar && !confirmarCapacidade) throw new RegraRecusada(mensagemDeCapacidade(capacidade, sala.codigo), { regra: "RN25" })
