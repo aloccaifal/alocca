@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import type { cadastros } from "@aloca/contracts";
 import {
   ArrowDown,
   ArrowUp,
@@ -40,7 +41,7 @@ import {
 } from "@/components/ui/table";
 
 import { defeitosDaSala } from "../allocation/logic";
-import type { Sala, TipoSala } from "../allocation/rooms-data";
+import type { Sala } from "../allocation/rooms-data";
 import { useTurmas } from "../classes/store";
 import {
   PRIMEIRO_DIA_LETIVO,
@@ -49,25 +50,20 @@ import {
 import { rotuloData, rotuloDataCurta } from "../calendar/calendar-logic";
 import { TODAS } from "../shared/filter-neutral";
 import { faixaPaginacao, paginaDe } from "../shared/pagination-logic";
-import type { Turma } from "../classes/classes-data";
 import { cn } from "cn";
 
 import {
   filtrarSalas,
   situacaoVisivel,
-  turmasDaSala,
   usosAtingidos,
 } from "./registry-logic";
+import type { AcoesDeSalas } from "./acoes-de-salas";
+import { blocosDaTela, salaDaTela } from "./room-adapter";
 import { explicacoesCadastro } from "./registry-data";
 import {
-  alterarSala,
-  alternarSituacaoSala,
-  criarSala,
   encerrarIndisponibilidade,
   historicoDe,
   registrarIndisponibilidade,
-  useBlocos,
-  useSalas,
 } from "./registry-store";
 
 const tamanhosPagina = [10, 25, 50];
@@ -103,10 +99,17 @@ function proximaOrdem(atual: Ordem | null, coluna: Coluna): Ordem | null {
 
 const comparador = new Intl.Collator("pt-BR");
 
-export function RoomsTab({ onImportar }: { onImportar: () => void }) {
-  const salas = useSalas();
-  const blocos = useBlocos();
-  const turmas = useTurmas();
+export function RoomsTab({
+  salas: salasDoBanco,
+  blocos: blocosDoBanco,
+  acoes,
+}: {
+  salas: cadastros.SalaDaLista[];
+  blocos: cadastros.BlocoDaLista[];
+  acoes: AcoesDeSalas;
+}) {
+  const salas = useMemo(() => salasDoBanco.map(salaDaTela), [salasDoBanco]);
+  const blocos = useMemo(() => blocosDaTela(blocosDoBanco), [blocosDoBanco]);
 
   const [termo, setTermo] = useState("");
   const [bloco, setBloco] = useState<string>(TODAS);
@@ -210,12 +213,10 @@ export function RoomsTab({ onImportar }: { onImportar: () => void }) {
           }}
           acao={
             <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={onImportar}
-              >
+              <span className="text-[12.5px] text-muted-foreground">
+                A importação volta quando gravar no banco.
+              </span>
+              <Button type="button" variant="outline" size="sm" disabled>
                 <Upload />
                 Importar blocos e salas
               </Button>
@@ -284,7 +285,12 @@ export function RoomsTab({ onImportar }: { onImportar: () => void }) {
           </span>
         </div>
 
-        {paginaResultado.itens.length === 0 ? (
+        {salas.length === 0 ? (
+          <EmptyState
+            titulo="Nenhuma sala cadastrada"
+            texto="Cadastre a primeira sala em Nova sala, ou carregue as salas do campus com pnpm db:semente:salas."
+          />
+        ) : paginaResultado.itens.length === 0 ? (
           <EmptyState
             titulo="Nenhuma sala encontrada"
             texto="Mude a busca ou os filtros."
@@ -392,12 +398,12 @@ export function RoomsTab({ onImportar }: { onImportar: () => void }) {
       </SectionCard>
 
       {nova ? (
-        <NewRoomDialog blocos={blocos} onFechar={() => setNova(false)} />
+        <NewRoomDialog blocos={blocosDoBanco} acoes={acoes} onFechar={() => setNova(false)} />
       ) : null}
       {aberta ? (
         <RoomDetailDialog
           sala={salas.find((s) => s.codigo === aberta)!}
-          turmas={turmas}
+          acoes={acoes}
           blocoNome={blocos[aberta.split("-")[0]] ?? aberta.split("-")[0]}
           onFechar={() => setAberta(null)}
         />
@@ -421,12 +427,13 @@ function ChipSituacao({ sala }: { sala: Sala }) {
 
 function NewRoomDialog({
   blocos,
+  acoes,
   onFechar,
 }: {
-  blocos: Record<string, string>;
+  blocos: cadastros.BlocoDaLista[];
+  acoes: AcoesDeSalas;
   onFechar: () => void;
 }) {
-  const siglas = Object.keys(blocos);
   return (
     <EntityDialog
       titulo="Nova sala"
@@ -437,8 +444,8 @@ function NewRoomDialog({
           id: "bloco",
           rotulo: "Bloco",
           tipo: "select",
-          valor: siglas[0],
-          opcoes: siglas.map((s) => ({ valor: s, rotulo: blocos[s] })),
+          valor: blocos[0]?.sigla,
+          opcoes: blocos.map((b) => ({ valor: b.sigla, rotulo: b.nome })),
         },
         {
           id: "andar",
@@ -459,12 +466,14 @@ function NewRoomDialog({
           ],
         },
       ]}
-      onSalvar={(v) => {
-        const resultado = criarSala({
-          bloco: v.bloco,
-          andar: v.andar,
+      onSalvar={async (v) => {
+        const alvo = blocos.find((b) => b.sigla === v.bloco);
+        if (!alvo) return "Escolha o bloco.";
+        const resultado = await acoes.incluirSala({
+          blocoId: alvo.id,
+          andar: v.andar === "T" ? 0 : Number.parseInt(v.andar, 10),
           numero: v.numero,
-          tipo: v.tipo as TipoSala,
+          tipo: v.tipo === "Laboratório" ? "laboratorio" : "convencional",
         });
         return resultado.ok ? null : resultado.motivo;
       }}
@@ -479,12 +488,12 @@ function NewRoomDialog({
 
 function RoomDetailDialog({
   sala,
-  turmas,
+  acoes,
   blocoNome,
   onFechar,
 }: {
-  sala: Sala;
-  turmas: Turma[];
+  sala: Sala & { id: number };
+  acoes: AcoesDeSalas;
   blocoNome: string;
   onFechar: () => void;
 }) {
@@ -492,7 +501,7 @@ function RoomDetailDialog({
     "ver" | "alterar" | "indisponibilidade" | "historico"
   >("ver");
   const [erro, setErro] = useState<string | null>(null);
-  const donos = turmasDaSala(sala.codigo, turmas);
+  const [gravando, setGravando] = useState(false);
   const defeitos = defeitosDaSala(sala);
   const historico = historicoDe(`sala:${sala.codigo}`);
 
@@ -507,14 +516,12 @@ function RoomDetailDialog({
             rotulo: "Tipo",
             tipo: "select",
             valor: sala.tipo,
-            bloqueado: donos.length > 0,
             opcoes: [
               { valor: "Sala convencional", rotulo: "Sala convencional" },
               { valor: "Laboratório", rotulo: "Laboratório" },
             ],
-            ajuda: donos.length
-              ? `A sala é de referência da ${donos.map((t) => t.codigo).join(", ")}: troque a sala dessas turmas antes de mudar o tipo.`
-              : undefined,
+            ajuda:
+              "Uma sala que é referência de turma não muda de tipo: o serviço recusa e diz qual turma.",
           },
           {
             id: "lab",
@@ -526,12 +533,12 @@ function RoomDetailDialog({
               "Só para laboratórios: o nome que aparece no horário publicado.",
           },
         ]}
-        onSalvar={(v) => {
-          const resultado = alterarSala(
-            sala.codigo,
-            { tipo: v.tipo as TipoSala, lab: v.lab },
-            turmas,
-          );
+        onSalvar={async (v) => {
+          const resultado = await acoes.alterarSala({
+            id: sala.id,
+            tipo: v.tipo === "Laboratório" ? "laboratorio" : "convencional",
+            nomeNoHorario: v.lab,
+          });
           return resultado.ok ? null : resultado.motivo;
         }}
         onFechar={() => setModo("ver")}
@@ -586,14 +593,6 @@ function RoomDetailDialog({
                       )
                       .join(", ")
                   : "nenhum"
-              }
-            />
-            <Dado
-              rotulo="Sala de referência de"
-              valor={
-                donos.length
-                  ? donos.map((t) => `${t.codigo} (${t.turno})`).join(", ")
-                  : "nenhuma turma"
               }
             />
             {sala.lab ? (
@@ -664,8 +663,13 @@ function RoomDetailDialog({
           <Button
             type="button"
             variant={sala.situacao === "Ativa" ? "destructive" : "outline"}
-            onClick={() => {
-              const r = alternarSituacaoSala(sala.codigo, turmas);
+            disabled={gravando}
+            onClick={async () => {
+              setGravando(true);
+              const r = await (sala.situacao === "Ativa"
+                ? acoes.desativarSala(sala.id)
+                : acoes.reativarSala(sala.id));
+              setGravando(false);
               if (!r.ok) {
                 setErro(r.motivo);
                 return;

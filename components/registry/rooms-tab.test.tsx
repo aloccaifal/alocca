@@ -1,0 +1,102 @@
+import type { cadastros } from "@aloca/contracts"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { TooltipProvider } from "@/components/ui/tooltip"
+
+import type { AcoesDeSalas } from "./acoes-de-salas"
+import { RoomsTab } from "./rooms-tab"
+
+afterEach(cleanup)
+
+const bloco = (extra: Partial<cadastros.BlocoDaLista> = {}): cadastros.BlocoDaLista => ({
+  id: 7,
+  sigla: "BXYZ",
+  nome: "Bloco XYZ",
+  salas: 1,
+  ...extra,
+})
+
+const sala = (codigo: string, extra: Partial<cadastros.SalaDaLista> = {}): cadastros.SalaDaLista => ({
+  id: 11,
+  codigo,
+  bloco: { id: 7, sigla: "BXYZ", nome: "Bloco XYZ" },
+  andar: 1,
+  tipo: "convencional",
+  nomeNoHorario: null,
+  situacao: "ativa",
+  indisponibilidade: null,
+  capacidade: 30,
+  defeitos: [],
+  ultimaVistoria: null,
+  ...extra,
+})
+
+const acoesFalsas = (): AcoesDeSalas => ({
+  incluirSala: vi.fn(async () => ({ ok: true as const, dados: sala("BXYZ-T-01") })),
+  alterarSala: vi.fn(async () => ({ ok: true as const, dados: sala("BXYZ-1-01") })),
+  desativarSala: vi.fn(async () => ({ ok: true as const, dados: sala("BXYZ-1-01") })),
+  reativarSala: vi.fn(async () => ({ ok: true as const, dados: sala("BXYZ-1-01") })),
+  incluirBloco: vi.fn(async () => ({ ok: true as const, dados: bloco() })),
+  renomearBloco: vi.fn(async () => ({ ok: true as const, dados: bloco() })),
+  excluirBloco: vi.fn(async () => ({ ok: true as const, dados: undefined })),
+})
+
+const desenhar = (salas: cadastros.SalaDaLista[], acoes = acoesFalsas()) => {
+  render(
+    <TooltipProvider>
+      <RoomsTab salas={salas} blocos={[bloco()]} acoes={acoes} />
+    </TooltipProvider>,
+  )
+  return acoes
+}
+
+describe("RoomsTab", () => {
+  it("lista as salas recebidas, não as do fixture", () => {
+    desenhar([sala("BXYZ-1-01")])
+    expect(screen.getByText("BXYZ-1-01")).toBeTruthy()
+    expect(screen.queryByText("BPRI-1-24")).toBeNull()
+  })
+
+  it("Nova sala chama incluirSala com bloco, andar e número", async () => {
+    const acoes = desenhar([sala("BXYZ-1-01")])
+    fireEvent.click(screen.getByRole("button", { name: /Nova sala/ }))
+    fireEvent.change(screen.getByLabelText("Número"), { target: { value: "01" } })
+    fireEvent.click(screen.getByRole("button", { name: "Cadastrar sala" }))
+    await waitFor(() => expect(acoes.incluirSala).toHaveBeenCalledWith({ blocoId: 7, andar: 0, numero: "01", tipo: "convencional" }))
+  })
+
+  it("a recusa do serviço aparece no diálogo, que fica aberto", async () => {
+    const acoes = acoesFalsas()
+    acoes.incluirSala = vi.fn(async () => ({ ok: false as const, motivo: "Já existe a sala BXYZ-T-01." }))
+    desenhar([sala("BXYZ-1-01")], acoes)
+    fireEvent.click(screen.getByRole("button", { name: /Nova sala/ }))
+    fireEvent.change(screen.getByLabelText("Número"), { target: { value: "01" } })
+    fireEvent.click(screen.getByRole("button", { name: "Cadastrar sala" }))
+    expect(await screen.findByText("Já existe a sala BXYZ-T-01.")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Cadastrar sala" })).toBeTruthy()
+  })
+
+  it("Desativar chama desativarSala com o id e mostra a recusa", async () => {
+    const acoes = acoesFalsas()
+    acoes.desativarSala = vi.fn(async () => ({ ok: false as const, motivo: "A turma TADS-01 usa esta sala." }))
+    desenhar([sala("BXYZ-1-01", { id: 11 })], acoes)
+    fireEvent.click(screen.getByRole("row", { name: /BXYZ-1-01/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Desativar" }))
+    expect(await screen.findByText("A turma TADS-01 usa esta sala.")).toBeTruthy()
+    expect(acoes.desativarSala).toHaveBeenCalledWith(11)
+  })
+
+  it("Reativar chama reativarSala com o id", async () => {
+    const acoes = desenhar([sala("BXYZ-1-01", { id: 11, situacao: "desativada" })])
+    fireEvent.click(screen.getByRole("row", { name: /BXYZ-1-01/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Reativar" }))
+    await waitFor(() => expect(acoes.reativarSala).toHaveBeenCalledWith(11))
+  })
+
+  it("sem salas no banco, o estado vazio aponta o cadastro e pnpm db:semente:salas", () => {
+    desenhar([])
+    expect(document.body.textContent).toContain("Nenhuma sala cadastrada")
+    expect(document.body.textContent).toContain("pnpm db:semente:salas")
+  })
+})
