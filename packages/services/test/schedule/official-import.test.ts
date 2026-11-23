@@ -1,5 +1,4 @@
 import { comAutor, type Executor, schema } from "@aloca/database"
-import type { horario } from "@aloca/contracts"
 import { and, eq, inArray, isNull } from "drizzle-orm"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -7,58 +6,13 @@ import { incluirTurma } from "../../src/allocation/classes"
 import { incluirAula } from "../../src/allocation/lessons"
 import { importarHorarioOficial } from "../../src/schedule/official-import"
 import { recusa, usarBancoDeDemonstracao } from "../support"
+import { horarioBase, linha, payload, relogio } from "./helpers"
 
 const { emTransacao, contextoDe } = usarBancoDeDemonstracao()
 
 afterEach(() => {
   vi.useRealTimers()
 })
-
-function relogio(dia: string) {
-  vi.useFakeTimers({ toFake: ["Date"] })
-  vi.setSystemTime(new Date(`${dia}T12:00:00`))
-}
-
-function linha(parcial: Partial<horario.AulaImportada>): horario.AulaImportada {
-  return {
-    schoolClass: "941A",
-    turno: "Manhã",
-    courseAcronym: "DS",
-    courseName: "Desenvolvimento de Sistemas",
-    nivel: "Técnico integrado",
-    dia: "Segunda",
-    order: 1,
-    inicio: "07:00",
-    fim: "07:50",
-    disciplina: "Matemática",
-    docente: "Sílvia Moura",
-    lab: null,
-    ...parcial,
-  }
-}
-
-/** Duas turmas pequenas: 941A com Matemática (2 faixas na Segunda) e Física; 941B com Química. */
-function horarioBase(): horario.AulaImportada[] {
-  return [
-    linha({ order: 1 }),
-    linha({ order: 2 }),
-    linha({ dia: "Terça", order: 3, disciplina: "Física", docente: "Ana Ribeiro" }),
-    linha({ schoolClass: "941B", dia: "Quarta", order: 2, disciplina: "Química", docente: "Carlos Dias" }),
-  ]
-}
-
-function payload(lessons: horario.AulaImportada[], extra: Partial<horario.ImportacaoDoHorario> = {}): horario.ImportacaoDoHorario {
-  return {
-    semesterCode: "2026.2",
-    semesterStart: "2026-08-03",
-    semesterEnd: "2026-12-18",
-    arquivo: "horario_2026.2.pdf",
-    formato: "pdf",
-    escopo: "completo",
-    lessons,
-    ...extra,
-  }
-}
 
 async function aulasDaTurma(db: Executor, nome: string) {
   return db

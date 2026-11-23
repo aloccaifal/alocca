@@ -122,3 +122,4 @@ export {
 
 // Horário oficial
 export { importarHorarioOficial } from "./schedule/official-import"
+export { lerHorarioOficial, listarVersoesDoHorario } from "./schedule/official-read"
