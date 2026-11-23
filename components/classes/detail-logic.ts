@@ -36,6 +36,10 @@ export type AulaGrade = {
   tipo: TipoAula
 
   docente: string | null
+
+  /** Só nas células vindas do banco: a aula e a disciplina da turma que ela representa. */
+  aulaId?: number
+  disciplinaTurmaId?: number
 }
 
 function celulaDeAulaManual(

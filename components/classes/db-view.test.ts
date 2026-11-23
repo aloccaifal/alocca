@@ -1,0 +1,97 @@
+import type { alocacao, cadastros } from "@aloca/contracts"
+import { describe, expect, it } from "vitest"
+
+import { aulasSemSalaDoBanco, dadosDoBanco, disciplinasDoBanco, gradeDoBanco } from "./db-view"
+
+const faixas: cadastros.FaixaDoTurno[] = [
+  { id: 1, ordem: 1, inicio: "07:00", fim: "07:50" },
+  { id: 2, ordem: 2, inicio: "07:50", fim: "08:40" },
+  { id: 3, ordem: 3, inicio: "08:40", fim: "09:30" },
+]
+
+function aula(id: number, diaSemana: number, ordens: number[], extra: Partial<alocacao.AulaDaTurma> = {}): alocacao.AulaDaTurma {
+  return {
+    id,
+    diaSemana,
+    faixas: ordens.map((o) => ({ id: o, ordem: o, turno: "Manhã", inicio: "07:00", fim: "07:50" })),
+    laboratorioNoHorario: null,
+    foraDaSala: null,
+    sala: { id: 1, codigo: "B-101", origem: "sala_referencia" },
+    vigenteDesde: "2026-02-01",
+    vigenteAte: null,
+    ...extra,
+  }
+}
+
+function turma(salaReferencia: alocacao.TurmaDetalhada["salaReferencia"]): alocacao.TurmaDetalhada {
+  return {
+    id: 7,
+    nome: "DS 1A",
+    curso: { id: 1, sigla: "DS", nome: "Desenvolvimento de Sistemas" },
+    turno: { id: 1, nome: "Manhã" },
+    origemCadastro: "horario_oficial",
+    deIngresso: false,
+    reoferta: false,
+    estimativaAlunos: 30,
+    quantidadeConsiderada: 32,
+    salaReferencia,
+    situacao: salaReferencia ? "alocada" : "sem_sala",
+    aulasSemSala: 1,
+    semestre: { id: 1, codigo: "2026.1" },
+    vagasOfertadas: null,
+    turmaOrigem: null,
+    aprovadosTurmaOrigem: null,
+    repetentesNoAno: null,
+    estimativaAlteradaEm: null,
+    disciplinas: [
+      { id: 10, disciplina: { id: 1, nome: "Biologia" }, docentes: ["Ana", "Bia"], quantidadeAlunos: null, aulas: [aula(100, 1, [1, 2])] },
+      { id: 11, disciplina: { id: 2, nome: "Programação" }, docentes: [], quantidadeAlunos: 32, aulas: [aula(101, 2, [1], { foraDaSala: "laboratorio", sala: { id: 2, codigo: "LAB-1", origem: "horario_oficial" } })] },
+      { id: 12, disciplina: { id: 3, nome: "Educação Física" }, docentes: [], quantidadeAlunos: null, aulas: [aula(102, 3, [1], { foraDaSala: "disciplina_fora_da_sala", sala: null })] },
+      { id: 13, disciplina: { id: 4, nome: "Química" }, docentes: [], quantidadeAlunos: null, aulas: [aula(103, 4, [1], { sala: null })] },
+    ],
+  }
+}
+
+const sala = { id: 1, codigo: "B-101", capacidade: 40 }
+
+describe("gradeDoBanco", () => {
+  const grade = gradeDoBanco(turma(sala), faixas)
+  const celula = (dia: string, periodo: number) => grade.find((c) => c.dia === dia && c.periodo === periodo)!
+
+  it("monta uma célula por dia e faixa", () => {
+    expect(grade).toHaveLength(15)
+  })
+  it("aula de 2 faixas na segunda vira 2 células de referência com a sala da turma", () => {
+    expect(celula("Segunda", 1)).toMatchObject({ tipo: "referencia", sala: "B-101", disciplina: "Biologia", docente: "Ana / Bia", horario: "7h00", chave: "100-1-1", aulaId: 100, disciplinaTurmaId: 10 })
+    expect(celula("Segunda", 2).tipo).toBe("referencia")
+    expect(celula("Segunda", 3).tipo).toBe("vaga")
+  })
+  it("laboratório, fora da sala e vagas", () => {
+    expect(celula("Terça", 1)).toMatchObject({ tipo: "laboratorio", sala: "LAB-1" })
+    expect(celula("Quarta", 1)).toMatchObject({ tipo: "fora", sala: null })
+    expect(celula("Sexta", 1)).toMatchObject({ tipo: "vaga", chave: "vaga-5-1", sala: null, docente: null })
+  })
+})
+
+describe("aulasSemSalaDoBanco", () => {
+  it("lista só a aula sem sala que não é fora da sala", () => {
+    const itens = aulasSemSalaDoBanco(turma(sala))
+    expect(itens).toHaveLength(1)
+    expect(itens[0].disciplina).toBe("Química")
+  })
+})
+
+describe("dadosDoBanco e disciplinasDoBanco", () => {
+  it("sem sala de referência a situação é sem-sala", () => {
+    expect(dadosDoBanco(turma(null)).situacao).toBe("sem-sala")
+  })
+  it("mapeia os campos", () => {
+    expect(dadosDoBanco(turma(sala))).toMatchObject({ sala: "B-101", cadeiras: 40, estimativa: 30, quantidade: 32, origem: "horário oficial", turmaOrigem: null })
+  })
+  it("disciplinas com id", () => {
+    const d = disciplinasDoBanco(turma(sala))
+    expect(d).toHaveLength(4)
+    expect(d[0]).toMatchObject({ id: 10, disciplina: "Biologia", docente: "Ana / Bia", ajustaSala: true })
+    expect(d[1]).toMatchObject({ alunos: 32, ajustaSala: false })
+  })
+})

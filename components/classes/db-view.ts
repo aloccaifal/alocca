@@ -1,0 +1,124 @@
+import type { alocacao, cadastros } from "@aloca/contracts"
+
+import type { Situacao } from "./classes-data"
+import { dias } from "./detail-data"
+import type { AulaGrade, AulaSemSala, DadosTurma, DisciplinaDaTurma, TipoAula } from "./detail-logic"
+
+const situacoes: Record<alocacao.SituacaoDaTurma, Situacao> = {
+  sem_sala: "sem-sala",
+  sem_estimativa: "sem-estimativa",
+  acima_da_capacidade: "acima-capacidade",
+  sobra_de_cadeiras: "sobra-cadeiras",
+  alocada: "alocada",
+}
+
+/** "07:00" vira "7h00", o rótulo que a grade mostra. */
+function rotuloDoHorario(inicio: string): string {
+  const [hora, minuto] = inicio.split(":")
+  return `${Number(hora)}h${minuto}`
+}
+
+function tipoDaAula(aula: alocacao.AulaDaTurma): TipoAula {
+  if (aula.foraDaSala === "laboratorio") return "laboratorio"
+  if (aula.foraDaSala === "disciplina_fora_da_sala") return "fora"
+  return "referencia"
+}
+
+function docentesDaDisciplina(d: alocacao.DisciplinaDaTurma): string | null {
+  return d.docentes.join(" / ") || null
+}
+
+/**
+ * Uma célula por (dia, faixa do turno). A grade tem os cinco dias de segunda a sexta,
+ * como a tela hoje; aulas de sábado (diaSemana 6) não cabem nela e só aparecem na lista
+ * de aulas sem sala, quando não têm sala.
+ */
+export function gradeDoBanco(t: alocacao.TurmaDetalhada, faixas: cadastros.FaixaDoTurno[]): AulaGrade[] {
+  const porCelula = new Map<string, { aula: alocacao.AulaDaTurma; disciplina: alocacao.DisciplinaDaTurma }>()
+  for (const disciplina of t.disciplinas) {
+    for (const aula of disciplina.aulas) {
+      for (const faixa of aula.faixas) porCelula.set(`${aula.diaSemana}-${faixa.ordem}`, { aula, disciplina })
+    }
+  }
+
+  const celulas: AulaGrade[] = []
+  dias.forEach((dia, indice) => {
+    const diaSemana = indice + 1
+    for (const faixa of faixas) {
+      const base = { dia, periodo: faixa.ordem, horario: rotuloDoHorario(faixa.inicio) }
+      const achada = porCelula.get(`${diaSemana}-${faixa.ordem}`)
+      if (!achada) {
+        celulas.push({ ...base, chave: `vaga-${diaSemana}-${faixa.ordem}`, disciplina: "Aula vaga", sala: null, tipo: "vaga", docente: null })
+        continue
+      }
+      const { aula, disciplina } = achada
+      celulas.push({
+        ...base,
+        chave: `${aula.id}-${diaSemana}-${faixa.ordem}`,
+        disciplina: disciplina.disciplina.nome,
+        sala: aula.sala?.codigo ?? null,
+        tipo: tipoDaAula(aula),
+        docente: docentesDaDisciplina(disciplina),
+        aulaId: aula.id,
+        disciplinaTurmaId: disciplina.id,
+      })
+    }
+  })
+  return celulas
+}
+
+export function dadosDoBanco(t: alocacao.TurmaDetalhada): DadosTurma {
+  return {
+    situacao: situacoes[t.situacao],
+    sala: t.salaReferencia?.codigo ?? null,
+    cadeiras: t.salaReferencia?.capacidade ?? null,
+    estimativa: t.estimativaAlunos,
+    quantidade: t.quantidadeConsiderada,
+    // O bloco não vem na turma do banco; o campo só é exibido quando há valor.
+    bloco: "—",
+    aulasNaSemana: t.disciplinas.reduce((total, d) => total + d.aulas.length, 0),
+    origem: t.origemCadastro === "horario_oficial" ? "horário oficial" : "inclusão manual",
+    turmaOrigem: t.turmaOrigem?.nome ?? null,
+    estimativaAlteradaEm: t.estimativaAlteradaEm,
+  }
+}
+
+const rotuloOrigem: Record<TipoAula, string> = {
+  referencia: "Sala de referência",
+  laboratorio: "Horário oficial",
+  fora: "Disciplina fora da sala",
+  vaga: "",
+}
+
+export function disciplinasDoBanco(t: alocacao.TurmaDetalhada): (DisciplinaDaTurma & { id: number })[] {
+  return t.disciplinas.map((d) => {
+    const primeira = d.aulas[0]
+    return {
+      id: d.id,
+      disciplina: d.disciplina.nome,
+      docente: docentesDaDisciplina(d) ?? "—",
+      alunos: d.quantidadeAlunos ?? t.quantidadeConsiderada,
+      sala: d.aulas.find((a) => a.sala)?.sala?.codigo ?? null,
+      origem: primeira ? rotuloOrigem[tipoDaAula(primeira)] : "",
+      ajustaSala: d.aulas.some((a) => a.foraDaSala === null),
+    }
+  })
+}
+
+const nomesDosDias = [...dias, "Sábado"]
+
+export function aulasSemSalaDoBanco(t: alocacao.TurmaDetalhada): AulaSemSala[] {
+  return t.disciplinas.flatMap((d) =>
+    d.aulas
+      .filter((a) => !a.sala && !a.foraDaSala)
+      .map((a) => {
+        const inicio = a.faixas[0] ? `, ${rotuloDoHorario(a.faixas[0].inicio)}` : ""
+        return {
+          id: String(a.id),
+          disciplina: d.disciplina.nome,
+          quando: `${nomesDosDias[a.diaSemana - 1] ?? "Dia"}${inicio}`,
+          motivo: "Aula sem sala",
+        }
+      }),
+  )
+}
