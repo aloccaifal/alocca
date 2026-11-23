@@ -10,8 +10,8 @@
 import { schema } from "@aloca/database"
 import { eq, sql } from "drizzle-orm"
 
+import { chaveDoNome } from "../common"
 import { type Importacao, problema } from "../imports/engine"
-import { normalizarTitulo } from "../imports/spreadsheet"
 import { opcao, texto } from "../imports/values"
 import { alterarUsuario, desativarUsuario, incluirUsuario, reativarUsuario } from "./users"
 
@@ -55,12 +55,16 @@ export const importacaoDeUsuarios: Importacao<LinhaDoUsuario> = {
     }
   },
 
-  repetida: (linha) => ({ chave: linha.login, mensagem: "Usuário repetido na planilha" }),
+  repetida(valores) {
+    const login = texto(valores.login).toLowerCase()
+    return login ? { chave: login, mensagem: "Usuário repetido na planilha" } : null
+  },
 
   async aplicar(ctx, linha) {
     const papeis = await ctx.db.select({ id: schema.papel.id, nome: schema.papel.nome }).from(schema.papel)
+    // A mesma chave que impede dois papéis de mesmo nome: "Gestor (leitura)" e "Gestor (edição)" são dois papéis.
     const papelIds = linha.papeis.map((nome) => {
-      const papel = papeis.find((p) => normalizarTitulo(p.nome) === normalizarTitulo(nome))
+      const papel = papeis.find((p) => chaveDoNome(p.nome) === chaveDoNome(nome))
       if (!papel) problema(`Papel não cadastrado: ${nome}`)
       return papel.id
     })

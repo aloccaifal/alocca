@@ -34,7 +34,11 @@ const DIA_DO_EXCEL_ZERO = Date.UTC(1899, 11, 30)
 export function dataDaCelula(valor: Celula): string | null {
   let iso: string | null = null
   if (valor instanceof Date) iso = Number.isNaN(valor.getTime()) ? null : valor.toISOString().slice(0, 10)
-  else if (typeof valor === "number") iso = Number.isInteger(valor) && valor > 0 ? new Date(DIA_DO_EXCEL_ZERO + valor * 86_400_000).toISOString().slice(0, 10) : null
+  else if (typeof valor === "number") {
+    // Um número de data enorme dá uma data inválida, e `toISOString` lançaria erro: confere antes.
+    const instante = Number.isInteger(valor) && valor > 0 ? new Date(DIA_DO_EXCEL_ZERO + valor * 86_400_000) : null
+    iso = instante && !Number.isNaN(instante.getTime()) ? instante.toISOString().slice(0, 10) : null
+  }
   else {
     const escrito = textoDaCelula(valor)
     const br = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(escrito)

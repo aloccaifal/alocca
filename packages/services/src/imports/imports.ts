@@ -68,7 +68,7 @@ export const previaDaImportacao = daSessao({
     const semestre = await semestreDa(ctx, cadastro, semestreId)
     const bytes = await bytesDoArquivo(arquivo)
     const lidas = await lerPlanilha(bytes, c.COLUNAS_DA_PLANILHA[cadastro])
-    return previaDe(ctx, IMPORTACOES[cadastro], lidas, semestre, assinaturaDe(bytes))
+    return previaDe(ctx, IMPORTACOES[cadastro], lidas, semestre, assinaturaDe(bytes, { cadastro, semestreId: semestre?.id }))
   },
 })
 
@@ -83,8 +83,9 @@ export const importar = daSessao({
     exigir(ctx, c.AREA_DO_CADASTRO[cadastro], "consultar_e_alterar")
     const semestre = await semestreDa(ctx, cadastro, semestreId)
     const bytes = await bytesDoArquivo(arquivo)
-    if (assinaturaDe(bytes) !== assinatura) {
-      throw new RegraRecusada("A planilha não é a mesma que foi conferida. Valide de novo antes de gravar.", { regra: "RN43" })
+    // A assinatura liga a gravação à planilha, ao cadastro e ao semestre da prévia.
+    if (assinaturaDe(bytes, { cadastro, semestreId: semestre?.id }) !== assinatura) {
+      throw new RegraRecusada("A planilha, o cadastro ou o semestre não são os mesmos da prévia. Valide de novo antes de gravar.", { regra: "RN43" })
     }
     const lidas = await lerPlanilha(bytes, c.COLUNAS_DA_PLANILHA[cadastro])
     return gravar(ctx, IMPORTACOES[cadastro], lidas, semestre, new Set(linhas))

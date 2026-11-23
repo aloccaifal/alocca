@@ -38,7 +38,10 @@ export const importacaoDeItensVistoria: Importacao<LinhaDoItem> = {
     }
   },
 
-  repetida: (linha) => ({ chave: chaveDoNome(linha.nome), mensagem: "Item repetido na planilha" }),
+  repetida(valores) {
+    const nome = texto(valores.item)
+    return nome ? { chave: chaveDoNome(nome), mensagem: "Item repetido na planilha" } : null
+  },
 
   async aplicar(ctx, linha) {
     const itens = await ctx.db

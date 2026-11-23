@@ -6,6 +6,7 @@
  * vale o último resultado gravado no arquivo. Nada do arquivo é executado.
  */
 import { createHash } from "node:crypto"
+import { inflateRawSync } from "node:zlib"
 
 import { importacao as c } from "@aloca/contracts"
 import ExcelJS from "exceljs"
@@ -27,13 +28,27 @@ function planilhaRecusada(mensagem: string) {
   return new EntradaInvalida({ arquivo: [mensagem] }, mensagem)
 }
 
+/**
+ * Tira o que está entre parênteses numa passada só: do `(` até o primeiro `)`
+ * depois dele; o `(` sem fecho fica, com o resto. É o mesmo que a regex
+ * `\(.*?\)`, sem o custo quadrático dela com muitos `(` sem fecho.
+ */
+function semParenteses(texto: string) {
+  let saida = ""
+  let abertura = -1
+  for (let i = 0; i < texto.length; i++) {
+    const letra = texto[i]
+    if (abertura >= 0) {
+      if (letra === ")") abertura = -1
+    } else if (letra === "(") abertura = i
+    else saida += letra
+  }
+  return abertura >= 0 ? saida + texto.slice(abertura) : saida
+}
+
 /** Título para comparar: sem acento, sem maiúsculas, sem o `*` e sem o que está entre parênteses. */
 export function normalizarTitulo(texto: string) {
-  return texto
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .replace(/\(.*?\)/g, "")
+  return semParenteses(texto.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase())
     .replace(/\*/g, "")
     .replace(/\s+/g, " ")
     .trim()
@@ -68,14 +83,66 @@ interface LinhaBruta {
 
 const muitasLinhas = () => planilhaRecusada(`A planilha passa de ${c.LINHAS_POR_PLANILHA} linhas: divida em partes.`)
 
+/** Quanto o XLSX pode ocupar descompactado, somadas as partes. Uma planilha de 2.000 linhas fica bem abaixo. */
+export const DESCOMPACTADO_MAXIMO = 32 * 1024 * 1024
+
+const ilegivel = () => planilhaRecusada("Não foi possível ler a planilha. Confira se ela é XLSX ou CSV em UTF-8.")
+const grandeDemais = () => planilhaRecusada("A planilha fica grande demais ao abrir: divida em partes.")
+
+/**
+ * Confere, antes do ExcelJS, quanto o XLSX ocupa descompactado. O limite de
+ * 2 MB vale para o arquivo compactado; um zip pequeno pode abrir em gigabytes e
+ * o ExcelJS abre tudo na memória. Cada parte é descompactada com teto
+ * (`maxOutputLength`), e a soma não passa de `DESCOMPACTADO_MAXIMO`.
+ */
+function conferirZip(bytes: Uint8Array) {
+  const dados = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  // O fim do diretório central fica nos últimos 22 bytes, mais o comentário do zip (até 64 KB).
+  let fim = -1
+  for (let i = dados.length - 22; i >= Math.max(0, dados.length - 22 - 0xffff); i--) {
+    if (dados.readUInt32LE(i) === 0x06054b50) {
+      fim = i
+      break
+    }
+  }
+  if (fim < 0) throw ilegivel()
+  const partes = dados.readUInt16LE(fim + 10)
+  let posicao = dados.readUInt32LE(fim + 16)
+  let total = 0
+  for (let n = 0; n < partes; n++) {
+    if (posicao + 46 > dados.length || dados.readUInt32LE(posicao) !== 0x02014b50) throw ilegivel()
+    const metodo = dados.readUInt16LE(posicao + 10)
+    const compactado = dados.readUInt32LE(posicao + 20)
+    const local = dados.readUInt32LE(posicao + 42)
+    // Com senha, ou no formato zip64 de arquivos enormes: não é uma planilha que se importa.
+    if (dados.readUInt16LE(posicao + 8) & 1) throw ilegivel()
+    if (compactado === 0xffffffff || local === 0xffffffff) throw grandeDemais()
+    if (local + 30 > dados.length || dados.readUInt32LE(local) !== 0x04034b50) throw ilegivel()
+    const inicio = local + 30 + dados.readUInt16LE(local + 26) + dados.readUInt16LE(local + 28)
+    const conteudo = dados.subarray(inicio, inicio + compactado)
+    if (conteudo.length < compactado) throw ilegivel()
+    if (metodo === 0) total += compactado
+    else if (metodo === 8) {
+      try {
+        total += inflateRawSync(conteudo, { maxOutputLength: Math.max(1, DESCOMPACTADO_MAXIMO - total) }).length
+      } catch (erro) {
+        throw erro instanceof RangeError ? grandeDemais() : ilegivel()
+      }
+    } else throw ilegivel()
+    if (total > DESCOMPACTADO_MAXIMO) throw grandeDemais()
+    posicao += 46 + dados.readUInt16LE(posicao + 28) + dados.readUInt16LE(posicao + 30) + dados.readUInt16LE(posicao + 32)
+  }
+}
+
 /** As linhas de uma planilha XLSX: a aba Dados ou, sem ela, a primeira. */
 async function linhasDoXlsx(bytes: Uint8Array): Promise<LinhaBruta[]> {
+  conferirZip(bytes)
   const livro = new ExcelJS.Workbook()
   try {
     // Uma cópia em ArrayBuffer, como o ExcelJS declara receber.
     await livro.xlsx.load(new Uint8Array(bytes).buffer)
   } catch {
-    throw planilhaRecusada("Não foi possível ler a planilha. Confira se ela é XLSX ou CSV em UTF-8.")
+    throw ilegivel()
   }
   const aba = livro.worksheets.find((a) => normalizarTitulo(a.name) === "dados") ?? livro.worksheets[0]
   if (!aba) throw planilhaRecusada("A planilha não tem abas.")
@@ -91,10 +158,28 @@ async function linhasDoXlsx(bytes: Uint8Array): Promise<LinhaBruta[]> {
   return linhas
 }
 
+/**
+ * O separador do CSV pela linha dos títulos: o ponto e vírgula, se aparecer ao
+ * menos tanto quanto a vírgula. Só contam os que ficam fora das aspas.
+ */
+function separadorDoCsv(texto: string) {
+  let pontoEVirgula = 0
+  let virgula = 0
+  let entreAspas = false
+  for (const letra of texto) {
+    if (letra === '"') entreAspas = !entreAspas
+    else if (!entreAspas) {
+      if (letra === "\n" || letra === "\r") break
+      if (letra === ";") pontoEVirgula++
+      else if (letra === ",") virgula++
+    }
+  }
+  return pontoEVirgula >= virgula ? ";" : ","
+}
+
 /** Os registros de um CSV (RFC 4180), com aspas e quebras de linha dentro delas. */
 export function registrosDoCsv(texto: string): string[][] {
-  const primeira = texto.split(/\r?\n/, 1)[0]
-  const separador = primeira.split(";").length >= primeira.split(",").length ? ";" : ","
+  const separador = separadorDoCsv(texto)
   const registros: string[][] = []
   let registro: string[] = []
   let campo = ""
@@ -143,14 +228,20 @@ const ZIP = [0x50, 0x4b, 0x03, 0x04]
 const XLS_ANTIGO = [0xd0, 0xcf, 0x11, 0xe0]
 const comeca = (bytes: Uint8Array, assinatura: number[]) => assinatura.every((b, i) => bytes[i] === b)
 
-/** Os bytes do arquivo enviado, seja `File` ou `Buffer`. */
+/**
+ * Uma cópia dos bytes do arquivo enviado, seja `File` ou `Buffer`: a leitura e
+ * a assinatura saem da mesma cópia, que ninguém mais altera.
+ */
 export async function bytesDoArquivo(arquivo: File | Uint8Array): Promise<Uint8Array> {
-  return arquivo instanceof Uint8Array ? arquivo : new Uint8Array(await arquivo.arrayBuffer())
+  return arquivo instanceof Uint8Array ? new Uint8Array(arquivo) : new Uint8Array(await arquivo.arrayBuffer())
 }
 
-/** A assinatura da planilha: liga a gravação à prévia que a pessoa conferiu. */
-export function assinaturaDe(bytes: Uint8Array) {
-  return createHash("sha256").update(bytes).digest("hex")
+/**
+ * A assinatura da prévia: a planilha, o cadastro e o semestre que a pessoa
+ * conferiu. Liga a gravação a eles (RN43).
+ */
+export function assinaturaDe(bytes: Uint8Array, conferida: { cadastro: string; semestreId?: number }) {
+  return createHash("sha256").update(`${conferida.cadastro}|${conferida.semestreId ?? ""}|`).update(bytes).digest("hex")
 }
 
 /**

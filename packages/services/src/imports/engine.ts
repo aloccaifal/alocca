@@ -48,8 +48,12 @@ export interface Importacao<L> {
   instrucoes(ctx: Contexto, semestre: SemestreDaImportacao | null): Promise<string[]> | string[]
   /** Lê os valores da linha, sem ir ao banco. Lança `RegraRecusada` com o problema. */
   ler(valores: Record<string, Celula>): L
-  /** A chave da linha, para achar a repetida na planilha, e como dizer, como "Sala repetida na planilha". */
-  repetida(linha: L): { chave: string; mensagem: string }
+  /**
+   * A chave da linha, tirada das células antes da leitura, para achar a
+   * repetida na planilha mesmo quando a primeira tem outro problema, e como
+   * dizer, como "Sala repetida na planilha". Nula quando a célula da chave está vazia.
+   */
+  repetida(valores: Record<string, Celula>): { chave: string; mensagem: string } | null
   /** Aplica a linha com as operações da tela. As recusas delas viram o problema da linha. */
   aplicar(ctx: Contexto, linha: L, semestre: SemestreDaImportacao | null): Promise<Aplicada>
   /** O título da coluna de cada campo das operações, para o erro do contrato apontar a coluna. */
@@ -112,11 +116,13 @@ async function processar<L>(
     const processada: LinhaProcessada = { linha: lida.linha, valores, aplicada: null, problema: null }
     processadas.push(processada)
     try {
+      // A chave entra antes da leitura: a segunda linha com a mesma chave é recusada mesmo
+      // quando a primeira tem outro problema. O problema da própria linha vem primeiro.
+      const identidade = importacao.repetida(lida.valores)
+      const antes = identidade ? vistas.get(identidade.chave) : undefined
+      if (identidade && antes === undefined) vistas.set(identidade.chave, lida.linha)
       const linha = importacao.ler(lida.valores)
-      const { chave, mensagem } = importacao.repetida(linha)
-      const antes = vistas.get(chave)
-      if (antes !== undefined) problema(`${mensagem} (linha ${antes})`)
-      vistas.set(chave, lida.linha)
+      if (identidade && antes !== undefined) problema(`${identidade.mensagem} (linha ${antes})`)
       if (confirmadas && !confirmadas.has(lida.linha)) continue
       processada.aplicada = await tx.transaction((pontoDeSalvamento) =>
         importacao.aplicar({ ...ctx, db: pontoDeSalvamento }, linha, semestre),
@@ -180,5 +186,11 @@ export async function gravar<L>(
       if (p.aplicada.senha) resultado.senhas.push(p.aplicada.senha)
     } else resultado.recusadas.push({ linha: p.linha, problema: p.problema! })
   }
+  // A linha confirmada que a planilha não tem (vazia ou fora dela) não some do resultado.
+  const lidasPeloNumero = new Set(processadas.map((p) => p.linha))
+  for (const linha of confirmadas) {
+    if (!lidasPeloNumero.has(linha)) resultado.recusadas.push({ linha, problema: "A linha não está na planilha, ou está vazia." })
+  }
+  resultado.recusadas.sort((a, b) => a.linha - b.linha)
   return resultado
 }

@@ -1,3 +1,5 @@
+import { deflateRawSync } from "node:zlib"
+
 import { schema } from "@aloca/database"
 import { importacao as c } from "@aloca/contracts"
 import { eq } from "drizzle-orm"
@@ -6,7 +8,7 @@ import { describe, expect, it } from "vitest"
 
 import { EntradaInvalida } from "../../src/errors"
 import { importar, planilhaModelo, previaDaImportacao } from "../../src/imports/imports"
-import { lerPlanilha, registrosDoCsv } from "../../src/imports/spreadsheet"
+import { lerPlanilha, normalizarTitulo, registrosDoCsv } from "../../src/imports/spreadsheet"
 import { incluirCurso } from "../../src/registry/courses"
 import { dataDaCelula } from "../../src/imports/values"
 import { recusa, usarBancoDeDemonstracao } from "../support"
@@ -128,7 +130,69 @@ describe("leitura da planilha (RNF009)", () => {
     expect(await motivo(await xlsx("salas", []))).toBe("A planilha não tem linhas preenchidas abaixo dos títulos.")
     expect(await motivo(csv([[""], ["BPRI-1-03"]]))).toBe("A linha 1 da aba Dados precisa ter os títulos das colunas.")
   })
+
+  it("refuses a small XLSX that opens far beyond the limit, before ExcelJS", async () => {
+    // Um zip de dezenas de KB com uma parte que abre em 40 MB.
+    const aberta = Buffer.alloc(40 * 1024 * 1024)
+    const bomba = zipCom("xl/worksheets/sheet1.xml", aberta)
+    expect(bomba.length).toBeLessThan(c.TAMANHO_MAXIMO_DA_PLANILHA)
+    const erro = await lerPlanilha(bomba, c.COLUNAS_DA_PLANILHA.salas).then(
+      () => null,
+      (e: unknown) => e,
+    )
+    expect(erro).toBeInstanceOf(EntradaInvalida)
+    expect((erro as EntradaInvalida).campos.arquivo).toEqual(["A planilha fica grande demais ao abrir: divida em partes."])
+  })
+
+  it("normalizes long titles in linear time, as it did with the regular expression", () => {
+    expect(["Código da sala (BLOCO-ANDAR-NÚMERO) *", "Situação (opcional)", "a (b) c (d", "(x (y) z)"].map(normalizarTitulo)).toEqual([
+      "codigo da sala",
+      "situacao",
+      "a c (d",
+      "z)",
+    ])
+    const titulo = "(".repeat(200_000) + "x"
+    const antes = performance.now()
+    expect(normalizarTitulo(titulo)).toBe(titulo)
+    expect(performance.now() - antes).toBeLessThan(500)
+  })
+
+  it("picks the CSV separator outside the quotes, and gives no date for an Excel number too large", () => {
+    expect(registrosDoCsv('Item de vistoria,Situação,"Notas; internas; extras"\nProjetor,Fora do formulário,x')).toEqual([
+      ["Item de vistoria", "Situação", "Notas; internas; extras"],
+      ["Projetor", "Fora do formulário", "x"],
+    ])
+    expect(dataDaCelula(1_000_000_000)).toBeNull()
+  })
 })
+
+/** Um zip com uma parte só, compactada: o XLSX que pesa pouco e abre em muito mais. */
+function zipCom(nome: string, conteudo: Buffer) {
+  const dados = deflateRawSync(conteudo, { level: 9 })
+  const caminho = Buffer.from(nome)
+  const local = Buffer.alloc(30)
+  local.writeUInt32LE(0x04034b50, 0)
+  local.writeUInt16LE(20, 4)
+  local.writeUInt16LE(8, 8)
+  local.writeUInt32LE(dados.length, 18)
+  local.writeUInt32LE(conteudo.length, 22)
+  local.writeUInt16LE(caminho.length, 26)
+  const central = Buffer.alloc(46)
+  central.writeUInt32LE(0x02014b50, 0)
+  central.writeUInt16LE(20, 4)
+  central.writeUInt16LE(20, 6)
+  central.writeUInt16LE(8, 10)
+  central.writeUInt32LE(dados.length, 20)
+  central.writeUInt32LE(conteudo.length, 24)
+  central.writeUInt16LE(caminho.length, 28)
+  const fim = Buffer.alloc(22)
+  fim.writeUInt32LE(0x06054b50, 0)
+  fim.writeUInt16LE(1, 8)
+  fim.writeUInt16LE(1, 10)
+  fim.writeUInt32LE(46 + caminho.length, 12)
+  fim.writeUInt32LE(30 + caminho.length + dados.length, 16)
+  return Buffer.concat([local, caminho, dados, central, caminho, fim])
+}
 
 describe("prévia e gravação (RF089; RN43)", () => {
   const salas = () =>
@@ -183,8 +247,39 @@ describe("prévia e gravação (RF089; RN43)", () => {
       const previa = await previaDaImportacao(ctx, { cadastro: "salas", arquivo: await salas() })
       const outra = await xlsx("salas", [["BPRI-2-22", "BPRI", null, "Sala convencional", null, null]])
       const erro = await recusa(importar(ctx, { cadastro: "salas", arquivo: outra, assinatura: previa.assinatura, linhas: [2] }), "regra")
-      expect(erro.message).toBe("A planilha não é a mesma que foi conferida. Valide de novo antes de gravar.")
+      expect(erro.message).toBe("A planilha, o cadastro ou o semestre não são os mesmos da prévia. Valide de novo antes de gravar.")
       expect(erro.regra).toBe("RN43")
+    })
+  })
+
+  it("ties the write to the register and the semester of the preview (RN43)", async () => {
+    await emTransacao(async (db) => {
+      const joana = await contextoDe(db, "joana.prado")
+      const arquivo = await salas()
+      const previa = await previaDaImportacao(joana, { cadastro: "salas", arquivo })
+      await recusa(importar(joana, { cadastro: "cursos", arquivo, assinatura: previa.assinatura, linhas: [2] }), "regra")
+
+      const marina = await contextoDe(db, "marina.costa")
+      const [doSemestre, outro] = await Promise.all(
+        ["2026.2", "2026.1"].map(async (codigo) => (await db.select().from(schema.semestre).where(eq(schema.semestre.codigo, codigo)))[0].id),
+      )
+      const usos = await xlsx("usos-fixos", [["Uso fixo", "BPRI-T-05", "Noite", "Ensaios do coral do campus", null]])
+      const conferida = await previaDaImportacao(marina, { cadastro: "usos-fixos", semestreId: doSemestre, arquivo: usos })
+      const erro = await recusa(
+        importar(marina, { cadastro: "usos-fixos", semestreId: outro, arquivo: usos, assinatura: conferida.assinatura, linhas: [2] }),
+        "regra",
+      )
+      expect(erro.regra).toBe("RN43")
+    })
+  })
+
+  it("reports a confirmed line that the spreadsheet does not have", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "joana.prado")
+      const arquivo = await salas()
+      const previa = await previaDaImportacao(ctx, { cadastro: "salas", arquivo })
+      const resultado = await importar(ctx, { cadastro: "salas", arquivo, assinatura: previa.assinatura, linhas: [2, 9] })
+      expect(resultado.recusadas).toEqual([{ linha: 9, problema: "A linha não está na planilha, ou está vazia." }])
     })
   })
 

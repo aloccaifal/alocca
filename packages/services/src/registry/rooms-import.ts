@@ -75,7 +75,10 @@ export const importacaoDeSalas: Importacao<LinhaDaSala> = {
     }
   },
 
-  repetida: (linha) => ({ chave: linha.codigo, mensagem: "Sala repetida na planilha" }),
+  repetida(valores) {
+    const codigo = texto(valores.codigo).toUpperCase()
+    return codigo ? { chave: codigo, mensagem: "Sala repetida na planilha" } : null
+  },
 
   async aplicar(ctx, linha) {
     const notas: string[] = []

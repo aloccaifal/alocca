@@ -45,7 +45,10 @@ export const importacaoDeCursos: Importacao<LinhaDoCurso> = {
     }
   },
 
-  repetida: (linha) => ({ chave: linha.sigla, mensagem: "Sigla repetida na planilha" }),
+  repetida(valores) {
+    const sigla = texto(valores.sigla).toUpperCase()
+    return sigla ? { chave: sigla, mensagem: "Sigla repetida na planilha" } : null
+  },
 
   async aplicar(ctx, linha) {
     let blocoReferenciaId: number | null = null

@@ -25,7 +25,10 @@ export const importacaoDeDisciplinasForaDaSala: Importacao<{ nome: string }> = {
     return { nome }
   },
 
-  repetida: (linha) => ({ chave: chaveDoNome(linha.nome), mensagem: "Disciplina repetida na planilha" }),
+  repetida(valores) {
+    const nome = texto(valores.disciplina)
+    return nome ? { chave: chaveDoNome(nome), mensagem: "Disciplina repetida na planilha" } : null
+  },
 
   async aplicar(ctx, { nome }) {
     const atuais = await ctx.db.select({ nome: schema.disciplinaForaDaSala.nome }).from(schema.disciplinaForaDaSala)

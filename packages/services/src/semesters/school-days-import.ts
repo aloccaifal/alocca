@@ -37,7 +37,10 @@ export const importacaoDeDiasSemAula: Importacao<LinhaDoDia> = {
     return { data, motivo }
   },
 
-  repetida: (linha) => ({ chave: linha.data, mensagem: "Data repetida na planilha" }),
+  repetida(valores) {
+    const data = dataDaCelula(valores.data)
+    return data ? { chave: data, mensagem: "Data repetida na planilha" } : null
+  },
 
   async aplicar(ctx, { data, motivo }, semestre) {
     if (data < semestre!.inicio || data > semestre!.fim) problema(`Data fora do semestre ${semestre!.codigo}`)
@@ -54,8 +57,17 @@ export const importacaoDeDiasSemAula: Importacao<LinhaDoDia> = {
       return { acao: "inclui", nota: sabado }
     }
     if (marcado.motivo === motivo) return { acao: "sem_mudanca" }
-    // O semestre aberto foi conferido no começo da importação, como no desmarcar da tela.
-    await comAutor(ctx.db, ctx.usuario.id, (tx) => tx.update(diaSemAula).set({ motivo }).where(eq(diaSemAula.id, marcado.id)))
+    // Com o semestre travado, como no marcar da tela: o encerramento que chegou depois do
+    // começo da importação não deixa mudar o dia.
+    await comAutor(ctx.db, ctx.usuario.id, async (tx) => {
+      const [atual] = await tx
+        .select({ codigo: schema.semestre.codigo, situacao: schema.semestre.situacao })
+        .from(schema.semestre)
+        .where(eq(schema.semestre.id, semestre!.id))
+        .for("update")
+      if (atual.situacao === "encerrado") problema(`O semestre ${atual.codigo} já foi encerrado.`)
+      await tx.update(diaSemAula).set({ motivo }).where(eq(diaSemAula.id, marcado.id))
+    })
     return { acao: "atualiza", nota: [`motivo: ${marcado.motivo} → ${motivo}`, sabado].filter(Boolean).join("; ") }
   },
 }

@@ -70,7 +70,11 @@ export const importacaoDeUsosFixos: Importacao<LinhaDoUso> = {
     return linha
   },
 
-  repetida: (linha) => ({ chave: `${linha.sala}|${normalizarTitulo(linha.turno)}`, mensagem: "Sala e turno repetidos na planilha" }),
+  repetida(valores) {
+    const sala = texto(valores.sala).toUpperCase()
+    const turno = texto(valores.turno)
+    return sala && turno ? { chave: `${sala}|${normalizarTitulo(turno)}`, mensagem: "Sala e turno repetidos na planilha" } : null
+  },
 
   async aplicar(ctx, linha, semestre) {
     const { salaId, turnoId, uso, destinada } = await lugarDaLinha(ctx.db, linha, semestre!)

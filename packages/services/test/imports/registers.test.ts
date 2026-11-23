@@ -2,6 +2,7 @@ import { type Executor, schema } from "@aloca/database"
 import { and, eq } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 
+import { incluirPapel } from "../../src/administration/roles"
 import { listarUsuarios } from "../../src/administration/users"
 import { listarUsosFixos, listarDestinacoes } from "../../src/allocation/fixed-uses"
 import { importar, previaDaImportacao } from "../../src/imports/imports"
@@ -92,6 +93,22 @@ describe("blocos e salas (RF091; RN06, RN44)", () => {
       expect(itens.find((s) => s.codigo === "BINF-1-02")!.nomeNoHorario).toBe("LAB. 1-02 (40)")
       expect(itens.find((s) => s.codigo === "BPRI-T-01")!.situacao).toBe("ativa")
     })
+  })
+
+  it("refuses a repeated room even when its first line has another problem", async () => {
+    const previa = await emTransacao(async (db) =>
+      previaDaImportacao(await contextoDe(db, "joana.prado"), {
+        cadastro: "salas",
+        arquivo: await xlsx("salas", [
+          ["BPRI-2-22", "BPRI", null, "Auditório", null, null],
+          ["BPRI-2-22", "BPRI", null, "Sala convencional", null, null],
+        ]),
+      }),
+    )
+    expect(resultados(previa)).toEqual([
+      [2, "problema", "Tipo inválido: Auditório (use Sala convencional ou Laboratório)"],
+      [3, "problema", "Sala repetida na planilha (linha 2)"],
+    ])
   })
 })
 
@@ -362,6 +379,33 @@ describe("usos fixos e destinações (RF095; RN28, RN31, RN33)", () => {
     })
   })
 
+  it("keeps the old use when a confirmed replacement fails in the write, and writes the other lines", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const id = await semestreId(db, "2026.2")
+      await importarTudo(ctx, "usos-fixos", await xlsx("usos-fixos", [["Uso fixo", "BPRI-1-17", "Tarde", "Monitoria de Matemática", null]]), id)
+      const geo = await incluirCurso(ctx, { sigla: "GEO", nome: "Geoprocessamento", nivel: "superior" })
+      const arquivo = await xlsx("usos-fixos", [
+        ["Destinação", "BPRI-1-17", "Tarde", null, "GEO"],
+        ["Uso fixo", "BPRI-T-05", "Noite", "Ensaios do coral do campus", null],
+      ])
+      const previa = await previaDaImportacao(ctx, { cadastro: "usos-fixos", semestreId: id, arquivo })
+      expect(resultados(previa)).toEqual([
+        [2, "atualiza", "substitui o uso fixo Monitoria de Matemática"],
+        [3, "inclui", null],
+      ])
+      // Depois da prévia, o curso é desativado: a destinação falha já com o uso fixo tirado, e o ponto de salvamento o devolve.
+      await desativarCurso(ctx, { id: geo.id })
+      const resultado = await importar(ctx, { cadastro: "usos-fixos", semestreId: id, arquivo, assinatura: previa.assinatura, linhas: [2, 3] })
+      expect(resultado).toMatchObject({ totais: { inclui: 1, atualiza: 0 }, recusadas: [{ linha: 2, problema: "O curso Geoprocessamento está desativado." }] })
+      expect((await listarUsosFixos(ctx, { semestreId: id })).itens.map((u) => [u.sala.codigo, u.turno.nome, u.atividade])).toEqual([
+        ["BPRI-1-17", "Tarde", "Monitoria de Matemática"],
+        ["BPRI-T-05", "Noite", "Ensaios do coral do campus"],
+      ])
+      expect((await listarDestinacoes(ctx, { semestreId: id })).itens).toEqual([])
+    })
+  })
+
   it("refuses the room of reference of a class in the shift and the room with uses in the shift (RN31, RN33), without writing in the preview", async () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "marina.costa")
@@ -449,6 +493,17 @@ describe("usuários (RF096; RN45, RN46; RNF015)", () => {
       expect(de("tiago.ramos").ativo).toBe(false)
       expect(de("nova.pessoa").ativo).toBe(false)
       expect(itens.some((u) => u.login === "carlos dias" || u.login === "bruna.lopes")).toBe(false)
+    })
+  })
+
+  it("tells apart roles whose names differ only inside parentheses", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "paulo.lima")
+      await incluirPapel(ctx, { nome: "Gestor (leitura)" })
+      const edicao = await incluirPapel(ctx, { nome: "Gestor (edição)" })
+      await importarTudo(ctx, "usuarios", await xlsx("usuarios", [["Nova Pessoa", "nova.pessoa", "nova.pessoa@ifal.edu.br", null, "gestor (EDIÇÃO)", null]]))
+      const { itens } = await listarUsuarios(ctx, undefined)
+      expect(itens.find((u) => u.login === "nova.pessoa")!.papeis).toEqual([{ id: edicao.id, nome: "Gestor (edição)" }])
     })
   })
 
