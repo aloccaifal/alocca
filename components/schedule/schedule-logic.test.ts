@@ -5,12 +5,12 @@ import { conferirLinhas, lerPlanilha, linhasValidas, type LinhaPlanilha } from "
 import { resetarCadastro, salasAtuais } from "../registry/registry-store"
 
 import { configHorarioOficial, contarMudancas, mudancasFiltradas } from "./schedule-logic"
-import { resetarHorarioOficial, ultimaVersao } from "./schedule-store"
+import { resetOfficialSchedule, latestVersion } from "./schedule-store"
 
 afterEach(() => {
   resetarTurmas()
   resetarCadastro()
-  resetarHorarioOficial()
+  resetOfficialSchedule()
 })
 
 const cfg = configHorarioOficial()
@@ -105,7 +105,7 @@ describe("importar o horário oficial", () => {
     expect(turma!.gradeEditada?.["Segunda-1"]?.disciplina).toBe("Matemática")
     expect(turma!.alunos).toBeUndefined()
 
-    const versao = ultimaVersao()
+    const versao = latestVersion()
     expect(versao.versao).toBe(3)
     expect(contarMudancas(versao.mudancas).incluidas).toBe(2)
     expect(versao.mudancas.map((m) => m.disc)).toEqual(["Matemática", "Banco de Dados"])
@@ -114,18 +114,18 @@ describe("importar o horário oficial", () => {
   it("lists the import with the file that was sent", () => {
     const validas = linhasValidas(conferirLinhas(cfg, linhas([lauda()])))
     cfg.gravar(validas, "horario_oficial_2026.1-2026.2_v3.csv")
-    expect(ultimaVersao().em).toBe("15/04/2026")
+    expect(latestVersion().em).toBe("15/04/2026")
   })
 })
 
 describe("contarMudancas", () => {
   it("counts the indicators from the list itself, with the conflict among the changed classes", () => {
-    expect(contarMudancas(ultimaVersao().mudancas)).toEqual({ incluidas: 3, alteradas: 6, removidas: 2, conflitos: 1 })
+    expect(contarMudancas(latestVersion().mudancas)).toEqual({ incluidas: 3, alteradas: 6, removidas: 2, conflitos: 1 })
   })
 })
 
 describe("mudancasFiltradas", () => {
-  const base = ultimaVersao().mudancas
+  const base = latestVersion().mudancas
 
   it("keeps only the type that was asked for", () => {
     const conflitos = mudancasFiltradas(base, { tipo: "Em conflito", termo: "" })

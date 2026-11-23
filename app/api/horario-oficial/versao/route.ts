@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server"
 
 import { SEMESTRE_DE_TRABALHO } from "@/components/semesters/semester-data"
-import { gravarImportacao, horarioMaisRecente } from "@/lib/horario-oficial/banco"
-import { payloadDaImportacao } from "@/lib/horario-oficial/payload"
+import { saveImport, latestSchedule } from "@/lib/official-schedule/database"
+import { importPayload } from "@/lib/official-schedule/payload"
 import { usuarioAtual } from "@/lib/session"
 
 /**
@@ -10,34 +10,34 @@ import { usuarioAtual } from "@/lib/session"
  * mais recente para a aplicação hidratar ao abrir. Sem o `GET`, o que foi gravado não aparece em
  * lugar nenhum depois de recarregar a página.
  */
-export async function POST(requisicao: Request) {
-  const usuario = await usuarioAtual()
-  let corpo: unknown
+export async function POST(request: Request) {
+  const user = await usuarioAtual()
+  let body: unknown
   try {
-    corpo = await requisicao.json()
+    body = await request.json()
   } catch {
-    return NextResponse.json({ ok: false, motivo: "Corpo da requisição não é JSON." }, { status: 400 })
+    return NextResponse.json({ ok: false, reason: "Corpo da requisição não é JSON." }, { status: 400 })
   }
-  const payload = payloadDaImportacao.safeParse(corpo)
+  const payload = importPayload.safeParse(body)
   if (!payload.success) {
     return NextResponse.json(
-      { ok: false, motivo: payload.error.issues[0]?.message ?? "Payload inválido." },
+      { ok: false, reason: payload.error.issues[0]?.message ?? "Payload inválido." },
       { status: 400 },
     )
   }
   try {
-    const resultado = await gravarImportacao(usuario.id, payload.data)
-    return NextResponse.json({ ok: true, ...resultado })
+    const result = await saveImport(user.id, payload.data)
+    return NextResponse.json({ ok: true, ...result })
   } catch (e) {
     return NextResponse.json(
-      { ok: false, motivo: e instanceof Error ? e.message : "Falha ao gravar no banco." },
+      { ok: false, reason: e instanceof Error ? e.message : "Falha ao gravar no banco." },
       { status: 500 },
     )
   }
 }
 
 export async function GET() {
-  const usuario = await usuarioAtual()
-  const { horario, versoes } = await horarioMaisRecente(SEMESTRE_DE_TRABALHO)
-  return NextResponse.json({ ok: true, importadaPor: usuario.nome, versoes, ...horario })
+  const user = await usuarioAtual()
+  const { schedule, versions } = await latestSchedule(SEMESTRE_DE_TRABALHO)
+  return NextResponse.json({ ok: true, importadaPor: user.nome, versions, ...schedule })
 }

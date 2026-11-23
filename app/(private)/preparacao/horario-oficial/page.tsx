@@ -34,9 +34,9 @@ export default function SchedulePage({
        * O searchParams só chega na requisição. Até lá, o painel na aba padrão
        * segura o lugar, igual à tela aberta sem ?aba, para não piscar.
        */}
-      <Suspense fallback={<SchedulePanel abaInicial="importacao" />}>
+      <Suspense fallback={<SchedulePanel initialTab="importacao" />}>
         {searchParams.then(({ aba }) => (
-          <SchedulePanel abaInicial={aba ?? "importacao"} />
+          <SchedulePanel initialTab={aba ?? "importacao"} />
         ))}
       </Suspense>
     </div>

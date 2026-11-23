@@ -4,7 +4,7 @@ import { AppHeader } from "@/components/layout/app-header"
 import { AppSidebar } from "@/components/layout/app-sidebar"
 import { SessionHeader } from "@/components/layout/session-header"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
-import { HidratarHorario } from "@/components/schedule/hidratar-horario"
+import { HydrateSchedule } from "@/components/schedule/hydrate-schedule"
 
 export default function PrivateLayout({ children }: { children: ReactNode }) {
   return (
@@ -18,7 +18,7 @@ export default function PrivateLayout({ children }: { children: ReactNode }) {
         </Suspense>
         {children}
         {/* O horário gravado no banco volta para os stores aqui; sem isto, recarregar perdia tudo. */}
-        <HidratarHorario />
+        <HydrateSchedule />
       </SidebarInset>
     </SidebarProvider>
   )
