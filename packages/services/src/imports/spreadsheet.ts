@@ -28,10 +28,13 @@ function planilhaRecusada(mensagem: string) {
   return new EntradaInvalida({ arquivo: [mensagem] }, mensagem)
 }
 
+const QUEBRAS_DE_LINHA = new Set(["\n", "\r", " ", " "])
+
 /**
  * Tira o que está entre parênteses numa passada só: do `(` até o primeiro `)`
- * depois dele; o `(` sem fecho fica, com o resto. É o mesmo que a regex
- * `\(.*?\)`, sem o custo quadrático dela com muitos `(` sem fecho.
+ * depois dele, na mesma linha; o `(` sem fecho na linha fica, com o resto dela.
+ * É o mesmo que a regex `\(.*?\)`, que não passa de uma linha para outra, sem o
+ * custo quadrático dela com muitos `(` sem fecho.
  */
 function semParenteses(texto: string) {
   let saida = ""
@@ -40,6 +43,10 @@ function semParenteses(texto: string) {
     const letra = texto[i]
     if (abertura >= 0) {
       if (letra === ")") abertura = -1
+      else if (QUEBRAS_DE_LINHA.has(letra)) {
+        saida += texto.slice(abertura, i + 1)
+        abertura = -1
+      }
     } else if (letra === "(") abertura = i
     else saida += letra
   }
@@ -106,11 +113,21 @@ function conferirZip(bytes: Uint8Array) {
     }
   }
   if (fim < 0) throw ilegivel()
-  const partes = dados.readUInt16LE(fim + 10)
-  let posicao = dados.readUInt32LE(fim + 16)
+  const declaradas = dados.readUInt16LE(fim + 10)
+  const tamanhoDoDiretorio = dados.readUInt32LE(fim + 12)
+  const inicioDoDiretorio = dados.readUInt32LE(fim + 16)
+  // No formato zip64 de arquivos enormes, ou dividido em volumes: não é uma planilha que se importa.
+  if (declaradas === 0xffff || tamanhoDoDiretorio === 0xffffffff || inicioDoDiretorio === 0xffffffff) throw grandeDemais()
+  if (dados.readUInt16LE(fim + 8) !== declaradas) throw ilegivel()
+  // O diretório central termina onde começa o fim do zip.
+  if (inicioDoDiretorio + tamanhoDoDiretorio !== fim) throw ilegivel()
+  let posicao = inicioDoDiretorio
+  let lidas = 0
   let total = 0
-  for (let n = 0; n < partes; n++) {
-    if (posicao + 46 > dados.length || dados.readUInt32LE(posicao) !== 0x02014b50) throw ilegivel()
+  // As partes vêm pela assinatura, como o JSZip do ExcelJS as lê, e não pela contagem
+  // declarada: toda parte que ele abriria entra no teto.
+  while (posicao + 4 <= fim && dados.readUInt32LE(posicao) === 0x02014b50) {
+    if (posicao + 46 > fim) throw ilegivel()
     const metodo = dados.readUInt16LE(posicao + 10)
     const compactado = dados.readUInt32LE(posicao + 20)
     const local = dados.readUInt32LE(posicao + 42)
@@ -131,7 +148,10 @@ function conferirZip(bytes: Uint8Array) {
     } else throw ilegivel()
     if (total > DESCOMPACTADO_MAXIMO) throw grandeDemais()
     posicao += 46 + dados.readUInt16LE(posicao + 28) + dados.readUInt16LE(posicao + 30) + dados.readUInt16LE(posicao + 32)
+    lidas++
   }
+  // A contagem declarada e o fim do diretório batem com as partes lidas.
+  if (posicao !== fim || lidas !== declaradas) throw ilegivel()
 }
 
 /** As linhas de uma planilha XLSX: a aba Dados ou, sem ela, a primeira. */

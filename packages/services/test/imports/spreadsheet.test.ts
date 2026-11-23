@@ -131,26 +131,31 @@ describe("leitura da planilha (RNF009)", () => {
     expect(await motivo(csv([[""], ["BPRI-1-03"]]))).toBe("A linha 1 da aba Dados precisa ter os títulos das colunas.")
   })
 
-  it("refuses a small XLSX that opens far beyond the limit, before ExcelJS", async () => {
+  it("refuses a small XLSX that opens far beyond the limit, before ExcelJS, even when it hides its parts", async () => {
+    const motivo = async (bytes: Uint8Array) => {
+      const erro = await lerPlanilha(bytes, c.COLUNAS_DA_PLANILHA.salas).then(
+        () => null,
+        (e: unknown) => e,
+      )
+      expect(erro).toBeInstanceOf(EntradaInvalida)
+      return (erro as EntradaInvalida).campos.arquivo[0]
+    }
     // Um zip de dezenas de KB com uma parte que abre em 40 MB.
     const aberta = Buffer.alloc(40 * 1024 * 1024)
     const bomba = zipCom("xl/worksheets/sheet1.xml", aberta)
     expect(bomba.length).toBeLessThan(c.TAMANHO_MAXIMO_DA_PLANILHA)
-    const erro = await lerPlanilha(bomba, c.COLUNAS_DA_PLANILHA.salas).then(
-      () => null,
-      (e: unknown) => e,
+    expect(await motivo(bomba)).toBe("A planilha fica grande demais ao abrir: divida em partes.")
+    // O fim do zip diz que não há partes, mas o JSZip do ExcelJS as acharia pela assinatura.
+    expect(await motivo(zipCom("xl/worksheets/sheet1.xml", aberta, 0))).toBe("A planilha fica grande demais ao abrir: divida em partes.")
+    expect(await motivo(zipCom("xl/worksheets/sheet1.xml", Buffer.from("<x/>"), 0))).toBe(
+      "Não foi possível ler a planilha. Confira se ela é XLSX ou CSV em UTF-8.",
     )
-    expect(erro).toBeInstanceOf(EntradaInvalida)
-    expect((erro as EntradaInvalida).campos.arquivo).toEqual(["A planilha fica grande demais ao abrir: divida em partes."])
   })
 
   it("normalizes long titles in linear time, as it did with the regular expression", () => {
-    expect(["Código da sala (BLOCO-ANDAR-NÚMERO) *", "Situação (opcional)", "a (b) c (d", "(x (y) z)"].map(normalizarTitulo)).toEqual([
-      "codigo da sala",
-      "situacao",
-      "a c (d",
-      "z)",
-    ])
+    expect(
+      ["Código da sala (BLOCO-ANDAR-NÚMERO) *", "Situação (opcional)", "a (b) c (d", "(x (y) z)", "a (b\nc) d", "x (y)\nz (w)"].map(normalizarTitulo),
+    ).toEqual(["codigo da sala", "situacao", "a c (d", "z)", "a (b c) d", "x z"])
     const titulo = "(".repeat(200_000) + "x"
     const antes = performance.now()
     expect(normalizarTitulo(titulo)).toBe(titulo)
@@ -166,8 +171,11 @@ describe("leitura da planilha (RNF009)", () => {
   })
 })
 
-/** Um zip com uma parte só, compactada: o XLSX que pesa pouco e abre em muito mais. */
-function zipCom(nome: string, conteudo: Buffer) {
+/**
+ * Um zip com uma parte só, compactada: o XLSX que pesa pouco e abre em muito
+ * mais. `declaradas` é a contagem de partes que o fim do zip diz ter.
+ */
+function zipCom(nome: string, conteudo: Buffer, declaradas = 1) {
   const dados = deflateRawSync(conteudo, { level: 9 })
   const caminho = Buffer.from(nome)
   const local = Buffer.alloc(30)
@@ -187,8 +195,8 @@ function zipCom(nome: string, conteudo: Buffer) {
   central.writeUInt16LE(caminho.length, 28)
   const fim = Buffer.alloc(22)
   fim.writeUInt32LE(0x06054b50, 0)
-  fim.writeUInt16LE(1, 8)
-  fim.writeUInt16LE(1, 10)
+  fim.writeUInt16LE(declaradas, 8)
+  fim.writeUInt16LE(declaradas, 10)
   fim.writeUInt32LE(46 + caminho.length, 12)
   fim.writeUInt32LE(30 + caminho.length + dados.length, 16)
   return Buffer.concat([local, caminho, dados, central, caminho, fim])
