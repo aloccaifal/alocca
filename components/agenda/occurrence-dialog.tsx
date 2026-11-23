@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import type { disponibilidade } from "@aloca/contracts";
 
 import { Notice } from "@/components/shared/notice";
 import { FilterSelect } from "@/components/shared/filter-select";
@@ -18,236 +19,171 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-import { horariosPorTurno } from "../classes/detail-data";
-import { turnos, type Turma, type Turno } from "../classes/classes-data";
-import {
-  ULTIMO_DIA_LETIVO,
-  PRIMEIRO_DIA_LETIVO,
-  DATA_HOJE,
-} from "../calendar/calendar-data";
-import {
-  nomeDoDia,
-  rotuloData,
-  rotuloFaixas,
-} from "../calendar/calendar-logic";
-import {
-  registrarExcecao,
-  registrarRemanejamento,
-  registrarTrocaPontual,
-  desfazerExcecao,
-  desfazerRemanejamento,
-  desfazerTroca,
-  type ResultadoEventualidade,
-} from "../calendar/eventuality-store";
-import {
-  reservavelNaCelula,
-  salasLivresEm,
-  type CelulaOcupacao,
-} from "../calendar/occupancy-logic";
-import {
-  tiposEventualidade,
-  type TipoEventualidadeEscrita,
-} from "./agenda-data";
+import { linkDeReserva } from "../free-rooms/free-filters";
+import { rotuloData } from "../calendar/calendar-logic";
+import { Recusa, useGravacao } from "../classes/class-data-dialogs";
+import { TODAS } from "../shared/filter-neutral";
+import type { AcoesDaAgenda } from "./acoes";
+import { tiposEventualidade, type TipoEventualidadeEscrita } from "./agenda-data";
+import type { CelulaVisual } from "./agenda-view";
 
-function descricaoDaCelula(celula: CelulaOcupacao): string {
-  switch (celula.tipo) {
-    case "sem-aula":
-      return `Dia sem aula: ${celula.texto}. A sala está livre e só aceita reservas.`
-    case "indisponivel":
-      return `A sala está indisponível nesta data (${celula.detalhe ?? celula.texto}).`
-    case "reserva":
-      return `Reserva: ${celula.texto} de ${celula.detalhe ?? "sem responsável"}.`
-    case "fixo":
-      return `Uso fixo no turno: ${celula.texto}.`
-    case "fora":
-      return `A turma da sala está fora nesta faixa (${celula.texto}), e a sala fica livre.`
-    case "vaga":
-      return "Aula vaga nesta faixa: a sala está livre."
-    default:
-      return "Faixa livre nesta data."
-  }
-}
+type Turno = { id: number; nome: string; faixas: { id: number; ordem: number; inicio: string; fim: string }[] };
 
+const DIAS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+
+/**
+ * A ocorrência de uma sala numa faixa e data: o que há nela e, se é aula, o registro de uma eventualidade
+ * só para esta data. As regras (dia sem aula, uma eventualidade por ocorrência, destino livre) são do
+ * serviço; a tela escolhe o que registrar e mostra a recusa.
+ */
 export function OccurrenceDialog({
   sala,
-  turno,
   data,
-  periodo,
-  celula,
-  turmas,
+  turno,
+  faixa,
+  visual,
+  soConsulta,
+  turnos,
+  acoes,
   onFechar,
+  onDesfazer,
 }: {
-  sala: string;
-  turno: Turno;
+  sala: disponibilidade.SalaDaAgenda;
   data: string;
-  periodo: number;
-  celula: CelulaOcupacao;
-  turmas: Turma[];
+  turno: { id: number; nome: string };
+  faixa: disponibilidade.FaixaResumida;
+  visual: CelulaVisual;
+  soConsulta: boolean;
+  turnos: Turno[];
+  acoes: AcoesDaAgenda;
   onFechar: () => void;
+  /** Abre o desfazer da eventualidade que mexe nesta faixa. */
+  onDesfazer: (id: number) => void;
 }) {
+  const { gravando, recusa, gravar, limpar } = useGravacao();
   const [tipo, setTipo] = useState<TipoEventualidadeEscrita>("naoocorre");
   const [motivo, setMotivo] = useState("");
-  const [para, setPara] = useState("");
-  const [destino, setDestino] = useState({
-    data,
-    turno: turno as Turno,
-    faixa: periodo,
-    sala: "",
-  });
+  const [para, setPara] = useState<number | undefined>();
+  const [destino, setDestino] = useState({ data, turnoId: turno.id, ordem: faixa.ordem, salaId: undefined as number | undefined });
   const [erro, setErro] = useState<string | null>(null);
+  const [livres, setLivres] = useState<{ chave: string; salas: { id: number; codigo: string }[]; motivo?: string } | null>(null);
 
-  const passado = data < DATA_HOJE;
-  const disciplina = (celula.detalhe ?? "").replace(" · encaixe", "");
-  const horario = horariosPorTurno[turno].find((a) => a.periodo === periodo)?.horario;
-  const dia = nomeDoDia(data);
-  const titulo = `${sala} · ${dia ? `${dia}-feira, ` : ""}${rotuloData(data)} · ${periodo}ª aula da ${turno.toLowerCase()} (${horario})`;
+  const aula = visual.aula;
+  const dia = DIAS[new Date(`${data}T00:00:00Z`).getUTCDay()];
+  const titulo = `${sala.codigo} · ${dia}, ${rotuloData(data)} · ${faixa.ordem}ª aula da ${turno.nome.toLowerCase()} (${faixa.inicio})`;
+  const registra = Boolean(aula) && !visual.eventualidadeId && !soConsulta;
 
-  const reservas = new URLSearchParams({
-    nova: "1",
-    sala,
-    data,
-    turno,
-    faixas: String(periodo),
-  });
+  const turnoDestino = turnos.find((t) => t.id === destino.turnoId) ?? turnos[0];
+  const faixaDestino = turnoDestino?.faixas.find((f) => f.ordem === destino.ordem) ?? turnoDestino?.faixas[0];
 
-  const candidatas = (
-    tipo === "troca"
-      ? salasLivresEm({ data, turno, faixas: [periodo], turmas }).livres
-      : salasLivresEm({
-          data: destino.data,
-          turno: destino.turno,
-          faixas: [destino.faixa],
-          turmas,
-        }).livres
-  )
-    .map((l) => l.sala.codigo)
+  // As salas livres de onde a aula pode ir: a troca na mesma faixa, o remanejamento no destino.
+  const consulta =
+    registra && tipo === "troca"
+      ? { data, faixaIds: [faixa.id] }
+      : registra && tipo === "rem" && faixaDestino
+        ? { data: destino.data, faixaIds: [faixaDestino.id] }
+        : null;
+  const chave = JSON.stringify(consulta);
 
-    .filter((codigo) => tipo !== "troca" || codigo !== sala);
-
-  function salvar(): void {
-    const semMotivo = motivo.trim().length === 0
-    if (tipo === "troca" && !para) {
-      setErro("Nenhuma sala escolhida.");
-      return
-    }
-    if (tipo === "rem" && (!destino.sala || !candidatas.includes(destino.sala))) {
-      setErro("Nenhuma sala livre nessas faixas de horário.");
-      return
-    }
-    let resultado: ResultadoEventualidade = { ok: true };
-    if (tipo === "naoocorre" || tipo === "fora") {
-      if (semMotivo) {
-        setErro("Diga o motivo — é o que aparece na agenda para quem consultar.");
-        return
-      }
-      resultado = registrarExcecao({
-        data,
-        turma: celula.turma ?? "",
-        turno,
-        tipo:
-          tipo === "fora" ? "Turma fora numa data" : "Aula que não vai ocorrer",
-        faixas: tipo === "fora" ? [] : [periodo],
-        aTurnoTodo: tipo === "fora",
-        motivo: motivo.trim(),
+  useEffect(() => {
+    if (!consulta) return;
+    let vale = true;
+    acoes
+      .salasLivres(consulta)
+      .then((r) => vale && setLivres({ chave, salas: r.ok ? r.dados.salas.map((s) => ({ id: s.sala.id, codigo: s.sala.codigo })) : [], motivo: r.ok ? undefined : r.motivo }))
+      .catch((falha) => {
+        console.error(falha);
+        if (vale) setLivres({ chave, salas: [] });
       });
-    } else if (tipo === "troca") {
-      resultado = registrarTrocaPontual({
-        turma: celula.turma ?? "",
-        disciplina,
-        data,
-        turno,
-        faixas: [periodo],
-        de: sala,
-        para,
-        motivo: motivo.trim(),
-      });
-    } else {
-      resultado = registrarRemanejamento({
-        turma: celula.turma ?? "",
-        disciplina,
-        data,
-        turno,
-        faixa: periodo,
-        sala,
-        dataDestino: destino.data,
-        turnoDestino: destino.turno,
-        faixaDestino: destino.faixa,
-        salaDestino: destino.sala,
-        motivo: motivo.trim(),
-      });
+    return () => {
+      vale = false;
+    };
+    // A consulta depende só dos dados; `chave` os serializa.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chave]);
+
+  const atual = livres?.chave === chave ? livres : null;
+  const candidatas = (atual?.salas ?? []).filter((s) => tipo !== "troca" || s.id !== sala.id);
+  const escolhida = tipo === "troca" ? para : destino.salaId;
+
+  async function registrar() {
+    if (!aula) return;
+    if (!motivo.trim()) return setErro("Diga o motivo, como visita técnica ou docente em capacitação.");
+    if ((tipo === "troca" || tipo === "rem") && (escolhida === undefined || !candidatas.some((s) => s.id === escolhida))) {
+      return setErro("Escolha a sala que recebe a aula.");
     }
-    if (!resultado.ok) {
-      setErro(resultado.motivo);
-      return
-    }
-    onFechar();
+    setErro(null);
+    const m = motivo.trim();
+    const pedido: disponibilidade.RegistrarEventualidade =
+      tipo === "naoocorre"
+        ? { tipo: "aula_nao_ocorre", aulaId: aula.aulaId, data, faixaIds: [faixa.id], motivo: m }
+        : tipo === "fora"
+          ? { tipo: "turma_fora", turmaId: aula.turma.id, data, turnoId: turno.id, motivo: m }
+          : tipo === "troca"
+            ? { tipo: "troca_na_data", aulaId: aula.aulaId, data, faixaIds: [faixa.id], salaId: escolhida!, motivo: m }
+            : { tipo: "remanejamento", aulaId: aula.aulaId, data, faixaIds: [faixa.id], dataDestino: destino.data, faixaDestinoIds: [faixaDestino!.id], salaId: escolhida!, motivo: m };
+    const resultado = await gravar(() => acoes.registrar(pedido));
+    if (resultado.ok) onFechar();
   }
+
+  const salaPorId = (v: string) => candidatas.find((s) => String(s.id) === v)?.codigo ?? v;
 
   return (
     <Dialog open onOpenChange={(aberto) => !aberto && onFechar()}>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{titulo}</DialogTitle>
-          <DialogDescription>
-            {celula.turma
-              ? "Ocorrência · registre uma eventualidade só para esta data"
-              : "Ocorrência nesta faixa"}
-          </DialogDescription>
+          <DialogDescription>{aula ? "Ocorrência · registre uma eventualidade só para esta data" : "Ocorrência nesta faixa"}</DialogDescription>
         </DialogHeader>
 
-        {celula.turma ? (
+        {aula ? (
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
             <dt className="text-muted-foreground">Turma</dt>
-            <dd>{celula.turma}</dd>
+            <dd>{aula.turma.nome}</dd>
             <dt className="text-muted-foreground">Disciplina</dt>
-            <dd>{disciplina}</dd>
+            <dd>{aula.disciplina}</dd>
             <dt className="text-muted-foreground">Sala nesta data</dt>
-            <dd className="font-mono">{sala}</dd>
+            <dd className="font-mono">{sala.codigo}</dd>
           </dl>
         ) : (
-          <p className="text-sm">{descricaoDaCelula(celula)}</p>
+          <p className="text-sm">
+            {visual.texto}
+            {visual.detalhe ? ` · ${visual.detalhe}` : ""}
+          </p>
         )}
 
-        {celula.eventualidadeId && celula.turma ? (
-          <Notice tom="info" titulo="Esta ocorrência já tem uma eventualidade.">
-            {celula.texto}
-            {celula.detalhe ? ` · ${celula.detalhe}` : ""}. Cada ocorrência tem no
-            máximo uma eventualidade: para registrar outra, desfaça esta antes.
+        {visual.maisUsos ? (
+          <Notice tom="atencao" titulo="A faixa tem mais de um uso.">
+            Há {visual.maisUsos + 1} usos nesta sala e faixa. Corrija um deles (RN52).
           </Notice>
         ) : null}
 
-        {passado ? (
+        {visual.eventualidadeId && !soConsulta ? (
+          <Notice tom="info" titulo="Esta ocorrência tem uma eventualidade.">
+            Cada ocorrência tem no máximo uma: para registrar outra, desfaça esta antes.
+          </Notice>
+        ) : null}
+
+        {soConsulta ? (
           <Notice tom="info" titulo="Data passada: só consulta.">
             Eventualidade nenhuma muda o que já aconteceu.
           </Notice>
         ) : null}
 
-        {celula.turma && !celula.eventualidadeId && !passado ? (
+        {registra ? (
           <>
             <fieldset className="grid gap-2">
-              <legend className="text-[12.5px] text-muted-foreground">
-                O que acontece nesta data?
-              </legend>
-              <RadioGroup
-                value={tipo}
-                onValueChange={(v) => setTipo(v as TipoEventualidadeEscrita)}
-                className="grid gap-2"
-              >
+              <legend className="text-[12.5px] text-muted-foreground">O que acontece nesta data?</legend>
+              <RadioGroup value={tipo} onValueChange={(v) => setTipo(v as TipoEventualidadeEscrita)} className="grid gap-2">
                 {tiposEventualidade.map((opcao) => (
                   <label
                     key={opcao.id}
                     className="flex items-start gap-2.5 rounded-xl border px-3 py-2.5 text-sm has-[[aria-checked=true]]:border-primary has-[[aria-checked=true]]:bg-secondary/60"
                   >
-                    <RadioGroupItem
-                      value={opcao.id}
-                      aria-label={opcao.titulo}
-                      className="mt-0.5"
-                    />
+                    <RadioGroupItem value={opcao.id} aria-label={opcao.titulo} className="mt-0.5" />
                     <span className="grid">
                       <b className="font-medium">{opcao.titulo}</b>
-                      <span className="text-[12.5px] text-muted-foreground">
-                        {opcao.descricao}
-                      </span>
+                      <span className="text-[12.5px] text-muted-foreground">{opcao.descricao}</span>
                     </span>
                   </label>
                 ))}
@@ -258,9 +194,10 @@ export function OccurrenceDialog({
               <FilterSelect
                 rotulo="Sala que recebe a aula"
                 legenda="Escolha a sala"
-                valor={para}
-                opcoes={candidatas}
-                onChange={setPara}
+                valor={para === undefined ? TODAS : String(para)}
+                opcoes={candidatas.map((s) => String(s.id))}
+                rotuloDe={salaPorId}
+                onChange={(v) => setPara(v === TODAS ? undefined : Number(v))}
               />
             ) : null}
 
@@ -274,48 +211,37 @@ export function OccurrenceDialog({
                     id="rem-data"
                     type="date"
                     value={destino.data}
-                    min={PRIMEIRO_DIA_LETIVO}
-                    max={ULTIMO_DIA_LETIVO}
-                    onChange={(e) =>
-                      e.target.value &&
-                      setDestino((d) => ({
-                        ...d,
-                        data: e.target.value,
-
-                        sala: "",
-                      }))
-                    }
+                    onChange={(e) => e.target.value && setDestino((d) => ({ ...d, data: e.target.value, salaId: undefined }))}
                     className="w-[168px]"
                   />
                 </div>
                 <FilterSelect
                   rotulo="Turno do destino"
                   legenda="Turno"
-                  valor={destino.turno}
-                  opcoes={turnos}
-                  onChange={(v) =>
-                    setDestino((d) => ({ ...d, turno: v as Turno, sala: "" }))
-                  }
+                  valor={String(destino.turnoId)}
+                  opcoes={turnos.map((t) => String(t.id))}
+                  rotuloDe={(v) => turnos.find((t) => String(t.id) === v)?.nome ?? v}
+                  onChange={(v) => v !== TODAS && setDestino((d) => ({ ...d, turnoId: Number(v), ordem: 1, salaId: undefined }))}
                 />
                 <FilterSelect
                   rotulo="Faixa do destino"
                   legenda="Faixa"
-                  valor={String(destino.faixa)}
-                  opcoes={horariosPorTurno[destino.turno].map((a) => String(a.periodo))}
-                  rotuloDe={(p) => `${p}ª aula`}
-                  onChange={(v) =>
-                    setDestino((d) => ({ ...d, faixa: Number(v), sala: "" }))
-                  }
+                  valor={String(faixaDestino?.ordem ?? 1)}
+                  opcoes={(turnoDestino?.faixas ?? []).map((f) => String(f.ordem))}
+                  rotuloDe={(o) => `${o}ª aula`}
+                  onChange={(v) => v !== TODAS && setDestino((d) => ({ ...d, ordem: Number(v), salaId: undefined }))}
                 />
                 <FilterSelect
                   rotulo="Sala no destino"
                   legenda="Escolha a sala"
-                  valor={destino.sala}
-                  opcoes={candidatas}
-                  onChange={(codigo) => setDestino((d) => ({ ...d, sala: codigo }))}
+                  valor={destino.salaId === undefined ? TODAS : String(destino.salaId)}
+                  opcoes={candidatas.map((s) => String(s.id))}
+                  rotuloDe={salaPorId}
+                  onChange={(v) => setDestino((d) => ({ ...d, salaId: v === TODAS ? undefined : Number(v) }))}
                 />
               </div>
             ) : null}
+            {atual?.motivo ? <Recusa>{atual.motivo}</Recusa> : null}
 
             <div className="grid gap-1.5">
               <Label htmlFor="ev-motivo" className="text-[12.5px]">
@@ -325,7 +251,10 @@ export function OccurrenceDialog({
                 id="ev-motivo"
                 value={motivo}
                 placeholder="Ex.: docente em capacitação"
-                onChange={(e) => setMotivo(e.target.value)}
+                onChange={(e) => {
+                  limpar();
+                  setMotivo(e.target.value);
+                }}
               />
             </div>
 
@@ -334,6 +263,7 @@ export function OccurrenceDialog({
                 {erro}
               </p>
             ) : null}
+            {recusa ? <Recusa>{recusa.motivo}</Recusa> : null}
           </>
         ) : null}
 
@@ -341,46 +271,31 @@ export function OccurrenceDialog({
           <Button type="button" variant="outline" onClick={onFechar}>
             Fechar
           </Button>
-          {celula.eventualidadeId && celula.turma && !passado ? (
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={() => {
-                const id = celula.eventualidadeId!;
-                if (id.startsWith("excecao") || /^e\d+$/.test(id)) desfazerExcecao(id);
-                else if (id.startsWith("troca")) desfazerTroca(id);
-                else desfazerRemanejamento(id);
-                onFechar();
-              }}
-            >
+          {visual.eventualidadeId && !soConsulta ? (
+            <Button type="button" variant="destructive" onClick={() => onDesfazer(visual.eventualidadeId!)}>
               Desfazer
             </Button>
           ) : null}
-          {celula.turma && !celula.eventualidadeId && !passado ? (
-            <Button type="button" onClick={salvar}>
+          {registra ? (
+            <Button type="button" disabled={gravando} onClick={registrar}>
               Registrar eventualidade
             </Button>
           ) : null}
-          {!celula.turma && reservavelNaCelula(celula) && !passado ? (
+          {!visual.ocupada && !soConsulta ? (
             <Button asChild>
-              <Link href={`/salas/reservas?${reservas.toString()}`}>
-                Reservar esta faixa
-              </Link>
+              <Link href={linkDeReserva({ sala: sala.codigo, data, turno: turno.nome, faixas: [faixa.ordem] })}>Reservar esta faixa</Link>
             </Button>
           ) : null}
-          {celula.tipo === "reserva" && celula.reservaId && !passado ? (
+          {visual.reservaId && !soConsulta ? (
             <Button asChild variant="outline">
-              <Link href={`/salas/reservas?reserva=${celula.reservaId}`}>
-                Alterar reserva
-              </Link>
+              <Link href={`/salas/reservas?reserva=${visual.reservaId}`}>Alterar reserva</Link>
             </Button>
           ) : null}
         </DialogFooter>
 
-        {celula.turma && !passado ? (
+        {registra ? (
           <p className="text-[12.5px] text-muted-foreground">
-            A eventualidade vale {rotuloFaixas(turno, [periodo])} de{" "}
-            {rotuloData(data)} — no dia seguinte a aula volta à sala de sempre.
+            A eventualidade vale só {faixa.ordem}ª aula de {rotuloData(data)}: no dia seguinte a aula volta à sala de sempre.
           </p>
         ) : null}
       </DialogContent>
