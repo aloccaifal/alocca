@@ -140,4 +140,13 @@ describe("FreeRoomsPanel: do banco", () => {
     expect(screen.getAllByRole("link", { name: "Reservar" })).toHaveLength(10)
     expect(screen.getByRole("combobox", { name: "Salas por página" })).toBeTruthy()
   })
+
+  it("escolher a opção neutra do turno não muda o turno nem manda NaN", () => {
+    desenhar()
+    fireEvent.click(screen.getByRole("combobox", { name: "Turno" }))
+    fireEvent.click(screen.getByRole("option", { name: "Turno" }))
+    fireEvent.click(screen.getByRole("button", { name: "Buscar salas" }))
+    expect(replace).toHaveBeenCalledWith(expect.stringContaining("turno=1"), { scroll: false })
+    expect(replace.mock.calls[0][0]).not.toContain("NaN")
+  })
 })

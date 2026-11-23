@@ -118,6 +118,8 @@ export function FreeRoomsPanel({
               opcoes={turnos.map((t) => String(t.id))}
               rotuloDe={(v) => turnos.find((t) => String(t.id) === v)?.nome ?? v}
               onChange={(novo) => {
+                // A opção neutra do seletor não é um turno: a busca sempre tem um.
+                if (novo === TODAS) return;
                 setTurnoId(Number(novo));
                 setFaixas([1]);
               }}

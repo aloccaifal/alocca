@@ -1,122 +1,184 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
-import { afterEach, describe, expect, it } from "vitest"
+import type { disponibilidade } from "@aloca/contracts"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
-import { resetarReservas } from "./booking-store"
+const replace = vi.fn()
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace, push: vi.fn(), prefetch: vi.fn(), back: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/salas/reservas",
+}))
+
+import type { AcoesDeReservas } from "./acoes"
+import type { FiltrosDeReservas } from "./booking-filters"
 import { BookingsPanel } from "./bookings-panel"
+
+beforeAll(() => {
+  HTMLElement.prototype.hasPointerCapture = vi.fn(() => false)
+  HTMLElement.prototype.releasePointerCapture = vi.fn()
+  HTMLElement.prototype.scrollIntoView = vi.fn()
+})
 
 afterEach(() => {
   cleanup()
-  resetarReservas()
+  replace.mockClear()
 })
 
-const dialogo = () => screen.getByRole("dialog")
+const faixa = (ordem: number, inicio: string, fim: string) => ({ id: ordem, ordem, turnoId: 1, turno: "Manhã", inicio, fim })
+const turnos = [{ id: 1, nome: "Manhã", faixas: [{ id: 1, ordem: 1, inicio: "07:00", fim: "07:50" }, { id: 2, ordem: 2, inicio: "07:50", fim: "08:40" }] }]
+const salas = [{ id: 1, codigo: "BPRI-1-01", capacidade: 40 }, { id: 2, codigo: "BPRI-1-02", capacidade: 20 }]
 
-describe("BookingsPanel", () => {
-  it("lists the reservations of the semester", () => {
-    render(<BookingsPanel />)
-    expect(screen.getByText("Coordenação de Hotelaria")).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Ativas 12" })).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Canceladas 2" })).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Todas 14" })).toBeTruthy()
+const reserva = (id: number, extra: Partial<disponibilidade.ReservaDaLista> = {}): disponibilidade.ReservaDaLista => ({
+  id,
+  data: "2026-04-15",
+  sala: { id: 1, codigo: "BPRI-1-01" },
+  faixas: [faixa(1, "07:00", "07:50"), faixa(2, "07:50", "08:40")],
+  responsavel: { nome: "Ana Souza", vinculo: "Docente", contato: null },
+  finalidade: "evento",
+  participantesPrevistos: 30,
+  acimaDaCapacidadeConfirmada: false,
+  situacao: "ativa",
+  cancelamento: null,
+  serie: null,
+  autorizacaoAnexada: false,
+  podeMudar: true,
+  ...extra,
+})
+
+const lista = (itens: disponibilidade.ReservaDaLista[], extra: Partial<disponibilidade.ListaDeReservas> = {}): disponibilidade.ListaDeReservas => ({
+  itens,
+  total: itens.length,
+  pagina: 1,
+  porPagina: 10,
+  porSituacao: { ativa: itens.length, cancelada: 2 },
+  ...extra,
+})
+
+const filtros: FiltrosDeReservas = { situacao: "ativa", pagina: 1, porPagina: 10 }
+
+function acoes(): AcoesDeReservas {
+  return {
+    previa: vi.fn(),
+    previaDaAlteracao: vi.fn(),
+    registrar: vi.fn(),
+    alterar: vi.fn(),
+    cancelar: vi.fn(async () => ({ ok: true as const, dados: reserva(1) })),
+    cancelarSerie: vi.fn(async () => ({ ok: true as const, dados: { itens: [] } })),
+  }
+}
+
+function desenhar({ l = lista([reserva(1), reserva(2, { sala: { id: 2, codigo: "BPRI-1-02" } })]) as disponibilidade.ListaDeReservas | null, f = filtros, erro = undefined as string | undefined, a = acoes() } = {}) {
+  render(<BookingsPanel lista={l} erro={erro} filtros={f} turnos={turnos} salas={salas} hoje="2026-04-10" acoes={a} />)
+  return a
+}
+
+describe("BookingsPanel: lista", () => {
+  it("mostra as reservas como o serviço as devolveu", () => {
+    desenhar()
+    const linha = screen.getByText("BPRI-1-01").closest("tr") as HTMLElement
+    expect(within(linha).getByText("15/04/2026")).toBeTruthy()
+    expect(within(linha).getByText("1ª e 2ª aulas da manhã (07:00 às 08:40)")).toBeTruthy()
+    expect(within(linha).getByText("Ana Souza")).toBeTruthy()
+    expect(within(linha).getByText("Evento")).toBeTruthy()
+    expect(within(linha).getByText("30")).toBeTruthy()
   })
 
-  it("registers a reservation in a room that is free", () => {
-    render(<BookingsPanel />)
-    fireEvent.click(screen.getByRole("button", { name: "Nova reserva" }))
-    fireEvent.change(within(dialogo()).getByLabelText("Responsável"), {
-      target: { value: "Coordenação de Eventos" },
+  it("a série aparece sob a data, e a cancelada traz o motivo sem ações", () => {
+    desenhar({
+      l: lista([
+        reserva(1, { serie: { id: 9, tipo: "toda_semana", rotulo: "Toda quarta de 15/04 a 13/05" } }),
+        reserva(2, { situacao: "cancelada", cancelamento: { motivo: "Sala em obra", em: "2026-04-01T10:00:00Z", por: "Maria" }, podeMudar: false }),
+      ]),
     })
-    fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar reserva" }))
-    expect(screen.getByRole("status").textContent).toContain(
-      "Reserva registrada na BPRI-1-11 em 15/04/2026.",
-    )
-    expect(screen.getByText("Coordenação de Eventos")).toBeTruthy()
+    expect(screen.getByText("Toda quarta de 15/04 a 13/05")).toBeTruthy()
+    const cancelada = screen.getByText("Sala em obra").closest("tr") as HTMLElement
+    expect(within(cancelada).queryByRole("button", { name: "Alterar" })).toBeNull()
   })
 
-  it("keeps the save locked while the room has a class in the slot", () => {
-    render(<BookingsPanel />)
-    fireEvent.click(screen.getByRole("button", { name: "Nova reserva" }))
-    fireEvent.click(within(dialogo()).getByLabelText("Sala"))
-    fireEvent.click(screen.getByRole("option", { name: "BPRI-1-24 · 40 cadeiras" }))
-    expect(within(dialogo()).getByText("Sala com uso nessa data")).toBeTruthy()
-    expect(
-      (within(dialogo()).getByRole("button", { name: "Salvar reserva" }) as HTMLButtonElement).disabled,
-    ).toBe(true)
+  it("reserva que já passou não oferece alterar nem cancelar", () => {
+    desenhar({ l: lista([reserva(1, { podeMudar: false })]) })
+    expect(screen.queryByRole("button", { name: "Alterar" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Cancelar reserva" })).toBeNull()
   })
 
-  it("cancels a reservation with the reason it says", () => {
-    render(<BookingsPanel />)
-    fireEvent.click(screen.getAllByRole("button", { name: "Cancelar reserva" })[0])
-    fireEvent.change(within(dialogo()).getByLabelText("Motivo"), {
-      target: { value: "Evento adiado" },
-    })
-    fireEvent.click(within(dialogo()).getByRole("button", { name: "Cancelar reserva" }))
-    expect(screen.getByRole("status").textContent).toContain("Reserva cancelada.")
-    expect(screen.getByRole("button", { name: "Ativas 11" })).toBeTruthy()
+  it("os contadores por situação vêm do serviço", () => {
+    desenhar()
+    expect(screen.getByRole("button", { name: /Ativas/ }).textContent).toContain("2")
+    expect(screen.getByRole("button", { name: /Canceladas/ }).textContent).toContain("2")
+    expect(screen.getByRole("button", { name: /Todas/ }).textContent).toContain("4")
   })
 
-  it("opens the form with the slot another screen asked for", () => {
-    render(
-      <BookingsPanel nova={{ sala: "BPRI-1-03", data: "2026-04-22", turno: "Manhã", faixas: [3] }} />,
-    )
-    expect(within(dialogo()).getByText("Nova reserva")).toBeTruthy()
-    expect(within(dialogo()).getByLabelText("Primeira data").getAttribute("value")).toBe(
-      "2026-04-22",
-    )
+  it("sem reservas, diz que não há nada com esses filtros", () => {
+    desenhar({ l: lista([]) })
+    expect(screen.getByText("Nenhuma reserva")).toBeTruthy()
   })
 
-  it("opens a reservation to change it", () => {
-    render(<BookingsPanel editarId="r2" />)
-    expect(within(dialogo()).getByText("Alterar reserva da BPRI-1-07")).toBeTruthy()
-    fireEvent.change(within(dialogo()).getByLabelText("Participantes"), {
-      target: { value: "25" },
-    })
-    fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar alteração" }))
-    expect(screen.getByRole("status").textContent).toContain("alterada")
+  it("a recusa de ler a lista aparece", () => {
+    desenhar({ l: null, erro: "Sem permissão." })
+    expect(screen.getByText("Sem permissão.")).toBeTruthy()
+  })
+})
+
+describe("BookingsPanel: filtros na URL", () => {
+  it("trocar a situação reescreve a URL e volta à primeira página", () => {
+    desenhar({ f: { ...filtros, pagina: 3 } })
+    fireEvent.click(screen.getByRole("button", { name: /Canceladas/ }))
+    expect(replace).toHaveBeenCalledWith("/salas/reservas?situacao=cancelada", { scroll: false })
   })
 
-  it("makes a new reservation after an edit was opened from the address", () => {
-    render(<BookingsPanel editarId="r2" />)
-    fireEvent.click(within(dialogo()).getByRole("button", { name: "Cancelar" }))
-    fireEvent.click(screen.getByRole("button", { name: "Nova reserva" }))
-    expect(within(dialogo()).getByText("Nova reserva")).toBeTruthy()
-    fireEvent.change(within(dialogo()).getByLabelText("Responsável"), {
-      target: { value: "Monitoria de Cálculo" },
-    })
-    fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar reserva" }))
-    expect(screen.getByRole("status").textContent).toContain("Reserva registrada")
-    expect(screen.getByText("Monitoria de Cálculo")).toBeTruthy()
+  it("a busca vai à URL ao teclar Enter", () => {
+    desenhar()
+    const campo = screen.getByRole("searchbox", { name: "Buscar sala ou responsável" })
+    fireEvent.change(campo, { target: { value: "Ana" } })
+    fireEvent.submit(campo.closest("form") as HTMLFormElement)
+    expect(replace).toHaveBeenCalledWith("/salas/reservas?busca=Ana", { scroll: false })
   })
 
-  it("keeps the dialog open when the number of participants is not a count", () => {
-    render(<BookingsPanel />)
-    fireEvent.click(screen.getByRole("button", { name: "Nova reserva" }))
-    fireEvent.change(within(dialogo()).getByLabelText("Responsável"), {
-      target: { value: "Palestra" },
-    })
-    fireEvent.change(within(dialogo()).getByLabelText("Participantes"), {
-      target: { value: "0" },
-    })
-    fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar reserva" }))
-    expect(within(dialogo()).getByRole("alert").textContent).toContain("participantes")
-    expect(screen.queryByText("Palestra")).toBeNull()
+  it("o intervalo de datas e o turno vão à URL; Limpar filtros volta ao padrão", () => {
+    desenhar({ f: { ...filtros, de: "2026-04-01", turnoId: 1 } })
+    fireEvent.change(screen.getByLabelText("Até o dia"), { target: { value: "2026-05-01" } })
+    expect(replace).toHaveBeenLastCalledWith("/salas/reservas?de=2026-04-01&ate=2026-05-01&turno=1", { scroll: false })
+    fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }))
+    expect(replace).toHaveBeenLastCalledWith("/salas/reservas", { scroll: false })
   })
 
-  it("narrows the list by room or responsible", () => {
-    render(<BookingsPanel />)
-    fireEvent.change(screen.getByRole("searchbox", { name: /Buscar sala/ }), {
-      target: { value: "Hotelaria" },
-    })
-    expect(screen.getByText("Coordenação de Hotelaria")).toBeTruthy()
-    expect(screen.queryByText("Grêmio estudantil")).toBeNull()
+  it("a paginação é do servidor: o total vem dele e a página nova vai à URL", () => {
+    desenhar({ l: lista([reserva(1)], { total: 35 }), f: filtros })
+    expect(screen.getByText("1–1 de 35")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: /próxima/i }))
+    expect(replace).toHaveBeenCalledWith("/salas/reservas?pagina=2", { scroll: false })
+  })
+})
+
+describe("BookingsPanel: cancelar", () => {
+  it("pede o motivo e cancela a reserva", async () => {
+    const a = desenhar()
+    fireEvent.click(within(screen.getByText("BPRI-1-01").closest("tr") as HTMLElement).getByRole("button", { name: "Cancelar reserva" }))
+    const botao = screen.getAllByRole("button", { name: "Cancelar reserva" }).at(-1) as HTMLButtonElement
+    expect(botao.disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "Sem aula" } })
+    fireEvent.click(botao)
+    await waitFor(() => expect(a.cancelar).toHaveBeenCalledWith({ id: 1, motivo: "Sem aula" }))
+    await waitFor(() => expect(screen.queryByLabelText("Motivo")).toBeNull())
   })
 
-  it("keeps the import action focusable and marked aria-disabled", () => {
-    render(<BookingsPanel />)
-    const botao = screen.getByRole("button", {
-      name: "Importar reservas recorrentes",
-    }) as HTMLButtonElement
-    expect(botao.disabled).toBe(false)
-    expect(botao.getAttribute("aria-disabled")).toBe("true")
+  it("na série, deixa cancelar só esta data ou a série de hoje em diante", async () => {
+    const a = desenhar({ l: lista([reserva(1, { serie: { id: 9, tipo: "toda_semana", rotulo: "Toda quarta" } })]) })
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar reserva" }))
+    fireEvent.click(screen.getByRole("radio", { name: /A série, de hoje em diante/ }))
+    fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "Fim do evento" } })
+    fireEvent.click(screen.getAllByRole("button", { name: "Cancelar reserva" }).at(-1) as HTMLButtonElement)
+    await waitFor(() => expect(a.cancelarSerie).toHaveBeenCalledWith({ serieId: 9, motivo: "Fim do evento" }))
+    expect(a.cancelar).not.toHaveBeenCalled()
+  })
+
+  it("a recusa do serviço fica no diálogo", async () => {
+    const a = acoes()
+    a.cancelar = vi.fn(async () => ({ ok: false as const, motivo: "A reserva já passou." }))
+    desenhar({ a })
+    fireEvent.click(within(screen.getByText("BPRI-1-01").closest("tr") as HTMLElement).getByRole("button", { name: "Cancelar reserva" }))
+    fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "x" } })
+    fireEvent.click(screen.getAllByRole("button", { name: "Cancelar reserva" }).at(-1) as HTMLButtonElement)
+    expect(await screen.findByText("A reserva já passou.")).toBeTruthy()
+    expect(screen.getByLabelText("Motivo")).toBeTruthy()
   })
 })
