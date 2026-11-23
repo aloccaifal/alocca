@@ -9,9 +9,12 @@ import type { AcoesDeSalas } from "@/components/registry/acoes-de-salas"
 import {
   alterarSalaAction,
   desativarSalaAction,
+  encerrarIndisponibilidadeAction,
   excluirBlocoAction,
   incluirBlocoAction,
   incluirSalaAction,
+  marcarIndisponibilidadeAction,
+  previaDaIndisponibilidadeAction,
   reativarSalaAction,
   renomearBlocoAction,
 } from "@/lib/salas/actions"
@@ -26,6 +29,9 @@ const acoes: AcoesDeSalas = {
   incluirBloco: incluirBlocoAction,
   renomearBloco: renomearBlocoAction,
   excluirBloco: excluirBlocoAction,
+  marcarIndisponibilidade: marcarIndisponibilidadeAction,
+  encerrarIndisponibilidade: encerrarIndisponibilidadeAction,
+  previaDaIndisponibilidade: previaDaIndisponibilidadeAction,
 }
 
 export const metadata: Metadata = {

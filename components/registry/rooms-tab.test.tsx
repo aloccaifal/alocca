@@ -40,6 +40,9 @@ const acoesFalsas = (): AcoesDeSalas => ({
   incluirBloco: vi.fn(async () => ({ ok: true as const, dados: bloco() })),
   renomearBloco: vi.fn(async () => ({ ok: true as const, dados: bloco() })),
   excluirBloco: vi.fn(async () => ({ ok: true as const, dados: undefined })),
+  marcarIndisponibilidade: vi.fn(async () => ({ ok: true as const, dados: sala("BXYZ-1-01") })),
+  encerrarIndisponibilidade: vi.fn(async () => ({ ok: true as const, dados: sala("BXYZ-1-01") })),
+  previaDaIndisponibilidade: vi.fn(async () => ({ ok: true as const, dados: { itens: [] } })),
 })
 
 const desenhar = (salas: cadastros.SalaDaLista[], acoes = acoesFalsas()) => {
@@ -98,5 +101,41 @@ describe("RoomsTab", () => {
     desenhar([])
     expect(document.body.textContent).toContain("Nenhuma sala cadastrada")
     expect(document.body.textContent).toContain("pnpm db:semente:salas")
+  })
+
+  it("Registrar indisponibilidade chama marcarIndisponibilidade e a recusa fica visível", async () => {
+    const acoes = acoesFalsas()
+    acoes.marcarIndisponibilidade = vi.fn(async () => ({ ok: false as const, motivo: "Já há indisponibilidade nesse período." }))
+    desenhar([sala("BXYZ-1-01", { id: 11 })], acoes)
+    fireEvent.click(screen.getByRole("row", { name: /BXYZ-1-01/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Registrar indisponibilidade" }))
+    fireEvent.change(screen.getByLabelText("De"), { target: { value: "2026-05-04" } })
+    fireEvent.change(screen.getByLabelText("Até"), { target: { value: "2026-05-15" } })
+    fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "Troca do piso" } })
+    fireEvent.click(screen.getByRole("button", { name: "Registrar" }))
+    expect(await screen.findByText("Já há indisponibilidade nesse período.")).toBeTruthy()
+    expect(acoes.marcarIndisponibilidade).toHaveBeenCalledWith({ salaId: 11, de: "2026-05-04", ate: "2026-05-15", motivo: "Troca do piso" })
+  })
+
+  it("Encerrar indisponibilidade chama encerrarIndisponibilidade com o id da indisponibilidade", async () => {
+    const acoes = desenhar([
+      sala("BXYZ-1-01", { id: 11, indisponibilidade: { id: 99, de: "2026-05-04", ate: "2026-05-15", motivo: "Obra" } }),
+    ])
+    fireEvent.click(screen.getByRole("row", { name: /BXYZ-1-01/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Encerrar indisponibilidade" }))
+    await waitFor(() => expect(acoes.encerrarIndisponibilidade).toHaveBeenCalledWith(99))
+  })
+
+  it("os usos atingidos vêm de previaDaIndisponibilidade", async () => {
+    const acoes = acoesFalsas()
+    acoes.previaDaIndisponibilidade = vi.fn(async () => ({
+      ok: true as const,
+      dados: { itens: [{ tipo: "aula" as const, referenciaId: 1, rotulo: "TADS-01 · Banco de Dados", faixas: 3 }] },
+    }))
+    desenhar([sala("BXYZ-1-01", { id: 11 })], acoes)
+    fireEvent.click(screen.getByRole("row", { name: /BXYZ-1-01/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Registrar indisponibilidade" }))
+    expect(await screen.findByText("TADS-01 · Banco de Dados")).toBeTruthy()
+    expect(acoes.previaDaIndisponibilidade).toHaveBeenCalledWith({ salaId: 11, de: "2026-05-04", ate: "2026-05-15" })
   })
 })

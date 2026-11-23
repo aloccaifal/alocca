@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { cadastros } from "@aloca/contracts";
 import {
   ArrowDown,
@@ -42,7 +42,6 @@ import {
 
 import { defeitosDaSala } from "../allocation/logic";
 import type { Sala } from "../allocation/rooms-data";
-import { useTurmas } from "../classes/store";
 import {
   PRIMEIRO_DIA_LETIVO,
   ULTIMO_DIA_LETIVO,
@@ -55,16 +54,11 @@ import { cn } from "cn";
 import {
   filtrarSalas,
   situacaoVisivel,
-  usosAtingidos,
 } from "./registry-logic";
 import type { AcoesDeSalas } from "./acoes-de-salas";
 import { blocosDaTela, salaDaTela } from "./room-adapter";
 import { explicacoesCadastro } from "./registry-data";
-import {
-  encerrarIndisponibilidade,
-  historicoDe,
-  registrarIndisponibilidade,
-} from "./registry-store";
+import { historicoDe } from "./registry-store";
 
 const tamanhosPagina = [10, 25, 50];
 const SITUACOES = ["Ativa", "Indisponível", "Desativada"];
@@ -404,6 +398,9 @@ export function RoomsTab({
         <RoomDetailDialog
           sala={salas.find((s) => s.codigo === aberta)!}
           acoes={acoes}
+          indisponibilidadeId={
+            salasDoBanco.find((s) => s.codigo === aberta)?.indisponibilidade?.id ?? null
+          }
           blocoNome={blocos[aberta.split("-")[0]] ?? aberta.split("-")[0]}
           onFechar={() => setAberta(null)}
         />
@@ -489,11 +486,14 @@ function NewRoomDialog({
 function RoomDetailDialog({
   sala,
   acoes,
+  indisponibilidadeId,
   blocoNome,
   onFechar,
 }: {
   sala: Sala & { id: number };
   acoes: AcoesDeSalas;
+  /** O id da indisponibilidade de hoje ou da próxima, no banco. */
+  indisponibilidadeId: number | null;
   blocoNome: string;
   onFechar: () => void;
 }) {
@@ -548,7 +548,7 @@ function RoomDetailDialog({
 
   if (modo === "indisponibilidade") {
     return (
-      <IndisponibilidadeDialog sala={sala} onFechar={() => setModo("ver")} />
+      <IndisponibilidadeDialog sala={sala} acoes={acoes} onFechar={() => setModo("ver")} />
     );
   }
 
@@ -646,9 +646,12 @@ function RoomDetailDialog({
           <Button
             type="button"
             variant="outline"
-            onClick={() => {
-              if (sala.indisponivel) {
-                const r = encerrarIndisponibilidade(sala.codigo);
+            disabled={gravando}
+            onClick={async () => {
+              if (sala.indisponivel && indisponibilidadeId !== null) {
+                setGravando(true);
+                const r = await acoes.encerrarIndisponibilidade(indisponibilidadeId);
+                setGravando(false);
                 setErro(r.ok ? null : r.motivo);
                 if (r.ok) onFechar();
                 return;
@@ -701,21 +704,60 @@ function Dado({ rotulo, valor }: { rotulo: string; valor: React.ReactNode }) {
 
 function IndisponibilidadeDialog({
   sala,
+  acoes,
   onFechar,
 }: {
-  sala: Sala;
+  sala: Sala & { id: number };
+  acoes: AcoesDeSalas;
   onFechar: () => void;
 }) {
-  const turmas = useTurmas();
   const [de, setDe] = useState("2026-05-04");
   const [ate, setAte] = useState("2026-05-15");
   const [motivo, setMotivo] = useState("");
   const [erro, setErro] = useState<string | null>(null);
 
-  const validas = de && ate && ate >= de;
-  const atingidos = validas
-    ? usosAtingidos(sala.codigo, de, ate, turmas)
-    : { aulas: [], reservas: [] };
+  const [gravando, setGravando] = useState(false);
+  // A resposta guarda a janela que consultou; outra janela volta a "carregando".
+  const [resposta, setResposta] = useState<{
+    janela: string;
+    resultado:
+      | { estado: "erro"; motivo: string }
+      | { estado: "pronta"; usos: cadastros.UsoAtingido[] };
+  } | null>(null);
+  const janela = `${de}|${ate}`;
+  const previa =
+    resposta?.janela === janela
+      ? resposta.resultado
+      : ({ estado: "carregando" } as const);
+
+  const validas = Boolean(de && ate && ate >= de);
+
+  // O que a janela atingiria vem do serviço, sem gravar nada.
+  useEffect(() => {
+    if (!validas) return;
+    let atual = true;
+    acoes
+      .previaDaIndisponibilidade({ salaId: sala.id, de, ate })
+      .then((r) => {
+        if (!atual) return;
+        setResposta({
+          janela: `${de}|${ate}`,
+          resultado: r.ok
+            ? { estado: "pronta", usos: r.dados.itens }
+            : { estado: "erro", motivo: r.motivo },
+        });
+      })
+      .catch(() => {
+        if (atual)
+          setResposta({
+            janela: `${de}|${ate}`,
+            resultado: { estado: "erro", motivo: "Não foi possível consultar os usos agora." },
+          });
+      });
+    return () => {
+      atual = false;
+    };
+  }, [acoes, sala.id, de, ate, validas]);
 
   return (
     <Dialog open onOpenChange={(aberto) => !aberto && onFechar()}>
@@ -766,7 +808,13 @@ function IndisponibilidadeDialog({
           <Notice tom="critico" titulo="Datas invertidas">
             A data final vem antes da inicial.
           </Notice>
-        ) : atingidos.aulas.length || atingidos.reservas.length ? (
+        ) : previa.estado === "carregando" ? (
+          <p className="text-[13px] text-muted-foreground">Consultando o que a janela atinge…</p>
+        ) : previa.estado === "erro" ? (
+          <Notice tom="critico" titulo="Não deu para consultar os usos atingidos.">
+            {previa.motivo}
+          </Notice>
+        ) : previa.usos.length ? (
           <>
             <Notice
               tom="atencao"
@@ -776,21 +824,11 @@ function IndisponibilidadeDialog({
               precisam trocar de sala ou ser canceladas.
             </Notice>
             <ul className="grid gap-1 rounded-xl border border-border px-4 py-3 text-[13px]">
-              {atingidos.aulas.map((u) => (
-                <li key={u.rotulo} className="flex justify-between gap-3">
+              {previa.usos.map((u) => (
+                <li key={`${u.tipo}:${u.referenciaId}`} className="flex justify-between gap-3">
                   <span>{u.rotulo}</span>
                   <span className="tabular-nums text-muted-foreground">
                     {u.faixas} {u.faixas === 1 ? "faixa" : "faixas"}
-                  </span>
-                </li>
-              ))}
-              {atingidos.reservas.map((r) => (
-                <li key={r.id} className="flex justify-between gap-3">
-                  <span>
-                    Reserva: {r.finalidade} · {r.responsavel}
-                  </span>
-                  <span className="tabular-nums text-muted-foreground">
-                    {rotuloData(r.data)}
                   </span>
                 </li>
               ))}
@@ -814,12 +852,16 @@ function IndisponibilidadeDialog({
           </Button>
           <Button
             type="button"
-            onClick={() => {
-              const r = registrarIndisponibilidade(sala.codigo, {
+            disabled={gravando}
+            onClick={async () => {
+              setGravando(true);
+              const r = await acoes.marcarIndisponibilidade({
+                salaId: sala.id,
                 de,
                 ate,
                 motivo,
               });
+              setGravando(false);
               if (!r.ok) {
                 setErro(r.motivo);
                 return;

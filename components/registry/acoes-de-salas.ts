@@ -12,4 +12,7 @@ export type AcoesDeSalas = {
   incluirBloco: typeof acoesDoServidor.incluirBlocoAction
   renomearBloco: typeof acoesDoServidor.renomearBlocoAction
   excluirBloco: typeof acoesDoServidor.excluirBlocoAction
+  marcarIndisponibilidade: typeof acoesDoServidor.marcarIndisponibilidadeAction
+  encerrarIndisponibilidade: typeof acoesDoServidor.encerrarIndisponibilidadeAction
+  previaDaIndisponibilidade: typeof acoesDoServidor.previaDaIndisponibilidadeAction
 }
