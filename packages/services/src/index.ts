@@ -119,3 +119,6 @@ export {
   sugestoesDeSala,
   trocarSalaAPartirDe,
 } from "./allocation/reference-room"
+
+// Horário oficial
+export { importarHorarioOficial } from "./schedule/official-import"
