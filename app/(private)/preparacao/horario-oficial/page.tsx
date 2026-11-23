@@ -3,7 +3,6 @@ import { Suspense } from "react"
 
 import { InfoNote } from "@/components/shared/info-note"
 import { SchedulePanel } from "@/components/schedule/schedule-panel"
-import { ImportarPlanilhaButton } from "@/components/schedule/import-spreadsheet-button"
 import { explicacoesHorario } from "@/components/schedule/schedule-data"
 
 export const metadata: Metadata = {
@@ -29,17 +28,15 @@ export default function SchedulePage({
             planilha modelo.
           </p>
         </div>
-
-        <ImportarPlanilhaButton />
       </div>
 
       {/*
        * O searchParams só chega na requisição. Até lá, o painel na aba padrão
        * segura o lugar, igual à tela aberta sem ?aba, para não piscar.
        */}
-      <Suspense fallback={<SchedulePanel abaInicial="importacao" />}>
+      <Suspense fallback={<SchedulePanel initialTab="importacao" />}>
         {searchParams.then(({ aba }) => (
-          <SchedulePanel abaInicial={aba ?? "importacao"} />
+          <SchedulePanel initialTab={aba ?? "importacao"} />
         ))}
       </Suspense>
     </div>

@@ -15,7 +15,7 @@ import {
 } from "../import/spreadsheet"
 
 import { tiposMudanca, type TipoMudanca } from "./schedule-data"
-import { registrarImportacaoHorario } from "./schedule-store"
+import { recordScheduleImport } from "./schedule-store"
 
 export type LinhaHorario = {
   cursoSigla: string
@@ -178,7 +178,7 @@ export function configHorarioOficial(): ConfigImportacao<LinhaHorario> {
         local: l.lab ? l.lab.codigo : l.fora ? "fora" : "",
       }))
       const { mudancas } = aplicarHorarioOficial(aulas)
-      registrarImportacaoHorario({
+      recordScheduleImport({
         arquivo,
         paginas: null,
         por: usuario.nome,
