@@ -10,6 +10,7 @@ import { Notice } from "@/components/shared/notice";
 import { SectionCard } from "@/components/shared/section-card";
 import type { NivelCurso } from "@/components/registry/registry-data";
 import { criarCurso, cursosAtuais } from "@/components/registry/registry-store";
+import { registrarPendenciasDaImportacao } from "@/components/backlog/store";
 import { aplicarHorarioOficial } from "@/components/classes/store";
 import { usuario } from "@/components/layout/header-data";
 import { type ReadResult, readLocalPdf } from "@/lib/official-schedule/reading";
@@ -254,7 +255,10 @@ export function PdfImportFlow({ arquivo, onDiscard: onDescartar }: { arquivo: Fi
     }
     const { mudancas: changes } = aplicarHorarioOficial(lessons);
     // O que a tela mostra depois de gravar é o que o banco guardou.
-    if (summary) await hydrateFromDatabase({ history: false });
+    if (summary) {
+      await hydrateFromDatabase({ history: false });
+      registrarPendenciasDaImportacao(summary.pendencias);
+    }
     const version = recordScheduleImport({
       arquivo: extraction.arquivo.nome,
       paginas: extraction.totalPages,

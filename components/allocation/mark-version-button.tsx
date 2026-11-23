@@ -16,7 +16,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-import { pendenciasTotal } from "../backlog/backlog-data";
+import { usePendencias } from "../backlog/store";
 import {
   marcarVersaoDivulgada,
   responsavelAtual,
@@ -44,6 +44,7 @@ export function MarcarVersaoButton({
 }: {
   variante?: "default" | "outline";
 }) {
+  const pendenciasTotal = usePendencias().length;
   const [aberta, setAberta] = useState(false);
   const [observacao, setObservacao] = useState("");
   const divulgada = useVersaoDivulgada();

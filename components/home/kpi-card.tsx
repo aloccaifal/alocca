@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import { cn } from "cn"
 
 import type { Kpi } from "@/components/home/home-data"
@@ -6,7 +7,7 @@ import { SectionCard } from "@/components/shared/section-card"
 import { InfoNote } from "@/components/shared/info-note"
 import { tomTile } from "./tone"
 
-export function KpiCard({ kpi }: { kpi: Kpi }) {
+export function KpiCard({ kpi, valor }: { kpi: Kpi; valor?: ReactNode }) {
   const Icone = kpi.icone
 
   return (
@@ -23,7 +24,7 @@ export function KpiCard({ kpi }: { kpi: Kpi }) {
       <span className="flex min-w-0 flex-col gap-1.5">
         <span className="flex items-baseline gap-1.5">
           <span className="text-[26px] leading-[30px] font-semibold text-foreground">
-            {kpi.valor}
+            {valor ?? kpi.valor}
           </span>
           {kpi.sufixo ? (
             <span className="text-sm text-muted-foreground">{kpi.sufixo}</span>

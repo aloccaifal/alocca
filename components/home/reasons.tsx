@@ -1,10 +1,19 @@
+"use client"
+
 import { cn } from "cn"
 
-import { motivos } from "@/components/home/home-data"
+import { tipos } from "@/components/backlog/backlog-data"
+import { usePendencias } from "@/components/backlog/store"
 
 import { tomBorda, tomNumero } from "./tone"
 
 export function Reasons() {
+  const pendencias = usePendencias()
+  const motivos = tipos.map((tipo) => ({
+    rotulo: tipo.rotulo,
+    quantidade: pendencias.filter((p) => p.tipo === tipo.id).length,
+    tom: tipo.tom,
+  }))
   return (
     <ul className="flex flex-wrap gap-1.5">
       {motivos.map((motivo) => (

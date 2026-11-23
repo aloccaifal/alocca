@@ -6,12 +6,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
-import {
-  explicacaoPendencias,
-  pendencias as pendenciasCompletas,
-  rotuloDoTipo,
-  tipos,
-} from "@/components/backlog/backlog-data"
+import { explicacaoPendencias } from "@/components/backlog/backlog-data"
 
 export type Tom = "erro" | "alerta" | "ok"
 
@@ -25,17 +20,6 @@ export type Kpi = {
   icone: LucideIcon
 
   explicacao: string
-}
-
-export type Motivo = { rotulo: string; quantidade: number; tom: Tom }
-
-export type Pendencia = {
-  id: string
-
-  turma: string
-
-  motivo: string
-  detalhe: string
 }
 
 export type Etapa = {
@@ -68,7 +52,8 @@ export const kpis: Kpi[] = [
   },
   {
     id: "pendencias",
-    valor: 15,
+    // A home troca pelo total calculado das turmas (TotalDePendencias).
+    valor: 0,
     rotulo: "pendências antes da divulgação",
     tom: "alerta",
     icone: TriangleAlert,
@@ -93,22 +78,6 @@ export const kpis: Kpi[] = [
       "Sala que ficou com cadeiras livres depois de alocadas as turmas — espaço que ainda dá para aproveitar.",
   },
 ]
-
-export const motivos: Motivo[] = tipos.map((tipo) => ({
-  rotulo: tipo.rotulo,
-  quantidade: pendenciasCompletas.filter((p) => p.tipo === tipo.id).length,
-  tom: tipo.tom,
-}))
-
-export const pendencias: Pendencia[] = pendenciasCompletas.slice(0, 5).map((p) => ({
-  id: p.id,
-  turma: p.turma,
-  motivo: rotuloDoTipo(p.tipo).toLowerCase(),
-  detalhe: p.detalhe,
-}))
-
-export const pendenciasTotal = pendenciasCompletas.length
-export const pendenciasOmitidas = pendenciasTotal - pendencias.length
 
 export const etapas: Etapa[] = [
   {

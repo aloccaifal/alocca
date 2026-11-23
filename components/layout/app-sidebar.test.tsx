@@ -77,12 +77,12 @@ describe("AppSidebar", () => {
     )
   })
 
-  it("shows one badge in the menu: the pendências count from the fixture", () => {
+  it("shows one badge in the menu: the pendências computed from the classes", () => {
     path.value = "/"
     renderSidebar(<AppSidebar />)
     const badges = document.querySelectorAll('[data-slot="sidebar-menu-badge"]')
     expect(badges.length).toBe(1)
-    expect(badges[0]?.textContent).toBe("15")
+    expect(badges[0]?.textContent).toBe("11")
   })
 
   it("renders a destructive badge only when the count is above zero", () => {

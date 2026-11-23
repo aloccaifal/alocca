@@ -1,9 +1,17 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
-import { BacklogPanel } from "./panel"
+import { act } from "@testing-library/react"
 
-afterEach(cleanup)
+import { definirSala, resetarTurmas } from "../classes/store"
+import { BacklogPanel } from "./panel"
+import { registrarPendenciasDaImportacao } from "./store"
+
+afterEach(() => {
+  cleanup()
+  resetarTurmas()
+  registrarPendenciasDaImportacao([])
+})
 
 const renderPainel = () => render(<BacklogPanel />)
 
@@ -38,23 +46,23 @@ const escolher = (gatilho: string, opcao: string) => {
 }
 
 describe("PainelPendencias", () => {
-  it("opens on the first ten of fifteen", () => {
+  it("opens on the first ten of eleven, computed from the classes", () => {
     renderPainel()
     expect(linhas().length).toBe(10)
-    expect(screen.getByText("15 pendências")).toBeTruthy()
-    expect(screen.getByText("1–10 de 15")).toBeTruthy()
+    expect(screen.getByText("11 pendências")).toBeTruthy()
+    expect(screen.getByText("1–10 de 11")).toBeTruthy()
     expect(screen.getByText("Página 1 de 2")).toBeTruthy()
   })
 
   it("shows every type chip with its count", () => {
     renderPainel()
     for (const nome of [
-      "Todas (15)",
+      "Todas (11)",
       "Turma sem sala (3)",
       "Acima da capacidade (1)",
-      "Aula sem sala (7)",
-      "Conflito com a nova versão do horário (2)",
-      "Eventualidade sem ocorrência (1)",
+      "Aula sem sala (6)",
+      "Conflito com a nova versão do horário (0)",
+      "Eventualidade sem ocorrência (0)",
       "Sem estimativa de alunos (1)",
     ]) {
       expect(chip(nome)).toBeTruthy()
@@ -85,9 +93,9 @@ describe("PainelPendencias", () => {
     // É o que o protótipo desenha: o chip "Todas" diz o que você veria ao
     // clicar nele, não o que está na tela agora.
     renderPainel()
-    fireEvent.click(chip("Aula sem sala (7)"))
-    expect(linhas().length).toBe(7)
-    expect(chip("Todas (15)")).toBeTruthy()
+    fireEvent.click(chip("Aula sem sala (6)"))
+    expect(linhas().length).toBe(6)
+    expect(chip("Todas (11)")).toBeTruthy()
   })
 
   it("sorts by course and puts rows without a course last", () => {
@@ -123,30 +131,30 @@ describe("PainelPendencias", () => {
   it("walks to the second page and back", () => {
     renderPainel()
     fireEvent.click(screen.getByRole("button", { name: "Próxima página" }))
-    expect(linhas().length).toBe(5)
-    expect(screen.getByText("11–15 de 15")).toBeTruthy()
+    expect(linhas().length).toBe(1)
+    expect(screen.getByText("11–11 de 11")).toBeTruthy()
     expect(screen.getByText("Página 2 de 2")).toBeTruthy()
     expect(
       (screen.getByRole("button", { name: "Próxima página" }) as HTMLButtonElement).disabled,
     ).toBe(true)
 
     fireEvent.click(screen.getByRole("button", { name: "Página anterior" }))
-    expect(screen.getByText("1–10 de 15")).toBeTruthy()
+    expect(screen.getByText("1–10 de 11")).toBeTruthy()
     expect(
       (screen.getByRole("button", { name: "Página anterior" }) as HTMLButtonElement).disabled,
     ).toBe(true)
   })
 
-  it("links the turma and Resolver to the screen that treats them", () => {
+  it("links the turma and Resolver to that class's own page", () => {
     renderPainel()
     const resolvers = screen
       .getAllByRole("link", { name: "Resolver" })
       .map(hrefDe)
     expect(resolvers.length).toBe(10)
-    resolvers.forEach((href) => expect(href).toBe("/alocacao/turmas"))
+    resolvers.forEach((href) => expect(href).toMatch(/^\/alocacao\/turmas\/[a-z0-9-]+$/))
 
     const turma = screen.getAllByRole("link", { name: "911C" })[0]!
-    expect(hrefDe(turma)).toBe("/alocacao/turmas")
+    expect(hrefDe(turma)).toBe("/alocacao/turmas/911c-manha")
   })
 
   it("filters by course and shift through the selects", () => {
@@ -157,9 +165,30 @@ describe("PainelPendencias", () => {
 
     escolher("Filtrar por turno", "Noite")
     expect(screen.getByText("Nenhuma pendência com estes filtros.")).toBeTruthy()
-    expect(screen.queryByText(/de 15/)).toBeNull()
+    expect(screen.queryByText(/de 11/)).toBeNull()
 
     fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }))
     expect(linhas().length).toBe(10)
+  })
+
+  it("alocar a sala tira a turma de Turma sem sala na hora", () => {
+    renderPainel()
+    expect(chip("Turma sem sala (3)")).toBeTruthy()
+    act(() => void definirSala("911c-manha", "BPRI-1-24", "01/03/2026"))
+    expect(chip("Turma sem sala (2)")).toBeTruthy()
+    expect(chip("Todas (10)")).toBeTruthy()
+  })
+
+  it("aula do PDF que não entrou aparece como conflito com o horário", () => {
+    renderPainel()
+    act(() =>
+      registrarPendenciasDaImportacao([
+        { turma: "211C Manhã", disciplina: "Desenho", dia: "Segunda", faixas: [1, 2], aulaManualId: 3 },
+      ]),
+    )
+    fireEvent.click(chip("Conflito com a nova versão do horário (1)"))
+    expect(linhas().length).toBe(1)
+    expect(screen.getByText(/Desenho, segunda-feira, 1ª e 2ª aula: não entrou/)).toBeTruthy()
+    expect(hrefDe(screen.getByRole("link", { name: "211C" }))).toBe("/alocacao/turmas/211c-manha")
   })
 })

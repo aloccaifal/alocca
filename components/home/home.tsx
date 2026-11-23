@@ -4,7 +4,8 @@ import { Map } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { hrefs, kpis, pendenciasTotal } from "@/components/home/home-data"
+import { TotalDePendencias } from "@/components/backlog/store"
+import { hrefs, kpis } from "@/components/home/home-data"
 
 import { SectionCard } from "@/components/shared/section-card"
 import { Steps } from "./steps"
@@ -39,7 +40,11 @@ export function Home({ saudacao }: { saudacao: ReactNode }) {
 
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
           {kpis.map((kpi) => (
-            <KpiCard key={kpi.id} kpi={kpi} />
+            <KpiCard
+              key={kpi.id}
+              kpi={kpi}
+              valor={kpi.id === "pendencias" ? <TotalDePendencias /> : undefined}
+            />
           ))}
         </div>
 
@@ -54,7 +59,7 @@ export function Home({ saudacao }: { saudacao: ReactNode }) {
               </div>
               <Button asChild variant="outline" size="sm">
                 <Link href={hrefs.verPendencias}>
-                  Ver todas as {pendenciasTotal}
+                  Ver todas as <TotalDePendencias />
                 </Link>
               </Button>
             </div>

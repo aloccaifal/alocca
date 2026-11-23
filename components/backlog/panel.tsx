@@ -34,15 +34,14 @@ import {
   rotuloTotalPendencias,
   TODAS,
 } from "./logic"
+import { usePendencias } from "./store"
 import {
-  cursos,
   hrefTratar,
-  pendencias,
+  ordemTurno,
   type TipoPendenciaId,
   rotuloDoTipo,
   tomDoTipo,
   tipos,
-  turnos,
 } from "./backlog-data"
 
 const colunas: {
@@ -86,9 +85,22 @@ export function BacklogPanel() {
   const [porPagina, setPorPagina] = useState(tamanhosPagina[0])
   const [pagina, setPagina] = useState(1)
 
+  const pendencias = usePendencias()
+  const cursos = useMemo(
+    () =>
+      [...new Set(pendencias.map((p) => p.curso).filter((c): c is string => c !== null))].sort(
+        new Intl.Collator("pt-BR").compare,
+      ),
+    [pendencias],
+  )
+  const turnos = useMemo(
+    () => ordemTurno.filter((t) => pendencias.some((p) => p.turno === t)),
+    [pendencias],
+  )
+
   const porCursoEturno = useMemo(
     () => filtrarPorCursoETurno(pendencias, curso, turno),
-    [curso, turno],
+    [pendencias, curso, turno],
   )
   const contagens = useMemo(
     () => contarPorTipo(porCursoEturno),
@@ -221,7 +233,7 @@ export function BacklogPanel() {
 
               <TableCell className="px-3 whitespace-normal">
                 <Link
-                  href={hrefTratar}
+                  href={p.href ?? hrefTratar}
                   className="font-bold text-foreground hover:underline"
                 >
                   {p.turma}
@@ -236,7 +248,7 @@ export function BacklogPanel() {
               </TableCell>
               <TableCell className="px-3">
                 <Button asChild variant="outline" size="sm">
-                  <Link href={hrefTratar}>Resolver</Link>
+                  <Link href={p.href ?? hrefTratar}>Resolver</Link>
                 </Button>
               </TableCell>
             </TableRow>
