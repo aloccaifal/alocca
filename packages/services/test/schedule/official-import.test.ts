@@ -3,7 +3,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { incluirTurma } from "../../src/allocation/classes"
-import { incluirAula } from "../../src/allocation/lessons"
+import { alterarAula, incluirAula } from "../../src/allocation/lessons"
 import { importarHorarioOficial } from "../../src/schedule/official-import"
 import { recusa, usarBancoDeDemonstracao } from "../support"
 import { horarioBase, linha, payload, relogio } from "./helpers"
@@ -125,6 +125,38 @@ describe("importarHorarioOficial", () => {
       expect(r.pendencias).toEqual([{ turma: "941A Manhã", disciplina: "Física", dia: "Quarta", faixas: [1], aulaManualId: manual.id }])
       const [aindaLa] = await db.select().from(schema.aula).where(eq(schema.aula.id, manual.id))
       expect(aindaLa.vigenteAte).toBeNull()
+    })
+  })
+
+  it("aula movida à mão não volta duplicada na reimportação", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      await importarHorarioOficial(ctx, payload(horarioBase()))
+      const [fisica] = (await aulasDaTurma(db, "941A Manhã")).filter((l) => l.disciplina === "Física")
+      const [faixa] = await db.select({ faixa: schema.aulaFaixa.faixaHorarioId }).from(schema.aulaFaixa).where(eq(schema.aulaFaixa.aulaId, fisica.aula.id))
+      // Terça 3ª → Sexta 3ª, à mão.
+      await alterarAula(ctx, { id: fisica.aula.id, diaSemana: 5, faixaIds: [faixa.faixa] })
+      const r = await importarHorarioOficial(ctx, payload(horarioBase()))
+      expect(r.novas).toBe(0)
+      expect(r.pendencias.map((p) => [p.disciplina, p.dia])).toEqual([["Física", "Terça"]])
+      const abertas = (await aulasDaTurma(db, "941A Manhã")).filter((l) => l.disciplina === "Física" && l.aula.vigenteAte === null)
+      expect(abertas.map((l) => l.aula.diaSemana)).toEqual([5])
+    })
+  })
+
+  it("aula que só começa depois da data não é mantida: sem buraco entre versões", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      await importarHorarioOficial(ctx, payload(horarioBase()))
+      const trocada = horarioBase().map((l) => (l.disciplina === "Física" ? { ...l, dia: "Quinta" as const } : l))
+      await importarHorarioOficial(ctx, payload(trocada, { valeAPartirDe: "2026-10-01" }))
+      // A v3 traz o mesmo da v2, mas vale antes: a Física de quinta tem que valer desde 15/09.
+      await importarHorarioOficial(ctx, payload(trocada, { valeAPartirDe: "2026-09-15" }))
+      const fisica = (await aulasDaTurma(db, "941A Manhã")).filter((l) => l.disciplina === "Física")
+      expect(fisica.map((l) => [l.aula.diaSemana, l.aula.vigenteDesde, l.aula.vigenteAte])).toEqual([
+        [2, "2026-08-03", "2026-09-14"],
+        [4, "2026-09-15", null],
+      ])
     })
   })
 

@@ -307,6 +307,15 @@ describe("ImportarPdfFluxo: gravar no banco", () => {
     expect(post().body).not.toHaveProperty("valeAPartirDe")
   })
 
+  it("importar tudo que deixa turma de fora manda parcial, para não encerrar a turma", async () => {
+    serve(ok())
+    await upToPlan()
+    fireEvent.click(screen.getByRole("checkbox", { name: "cadastrar MECÂNICA" }))
+    fireEvent.click(button(/^Importar tudo/))
+    await waitFor(() => expect(screen.getByText("Versão 7 registrada.")).toBeTruthy())
+    expect(post().body).toMatchObject({ escopo: "parcial" })
+  })
+
   it("gravar só as aprovadas manda escopo parcial", async () => {
     serve(ok())
     await upToPlan()
@@ -323,7 +332,7 @@ describe("ImportarPdfFluxo: gravar no banco", () => {
     fireEvent.click(button(/^Importar tudo/))
     await waitFor(() => expect(screen.getByText("Versão 7 registrada.")).toBeTruthy())
     expect(screen.getByText("Vale a partir de 01/09/2026 · 120 mantidas · 3 encerradas · 5 novas")).toBeTruthy()
-    expect(screen.getByText("1 aula do PDF não entrou: já existe aula feita à mão nesse horário.")).toBeTruthy()
+    expect(screen.getByText("1 aula do PDF não entrou: a turma tem aula feita à mão nesse horário ou nessa disciplina.")).toBeTruthy()
     expect(screen.getByText("914C Manhã · Física · Quarta 1ª–2ª")).toBeTruthy()
   })
 

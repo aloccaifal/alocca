@@ -124,16 +124,17 @@ export const importarHorarioOficial = alteracao({
           for (const r of rows) slotsOf.set(r.aulaId, [...(slotsOf.get(r.aulaId) ?? []), r.faixaHorarioId])
         }
 
-        // Só a aula do PDF ainda aberta pode ser "a mesma"; a que já tem fim marcado depois da data
-        // é encurtada e, se o PDF a traz, nasce de novo na data.
+        // Só a aula do PDF aberta e que já vale na data pode ser "a mesma". A que tem fim marcado
+        // depois da data é encurtada; a que só começa depois dela sai (encerrarAulas apaga a que não
+        // começou) — mantê-la deixaria a turma sem a aula entre a data e o começo dela.
         const fromPdf = new Map<string, number[]>()
         const toClose: number[] = []
-        const manual: { id: number; turmaId: number; weekday: number; slots: Set<number> }[] = []
+        const manual: { id: number; turmaId: number; classSubjectId: number; weekday: number; slots: Set<number> }[] = []
         for (const { aula, turmaId } of current) {
           const slots = slotsOf.get(aula.id) ?? []
           if (aula.versaoHorarioId === null) {
-            manual.push({ id: aula.id, turmaId, weekday: aula.diaSemana, slots: new Set(slots) })
-          } else if (aula.vigenteAte === null) {
+            manual.push({ id: aula.id, turmaId, classSubjectId: aula.disciplinaTurmaId, weekday: aula.diaSemana, slots: new Set(slots) })
+          } else if (aula.vigenteAte === null && aula.vigenteDesde <= inicio) {
             const key = lessonKey(aula.disciplinaTurmaId, aula.diaSemana, slots, aula.laboratorioNoHorario)
             fromPdf.set(key, [...(fromPdf.get(key) ?? []), aula.id])
           } else {
@@ -167,7 +168,14 @@ export const importarHorarioOficial = alteracao({
         const pendencias: horario.PendenciaDaImportacao[] = []
         let created = 0
         for (const c of toCreate) {
-          const clash = manual.find((m) => m.turmaId === c.classId && m.weekday === c.weekday && c.slotIds.some((s) => m.slots.has(s)))
+          // A aula feita à mão manda no horário dela e na disciplina dela: a do PDF que bate no mesmo
+          // horário, ou que é da disciplina que alguém mexeu à mão na turma (uma aula movida de
+          // segunda para sexta), não entra — senão a disciplina voltaria duplicada.
+          const clash = manual.find(
+            (m) =>
+              m.turmaId === c.classId &&
+              (m.classSubjectId === c.classSubjectId || (m.weekday === c.weekday && c.slotIds.some((s) => m.slots.has(s)))),
+          )
           if (clash) {
             pendencias.push({
               turma: className(c.group.schoolClass, c.group.turno),

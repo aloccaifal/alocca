@@ -211,8 +211,12 @@ export function PdfImportFlow({ arquivo, onDiscard: onDescartar }: { arquivo: Fi
     // O banco manda: na numeração da versão, e se ele recusa (data, permissão, entrada) nada muda,
     // nem na memória, e a pessoa fica na etapa com o motivo. Só quando o servidor não responde a
     // memória segura o resto e diz a verdade.
+    // "Completo" diz ao banco que o PDF é o semestre inteiro, e ele encerra as turmas que ficaram de
+    // fora. Se a pessoa deixou alguma turma de fora (pulou, desmarcou o curso), o envio é parcial:
+    // deixar de fora não é tirar do horário.
+    const leftOut = now.classes.some((t) => t.lessons.length > 0 && !writable.includes(t));
     const payload = classesPayload(writable, extraction.arquivo.nome, "pdf", {
-      escopo: auto ? "completo" : "parcial",
+      escopo: auto && !leftOut ? "completo" : "parcial",
       ...(validFrom ? { valeAPartirDe: validFrom } : {}),
     });
     let summary: DatabaseSummary | null = null;
@@ -541,8 +545,8 @@ export function PdfImportFlow({ arquivo, onDiscard: onDescartar }: { arquivo: Fi
                 tom="atencao"
                 titulo={
                   record.summary.pendencias.length === 1
-                    ? "1 aula do PDF não entrou: já existe aula feita à mão nesse horário."
-                    : `${record.summary.pendencias.length} aulas do PDF não entraram: já existe aula feita à mão nesse horário.`
+                    ? "1 aula do PDF não entrou: a turma tem aula feita à mão nesse horário ou nessa disciplina."
+                    : `${record.summary.pendencias.length} aulas do PDF não entraram: a turma tem aula feita à mão nesse horário ou nessa disciplina.`
                 }
               >
                 {/* O aviso põe o conteúdo num <span>: linhas em bloco, sem lista dentro de inline. */}
