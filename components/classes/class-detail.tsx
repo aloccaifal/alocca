@@ -1,7 +1,6 @@
 "use client";
 
 import { Fragment } from "react";
-import { useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import {
@@ -39,35 +38,30 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 
+import type { alocacao, cadastros } from "@aloca/contracts";
+import { hrefDaTurma } from "@/lib/turmas/url";
+
+import type { AcoesDaTurma } from "./acoes";
+import type { AulaGrade } from "./detail-logic";
 import {
-  aulasSemSalaDaTurma,
-  dadosDaTurma,
-  disciplinasDaTurma,
-  gradeDaTurma,
-  type AulaGrade,
-} from "./detail-logic";
-import { LessonDialog } from "./lesson-dialog";
-import {
-  EstimateDialog,
-  RoomAdjustDialog,
-  SubjectDialog,
-} from "./class-data-dialogs";
+  aulasSemSalaDoBanco,
+  dadosDoBanco,
+  disciplinasDoBanco,
+  gradeDoBanco,
+} from "./db-view";
 import {
   dias,
   explicacaoDetalheTurma,
   explicacaoEstimativa,
-  horariosPorTurno,
   motivosAcao,
 } from "./detail-data";
-import { limparAviso, useAviso, useTurmas } from "./store";
-import { useSalasDadas } from "../fits/fits-store";
 import {
   explicacaoQuantidade,
   rotuloSituacao,
   tomSituacao,
-  type Turma,
   type Turno,
 } from "./classes-data";
+import { codigoDaTurma } from "./logic";
 
 const tintaReferencia: Record<Turno, string> = {
   "Manhã": "bg-grade-manha",
@@ -75,7 +69,9 @@ const tintaReferencia: Record<Turno, string> = {
   Noite: "bg-grade-noite",
 };
 
-const NOVA = "nova" as const;
+/** Enquanto as ações não chegam, o que grava fica à vista, focável e com este motivo. */
+const motivoSemAcoes =
+  "Editar a estimativa, a sala das disciplinas e as aulas chega na próxima entrega.";
 
 const tomDaCelula: Record<Exclude<AulaGrade["tipo"], "referencia">, string> = {
   laboratorio: "bg-grade-fora text-info-foreground",
@@ -147,31 +143,33 @@ function DetailField({
 
 function LessonCell({
   aula,
-  turno,
+  tinta,
   onAbrir,
 }: {
   aula: AulaGrade;
-  turno: Turno;
-  onAbrir: (aula: AulaGrade) => void;
+  tinta: string;
+  /** Sem ele a faixa não abre nada: as ações ainda não chegaram. */
+  onAbrir?: (aula: AulaGrade) => void;
 }) {
-  const cor =
-    aula.tipo === "referencia"
-      ? tintaReferencia[turno]
-      : tomDaCelula[aula.tipo];
+  const cor = aula.tipo === "referencia" ? tinta : tomDaCelula[aula.tipo];
 
   return (
     <button
       type="button"
       data-aula={`${aula.dia}-${aula.periodo}`}
-      onClick={() => onAbrir(aula)}
+      aria-disabled={onAbrir ? undefined : true}
+      onClick={onAbrir ? () => onAbrir(aula) : undefined}
       title={
-        aula.tipo === "vaga"
-          ? "Incluir aula nesta faixa de horário"
-          : `${aula.dia}, ${aula.periodo}ª aula (${aula.horario}) — alterar ou excluir a aula`
+        !onAbrir
+          ? motivoSemAcoes
+          : aula.tipo === "vaga"
+            ? "Incluir aula nesta faixa de horário"
+            : `${aula.dia}, ${aula.periodo}ª aula (${aula.horario}) — alterar ou excluir a aula`
       }
       className={cn(
         "flex min-h-[46px] flex-col items-center justify-center gap-px rounded-[7px] px-1.5 py-3 text-center text-[12.5px] leading-[1.3] font-semibold text-foreground",
         "outline-offset-[-2px] hover:outline-2 hover:outline-ring focus-visible:outline-2 focus-visible:outline-ring",
+        "aria-disabled:cursor-not-allowed aria-disabled:hover:outline-0",
         cor,
       )}
     >
@@ -185,56 +183,79 @@ function LessonCell({
   );
 }
 
-export function ClassDetail({ turma: turmaDoFixture }: { turma: Turma }) {
+/**
+ * Uma ação que grava: só fica ativa com as ações da página, que é a quem os diálogos vão
+ * gravar. Sem elas, continua focável, com o motivo no tooltip.
+ */
+function WriteAction({
+  disponivel,
+  rotulo,
+  icone,
+  variante = "outline",
+}: {
+  disponivel: boolean;
+  rotulo: string;
+  icone?: typeof ArrowLeft;
+  variante?: "outline" | "ghost";
+}) {
+  if (!disponivel)
+    return (
+      <UnavailableAction
+        rotulo={rotulo}
+        motivo={motivoSemAcoes}
+        icone={icone}
+        variante={variante}
+        tamanho="sm"
+      />
+    );
+  const Icone = icone;
+  return (
+    <Button type="button" variant={variante} size="sm">
+      {Icone ? <Icone className="size-4" /> : null}
+      {rotulo}
+    </Button>
+  );
+}
 
-  const todas = useTurmas();
-  const turma = todas.find((t) => t.id === turmaDoFixture.id) ?? turmaDoFixture;
-  const aviso = useAviso();
-  const dados = dadosDaTurma(turma);
-  const grade = gradeDaTurma(turma);
-  const disciplinas = disciplinasDaTurma(turma);
-  const semSala = aulasSemSalaDaTurma(turma);
-
-  const salasDadas = useSalasDadas();
-  const horarios = horariosPorTurno[turma.turno];
-
-  const [aberta, setAberta] = useState<AulaGrade | typeof NOVA | null>(null);
-  const aulaAberta = aberta === NOVA ? null : aberta;
-
-  const [estimativaAberta, setEstimativaAberta] = useState(false);
-  const [ajusteDe, setAjusteDe] = useState<string | null>(null);
-  const [disciplinaEmEdicao, setDisciplinaEmEdicao] = useState<string | null>(null);
+export function ClassDetail({
+  turma,
+  faixas,
+  acoes,
+}: {
+  turma: alocacao.TurmaDetalhada;
+  /** As faixas de aula do turno da turma, na ordem: as linhas da grade. */
+  faixas: cadastros.FaixaDoTurno[];
+  /** As Server Actions da página; sem elas, o que grava fica desativado. */
+  acoes?: AcoesDaTurma;
+}) {
+  const dados = dadosDoBanco(turma);
+  const grade = gradeDoBanco(turma, faixas);
+  const disciplinas = disciplinasDoBanco(turma);
+  const semSala = aulasSemSalaDoBanco(turma);
+  const codigo = codigoDaTurma(turma.nome);
+  const tinta = tintaReferencia[turma.turno.nome as Turno] ?? tintaReferencia["Manhã"];
+  const grava = acoes !== undefined;
 
   return (
     <TooltipProvider>
       <div className="flex flex-col gap-6">
-        {aviso ? (
-
-          <div
-            role="status"
-            className="flex items-start justify-between gap-3 rounded-xl border border-info-border bg-info-bg px-4 py-3 text-sm text-info"
+        {grava ? null : (
+          <p
+            role="note"
+            className="rounded-xl border border-info-border bg-info-bg px-4 py-3 text-sm text-info"
           >
-            <span>{aviso}</span>
-            <button
-              type="button"
-              onClick={limparAviso}
-              className="font-medium underline-offset-2 hover:underline"
-            >
-              Entendi
-            </button>
-          </div>
-        ) : null}
+            {motivoSemAcoes}
+          </p>
+        )}
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="text-[28px] leading-tight font-semibold">
-              {turma.codigo}
+              {codigo}
               {" · "}
-              <span className="font-normal text-muted-foreground">{turma.curso}</span>
+              <span className="font-normal text-muted-foreground">{turma.curso.nome}</span>
             </h1>
             <p className="mt-1 flex items-center gap-1.5 text-[15px] text-muted-foreground">
-              {[turma.turno, turma.nivel, "ano letivo 2026.1/2026.2"]
-                .filter(Boolean)
-                .join(" · ")}
+              {[turma.turno.nome, `semestre ${turma.semestre.codigo}`].join(" · ")}
               <InfoNote
                 assunto="sala de referência desta turma"
                 texto={explicacaoDetalheTurma}
@@ -277,11 +298,11 @@ export function ClassDetail({ turma: turmaDoFixture }: { turma: Turma }) {
             </DropdownMenu>
 
             <Link
-              href={`/alocacao/turmas/${turma.id}/alocar`}
+              href={hrefDaTurma(turma, "alocar")}
               className={buttonVariants({ variant: "default" })}
             >
               <Shuffle className="size-4" />
-              {turma.sala ? "Trocar sala" : "Alocar sala"}
+              {turma.salaReferencia ? "Trocar sala" : "Alocar sala"}
             </Link>
           </div>
         </div>
@@ -321,20 +342,13 @@ export function ClassDetail({ turma: turmaDoFixture }: { turma: Turma }) {
                 </span>
               )}
               <div className="mt-1.5">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setEstimativaAberta(true)}
-                >
-                  Editar
-                </Button>
+                <WriteAction disponivel={grava} rotulo="Editar" />
               </div>
             </DetailField>
 
             <DetailField rotulo="Turma de origem">
               {dados.turmaOrigem ??
-                (turma.ingresso
+                (turma.deIngresso
                   ? "turma nova neste semestre"
                   : "continua de semestre anterior")}
             </DetailField>
@@ -352,7 +366,10 @@ export function ClassDetail({ turma: turmaDoFixture }: { turma: Turma }) {
               )}
             </DetailField>
 
-            <DetailField rotulo="Bloco de referência do curso">{dados.bloco}</DetailField>
+            {/* A turma do banco não traz o bloco: o campo só aparece quando houver valor. */}
+            {dados.bloco !== "—" ? (
+              <DetailField rotulo="Bloco de referência do curso">{dados.bloco}</DetailField>
+            ) : null}
             <DetailField rotulo="Aulas na semana">{dados.aulasNaSemana}</DetailField>
             <DetailField rotulo="Origem">{dados.origem}</DetailField>
           </div>
@@ -366,7 +383,7 @@ export function ClassDetail({ turma: turmaDoFixture }: { turma: Turma }) {
               <div className="flex flex-wrap items-center gap-4 text-[13px] text-muted-foreground">
                 <span className="flex items-center gap-2">
                   <span
-                    className={cn("size-3 rounded-sm", tintaReferencia[turma.turno])}
+                    className={cn("size-3 rounded-sm", tinta)}
                   />
                   Na sala de referência
                 </span>
@@ -380,53 +397,48 @@ export function ClassDetail({ turma: turmaDoFixture }: { turma: Turma }) {
                 </span>
               </div>
             }
-            acao={
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setAberta(NOVA)}
-              >
-                <Plus className="size-4" />
-                Incluir aula
-              </Button>
-            }
+            acao={<WriteAction disponivel={grava} rotulo="Incluir aula" icone={Plus} />}
           />
-          <div className="overflow-x-auto p-5">
-            <div className="grid min-w-[760px] grid-cols-[96px_repeat(5,minmax(0,1fr))] gap-[3px]">
-              <div />
-              {dias.map((dia) => (
-                <div
-                  key={dia}
-                  className="px-1.5 py-1.5 text-center text-[12.5px] font-medium text-foreground"
-                >
-                  {dia}
-                </div>
-              ))}
-
-              {horarios.map((horario, indiceAula) => (
-                <Fragment key={horario.periodo}>
-                  <div className="flex items-center justify-end gap-1 pr-1.5 font-mono text-[11.5px] font-medium text-muted-foreground">
-                    <span>{horario.periodo}ª</span>
-                    <span>·</span>
-                    <span>{horario.horario}</span>
+          {faixas.length === 0 ? (
+            <p className="p-5 text-sm text-muted-foreground">
+              O turno {turma.turno.nome.toLowerCase()} ainda não tem faixas de aula cadastradas.
+            </p>
+          ) : (
+            <div className="overflow-x-auto p-5">
+              <div className="grid min-w-[760px] grid-cols-[96px_repeat(5,minmax(0,1fr))] gap-[3px]">
+                <div />
+                {dias.map((dia) => (
+                  <div
+                    key={dia}
+                    className="px-1.5 py-1.5 text-center text-[12.5px] font-medium text-foreground"
+                  >
+                    {dia}
                   </div>
-                  {dias.map((dia) => (
-                    <LessonCell
-                      key={`${dia}-${horario.periodo}`}
-                      aula={
-                        grade[
-                          dias.indexOf(dia) * horarios.length + indiceAula
-                        ]
-                      }
-                      turno={turma.turno}
-                      onAbrir={(aula) => setAberta(aula)}
-                    />
-                  ))}
-                </Fragment>
-              ))}
+                ))}
+  
+                {faixas.map((faixa, indiceFaixa) => {
+                  // A grade vem dia a dia; a linha da faixa pega a mesma posição em cada dia.
+                  const primeira = grade[indiceFaixa];
+                  return (
+                    <Fragment key={faixa.id}>
+                      <div className="flex items-center justify-end gap-1 pr-1.5 font-mono text-[11.5px] font-medium text-muted-foreground">
+                        <span>{faixa.ordem}ª</span>
+                        <span>·</span>
+                        <span>{primeira.horario}</span>
+                      </div>
+                      {dias.map((dia, indiceDia) => (
+                        <LessonCell
+                          key={`${dia}-${faixa.ordem}`}
+                          aula={grade[indiceDia * faixas.length + indiceFaixa]}
+                          tinta={tinta}
+                        />
+                      ))}
+                    </Fragment>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          )}
         </SectionCard>
 
         <SectionCard>
@@ -461,22 +473,14 @@ export function ClassDetail({ turma: turmaDoFixture }: { turma: Turma }) {
                     <TableCell className="text-muted-foreground">
                       {aula.motivo}
                     </TableCell>
-                    <TableCell
-                      className={
-                        salasDadas[aula.id]
-                          ? "font-mono"
-                          : "text-muted-foreground"
-                      }
-                    >
-                      {salasDadas[aula.id] ?? "sem sala"}
-                    </TableCell>
+                    <TableCell className="text-muted-foreground">sem sala</TableCell>
                     <TableCell>
 
                       <Link
                         href={`/alocacao/encaixes?aula=${aula.id}`}
                         className={buttonVariants({ variant: "outline", size: "sm" })}
                       >
-                        {salasDadas[aula.id] ? "Ver encaixe" : "Encaixar"}
+                        Encaixar
                       </Link>
                     </TableCell>
                   </TableRow>
@@ -514,7 +518,7 @@ export function ClassDetail({ turma: turmaDoFixture }: { turma: Turma }) {
             </TableHeader>
             <TableBody>
               {disciplinas.map((disciplina) => (
-                <TableRow key={disciplina.disciplina}>
+                <TableRow key={disciplina.id}>
                   <TableCell className="font-bold">
                     {disciplina.disciplina}
                   </TableCell>
@@ -541,23 +545,9 @@ export function ClassDetail({ turma: turmaDoFixture }: { turma: Turma }) {
                   <TableCell>
                     <div className="flex items-center gap-2">
                       {disciplina.ajustaSala ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setAjusteDe(disciplina.disciplina)}
-                        >
-                          Ajustar sala
-                        </Button>
+                        <WriteAction disponivel={grava} rotulo="Ajustar sala" />
                       ) : null}
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setDisciplinaEmEdicao(disciplina.disciplina)}
-                      >
-                        Alterar
-                      </Button>
+                      <WriteAction disponivel={grava} rotulo="Alterar" variante="ghost" />
                     </div>
                   </TableCell>
                 </TableRow>
@@ -566,38 +556,7 @@ export function ClassDetail({ turma: turmaDoFixture }: { turma: Turma }) {
           </Table>
         </SectionCard>
 
-        {aberta ? (
-          <LessonDialog
-            turma={turma}
-            turmas={todas}
-            aula={aulaAberta}
-            disciplinas={disciplinas.map((d) => d.disciplina)}
-            onFechar={() => setAberta(null)}
-          />
-        ) : null}
-
-        {estimativaAberta ? (
-          <EstimateDialog turma={turma} onFechar={() => setEstimativaAberta(false)} />
-        ) : null}
-
-        {ajusteDe ? (
-          <RoomAdjustDialog
-            turma={turma}
-            disciplina={ajusteDe}
-            onFechar={() => setAjusteDe(null)}
-          />
-        ) : null}
-
-        {disciplinaEmEdicao ? (
-          <SubjectDialog
-            turma={turma}
-            disciplina={disciplinaEmEdicao}
-            docente={
-              disciplinas.find((d) => d.disciplina === disciplinaEmEdicao)?.docente ?? ""
-            }
-            onFechar={() => setDisciplinaEmEdicao(null)}
-          />
-        ) : null}
+        {/* Os diálogos de estimativa, sala da disciplina e aula entram com as ações. */}
       </div>
     </TooltipProvider>
   );

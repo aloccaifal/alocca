@@ -1,4 +1,4 @@
-import type { alocacao } from "@aloca/contracts"
+import type { alocacao, cadastros } from "@aloca/contracts"
 
 const turnos = { Manhã: 1, Tarde: 2, Noite: 3 } as const
 
@@ -77,4 +77,83 @@ export function turmasDeExemplo(): alocacao.TurmaDaLista[] {
     )
   }
   return lista
+}
+
+/** Seis faixas da manhã, como o turno as devolve. */
+export const faixasDaManha: cadastros.FaixaDoTurno[] = [
+  { id: 41, ordem: 1, inicio: "07:00", fim: "07:50" },
+  { id: 42, ordem: 2, inicio: "07:50", fim: "08:40" },
+  { id: 43, ordem: 3, inicio: "08:40", fim: "09:30" },
+  { id: 44, ordem: 4, inicio: "09:50", fim: "10:40" },
+  { id: 45, ordem: 5, inicio: "10:40", fim: "11:30" },
+  { id: 46, ordem: 6, inicio: "11:30", fim: "12:20" },
+]
+
+/** Uma aula da turma nas faixas da manhã de `ordens`; na sala de referência, salvo `extra`. */
+export function aulaDaTurma(
+  id: number,
+  diaSemana: number,
+  ordens: number[],
+  extra: Partial<alocacao.AulaDaTurma> = {},
+): alocacao.AulaDaTurma {
+  return {
+    id,
+    diaSemana,
+    faixas: ordens.map((ordem) => {
+      const faixa = faixasDaManha[ordem - 1]
+      return { id: faixa.id, ordem, turno: "Manhã", inicio: faixa.inicio, fim: faixa.fim }
+    }),
+    laboratorioNoHorario: null,
+    foraDaSala: null,
+    sala: { id: 1, codigo: "BPRI-1-24", origem: "sala_referencia" },
+    vigenteDesde: "2026-02-01",
+    vigenteAte: null,
+    ...extra,
+  }
+}
+
+/**
+ * A 211C da manhã como o serviço a detalha: Biologia na sala da turma, Programação no
+ * laboratório, Educação Física fora da sala e Física sem sala. O teste muda só o que importa.
+ */
+export function turmaDetalhada(parcial: Partial<alocacao.TurmaDetalhada> = {}): alocacao.TurmaDetalhada {
+  return {
+    id: 12,
+    nome: "211C Manhã",
+    curso: { id: 1, sigla: "DS", nome: "Desenvolvimento de Sistemas" },
+    turno: turnoDe("Manhã"),
+    origemCadastro: "horario_oficial",
+    deIngresso: false,
+    reoferta: false,
+    estimativaAlunos: 35,
+    quantidadeConsiderada: 35,
+    salaReferencia: { id: 1, codigo: "BPRI-1-24", capacidade: 40 },
+    situacao: "alocada",
+    aulasSemSala: 1,
+    semestre: { id: 1, codigo: "2026.1" },
+    vagasOfertadas: null,
+    turmaOrigem: null,
+    aprovadosTurmaOrigem: null,
+    repetentesNoAno: null,
+    estimativaAlteradaEm: null,
+    disciplinas: [
+      { id: 10, disciplina: { id: 1, nome: "Biologia" }, docentes: ["Ana Lima"], quantidadeAlunos: null, aulas: [aulaDaTurma(100, 1, [1, 2])] },
+      {
+        id: 11,
+        disciplina: { id: 2, nome: "Programação Web" },
+        docentes: ["Caio Reis"],
+        quantidadeAlunos: null,
+        aulas: [aulaDaTurma(101, 2, [1, 2], { foraDaSala: "laboratorio", sala: { id: 2, codigo: "LAB-INF-1", origem: "horario_oficial" } })],
+      },
+      {
+        id: 12,
+        disciplina: { id: 3, nome: "Educação Física" },
+        docentes: [],
+        quantidadeAlunos: null,
+        aulas: [aulaDaTurma(102, 3, [5, 6], { foraDaSala: "disciplina_fora_da_sala", sala: null })],
+      },
+      { id: 13, disciplina: { id: 4, nome: "Física" }, docentes: ["Davi Souza"], quantidadeAlunos: null, aulas: [aulaDaTurma(103, 4, [2], { sala: null })] },
+    ],
+    ...parcial,
+  }
 }

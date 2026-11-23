@@ -16,7 +16,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
-import { codigoDaTurma, turmas as turmasFixture, type Turma } from "../classes/classes-data"
+import { codigoDaTurma } from "../classes/classes-data"
 
 /** A contagem da insígnia vem das turmas da tela: o menu a calcula ao desenhar. */
 export const PENDENCIAS_HREF = "/alocacao/pendencias"
@@ -102,7 +102,22 @@ export function isActiveNav(href: string, pathname: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`)
 }
 
-export function crumbsFor(pathname: string, turmas: Turma[] = turmasFixture): Crumb[] {
+/**
+ * O rótulo do registro na trilha. O cabeçalho não lê o banco: quem tem o nome o passa em
+ * `rotulos`; senão, a URL da turma do banco (`12-211c-manha`) já traz o código no slug.
+ * As URLs do fixture (`912c-manha`), que a tela de alocação ainda usa, saem do fixture.
+ */
+function rotuloDoRegistro(segmento: string, rotulos: Record<string, string>): string {
+  const doBanco = /^\d+-(.+)$/.exec(segmento)
+  return (
+    rotulos[segmento] ??
+    (doBanco ? doBanco[1].replace(/-(manha|tarde|noite)$/, "").replace(/-/g, " ").toUpperCase() : undefined) ??
+    codigoDaTurma(segmento) ??
+    capitalize(segmento)
+  )
+}
+
+export function crumbsFor(pathname: string, rotulos: Record<string, string> = {}): Crumb[] {
   const parts = pathname.split("/").filter(Boolean)
   if (parts.length === 0) return [{ label: navTop.label }]
 
@@ -129,7 +144,7 @@ export function crumbsFor(pathname: string, turmas: Turma[] = turmasFixture): Cr
     return [
       { label: group.label },
       itemComVolta,
-      { label: subrotulos[ultimo] ?? codigoDaTurma(ultimo, turmas) ?? capitalize(ultimo) },
+      { label: subrotulos[ultimo] ?? rotuloDoRegistro(ultimo, rotulos) },
     ]
   }
 
@@ -137,7 +152,7 @@ export function crumbsFor(pathname: string, turmas: Turma[] = turmasFixture): Cr
   return [
     { label: group.label },
     itemComVolta,
-    { label: codigoDaTurma(parts[2], turmas) ?? capitalize(parts[2]), href: registro },
+    { label: rotuloDoRegistro(parts[2], rotulos), href: registro },
     { label: subrotulos[ultimo] ?? capitalize(ultimo) },
   ]
 }

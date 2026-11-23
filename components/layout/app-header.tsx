@@ -34,7 +34,6 @@ import { SidebarTrigger } from "@/components/ui/sidebar"
 
 import { semestre } from "./header-data"
 import { crumbsFor } from "./nav-model"
-import { useTurmas } from "../classes/store"
 
 /** Quem entrou, como o cabeçalho mostra. */
 export interface UsuarioDoCabecalho {
@@ -45,8 +44,7 @@ export interface UsuarioDoCabecalho {
 
 /** `usuario` nulo: a sessão ainda está sendo lida, e o menu da conta espera. */
 export function AppHeader({ usuario }: { usuario: UsuarioDoCabecalho | null }) {
-  const turmas = useTurmas()
-  const crumbs = crumbsFor(usePathname(), turmas)
+  const crumbs = crumbsFor(usePathname())
   const router = useRouter()
   const [semestreAtual, setSemestreAtual] = useState(semestre.atual)
   const [erroAoSair, setErroAoSair] = useState(false)
