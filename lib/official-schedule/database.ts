@@ -1,22 +1,20 @@
 import { banco } from "@aloca/database"
-import { readOfficialSchedule, listScheduleVersions, recordOfficialImport } from "@/packages/database/src/schedule"
+import type { horario } from "@aloca/contracts"
+import { criarContexto, importarHorarioOficial, lerHorarioOficial, listarVersoesDoHorario } from "@aloca/services"
 
 /**
- * O horário oficial no banco, para a rota `api/horario-oficial/versao`. As telas não importam o
- * banco (eslint, arquitetura A2); até existir o serviço do horário em `@aloca/services`, o acesso
- * fica aqui em `lib/`, ao lado da sessão.
+ * O horário oficial no serviço, para a rota `api/horario-oficial/versao`. As telas não importam o
+ * banco (eslint, arquitetura A2): a rota chama estas funções, que montam o contexto de quem pediu.
  */
-export function saveImport(
-  userId: number,
-  payload: Parameters<typeof recordOfficialImport>[2],
-) {
-  return recordOfficialImport(banco(), userId, payload)
+export async function saveImport(userId: number, payload: horario.ImportacaoDoHorario) {
+  return importarHorarioOficial(await criarContexto(banco(), userId), payload)
 }
 
-export async function latestSchedule(semester: Parameters<typeof readOfficialSchedule>[1]) {
+export async function latestSchedule(semester: string, userId: number) {
+  const ctx = await criarContexto(banco(), userId)
   const [schedule, versions] = await Promise.all([
-    readOfficialSchedule(banco(), semester),
-    listScheduleVersions(banco(), semester),
+    lerHorarioOficial(ctx, { semestre: semester }),
+    listarVersoesDoHorario(ctx, { semestre: semester }),
   ])
   return { schedule, versions }
 }
