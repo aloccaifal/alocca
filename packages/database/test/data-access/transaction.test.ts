@@ -48,6 +48,40 @@ describe("comAutor", () => {
     expect(rows[0].detalhe).toBe("Importação da planilha de blocos")
   })
 
+  it("a transação aninhada sem detalhe grava o da transação de fora, e o detalhe não passa para a seguinte", async () => {
+    await comAutor(
+      banco.db,
+      1,
+      (tx) => comAutor(tx, 1, (dentro) => dentro.insert(bloco).values({ sigla: "BIA", nome: "Bloco Importado A" })),
+      { detalhe: "Importação por planilha: blocos e salas" },
+    )
+    await comAutor(banco.db, 1, (tx) => tx.insert(bloco).values({ sigla: "BIB", nome: "Bloco Importado B" }))
+
+    expect((await historicoDoBloco("BIA")).rows[0].detalhe).toBe("Importação por planilha: blocos e salas")
+    expect((await historicoDoBloco("BIB")).rows[0].detalhe).toBeNull()
+  })
+
+  it("a aninhada com detalhe próprio devolve o de fora para a irmã seguinte, na mesma transação", async () => {
+    await comAutor(
+      banco.db,
+      1,
+      async (tx) => {
+        await comAutor(tx, 1, (dentro) => dentro.insert(bloco).values({ sigla: "BIC", nome: "Bloco Importado C" }), { detalhe: "Sala de referência" })
+        await comAutor(tx, 1, (dentro) => dentro.insert(bloco).values({ sigla: "BID", nome: "Bloco Importado D" }))
+      },
+      { detalhe: "Importação por planilha: blocos e salas" },
+    )
+    await comAutor(banco.db, 1, async (tx) => {
+      await comAutor(tx, 1, (dentro) => dentro.insert(bloco).values({ sigla: "BIE", nome: "Bloco Importado E" }), { detalhe: "Sala de referência" })
+      await comAutor(tx, 1, (dentro) => dentro.insert(bloco).values({ sigla: "BIF", nome: "Bloco Importado F" }))
+    })
+
+    expect((await historicoDoBloco("BIC")).rows[0].detalhe).toBe("Sala de referência")
+    expect((await historicoDoBloco("BID")).rows[0].detalhe).toBe("Importação por planilha: blocos e salas")
+    expect((await historicoDoBloco("BIE")).rows[0].detalhe).toBe("Sala de referência")
+    expect((await historicoDoBloco("BIF")).rows[0].detalhe).toBeNull()
+  })
+
   it("o autor vale só dentro da transação", async () => {
     await comAutor(banco.db, 1, async () => {})
     await recusa(banco.db.insert(bloco).values({ sigla: "BC", nome: "Bloco C" }), "sem usuário")

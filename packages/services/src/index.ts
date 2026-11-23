@@ -139,3 +139,6 @@ export { gradeDaSala, usoDasSalas } from "./availability/grid"
 
 // Mapa de salas
 export { divulgarMapa, mapaDoSemestre, versoesDoMapa } from "./map/map"
+
+// Importação por planilha modelo (na área de cada cadastro)
+export { importar, planilhaModelo, previaDaImportacao } from "./imports/imports"
