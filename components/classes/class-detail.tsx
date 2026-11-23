@@ -561,7 +561,9 @@ export function ClassDetail({
                         {disciplina.sala}
                       </span>
                     ) : (
-                      <span className="text-muted-foreground">fora da sala</span>
+                      <span className="text-muted-foreground">
+                        {disciplina.foraDaSala ? "fora da sala" : "sem sala"}
+                      </span>
                     )}
                   </TableCell>
                   <TableCell className="text-muted-foreground">

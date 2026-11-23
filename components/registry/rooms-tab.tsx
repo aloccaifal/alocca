@@ -93,6 +93,16 @@ function proximaOrdem(atual: Ordem | null, coluna: Coluna): Ordem | null {
 
 const comparador = new Intl.Collator("pt-BR");
 
+/** A ação que não responde (servidor fora, sessão perdida) vira a falha na tela, sem prender o botão. */
+async function semTravar<R>(fazer: () => Promise<R>): Promise<R | { ok: false; motivo: string }> {
+  try {
+    return await fazer();
+  } catch (erro) {
+    console.error(erro);
+    return { ok: false, motivo: "Falha ao gravar no banco." };
+  }
+}
+
 export function RoomsTab({
   salas: salasDoBanco,
   blocos: blocosDoBanco,
@@ -650,7 +660,7 @@ function RoomDetailDialog({
             onClick={async () => {
               if (sala.indisponivel && indisponibilidadeId !== null) {
                 setGravando(true);
-                const r = await acoes.encerrarIndisponibilidade(indisponibilidadeId);
+                const r = await semTravar(() => acoes.encerrarIndisponibilidade(indisponibilidadeId));
                 setGravando(false);
                 setErro(r.ok ? null : r.motivo);
                 if (r.ok) onFechar();
@@ -669,9 +679,9 @@ function RoomDetailDialog({
             disabled={gravando}
             onClick={async () => {
               setGravando(true);
-              const r = await (sala.situacao === "Ativa"
-                ? acoes.desativarSala(sala.id)
-                : acoes.reativarSala(sala.id));
+              const r = await semTravar(() =>
+                sala.situacao === "Ativa" ? acoes.desativarSala(sala.id) : acoes.reativarSala(sala.id),
+              );
               setGravando(false);
               if (!r.ok) {
                 setErro(r.motivo);
@@ -855,12 +865,9 @@ function IndisponibilidadeDialog({
             disabled={gravando}
             onClick={async () => {
               setGravando(true);
-              const r = await acoes.marcarIndisponibilidade({
-                salaId: sala.id,
-                de,
-                ate,
-                motivo,
-              });
+              const r = await semTravar(() =>
+                acoes.marcarIndisponibilidade({ salaId: sala.id, de, ate, motivo }),
+              );
               setGravando(false);
               if (!r.ok) {
                 setErro(r.motivo);

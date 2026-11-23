@@ -121,4 +121,9 @@ describe("dadosDoBanco e disciplinasDoBanco", () => {
     expect(d[0]).toMatchObject({ id: 10, disciplina: "Biologia", docente: "Ana / Bia", ajustaSala: true })
     expect(d[1]).toMatchObject({ alunos: 32, ajustaSala: false })
   })
+  it("fora da sala só para a disciplina cadastrada como fora da sala; a que só não tem sala não", () => {
+    const d = disciplinasDoBanco(turma(sala))
+    expect(d[2]).toMatchObject({ disciplina: "Educação Física", sala: null, foraDaSala: true })
+    expect(d[3]).toMatchObject({ disciplina: "Química", sala: null, foraDaSala: false })
+  })
 })

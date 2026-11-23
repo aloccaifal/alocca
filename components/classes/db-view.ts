@@ -134,6 +134,7 @@ export function disciplinasDoBanco(t: alocacao.TurmaDetalhada): (DisciplinaDaTur
       sala: d.aulas.find((a) => a.sala)?.sala?.codigo ?? null,
       origem: primeira ? rotuloOrigem[tipoDaAula(primeira)] : "",
       ajustaSala: d.aulas.some((a) => a.foraDaSala === null),
+      foraDaSala: d.aulas.length > 0 && d.aulas.every((a) => a.foraDaSala === "disciplina_fora_da_sala"),
     }
   })
 }

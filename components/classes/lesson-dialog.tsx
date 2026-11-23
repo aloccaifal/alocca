@@ -125,8 +125,11 @@ export function LessonDialog({
   /** Com a mensagem, se a aula ficou sem sala. */
   onFechar: (aviso?: string) => void;
 }) {
-  const [proposta, setProposta] = useState<PropostaAula>(() => propostaDe(aula, turma));
+  const [original] = useState<PropostaAula>(() => propostaDe(aula, turma));
+  const [proposta, setProposta] = useState<PropostaAula>(original);
   const { gravando, recusa, gravar } = useGravacao();
+  // Excluir apaga a aula do banco: o primeiro clique só avisa.
+  const [confirmando, setConfirmando] = useState(false);
 
   const aulaId = aula?.aulaId;
   const existente = aulaId !== undefined;
@@ -136,7 +139,14 @@ export function LessonDialog({
     (d) => chaveDoNome(d.disciplina.nome) === chaveDoNome(proposta.disciplina),
   );
   const faixas = turnos.find((t) => t.nome === proposta.turno)?.faixas ?? [];
-  const pronta = proposta.disciplina.trim() !== "" && proposta.faixas.length > 0;
+  // Salvar sem mudança alteraria a aula à toa: ela viraria manual e sairia das importações do PDF.
+  const mudou =
+    !existente ||
+    chaveDoNome(proposta.disciplina) !== chaveDoNome(original.disciplina) ||
+    proposta.turno !== original.turno ||
+    proposta.dia !== original.dia ||
+    proposta.faixas.join(",") !== original.faixas.join(",");
+  const pronta = proposta.disciplina.trim() !== "" && proposta.faixas.length > 0 && mudou;
 
   function mudar<K extends keyof PropostaAula>(campo: K, valor: PropostaAula[K]) {
     setProposta((p) => ({ ...p, [campo]: valor }));
@@ -291,6 +301,11 @@ export function LessonDialog({
           </div>
         </div>
 
+        {confirmando ? (
+          <p className="rounded-[10px] border border-warning-border bg-warning-bg px-3 py-2 text-[13px] text-warning">
+            Isso apaga a aula da grade e a sala dela, e não tem volta.
+          </p>
+        ) : null}
         {recusa ? <Recusa>{recusa.motivo}</Recusa> : null}
 
         <DialogFooter>
@@ -300,10 +315,10 @@ export function LessonDialog({
               variant="outline"
               className="me-auto text-destructive"
               disabled={gravando}
-              onClick={tirar}
+              onClick={confirmando ? tirar : () => setConfirmando(true)}
             >
               <Trash2 className="size-4" />
-              Excluir aula
+              {confirmando ? "Confirmar exclusão" : "Excluir aula"}
             </Button>
           ) : null}
           <Button type="button" variant="outline" onClick={() => onFechar()}>

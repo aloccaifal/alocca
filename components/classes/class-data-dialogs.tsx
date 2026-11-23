@@ -47,6 +47,8 @@ function Aviso({ children }: { children: ReactNode }) {
   );
 }
 
+export const FALHA_AO_GRAVAR = "Falha ao gravar no banco.";
+
 export function Recusa({ children }: { children: ReactNode }) {
   return (
     <p
@@ -73,6 +75,12 @@ export function useGravacao() {
       const resultado = await fazer();
       if (!resultado.ok) setRecusa(resultado);
       return resultado;
+    } catch (erro) {
+      // A ação não respondeu (servidor fora, sessão perdida): sem isto o diálogo ficava mudo.
+      console.error(erro);
+      const falha = { ok: false as const, motivo: FALHA_AO_GRAVAR };
+      setRecusa(falha);
+      return falha;
     } finally {
       setGravando(false);
     }
@@ -333,6 +341,9 @@ export function SubjectDialog({
     disciplina.quantidadeAlunos != null ? String(disciplina.quantidadeAlunos) : "",
   );
   const { gravando, recusa, gravar } = useGravacao();
+  // Excluir apaga do banco a disciplina, as aulas e as salas delas: o primeiro clique só avisa.
+  const [confirmando, setConfirmando] = useState(false);
+  const quantas = disciplina.aulas.length;
 
   const novo = nome.trim();
   const duplicada = turma.disciplinas.some(
@@ -407,6 +418,12 @@ export function SubjectDialog({
             nome.
           </Recusa>
         ) : null}
+        {confirmando ? (
+          <Aviso>
+            Isso apaga a disciplina e {quantas === 1 ? "a aula" : `as ${quantas} aulas`} dela, com
+            as salas, e não tem volta.
+          </Aviso>
+        ) : null}
         {recusa ? <Recusa>{recusa.motivo}</Recusa> : null}
 
         <DialogFooter>
@@ -415,10 +432,10 @@ export function SubjectDialog({
             variant="outline"
             className="me-auto text-destructive"
             disabled={gravando}
-            onClick={tirar}
+            onClick={confirmando ? tirar : () => setConfirmando(true)}
           >
             <Trash2 className="size-4" />
-            Excluir disciplina
+            {confirmando ? "Confirmar exclusão" : "Excluir disciplina"}
           </Button>
           <Button type="button" variant="outline" onClick={onFechar}>
             Cancelar

@@ -100,6 +100,12 @@ describe("salvarAulaAction", () => {
     expect(ordem()).toEqual(["alterarAula"])
   })
 
+  it("mesma disciplina, mesmo dia e mesmas faixas: não grava nada (a aula do PDF não vira manual)", async () => {
+    const r = await salvarAulaAction({ ...proposta, aulaId: 100, disciplinaTurmaId: 10, diaSemana: 1, faixaIds: [42, 41] })
+    expect(r).toEqual({ ok: true, dados: { motivoSemSala: null } })
+    expect(ordem()).toEqual([])
+  })
+
   it("outra disciplina: troca a disciplina da aula num passo só, em qualquer horário", async () => {
     servicos.detalharTurma.mockResolvedValue(turma([biologia, robotica]))
     servicos.trocarDisciplinaDaAula.mockResolvedValue(gravada("sala_ocupada"))

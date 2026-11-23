@@ -90,6 +90,17 @@ describe("RoomsTab", () => {
     expect(acoes.desativarSala).toHaveBeenCalledWith(11)
   })
 
+  it("Desativar que não responde mostra a falha e libera o botão", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    const acoes = acoesFalsas()
+    acoes.desativarSala = vi.fn(async () => Promise.reject(new Error("servidor fora")))
+    desenhar([sala("BXYZ-1-01", { id: 11 })], acoes)
+    fireEvent.click(screen.getByRole("row", { name: /BXYZ-1-01/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Desativar" }))
+    expect(await screen.findByText("Falha ao gravar no banco.")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Desativar" }).hasAttribute("disabled")).toBe(false)
+  })
+
   it("Reativar chama reativarSala com o id", async () => {
     const acoes = desenhar([sala("BXYZ-1-01", { id: 11, situacao: "desativada" })])
     fireEvent.click(screen.getByRole("row", { name: /BXYZ-1-01/ }))

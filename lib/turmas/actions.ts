@@ -144,19 +144,35 @@ async function gravarAula(ctx: Contexto, p: PropostaDoBanco, disciplinaTurmaId: 
   if (p.aulaId === undefined) return semSala(await incluirAula(ctx, nova))
 
   const horario = { diaSemana: p.diaSemana, faixaIds: p.faixaIds }
-  if ((await disciplinaDaAula(ctx, p.turmaId, p.aulaId)) === disciplinaTurmaId) {
+  const atual = await aulaNaTurma(ctx, p.turmaId, p.aulaId)
+  if (atual.disciplinaTurmaId === disciplinaTurmaId) {
+    // Nada mudou: alterar terminaria a aula e criaria outra manual, e a aula do PDF deixaria
+    // de acompanhar as próximas importações (a importação não mexe em aula feita à mão).
+    if (mesmoHorario(atual.aula, horario)) return { motivoSemSala: null }
     return semSala(await alterarAula(ctx, { id: p.aulaId, ...horario }))
   }
   // Num passo só no serviço: a antiga termina e a nova entra, ou, recusada, nada muda.
   return semSala(await trocarDisciplinaDaAula(ctx, { id: p.aulaId, disciplinaTurmaId, ...horario }))
 }
 
-/** A disciplina da turma que tem a aula hoje. */
-async function disciplinaDaAula(ctx: Contexto, turmaId: number, aulaId: number): Promise<number> {
+/** A aula como está hoje, com a disciplina da turma que a tem. */
+async function aulaNaTurma(
+  ctx: Contexto,
+  turmaId: number,
+  aulaId: number,
+): Promise<{ disciplinaTurmaId: number; aula: alocacao.AulaDaTurma }> {
   const turma = await detalharTurma(ctx, { id: turmaId })
-  const disciplina = turma.disciplinas.find((d) => d.aulas.some((a) => a.id === aulaId))
-  if (!disciplina) throw new NaoEncontrado("A aula não está mais na turma. Atualize a tela.")
-  return disciplina.id
+  for (const d of turma.disciplinas) {
+    const aula = d.aulas.find((a) => a.id === aulaId)
+    if (aula) return { disciplinaTurmaId: d.id, aula }
+  }
+  throw new NaoEncontrado("A aula não está mais na turma. Atualize a tela.")
+}
+
+function mesmoHorario(aula: alocacao.AulaDaTurma, { diaSemana, faixaIds }: { diaSemana: number; faixaIds: number[] }): boolean {
+  const atuais = new Set(aula.faixas.map((f) => f.id))
+  const novas = new Set(faixaIds)
+  return aula.diaSemana === diaSemana && atuais.size === novas.size && [...novas].every((f) => atuais.has(f))
 }
 
 function semSala({ motivoSemSala }: alocacao.AulaGravada): Gravada {

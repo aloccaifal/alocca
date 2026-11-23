@@ -77,6 +77,9 @@ export type DisciplinaDaTurma = {
   origem: string
 
   ajustaSala: boolean
+
+  /** Disciplina do cadastro "fora da sala": não usa sala. Sem isto, a falta de sala é só "sem sala". */
+  foraDaSala?: boolean
 }
 
 export type AulaSemSala = {

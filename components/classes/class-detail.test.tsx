@@ -304,6 +304,28 @@ describe("DetalheTurma grava pelas ações", () => {
     )
   })
 
+  it("aula aberta sem mudança não grava: Salvar fica desativado", () => {
+    const acoes = acoesFalsas()
+    renderDetalhe(turmaDetalhada(), acoes)
+    fireEvent.click(celula("Segunda-2"))
+    expect(within(dialogo()).getByRole("button", { name: "Salvar" }).hasAttribute("disabled")).toBe(true)
+    fireEvent.click(within(dialogo()).getByRole("button", { name: /3ª/ }))
+    expect(within(dialogo()).getByRole("button", { name: "Salvar" }).hasAttribute("disabled")).toBe(false)
+    fireEvent.click(within(dialogo()).getByRole("button", { name: /3ª/ }))
+    expect(within(dialogo()).getByRole("button", { name: "Salvar" }).hasAttribute("disabled")).toBe(true)
+    expect(acoes.salvarAula).not.toHaveBeenCalled()
+  })
+
+  it("ação que não responde mostra a falha e libera o botão", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    renderDetalhe(turmaDetalhada(), acoesFalsas({ salvarAula: vi.fn(async () => Promise.reject(new Error("servidor fora"))) }))
+    fireEvent.click(celula("Quinta-6"))
+    fireEvent.change(within(dialogo()).getByLabelText("Disciplina"), { target: { value: "Biologia" } })
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Incluir aula" }))
+    expect(await within(dialogo()).findByText("Falha ao gravar no banco.")).toBeTruthy()
+    expect(within(dialogo()).getByRole("button", { name: "Incluir aula" }).hasAttribute("disabled")).toBe(false)
+  })
+
   it("recusa do serviço ao salvar a aula fica no diálogo", async () => {
     renderDetalhe(turmaDetalhada(), acoesFalsas({ salvarAula: vi.fn(async () => ({ ok: false as const, motivo: "A turma já tem aula de Física na quinta-feira nessa faixa." })) }))
     fireEvent.click(celula("Quinta-6"))
@@ -323,6 +345,10 @@ describe("DetalheTurma grava pelas ações", () => {
     renderDetalhe(turmaDetalhada(), acoes)
     fireEvent.click(celula("Quinta-2"))
     fireEvent.click(within(dialogo()).getByRole("button", { name: /Excluir aula/ }))
+    // O primeiro clique só pergunta: a aula sai do banco.
+    expect(acoes.excluirAula).not.toHaveBeenCalled()
+    expect(within(dialogo()).getByText(/apaga a aula da grade/)).toBeTruthy()
+    fireEvent.click(within(dialogo()).getByRole("button", { name: /Confirmar exclusão/ }))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     expect(acoes.excluirAula).toHaveBeenCalledWith(103)
   })
@@ -381,6 +407,10 @@ describe("DetalheTurma grava pelas ações", () => {
     renderDetalhe(turmaDetalhada(), acoes)
     fireEvent.click(within(linhaDe("Física")).getByRole("button", { name: "Alterar" }))
     fireEvent.click(within(dialogo()).getByRole("button", { name: /Excluir disciplina/ }))
+    // O primeiro clique avisa o que sai; só a confirmação apaga.
+    expect(acoes.excluirDisciplina).not.toHaveBeenCalled()
+    expect(within(dialogo()).getByText(/apaga a disciplina e (a aula|as \d+ aulas) dela/)).toBeTruthy()
+    fireEvent.click(within(dialogo()).getByRole("button", { name: /Confirmar exclusão/ }))
     expect(await within(dialogo()).findByText("A disciplina não está mais na turma. Atualize a tela.")).toBeTruthy()
     expect(acoes.excluirDisciplina).toHaveBeenCalledWith(13)
   })
