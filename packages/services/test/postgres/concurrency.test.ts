@@ -7,9 +7,9 @@
  * Sem o banco, os testes são pulados. Cada execução cria um banco temporário,
  * com as migrações e a semente de demonstração, e o apaga no fim.
  */
-import { type Executor, schema, usosDaSala } from "@aloca/database"
+import { comAutor, type Executor, schema, travarSalas, usosDaSala } from "@aloca/database"
 import { type BancoPostgresDeTeste, bancoPostgresDeDemonstracao, postgresDisponivel } from "@aloca/database/testing/postgres"
-import { and, eq } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 import { incluirTurma } from "../../src/allocation/classes"
@@ -61,6 +61,13 @@ const reservaDe = (responsavelNome: string) => ({
   confirmarCapacidade: true,
 })
 
+/** Uma promessa que outra parte do teste resolve, para ordenar as gravações. */
+function sinal() {
+  let resolver!: () => void
+  const promessa = new Promise<void>((r) => (resolver = r))
+  return { promessa, dar: () => resolver() }
+}
+
 /** Das duas gravações, uma passou e a outra foi recusada por conflito de uso (RN31). */
 function umaPassouAOutraConflitou(resultados: PromiseSettledResult<unknown>[]) {
   const recusadas = resultados.filter((r): r is PromiseRejectedResult => r.status === "rejected")
@@ -84,13 +91,49 @@ describe.skipIf(!disponivel)("disputa de sala pelos serviços (RN31, RNF012)", (
     await banco?.apagar()
   })
 
+  /** Quantas conexões estão esperando uma trava no banco temporário. */
+  async function esperandoTrava() {
+    const { rows } = await banco.db.execute<{ n: number }>(
+      sql`select count(*)::int as n from pg_stat_activity where datname = ${banco.nome} and wait_event_type = 'Lock'`,
+    )
+    return rows[0].n
+  }
+
+  /**
+   * Segura a trava da sala numa transação à parte, começa as duas gravações e
+   * só solta quando as duas estão paradas nela. Assim as duas passam pela
+   * conferência de antes da transação com a sala livre, e quem vem depois da
+   * trava precisa achar o uso do outro na conferência de dentro (RN31, RNF012).
+   */
+  async function disputa(salaId: number, gravacoes: () => Promise<unknown>[]) {
+    const travou = sinal()
+    const soltar = sinal()
+    const segurando = comAutor(banco.db, banco.administradorId, async (tx) => {
+      await travarSalas(tx, [salaId])
+      travou.dar()
+      await soltar.promessa
+    })
+    await travou.promessa
+    const resultados = Promise.allSettled(gravacoes())
+    try {
+      for (let i = 0; (await esperandoTrava()) < 2; i++) {
+        if (i === 250) throw new Error("as duas gravações não ficaram esperando a trava da sala")
+        await new Promise((r) => setTimeout(r, 20))
+      }
+    } finally {
+      soltar.dar()
+      await segurando
+    }
+    return resultados
+  }
+
   it("two bookings of the same room and slot at the same time: one is written, the other is refused", async () => {
     const salaId = await idDe(banco.db, "sala", "BINF-1-07")
     const faixaIds = await faixasDaManha(banco.db, [1, 2])
 
     for (const data of QUARTAS) {
       const pedido = { salaId, faixaIds, quando: { repeticao: "uma_data" as const, data } }
-      const resultados = await Promise.allSettled([
+      const resultados = await disputa(salaId, () => [
         registrarReserva(marina, { ...pedido, ...reservaDe("Coordenação de Informática") }),
         registrarReserva(paulo, { ...pedido, ...reservaDe("Coordenação de Turismo") }),
       ])
@@ -111,7 +154,7 @@ describe.skipIf(!disponivel)("disputa de sala pelos serviços (RN31, RNF012)", (
     const destino = await idDe(banco.db, "sala", "BPRI-1-04")
 
     for (const data of SEGUNDAS) {
-      const resultados = await Promise.allSettled([
+      const resultados = await disputa(destino, () => [
         registrarEventualidade(marina, { tipo: "troca_na_data", aulaId: aula.id, data, faixaIds, salaId: destino, motivo: "Ar-condicionado em manutenção" }),
         registrarReserva(paulo, { salaId: destino, faixaIds, quando: { repeticao: "uma_data", data }, ...reservaDe("Grêmio estudantil") }),
       ])

@@ -399,6 +399,9 @@ export const alterarReserva = alteracao({
         const travadas = await tx.select().from(schema.reserva).where(inArray(schema.reserva.id, ids)).orderBy(asc(schema.reserva.id)).for("update")
         if (travadas.length !== ids.length) throw new NaoEncontrado("Uma das reservas não existe mais. Atualize a tela e tente de novo.")
         travadas.forEach(exigirQueSePossaMudar)
+        // Na série, uma data que saiu dela (alterada sozinha) enquanto esta esperava não é regravada.
+        if (p.escopo === "serie" && travadas.some((r) => r.reservaRecorrenteId !== atual.reservaRecorrenteId))
+          throw new RegraRecusada("Uma das datas saiu da série enquanto você alterava. Atualize a tela e tente de novo.")
         await travarSalas(tx, [p.salaId, ...travadas.map((r) => r.salaId)])
         const { semestre, sala } = (await conferirGravacao(tx, new Map([[p.salaId, datasDe(travadas)]]), pedido)).get(p.salaId)!
         for (const r of travadas) {

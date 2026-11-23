@@ -25,7 +25,7 @@ import { lerReservas } from "./bookings-read"
 import { faixasOcupadas, ocorrenciasDaTurma } from "./class-whereabouts"
 import { diaDaSemana, diasSemAulaEntre, emBr, exigirQueNaoPassou, faixaResumida, faixasPorExtenso, lerFaixas, listaPorExtenso } from "./common"
 import { lerEventualidades } from "./eventualities-read"
-import { ocorrenciasNaData, type Ocorrencia } from "./occurrences"
+import { chegadasNaData, ocorrenciasNaData, type Ocorrencia } from "./occurrences"
 import { descreverUsos } from "./uses"
 
 type Pedido = z.output<typeof c.registrarEventualidade>
@@ -125,6 +125,13 @@ async function preparar(db: Executor, p: Pedido, usuarioId: number): Promise<Pre
     if (doTurno.length === 0) throw new RegraRecusada(`A ${turma.nome} não tem aula na ${turno.nome.toLowerCase()} de ${emBr(p.data)}.`)
     const comEventualidade = doTurno.find((o) => o.eventualidade)
     if (comEventualidade) throw new RegraRecusada(jaTem(comEventualidade, p.data), { regra: "RN54" })
+    // Uma aula remanejada que chega no turno também é da turma: com ela, a turma não está fora (o inverso já é recusado no remanejamento).
+    const chegada = (await chegadasNaData(db, p.data, { turmaIds: [turma.id] })).find((x) => x.faixas.some((f) => f.turnoId === turnoId))
+    if (chegada) {
+      throw new RegraRecusada(
+        `A ${turma.nome} recebe ${chegada.disciplina} remanejada na ${turno.nome.toLowerCase()} de ${emBr(p.data)} (${chegada.motivo}). Desfaça o remanejamento antes de registrar a turma fora.`,
+      )
+    }
     return {
       semestreId: semestre.id,
       turmaId: turma.id,
@@ -246,7 +253,10 @@ async function planoDoDesfazer(db: Executor, linha: Linha, turmaId: number) {
   for (const g of grupos) {
     if (!g.sala) continue
     const faixas = new Map(g.faixas.map((f) => [f.id, f]))
-    const usos = await usosNaSala(db, g.sala.id, linha.data, [...faixas.keys()])
+    // O destino da própria eventualidade (remanejamento na mesma sala e data) sai junto ao desfazer: não é conflito.
+    const usos = (await usosNaSala(db, g.sala.id, linha.data, [...faixas.keys()])).filter(
+      (u) => !((u.tipo === "remanejamento" || u.tipo === "troca_na_data") && u.referenciaId === linha.id),
+    )
     for (const uso of await descreverUsos(db, usos, faixas)) conflitos.push({ ...uso, sala: g.sala })
   }
   return { voltam: grupos, conflitos }

@@ -110,6 +110,8 @@ export async function lerEventualidades(db: Executor, filtros: FiltrosDaLeitura)
     faixas.filter((f) => lista.some((x) => x.eventualidadeId === id && x.faixaHorarioId === f.id)).map(faixaResumida)
   const nomeDe = (id: number) => usuarios.find((u) => u.id === id)?.nome ?? ""
   const dia = hoje()
+  // Todas as salas que cada eventualidade libera (a turma dividida usa duas), para o filtro por sala.
+  const liberadasPor = new Map<number, number[]>()
 
   const lidas = linhas.map((l): c.EventualidadeDaLista => {
     const t = turmas.find((x) => x.id === turmaDe(l))!
@@ -121,14 +123,17 @@ export async function lerEventualidades(db: Executor, filtros: FiltrosDaLeitura)
     if (l.tipo === "turma_fora") {
       const referencia = referencias.find((r) => r.turmaId === l.turmaId && r.de <= l.data && (r.ate === null || r.ate >= l.data))
       salaLiberada = referencia ? { id: referencia.salaId, codigo: referencia.codigo } : null
+      liberadasPor.set(l.id, referencia ? [referencia.salaId] : [])
       // A turma fora vale para as aulas da turma no turno; sem nenhuma, a eventualidade não tem efeito.
       semOcorrencia = !naData.some((a) => a.turmaId === l.turmaId && a.turnoId === l.turnoId)
     } else {
       const daAula = naData.filter((a) => a.aula.disciplinaTurmaId === l.disciplinaTurmaId && daOcorrencia.some((f) => f.id === a.faixaId))
       semOcorrencia = daOcorrencia.some((f) => !daAula.some((a) => a.faixaId === f.id))
-      const alocada = alocacoes
+      const alocadas = alocacoes
         .filter((al) => daAula.some((a) => a.aula.id === al.aulaId) && vigenteEm({ vigenteDesde: al.de, vigenteAte: al.ate }, l.data))
-        .sort((a, b) => a.codigo.localeCompare(b.codigo))[0]
+        .sort((a, b) => a.codigo.localeCompare(b.codigo))
+      const alocada = alocadas[0]
+      liberadasPor.set(l.id, alocadas.map((al) => al.salaId))
       salaLiberada = alocada ? { id: alocada.salaId, codigo: alocada.codigo } : null
     }
     const turnoId = l.turnoId ?? daOcorrencia[0]?.turnoId ?? t.turnoId
@@ -157,7 +162,7 @@ export async function lerEventualidades(db: Executor, filtros: FiltrosDaLeitura)
   return lidas.filter(
     (ev) =>
       (!filtros.turmaId || ev.turma.id === filtros.turmaId) &&
-      (!filtros.salaId || ev.salaLiberada?.id === filtros.salaId || ev.salaDestino?.id === filtros.salaId) &&
+      (!filtros.salaId || liberadasPor.get(ev.id)?.includes(filtros.salaId) || ev.salaDestino?.id === filtros.salaId) &&
       (!busca || chaveDoNome(`${ev.turma.nome} ${ev.motivo}`).includes(busca)),
   )
 }

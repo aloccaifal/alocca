@@ -31,6 +31,18 @@ function situacaoDa(oc: Ocorrencia): c.SituacaoDaOcorrencia {
   }
 }
 
+/**
+ * Onde a turma está nas faixas da ocorrência: nenhuma sala quando a aula não
+ * ocorre, a turma está fora ou a aula foi para outra data; a sala de destino na
+ * troca de sala; senão, as salas da alocação.
+ */
+function salasDaOcorrencia(oc: Ocorrencia, situacao: c.SituacaoDaOcorrencia) {
+  if (situacao === "nao_ocorre" || situacao === "turma_fora" || situacao === "remanejada") return []
+  const ev = oc.eventualidade
+  if (ev?.tipo === "troca_na_data" && ev.salaDestino) return [ev.salaDestino]
+  return oc.salas.map((s) => ({ id: s.id, codigo: s.codigo }))
+}
+
 /** As ocorrências da turma na data, uma por aula e eventualidade, com as faixas juntas. */
 export async function ocorrenciasDaTurma(db: Executor, turmaId: number, data: string) {
   const dados = await ocorrenciasNaData(db, data, { turmaIds: [turmaId] })
@@ -44,13 +56,14 @@ export async function ocorrenciasDaTurma(db: Executor, turmaId: number, data: st
       continue
     }
     const ev = oc.eventualidade
+    const situacao = situacaoDa(oc)
     chaves.push(chave(oc))
     itens.push({
       aulaId: oc.aulaId,
       disciplina: oc.disciplina,
       faixas: [faixaResumida(oc.faixa)],
-      situacao: situacaoDa(oc),
-      salas: ev?.tipo === "troca_na_data" && ev.salaDestino ? [ev.salaDestino] : oc.salas.map((s) => ({ id: s.id, codigo: s.codigo })),
+      situacao,
+      salas: salasDaOcorrencia(oc, situacao),
       foraDaSala: oc.foraDaSala,
       eventualidade: ev && { id: ev.id, tipo: ev.tipo, motivo: ev.motivo },
       remanejamento: ev?.tipo === "remanejamento" ? { data: ev.dataDestino!, faixas: ev.faixasDestino, sala: ev.salaDestino?.codigo ?? null } : null,

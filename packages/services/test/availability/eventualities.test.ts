@@ -253,6 +253,28 @@ describe("remanejamento de aula (UC37; RF121)", () => {
       expect(mesmaData.faixasDestino).toMatchObject([{ ordem: 5 }])
     })
   })
+
+  it("refuses the class away in a shift where a moved lesson arrives", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const t = await turmaNaSala(ctx, db)
+      // Física da quarta vai para a 3ª aula da segunda seguinte, que já tem Matemática na 1ª e na 2ª.
+      await registrarEventualidade(ctx, {
+        tipo: "remanejamento",
+        aulaId: t.quarta.id,
+        data: QUARTA,
+        faixaIds: [t.quarta.faixas[0].id],
+        dataDestino: "2026-11-30",
+        faixaDestinoIds: await faixas(db, 1, [3]),
+        salaId: await idDe(db, "sala", "BPRI-1-11"),
+        motivo: "Reposição",
+      })
+      const fora = await recusa(registrarEventualidade(ctx, { tipo: "turma_fora", turmaId: t.turmaId, data: "2026-11-30", motivo: "Visita técnica" }), "regra")
+      expect(fora.message).toBe(
+        "A 931C recebe Física remanejada na manhã de 30/11/2026 (Reposição). Desfaça o remanejamento antes de registrar a turma fora.",
+      )
+    })
+  })
 })
 
 describe("desfazer (UC38; RF084; RN40, RN55)", () => {
@@ -303,6 +325,32 @@ describe("desfazer (UC38; RF084; RN40, RN55)", () => {
       expect((await desfazerEventualidade(ctx, { id: fora.id, conflitosVistos: nova })).situacao).toBe("desfeita")
       // A aula e a reserva ficam na mesma faixa: a agenda mostra o conflito.
       expect((await celulasDa(ctx, TERCA, t.salaId))[2].usos.map((u) => u.tipo).sort()).toEqual(["aula", "reserva"])
+    })
+  })
+
+  it("does not count the move's own destination as a conflict when undoing a move in the same room and date", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const t = await turmaNaSala(ctx, db)
+      // Matemática da terça sai da 3ª e da 4ª para a 4ª e a 5ª, na mesma sala: a 4ª fica nas duas pontas.
+      const rem = await registrarEventualidade(ctx, {
+        tipo: "remanejamento",
+        aulaId: t.terca.id,
+        data: TERCA,
+        faixaIds: t.terca.faixas.map((f) => f.id),
+        dataDestino: TERCA,
+        faixaDestinoIds: await faixas(db, 1, [4, 5]),
+        salaId: t.salaId,
+        motivo: "Ajuste de horário",
+      })
+      // Onde está a turma: a aula que saiu das faixas não está em sala nenhuma; a que chega, na sala.
+      expect((await ondeEstaATurma(ctx, { turmaId: t.turmaId, data: TERCA })).ocorrencias).toMatchObject([
+        { situacao: "remanejada", salas: [], faixas: [{ ordem: 3 }, { ordem: 4 }] },
+        { situacao: "chega_remanejada", salas: [{ codigo: "BPRI-1-03" }], faixas: [{ ordem: 4 }, { ordem: 5 }] },
+      ])
+      const previa = await previaDoDesfazer(ctx, { id: rem.id })
+      expect(previa).toMatchObject({ conflitos: [], precisaConfirmar: false, aviso: null })
+      expect((await desfazerEventualidade(ctx, { id: rem.id })).situacao).toBe("desfeita")
     })
   })
 })
