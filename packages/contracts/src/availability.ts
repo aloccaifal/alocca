@@ -432,7 +432,7 @@ export const quandoDaReserva = z.discriminatedUnion("repeticao", [
     repeticao: z.literal("datas_avulsas"),
     datas: z
       .array(data)
-      .transform((datas) => [...new Set(datas)].sort())
+      .transform((datas) => [...new Set(datas)].sort((a, b) => a.localeCompare(b)))
       .refine((datas) => datas.length >= 2, "Inclua ao menos duas datas. Para uma data só, use Uma data."),
   }),
 ])

@@ -80,8 +80,8 @@ async function prepararPedido(db: Executor, salaId: number, faixaIds: readonly n
 async function usosQueImpedem(db: Executor, salaId: number, datas: readonly string[], faixaIds: readonly number[], ignorar: readonly number[] = []) {
   const porData = new Map<string, UsoDaSala[]>(datas.map((d) => [d, []]))
   if (datas.length === 0) return porData
-  const de = datas.reduce((m, d) => (d < m ? d : m))
-  const ate = datas.reduce((m, d) => (d > m ? d : m))
+  const de = datas.reduce((m, d) => (d < m ? d : m), datas[0])
+  const ate = datas.reduce((m, d) => (d > m ? d : m), datas[0])
   const faixas = new Set(faixaIds)
   for (const u of await usosDaSala(db, salaId, de, ate)) {
     if (!porData.has(u.data) || !faixas.has(u.faixaHorarioId)) continue
@@ -96,8 +96,8 @@ async function outrasSalasLivres(db: Executor, datas: string[], faixaIds: readon
   const resultado = new Map<string, SalaComSituacao[]>(datas.map((d) => [d, []]))
   if (datas.length === 0) return resultado
   const salas = (await salasDaAgenda(db)).filter((s) => !s.desativada && s.id !== exceto)
-  const de = datas.reduce((m, d) => (d < m ? d : m))
-  const ate = datas.reduce((m, d) => (d > m ? d : m))
+  const de = datas.reduce((m, d) => (d < m ? d : m), datas[0])
+  const ate = datas.reduce((m, d) => (d > m ? d : m), datas[0])
   const faixas = new Set(faixaIds)
   for (const sala of salas) {
     const usos = await usosDaSala(db, sala.id, de, ate)
@@ -159,7 +159,7 @@ async function montarPrevia(
 /** "A BPRI-1-07 já tem uso em 15/04 e 22/04 nessas faixas de horário (RN31)." */
 function mensagemDoConflito(conflitos: { codigo: string; data: string }[]) {
   const [primeiro] = conflitos
-  const datas = [...new Set(conflitos.filter((x) => x.codigo === primeiro.codigo).map((x) => x.data))].sort()
+  const datas = [...new Set(conflitos.filter((x) => x.codigo === primeiro.codigo).map((x) => x.data))].sort((a, b) => a.localeCompare(b))
   return `A ${primeiro.codigo} já tem uso em ${listaPorExtenso(datas.map(diaEMes))} nessas faixas de horário (RN31). Abra a prévia de novo e escolha outra sala, data ou faixa.`
 }
 
@@ -335,7 +335,7 @@ export const registrarReserva = alteracao({
       { detalhe: emSerie ? `Série de ${efetivas.length} reservas da ${sala.codigo}` : `Reserva da ${sala.codigo} em ${emBr(efetivas[0].data)}` },
     )
     const reservas = await lerReservas(ctx.db, ids)
-    return { reservas, serie: reservas[0].serie, retiradas: [...p.retirar].sort() }
+    return { reservas, serie: reservas[0].serie, retiradas: [...p.retirar].sort((a, b) => a.localeCompare(b)) }
   },
 })
 

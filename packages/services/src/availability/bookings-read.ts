@@ -21,7 +21,7 @@ const DIA_DA_SERIE: Readonly<Record<number, string>> = {
 /** "Toda quarta de 22/04 a 13/05" ou "Datas avulsas: 10/03, 24/03 e 02/04". */
 function rotuloDaSerie(serie: { tipo: c.TipoDeSerie; diaSemana: number | null; de: string | null; ate: string | null }, datas: string[]) {
   if (serie.tipo === "toda_semana") return `${DIA_DA_SERIE[serie.diaSemana!]} de ${diaEMes(serie.de!)} a ${diaEMes(serie.ate!)}`
-  return `Datas avulsas: ${listaPorExtenso([...new Set(datas)].sort().map(diaEMes))}`
+  return `Datas avulsas: ${listaPorExtenso([...new Set(datas)].sort((a, b) => a.localeCompare(b)).map(diaEMes))}`
 }
 
 /** As reservas pedidas, em ordem de data e sala. */
