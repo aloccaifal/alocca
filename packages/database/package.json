@@ -22,7 +22,8 @@
     "test:postgres": "vitest run --config vitest.postgres.config.ts",
     "administrador": "tsx --conditions=react-server scripts/initial-admin.ts",
     "semente:referencia": "tsx --conditions=react-server scripts/seed.ts referencia",
-    "semente:demonstracao": "tsx --conditions=react-server scripts/seed.ts demonstracao"
+    "semente:demonstracao": "tsx --conditions=react-server scripts/seed.ts demonstracao",
+    "semente:salas": "tsx --conditions=react-server scripts/seed.ts salas"
   },
   "dependencies": {
     "better-auth": "^1.7.19",

@@ -20,7 +20,8 @@
     "db:administrador": "pnpm --filter @aloca/database administrador",
     "db:estudio": "pnpm --filter @aloca/database estudio",
     "db:semente:referencia": "pnpm --filter @aloca/database semente:referencia",
-    "db:semente:demonstracao": "pnpm --filter @aloca/database semente:demonstracao"
+    "db:semente:demonstracao": "pnpm --filter @aloca/database semente:demonstracao",
+    "db:semente:salas": "pnpm --filter @aloca/database semente:salas"
   },
   "dependencies": {
     "@aloca/contracts": "workspace:*",
