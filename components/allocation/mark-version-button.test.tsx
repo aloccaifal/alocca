@@ -98,6 +98,22 @@ describe("MarcarVersaoButton", () => {
   })
 })
 
+describe("MarcarVersaoButton: diálogo reaberto", () => {
+  it("a divulgação que termina depois de cancelar e reabrir não fecha o diálogo novo nem apaga a observação", async () => {
+    let terminar: (r: Resultado<unknown>) => void = () => {}
+    const acao = vi.fn<(observacao: string) => Promise<Resultado<unknown>>>(() => new Promise((resolve) => (terminar = resolve)))
+    render(<MarcarVersaoButton totalDePendencias={0} resumo={resumo()} divulgar={acao} />)
+    abrir()
+    fireEvent.click(screen.getByRole("button", { name: "Marcar versão 4 como divulgada" }))
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }))
+    abrir()
+    fireEvent.change(screen.getByLabelText(/Observação para a versão/), { target: { value: "Observação nova" } })
+    await act(async () => terminar({ ok: true, dados: {} }))
+    expect(screen.getByRole("dialog")).toBeTruthy()
+    expect((screen.getByLabelText(/Observação para a versão/) as HTMLInputElement).value).toBe("Observação nova")
+  })
+})
+
 describe("AvisoVersaoMapa", () => {
   it("com mudanças desde a última versão, avisa quantas e de qual versão", () => {
     render(<AvisoVersaoMapa resumo={resumo({ mudancas: 2 })} />)

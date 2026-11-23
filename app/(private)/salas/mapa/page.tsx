@@ -13,8 +13,7 @@ import { divulgarMapaAction, mapaParaExportarAction } from "@/lib/mapa/actions"
 import { lerMapa, lerVersoesDoMapa } from "@/lib/mapa/dados"
 import { lerTotalDePendencias } from "@/lib/pendencias/dados"
 import { paraResultado } from "@/lib/server/resultado"
-import { lerCadastroDeSalas } from "@/lib/salas/dados"
-import { lerCursos, lerTurnos } from "@/lib/turmas/dados"
+import { lerOpcoesDoMapa } from "@/lib/mapa/opcoes"
 
 export const metadata: Metadata = {
   title: "Mapa de salas",
@@ -46,20 +45,16 @@ export default function RoomMapPage({ searchParams }: { searchParams: Promise<Bu
   )
 }
 
-/** Os blocos que têm sala, os cursos ativos e os turnos, para os filtros. */
-async function lerOpcoes(): Promise<OpcoesDoMapa> {
-  const [{ blocos }, cursos, turnos] = await Promise.all([lerCadastroDeSalas(), lerCursos(), lerTurnos()])
-  return { blocos: blocos.filter((b) => b.salas > 0).map(({ id, sigla, nome }) => ({ id, sigla, nome })), cursos, turnos }
-}
-
 async function Mapa({ searchParams }: { searchParams: Promise<Busca> }) {
   const filtros = filtrosDaBusca(await searchParams)
 
   let m: mapa.MapaDoSemestre
   let versoes: mapa.VersaoDoMapa[]
-  let opcoes: OpcoesDoMapa
+  let opcoes: OpcoesDoMapa | null
   try {
-    ;[m, versoes, opcoes] = await Promise.all([lerMapa(filtros), lerVersoesDoMapa(), lerOpcoes()])
+    // As opções dos filtros vêm dos cadastros, que são outra permissão: sem elas o mapa aparece
+    // mesmo assim, com os filtros indisponíveis.
+    ;[m, versoes, opcoes] = await Promise.all([lerMapa(filtros), lerVersoesDoMapa(), lerOpcoesDoMapa()])
   } catch (erro) {
     // Sem sessão a leitura redireciona ao login lançando; isso não é falha de leitura.
     unstable_rethrow(erro)

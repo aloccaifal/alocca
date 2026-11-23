@@ -156,14 +156,20 @@ export function baixarCsv(nome: string, conteudo: string) {
   URL.revokeObjectURL(link.href)
 }
 
-export function imprimirDocumento(html: string): boolean {
-  const janela = window.open("", "_blank", "width=1100,height=800")
-  if (!janela) return false
+/**
+ * Abre a janela de impressão. O navegador só deixa abrir logo depois de um clique: quem precisa
+ * esperar dados antes de imprimir abre a janela primeiro e a preenche depois (`imprimirNaJanela`).
+ * `null` quando o navegador bloqueou.
+ */
+export function abrirJanelaDeImpressao(): Window | null {
+  return window.open("", "_blank", "width=1100,height=800")
+}
+
+export function imprimirNaJanela(janela: Window, html: string) {
   janela.document.open()
   janela.document.write(html)
   janela.document.close()
   janela.focus()
   janela.print()
   janela.addEventListener("afterprint", () => janela.close())
-  return true
 }

@@ -91,13 +91,18 @@ const opcoes = {
 
 const ok = <T,>(dados: T) => ({ ok: true as const, dados })
 
-function desenhar({ m = mapaDoSemestre(), filtros = {}, marcarVersao = <button>Marcar versão</button> as React.ReactNode } = {}) {
+function desenhar({
+  m = mapaDoSemestre(),
+  filtros = {},
+  marcarVersao = <button>Marcar versão</button> as React.ReactNode,
+  semOpcoes = false,
+} = {}) {
   render(
     <RoomMapPanel
       mapa={m}
       versoes={versoes}
       filtros={filtros}
-      opcoes={opcoes}
+      opcoes={semOpcoes ? null : opcoes}
       resumo={resumoDoMapa(m)}
       obterMapa={vi.fn(async () => ok(m))}
       marcarVersao={marcarVersao}
@@ -204,5 +209,20 @@ describe("RoomMapPanel: do banco", () => {
   it("sem sala no filtro, diz isso", () => {
     desenhar({ m: mapaDoSemestre({ blocos: [], turmasSemSala: [] }) })
     expect(screen.getByText(/Nenhuma sala com esses filtros/)).toBeTruthy()
+  })
+
+  it("o marcador de mudança também aparece com um turno só escolhido", () => {
+    desenhar({ filtros: { turnoId: 1 }, m: mapaDoSemestre({}, [MANHA]) })
+    const linha = screen.getByText("BPRI-1-01").closest("tr") as HTMLElement
+    expect(within(linha).getByLabelText("mudou desde a última versão")).toBeTruthy()
+    expect(within(screen.getByText("BPRI-1-02").closest("tr") as HTMLElement).queryByLabelText("mudou desde a última versão")).toBeNull()
+  })
+
+  it("sem as opções dos filtros (sem permissão nos cadastros), o mapa aparece e os filtros ficam de fora", () => {
+    desenhar({ semOpcoes: true })
+    expect(screen.getByText("BPRI-1-01")).toBeTruthy()
+    expect(screen.getByText(/Os filtros precisam de acesso aos cadastros/)).toBeTruthy()
+    expect(screen.queryByRole("combobox", { name: "Bloco" })).toBeNull()
+    expect(screen.queryByRole("group", { name: "Turno" })).toBeNull()
   })
 })

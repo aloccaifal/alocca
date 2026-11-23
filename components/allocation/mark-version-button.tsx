@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { CircleCheck } from "lucide-react";
 
 import { Notice } from "@/components/shared/notice";
@@ -67,14 +67,24 @@ export function MarcarVersaoButton({
   // O serviço recusa o mapa igual à última versão (RN42): o botão já diz isso.
   const semMudanca = resumo?.situacao === "igual_a_ultima";
 
+  // Cada abertura do diálogo é uma sessão: a divulgação que termina depois de cancelar e reabrir é de
+  // outra sessão e não fecha, nem limpa, o diálogo novo.
+  const sessao = useRef(0);
+
   function fechar() {
+    sessao.current += 1;
     setAberta(false);
     setObservacao("");
     limpar();
   }
 
   async function confirmar() {
+    const minha = sessao.current;
     const resultado = await gravar(() => divulgar(observacao.trim()));
+    if (minha !== sessao.current) {
+      limpar();
+      return;
+    }
     if (resultado.ok) fechar();
   }
 

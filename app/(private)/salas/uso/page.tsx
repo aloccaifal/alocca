@@ -8,7 +8,7 @@ import { InfoNote } from "@/components/shared/info-note"
 import { UsagePanel } from "@/components/usage/usage-panel"
 import { filtrosDaBusca } from "@/components/usage/usage-filters"
 import { paraResultado } from "@/lib/server/resultado"
-import { lerCadastroDeSalas } from "@/lib/salas/dados"
+import { lerBlocosComSala } from "@/lib/salas/dados"
 import { lerUsoDasSalas } from "@/lib/uso/dados"
 
 export const metadata: Metadata = {
@@ -47,9 +47,8 @@ async function Uso({ searchParams }: { searchParams: Promise<Busca> }) {
   let uso: disponibilidade.UsoDasSalas
   let blocos: { id: number; sigla: string; nome: string }[]
   try {
-    const [lido, cadastro] = await Promise.all([lerUsoDasSalas(filtros), lerCadastroDeSalas()])
-    uso = lido
-    blocos = cadastro.blocos.filter((b) => b.salas > 0).map(({ id, sigla, nome }) => ({ id, sigla, nome }))
+    // Os blocos vêm dos cadastros, que são outra permissão: sem eles o uso aparece sem o filtro de bloco.
+    ;[uso, blocos] = await Promise.all([lerUsoDasSalas(filtros), lerBlocosComSala()])
   } catch (erro) {
     // Sem sessão a leitura redireciona ao login lançando; isso não é falha de leitura.
     unstable_rethrow(erro)

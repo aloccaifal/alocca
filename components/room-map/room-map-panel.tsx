@@ -46,6 +46,20 @@ import {
 
 const tamanhosPagina = [25, 50, 100];
 
+/** A célula está diferente na última versão divulgada (RN42). */
+function MarcadorDeMudanca() {
+  return (
+    <span
+      role="img"
+      aria-label="mudou desde a última versão"
+      title="Mudou desde a última versão divulgada"
+      className="ml-1.5 text-warning"
+    >
+      ●
+    </span>
+  );
+}
+
 export type OpcoesDoMapa = {
   blocos: { id: number; sigla: string; nome: string }[];
   cursos: { id: number; sigla: string; nome: string }[];
@@ -68,7 +82,8 @@ export function RoomMapPanel({
   mapa: MapaDoBanco;
   versoes: mapa.VersaoDoMapa[];
   filtros: FiltrosDaUrl;
-  opcoes: OpcoesDoMapa;
+  /** Os blocos, cursos e turnos dos filtros; `null` quando quem vê o mapa não consulta os cadastros. */
+  opcoes: OpcoesDoMapa | null;
   resumo?: ResumoDoMapa;
   /** O mapa sem filtro, para a exportação do mapa completo. */
   obterMapa: () => Promise<Resultado<MapaDoBanco>>;
@@ -92,9 +107,9 @@ export function RoomMapPanel({
     startTransition(() => router.replace(busca ? `${pathname}?${busca}` : pathname, { scroll: false }));
   }
 
-  const nomeDoBloco = opcoes.blocos.find((b) => b.id === filtros.blocoId)?.nome;
-  const nomeDoCurso = opcoes.cursos.find((c) => c.id === filtros.cursoId)?.nome;
-  const nomeDoTurno = opcoes.turnos.find((t) => t.id === filtros.turnoId)?.nome;
+  const nomeDoBloco = opcoes?.blocos.find((b) => b.id === filtros.blocoId)?.nome;
+  const nomeDoCurso = opcoes?.cursos.find((c) => c.id === filtros.cursoId)?.nome;
+  const nomeDoTurno = opcoes?.turnos.find((t) => t.id === filtros.turnoId)?.nome;
   const escopo = escopoDoMapa({ bloco: nomeDoBloco, curso: nomeDoCurso, turno: nomeDoTurno });
   const porTurno = filtros.turnoId !== undefined && mapa.turnos.length === 1;
 
@@ -181,41 +196,49 @@ export function RoomMapPanel({
           />
 
           <div className="flex flex-wrap items-center gap-2.5 border-b px-5 py-4">
-            <FilterSelect
-              rotulo="Bloco"
-              legenda="Todos os blocos"
-              valor={filtros.blocoId === undefined ? TODAS : String(filtros.blocoId)}
-              opcoes={opcoes.blocos.map((b) => String(b.id))}
-              rotuloDe={(v) => opcoes.blocos.find((b) => String(b.id) === v)?.nome ?? v}
-              onChange={(v) => ir({ ...pedidos.current, blocoId: v === TODAS ? undefined : Number(v) })}
-            />
-            <FilterSelect
-              rotulo="Curso"
-              legenda="Todos os cursos"
-              valor={filtros.cursoId === undefined ? TODAS : String(filtros.cursoId)}
-              opcoes={opcoes.cursos.map((c) => String(c.id))}
-              rotuloDe={(v) => opcoes.cursos.find((c) => String(c.id) === v)?.nome ?? v}
-              onChange={(v) => ir({ ...pedidos.current, cursoId: v === TODAS ? undefined : Number(v) })}
-            />
-            <div className="flex rounded-lg border border-border bg-secondary p-0.5" role="group" aria-label="Turno">
-              {[null, ...opcoes.turnos].map((opcao) => {
-                const selecionado = (opcao?.id ?? undefined) === filtros.turnoId;
-                return (
-                  <button
-                    key={opcao?.id ?? "todos"}
-                    type="button"
-                    aria-pressed={selecionado}
-                    onClick={() => ir({ ...pedidos.current, turnoId: opcao?.id })}
-                    className={cn(
-                      "rounded-md px-3 py-1 text-[12.5px] transition-colors",
-                      selecionado ? "bg-primary text-primary-foreground" : "text-secondary-foreground hover:bg-secondary",
-                    )}
-                  >
-                    {opcao?.nome ?? "Todos"}
-                  </button>
-                );
-              })}
-            </div>
+            {opcoes ? (
+              <>
+              <FilterSelect
+                rotulo="Bloco"
+                legenda="Todos os blocos"
+                valor={filtros.blocoId === undefined ? TODAS : String(filtros.blocoId)}
+                opcoes={opcoes.blocos.map((b) => String(b.id))}
+                rotuloDe={(v) => opcoes.blocos.find((b) => String(b.id) === v)?.nome ?? v}
+                onChange={(v) => ir({ ...pedidos.current, blocoId: v === TODAS ? undefined : Number(v) })}
+              />
+              <FilterSelect
+                rotulo="Curso"
+                legenda="Todos os cursos"
+                valor={filtros.cursoId === undefined ? TODAS : String(filtros.cursoId)}
+                opcoes={opcoes.cursos.map((c) => String(c.id))}
+                rotuloDe={(v) => opcoes.cursos.find((c) => String(c.id) === v)?.nome ?? v}
+                onChange={(v) => ir({ ...pedidos.current, cursoId: v === TODAS ? undefined : Number(v) })}
+              />
+              <div className="flex rounded-lg border border-border bg-secondary p-0.5" role="group" aria-label="Turno">
+                {[null, ...opcoes.turnos].map((opcao) => {
+                  const selecionado = (opcao?.id ?? undefined) === filtros.turnoId;
+                  return (
+                    <button
+                      key={opcao?.id ?? "todos"}
+                      type="button"
+                      aria-pressed={selecionado}
+                      onClick={() => ir({ ...pedidos.current, turnoId: opcao?.id })}
+                      className={cn(
+                        "rounded-md px-3 py-1 text-[12.5px] transition-colors",
+                        selecionado ? "bg-primary text-primary-foreground" : "text-secondary-foreground hover:bg-secondary",
+                      )}
+                    >
+                      {opcao?.nome ?? "Todos"}
+                    </button>
+                  );
+                })}
+              </div>
+              </>
+            ) : (
+              <span className="text-[12.5px] text-muted-foreground">
+                Os filtros precisam de acesso aos cadastros, que este perfil não tem.
+              </span>
+            )}
             <FilterSelect
               rotulo="Salas por página"
               legenda="Salas por página"
@@ -284,6 +307,7 @@ export function RoomMapPanel({
                               <>
                                 <TableCell>
                                   {unica.turmas.length ? <b>{textoDaCelula(unica)}</b> : textoDaCelula(unica)}
+                                  {unica.mudou ? <MarcadorDeMudanca /> : null}
                                 </TableCell>
                                 <TableCell>{cursosDaCelula(unica).join(", ")}</TableCell>
                                 <TableCell className="text-right tabular-nums">
@@ -313,16 +337,7 @@ export function RoomMapPanel({
                                       {textoDaCelula(celula)}
                                     </span>
                                   )}
-                                  {celula.mudou ? (
-                                    <span
-                                      role="img"
-                                      aria-label="mudou desde a última versão"
-                                      title="Mudou desde a última versão divulgada"
-                                      className="ml-1.5 text-warning"
-                                    >
-                                      ●
-                                    </span>
-                                  ) : null}
+                                  {celula.mudou ? <MarcadorDeMudanca /> : null}
                                 </TableCell>
                               ))
                             )}

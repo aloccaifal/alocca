@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Download } from "lucide-react";
 
 import { Notice } from "@/components/shared/notice";
@@ -17,10 +17,11 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import type { Resultado } from "@/lib/server/resultado";
 
 import {
+  abrirJanelaDeImpressao,
   baixarCsv,
   csvDoMapa,
   htmlDoDocumento,
-  imprimirDocumento,
+  imprimirNaJanela,
   nomeDoArquivo,
   tabelaDoMapa,
   type EscopoExporte,
@@ -61,6 +62,24 @@ export function ExportarMapaDialog({
   const [escopo, setEscopo] = useState<EscopoExporte>("completo");
   const [erro, setErro] = useState<string | null>(null);
   const [gerando, setGerando] = useState(false);
+  // Cada exportação tem um número; sair do diálogo (Cancelar, fechar ou desmontar) invalida a que
+  // está no ar, e ela não gera arquivo nem fecha o diálogo que abrir em seguida.
+  const operacao = useRef(0);
+  const janelaReservada = useRef<Window | null>(null);
+  useEffect(
+    () => () => {
+      operacao.current += 1;
+      janelaReservada.current?.close();
+    },
+    [],
+  );
+
+  function sair() {
+    operacao.current += 1;
+    janelaReservada.current?.close();
+    janelaReservada.current = null;
+    onFechar();
+  }
 
   const temFiltro = Boolean(filtros.bloco || filtros.curso || filtros.turno);
   const salasDoFiltro = linhasDoMapaDoBanco(mapa).length;
@@ -69,13 +88,32 @@ export function ExportarMapaDialog({
 
   async function confirmar() {
     setErro(null);
+    const minha = ++operacao.current;
+    // O PDF imprime numa janela, e o navegador só a deixa abrir logo depois do clique: abre-se já,
+    // antes de esperar o mapa completo, e se preenche depois.
+    let janela: Window | null = null;
+    if (formato === "pdf") {
+      janela = abrirJanelaDeImpressao();
+      if (!janela) {
+        setErro("O navegador bloqueou a janela de impressão. Libere pop-ups para gerar o arquivo.");
+        return;
+      }
+      janelaReservada.current = janela;
+    }
+    const desistir = () => {
+      janela?.close();
+      if (janelaReservada.current === janela) janelaReservada.current = null;
+    };
+
     setGerando(true);
     try {
       let escolhido = mapa;
       // O mapa completo com filtro aplicado: o da tela é só o recorte, então o servidor dá o inteiro.
       if (escopo === "completo" && temFiltro) {
         const resultado = await obterMapa();
+        if (minha !== operacao.current) return;
         if (!resultado.ok) {
+          desistir();
           setErro(resultado.motivo);
           return;
         }
@@ -84,35 +122,34 @@ export function ExportarMapaDialog({
       const porTurno = escopo === "filtro" && Boolean(filtros.turno);
       const tabela = tabelaDoMapa({ linhas: linhasDoMapaDoBanco(escolhido), turnos: escolhido.turnos, porTurno });
 
-      if (formato === "csv") {
+      if (janela) {
+        imprimirNaJanela(
+          janela,
+          htmlDoDocumento({
+            titulo: escolhido.titulo,
+            escopo: (escopo === "filtro" ? resumo : "todos os blocos, todos os cursos, todos os turnos").toUpperCase(),
+            versao,
+            geradaEm: dataDeHoje(),
+            tabela,
+          }),
+        );
+        janelaReservada.current = null;
+      } else {
         baixarCsv(arquivo, csvDoMapa(tabela));
-        onFechar();
-        return;
-      }
-      const impresso = imprimirDocumento(
-        htmlDoDocumento({
-          titulo: escolhido.titulo,
-          escopo: (escopo === "filtro" ? resumo : "todos os blocos, todos os cursos, todos os turnos").toUpperCase(),
-          versao,
-          geradaEm: dataDeHoje(),
-          tabela,
-        }),
-      );
-      if (!impresso) {
-        setErro("O navegador bloqueou a janela de impressão. Libere pop-ups para gerar o arquivo.");
-        return;
       }
       onFechar();
     } catch (falha) {
       console.error(falha);
+      if (minha !== operacao.current) return;
+      desistir();
       setErro("Falha ao gerar o arquivo.");
     } finally {
-      setGerando(false);
+      if (minha === operacao.current) setGerando(false);
     }
   }
 
   return (
-    <Dialog open onOpenChange={(aberto) => !aberto && onFechar()}>
+    <Dialog open onOpenChange={(aberto) => !aberto && sair()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Exportar o mapa de salas</DialogTitle>
@@ -173,7 +210,7 @@ export function ExportarMapaDialog({
         </div>
 
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={onFechar}>
+          <Button type="button" variant="outline" onClick={sair}>
             Cancelar
           </Button>
           <Button type="button" disabled={gerando} onClick={confirmar}>
