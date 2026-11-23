@@ -11,7 +11,8 @@
     "./errors": "./src/errors.ts",
     "./schedule": "./src/schedule.ts",
     "./auth": "./src/auth-index.ts",
-    "./testing": "./test/external-support.ts"
+    "./testing": "./test/external-support.ts",
+    "./testing/postgres": "./test/external-postgres.ts"
   },
   "scripts": {
     "gerar": "drizzle-kit generate",

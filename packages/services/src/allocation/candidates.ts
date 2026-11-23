@@ -52,8 +52,8 @@ export async function usosParaAsAulas(db: Executor, salaId: number, aulas: AulaN
   return de > ate ? [] : usosDaSala(db, salaId, de, ate)
 }
 
-/** Itens funcionando na vistoria que deu a capacidade de cada sala (RF045). */
-async function itensFuncionando(db: Executor, salaIds: number[]) {
+/** Itens funcionando na vistoria que deu a capacidade de cada sala (RF045, RF070). */
+export async function itensFuncionando(db: Executor, salaIds: number[]) {
   const capacidades = await capacidadeDasSalas(db, salaIds)
   const vistoriaIds = capacidades.flatMap((cap) => (cap.vistoriaId ? [cap.vistoriaId] : []))
   const porSala = new Map<number, Set<string>>()

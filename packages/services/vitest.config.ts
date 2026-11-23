@@ -12,6 +12,8 @@ export default defineConfig({
     name: "servicos",
     environment: "node",
     include: ["test/**/*.test.ts"],
+    // As disputas no PostgreSQL do Docker rodam à parte (vitest.postgres.config.ts).
+    exclude: ["test/postgres/**"],
     // Cada arquivo cria o próprio PGlite e grava a semente: leva alguns segundos.
     testTimeout: 30_000,
     hookTimeout: 120_000,
