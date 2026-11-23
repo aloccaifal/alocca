@@ -9,6 +9,8 @@ import { semearDemonstracao } from "../src/seeds/demo"
 import { type Banco, bancoDeTeste } from "./support"
 
 export { type Banco, bancoDeTeste }
+/** Os dados do protótipo, para conferir as leituras com o que a tela do protótipo mostra. */
+export { type DadosDoPrototipo, lerDadosDoPrototipo, type TurnoDoPrototipo } from "../src/seeds/prototype"
 
 /** Senha dos usuários de teste. Só existe nos bancos em memória dos testes. */
 export const SENHA_DE_TESTE = "senha-de-teste"

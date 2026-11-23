@@ -9,7 +9,7 @@
     "lint": "eslint",
     "test": "vitest",
     "test:banco": "pnpm --filter @aloca/database test",
-    "test:banco:postgres": "pnpm --filter @aloca/database test:postgres",
+    "test:banco:postgres": "pnpm --filter @aloca/database --filter @aloca/services test:postgres",
     "test:servicos": "pnpm --filter @aloca/services --filter @aloca/contracts test",
     "db:subir": "docker compose up -d banco",
     "db:descer": "docker compose down",
