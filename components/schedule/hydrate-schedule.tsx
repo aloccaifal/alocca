@@ -34,12 +34,13 @@ type ApiResponse = {
  * navegador: sem isto, recarregar a página voltava ao fixture. A tela de importação chama de novo
  * depois de gravar, para mostrar o que o banco guardou e não uma cópia calculada à parte.
  */
-export async function hydrateFromDatabase({ history = true }: { history?: boolean } = {}): Promise<boolean> {
+export async function hydrateFromDatabase({ history = true }: { history?: boolean } = {}): Promise<"ok" | "vazio" | "falha"> {
   try {
     const response = await fetch("/api/horario-oficial/versao");
-    if (!response.ok) return false;
+    if (!response.ok) return "falha";
     const data = (await response.json()) as ApiResponse;
-    if (!data.versao || !data.lessons.length) return false;
+    // Sem aula no banco não há o que trazer. Aula feita à mão sem versão importada também conta.
+    if (!data.lessons.length) return "vazio";
 
     restaurarCursosDoBanco(
       data.classes.map((t) => ({
@@ -72,10 +73,10 @@ export async function hydrateFromDatabase({ history = true }: { history?: boolea
         por: v.por,
       })),
     );
-    return true;
+    return "ok";
   } catch {
     // Sem banco, sem hidratação: a tela continua com o que já tinha.
-    return false;
+    return "falha";
   }
 }
 

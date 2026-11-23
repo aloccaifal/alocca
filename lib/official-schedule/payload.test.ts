@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import type { ConvertedClass, ConvertedLesson } from "./converter"
-import { classesPayload } from "./payload"
+import { classesPayload, comCaixaDoBanco } from "./payload"
 
 function lesson(disciplina: string, docente: string): ConvertedLesson {
   return {
@@ -36,5 +36,14 @@ describe("classesPayload", () => {
     const p = classesPayload([turma([lesson("PSICOLOGIA DAS RELAÇÕES HUMANAS", "RITA DE CASSIA / JOAO PINTO")])], "h.pdf", "pdf", { escopo: "completo" })
     if ("error" in p) throw new Error(p.error)
     expect(p.lessons[0]).toMatchObject({ disciplina: "Psicologia das Relações Humanas", docente: "Rita de Cassia / Joao Pinto" })
+  })
+})
+
+describe("comCaixaDoBanco", () => {
+  it("escreve disciplina e docente como o banco guarda, para a reimportação não ver mudança falsa", () => {
+    expect(comCaixaDoBanco({ disciplina: "FÍSICA GERAL III", docente: " RITA DE CASSIA " })).toEqual({
+      disciplina: "Física Geral III",
+      docente: "Rita de Cassia",
+    })
   })
 })

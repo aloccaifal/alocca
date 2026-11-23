@@ -9,8 +9,9 @@ import { WizardSteps } from "@/components/shared/wizard-steps";
 import { Notice } from "@/components/shared/notice";
 import { SectionCard } from "@/components/shared/section-card";
 import type { NivelCurso } from "@/components/registry/registry-data";
-import { criarCurso, cursosAtuais } from "@/components/registry/registry-store";
+import { criarCurso, cursosAtuais, desfazerCursos } from "@/components/registry/registry-store";
 import { registrarPendenciasDaImportacao } from "@/components/backlog/store";
+import { motivoDaPendencia } from "@/components/backlog/derive";
 import { aplicarHorarioOficial } from "@/components/classes/store";
 import { usuario } from "@/components/layout/header-data";
 import { type ReadResult, readLocalPdf } from "@/lib/official-schedule/reading";
@@ -26,7 +27,7 @@ import {
 } from "./pdf-import-plan";
 import { hydrateFromDatabase } from "./hydrate-schedule";
 import { recordScheduleImport } from "./schedule-store";
-import { classesPayload } from "@/lib/official-schedule/payload";
+import { classesPayload, comCaixaDoBanco } from "@/lib/official-schedule/payload";
 import { titleCase } from "@/lib/official-schedule/text-case";
 
 const STEPS = ["Arquivo", "Processando", "Importar", "Pronto"];
@@ -40,7 +41,14 @@ type CourseEdit = {
   /** Sigla de curso já cadastrado que é o mesmo curso; null é criar um novo. */
   link: string | null;
 };
-type Pendency = { turma: string; disciplina: string; dia: string; faixas: number[]; aulaManualId: number };
+type Pendency = {
+  turma: string;
+  disciplina: string;
+  dia: string;
+  faixas: number[];
+  motivo: keyof typeof motivoDaPendencia;
+  aulaManualId: number | null;
+};
 type DatabaseSummary = { inicio: string; mantidas: number; encerradas: number; novas: number; pendencias: Pendency[] };
 type RegistryEntry = {
   lessons: number;
@@ -73,6 +81,8 @@ export function PdfImportFlow({ arquivo, onDiscard: onDescartar }: { arquivo: Fi
   const [registryVersion, setRegistryVersion] = useState(0);
   const [record, setRecord] = useState<RegistryEntry | null>(null);
   const [persistenceNotice, setPersistenceNotice] = useState<string | null>(null);
+  // Gravou no banco, mas a releitura falhou: a tela mostra o que mandou, não o que o banco guardou.
+  const [refreshFailed, setRefreshFailed] = useState(false);
   /** "Vale a partir de"; vazio deixa o servidor decidir (início do semestre na 1ª versão, hoje nas outras). */
   const [validFrom, setValidFrom] = useState("");
   const controller = useRef<AbortController | null>(null);
@@ -244,6 +254,8 @@ export function PdfImportFlow({ arquivo, onDiscard: onDescartar }: { arquivo: Fi
             pendencias: result.pendencias ?? [],
           };
         } else if (response.status >= 400 && response.status < 500) {
+          // Recusada, nada fica: nem os cursos que esta importação acabou de cadastrar.
+          desfazerCursos(created);
           setError(String(result.reason ?? "O servidor recusou a importação."));
           return;
         } else {
@@ -253,12 +265,15 @@ export function PdfImportFlow({ arquivo, onDiscard: onDescartar }: { arquivo: Fi
         persistenceNotice = e instanceof Error ? e.message : "o servidor não respondeu";
       }
     }
-    const { mudancas: changes } = aplicarHorarioOficial(lessons);
+    // Com a caixa do banco ("Física", não "FÍSICA"): reimportar o mesmo PDF não conta mudança falsa.
+    const { mudancas: changes } = aplicarHorarioOficial(lessons.map(comCaixaDoBanco));
     // O que a tela mostra depois de gravar é o que o banco guardou.
+    let refreshed = true;
     if (summary) {
-      await hydrateFromDatabase({ history: false });
+      refreshed = (await hydrateFromDatabase({ history: false })) !== "falha";
       registrarPendenciasDaImportacao(summary.pendencias);
     }
+    setRefreshFailed(!refreshed);
     const version = recordScheduleImport({
       arquivo: extraction.arquivo.nome,
       paginas: extraction.totalPages,
@@ -531,6 +546,22 @@ export function PdfImportFlow({ arquivo, onDiscard: onDescartar }: { arquivo: Fi
                 {persistenceNotice}
               </Notice>
             ) : null}
+            {refreshFailed ? (
+              <Notice tom="atencao" titulo="Gravado no banco, mas não deu para reler o horário do banco.">
+                <span className="block">
+                  A grade mostra o que foi enviado; as aulas que o banco não aceitou ainda aparecem.
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="mt-2"
+                  onClick={async () => setRefreshFailed((await hydrateFromDatabase({ history: false })) === "falha")}
+                >
+                  Reler o horário do banco
+                </Button>
+              </Notice>
+            ) : null}
             <Notice tom="ok" titulo={`Versão ${record.versao} registrada.`}>
               {`${record.lessons} aulas de ${record.classes} turmas entraram na grade.`}
               {record.created.length
@@ -550,18 +581,18 @@ export function PdfImportFlow({ arquivo, onDiscard: onDescartar }: { arquivo: Fi
                 tom="atencao"
                 titulo={
                   record.summary.pendencias.length === 1
-                    ? "1 aula do PDF não entrou: a turma tem aula feita à mão nesse horário ou nessa disciplina."
-                    : `${record.summary.pendencias.length} aulas do PDF não entraram: a turma tem aula feita à mão nesse horário ou nessa disciplina.`
+                    ? "1 aula do PDF não entrou."
+                    : `${record.summary.pendencias.length} aulas do PDF não entraram.`
                 }
               >
                 {/* O aviso põe o conteúdo num <span>: linhas em bloco, sem lista dentro de inline. */}
                 {record.summary.pendencias.map((p) => (
                   <span key={`${p.turma}|${p.disciplina}|${p.dia}|${p.faixas.join(",")}`} className="block">
-                    {`${p.turma} · ${p.disciplina} · ${p.dia} ${slotsLabel(p.faixas)}`}
+                    {`${p.turma} · ${p.disciplina} · ${p.dia} ${slotsLabel(p.faixas)}: ${motivoDaPendencia[p.motivo]}`}
                   </span>
                 ))}
                 <span className="block text-xs text-muted-foreground">
-                  Resolva na turma, em Alocação: a aula feita à mão fica até alguém trocá-la.
+                  Resolva na turma, em Alocação: a aula feita à mão fica até alguém trocá-la, e no choque do PDF entrou a primeira aula.
                 </span>
               </Notice>
             ) : null}

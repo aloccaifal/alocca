@@ -99,7 +99,7 @@ describe("AppSidebar", () => {
     renderSidebar(<AppSidebar totalDePendencias={3} />)
     act(() =>
       registrarPendenciasDaImportacao([
-        { turma: "211C Manhã", disciplina: "Desenho", dia: "Segunda", faixas: [1, 2], aulaManualId: 3 },
+        { turma: "211C Manhã", disciplina: "Desenho", dia: "Segunda", faixas: [1, 2], motivo: "aula_manual", aulaManualId: 3 },
       ]),
     )
     expect(insignias().map((b) => b.textContent)).toEqual(["4"])

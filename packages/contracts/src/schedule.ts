@@ -10,7 +10,8 @@ import { data } from "./common"
 
 const DIA = z.enum(["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"])
 const TURNO = z.enum(["Manhã", "Tarde", "Noite"])
-const HORA = /^\d{2}:\d{2}$/
+/** Hora do relógio, "07:00" a "23:59": "99:99" falharia só na coluna time do banco. */
+const HORA = /^([01]\d|2[0-3]):[0-5]\d$/
 
 // Os nomes não têm teto de comprimento — as colunas são `text` e a validação do projeto é
 // "preenchido". Disciplina do PDF chega a 148 caracteres porque célula empilhada junta nomes.
@@ -49,7 +50,11 @@ export const importarHorarioOficial = z.object({
 })
 export type ImportacaoDoHorario = z.input<typeof importarHorarioOficial>
 
-/** Aula do PDF que não entrou porque já existe aula feita à mão naquele horário da turma. */
+/**
+ * Aula do PDF que não entrou: a turma tem aula feita à mão naquele horário ou disciplina
+ * (`aula_manual`), ou o próprio PDF põe duas aulas na mesma faixa da turma (`choque_no_pdf`,
+ * entra a primeira).
+ */
 export type PendenciaDaImportacao = {
   /** Nome da turma no banco ("211C Manhã"). */
   turma: string
@@ -57,7 +62,9 @@ export type PendenciaDaImportacao = {
   dia: string
   /** Ordens das faixas. */
   faixas: number[]
-  aulaManualId: number
+  motivo: "aula_manual" | "choque_no_pdf"
+  /** A aula feita à mão que barrou a do PDF; nula no choque dentro do próprio PDF. */
+  aulaManualId: number | null
 }
 
 export type ResultadoDaImportacao = {

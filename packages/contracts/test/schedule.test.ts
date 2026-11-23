@@ -38,6 +38,14 @@ describe("importarHorarioOficial", () => {
     expect(horario.importarHorarioOficial.safeParse(semEscopo).success).toBe(false)
   })
 
+  it("recusa hora fora do relógio", () => {
+    const comHora = (inicio: string) => ({ ...payload, lessons: [{ ...payload.lessons[0], inicio }] })
+    expect(horario.importarHorarioOficial.safeParse(comHora("99:99")).success).toBe(false)
+    expect(horario.importarHorarioOficial.safeParse(comHora("24:00")).success).toBe(false)
+    expect(horario.importarHorarioOficial.safeParse(comHora("07:60")).success).toBe(false)
+    expect(horario.importarHorarioOficial.safeParse(comHora("23:59")).success).toBe(true)
+  })
+
   it("recusa data fora do formato ISO", () => {
     expect(horario.importarHorarioOficial.safeParse({ ...payload, valeAPartirDe: "10/03/2026" }).success).toBe(false)
     expect(horario.importarHorarioOficial.safeParse({ ...payload, valeAPartirDe: "2026-09-01" }).success).toBe(true)

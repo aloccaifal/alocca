@@ -8,7 +8,7 @@
  */
 import { comAutor, schema, type Transacao } from "@aloca/database"
 import { horario } from "@aloca/contracts"
-import { and, desc, eq, gte, inArray, isNull, or } from "drizzle-orm"
+import { and, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm"
 
 import { travarTurma } from "../allocation/classes"
 import { gravarAula } from "../allocation/lessons"
@@ -66,6 +66,9 @@ export const importarHorarioOficial = alteracao({
       ctx.db,
       ctx.usuario.id,
       async (tx) => {
+        // Uma importação por vez: duas ao mesmo tempo leriam o mesmo conjunto de docentes e
+        // gravariam a mistura dos dois PDFs (syncTeachers lê e depois apaga e insere).
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext('aloca:importar_horario_oficial'))`)
         const semestre = await ensureSemester(tx, data)
         const inicio = await startDate(tx, semestre, data.valeAPartirDe)
 
@@ -142,6 +145,18 @@ export const importarHorarioOficial = alteracao({
           }
         }
 
+        // As faixas já tomadas por turma e dia, pelas aulas mantidas e pelas que entram: o PDF que põe
+        // duas aulas na mesma faixa da turma grava só a primeira, e a outra vira pendência.
+        const occupied = new Map<string, Set<number>>()
+        const occupy = (classId: number, weekday: number, slotIds: number[]) => {
+          const key = `${classId}|${weekday}`
+          const slots = occupied.get(key) ?? new Set<number>()
+          for (const s of slotIds) slots.add(s)
+          occupied.set(key, slots)
+        }
+        const isTaken = (classId: number, weekday: number, slotIds: number[]) =>
+          slotIds.some((s) => occupied.get(`${classId}|${weekday}`)?.has(s))
+
         let kept = 0
         const toCreate: { classId: number; classSubjectId: number; weekday: number; slotIds: number[]; lab: string | null; group: ReturnType<typeof groupLessons>[number] }[] = []
         for (const group of groupLessons(data.lessons)) {
@@ -156,6 +171,7 @@ export const importarHorarioOficial = alteracao({
           if (same?.length) {
             same.shift()
             kept++
+            occupy(classId, weekday, ids)
           } else {
             toCreate.push({ classId, classSubjectId, weekday, slotIds: ids, lab: group.lab, group })
           }
@@ -176,16 +192,16 @@ export const importarHorarioOficial = alteracao({
               m.turmaId === c.classId &&
               (m.classSubjectId === c.classSubjectId || (m.weekday === c.weekday && c.slotIds.some((s) => m.slots.has(s)))),
           )
+          const pending = { turma: className(c.group.schoolClass, c.group.turno), disciplina: c.group.disciplina, dia: c.group.dia, faixas: c.group.orders }
           if (clash) {
-            pendencias.push({
-              turma: className(c.group.schoolClass, c.group.turno),
-              disciplina: c.group.disciplina,
-              dia: c.group.dia,
-              faixas: c.group.orders,
-              aulaManualId: clash.id,
-            })
+            pendencias.push({ ...pending, motivo: "aula_manual", aulaManualId: clash.id })
             continue
           }
+          if (isTaken(c.classId, c.weekday, c.slotIds)) {
+            pendencias.push({ ...pending, motivo: "choque_no_pdf", aulaManualId: null })
+            continue
+          }
+          occupy(c.classId, c.weekday, c.slotIds)
           const turma = locked.get(c.classId) ?? (await travarTurma(tx, c.classId))
           await gravarAula(
             tx,

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { pendenciasDaImportacao } from "./derive"
 
-const desenho = { turma: "211C Manhã", disciplina: "Desenho", dia: "Segunda", faixas: [1, 2], aulaManualId: 9 }
+const desenho = { turma: "211C Manhã", disciplina: "Desenho", dia: "Segunda", faixas: [1, 2], motivo: "aula_manual" as const, aulaManualId: 9 }
 
 describe("pendenciasDaImportacao", () => {
   it("aula do PDF que não entrou vira conflito com o horário, ligada à turma pelo id", () => {
@@ -39,5 +39,10 @@ describe("pendenciasDaImportacao", () => {
   it("ids não se repetem", () => {
     const lista = pendenciasDaImportacao([desenho, desenho], [])
     expect(new Set(lista.map((p) => p.id)).size).toBe(2)
+  })
+
+  it("choque no próprio PDF diz o motivo certo", () => {
+    const [p] = pendenciasDaImportacao([{ ...desenho, faixas: [1], motivo: "choque_no_pdf", aulaManualId: null }], [])
+    expect(p.detalhe).toBe("Desenho, segunda-feira, 1ª aula: não entrou, o PDF põe outra aula da turma nessa faixa")
   })
 })

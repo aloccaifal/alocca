@@ -111,7 +111,7 @@ describe("Home", () => {
 
   it("adds the import's leftover lessons to the count", () => {
     registrarPendenciasDaImportacao([
-      { turma: "211C Manhã", disciplina: "Desenho", dia: "Segunda", faixas: [1, 2], aulaManualId: 3 },
+      { turma: "211C Manhã", disciplina: "Desenho", dia: "Segunda", faixas: [1, 2], motivo: "aula_manual", aulaManualId: 3 },
     ])
     renderHome()
     expect(screen.getByRole("link", { name: "Ver todas as 12" })).toBeTruthy()

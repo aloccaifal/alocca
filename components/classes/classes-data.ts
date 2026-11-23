@@ -67,6 +67,9 @@ export type Turma = {
 
   manual?: boolean
 
+  /** Veio do horário gravado no banco: a grade é a do banco, sem o modelo do protótipo. */
+  doBanco?: boolean
+
   vagas?: number
 }
 

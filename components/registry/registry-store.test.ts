@@ -13,6 +13,7 @@ import {
   criarItemVistoria,
   criarSala,
   cursosAtuais,
+  desfazerCursos,
   encerrarIndisponibilidade,
   excluirBloco,
   historicoDe,
@@ -135,5 +136,17 @@ describe("cursos vindos do banco", () => {
     const alimentos = { sigla: "ALIMENTO", nome: "Alimentos", nivel: "Técnico integrado" as const, bloco: null, inativo: false }
     expect(restaurarCursosDoBanco([alimentos, alimentos, alimentos])).toBe(1)
     expect(cursosAtuais().filter((c) => c.sigla === "ALIMENTO")).toHaveLength(1)
+  })
+})
+
+describe("desfazerCursos", () => {
+  beforeEach(resetarCadastro)
+
+  it("tira os cursos e o histórico deles, sem mexer nos outros", () => {
+    const antes = cursosAtuais().length
+    criarCurso({ sigla: "MECANICA", nome: "Mecânica", nivel: "Técnico integrado", bloco: "" })
+    desfazerCursos(["MECANICA"])
+    expect(cursosAtuais()).toHaveLength(antes)
+    expect(historicoDe("curso:MECANICA")).toEqual([])
   })
 })

@@ -476,6 +476,18 @@ export function criarCurso(curso: {
   return ok(`${nome} cadastrado.`)
 }
 
+/**
+ * Tira os cursos que a importação criou e o histórico deles, quando o banco recusou a importação:
+ * a recusa não deixa cadastro pela metade, que pesaria na próxima tentativa.
+ */
+export function desfazerCursos(siglas: string[]) {
+  if (!siglas.length) return
+  const tirar = new Set(siglas)
+  const historico = { ...estado.historico }
+  for (const sigla of tirar) delete historico[`curso:${sigla}`]
+  publicar({ ...estado, cursos: estado.cursos.filter((c) => !tirar.has(c.sigla)), historico })
+}
+
 export function alterarCurso(
   sigla: string,
   curso: { nome: string; nivel: NivelCurso; bloco: string },

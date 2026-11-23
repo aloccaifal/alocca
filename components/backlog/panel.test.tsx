@@ -188,7 +188,7 @@ describe("PainelPendencias", () => {
     renderPainel()
     act(() =>
       registrarPendenciasDaImportacao([
-        { turma: "211C Manhã", disciplina: "Desenho", dia: "Segunda", faixas: [1, 2], aulaManualId: 3 },
+        { turma: "211C Manhã", disciplina: "Desenho", dia: "Segunda", faixas: [1, 2], motivo: "aula_manual", aulaManualId: 3 },
       ]),
     )
     fireEvent.click(chip("Conflito com a nova versão do horário (1)"))

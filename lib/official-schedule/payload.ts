@@ -15,6 +15,14 @@ import { titleCase } from "./text-case"
  * Monta o payload a partir das turmas convertidas. Turma sem curso no cadastro fica de fora: no banco
  * não existe aula de curso que não existe.
  */
+/**
+ * Disciplina e docente escritos como o banco guarda. A memória da tela usa a mesma regra: se ela
+ * guardasse "FÍSICA" e o banco "Física", a reimportação do mesmo PDF contaria aula alterada.
+ */
+export function comCaixaDoBanco<T extends { disciplina: string; docente: string }>(aula: T): T {
+  return { ...aula, disciplina: titleCase(aula.disciplina), docente: titleCase(aula.docente.trim()) }
+}
+
 export function classesPayload(
   classes: ConvertedClass[],
   file: string,
@@ -41,10 +49,10 @@ export function classesPayload(
         inicio: a.schedule.inicio,
         fim: a.schedule.fim,
         // O PDF escreve tudo em maiúsculas; o banco guarda "Física Geral III", "Rita de Cassia".
-        disciplina: titleCase(a.lesson.disciplina),
+        disciplina: comCaixaDoBanco(a.lesson).disciplina,
         // "Sem laboratório" chega como string vazia em 45 aulas do PDF real e como null em 1131:
         // as duas viram null. Guardar "" no banco é um estado que significa a mesma coisa duas vezes.
-        docente: titleCase(a.lesson.docente.trim()) || null,
+        docente: comCaixaDoBanco(a.lesson).docente || null,
         lab: a.lab?.trim() || null,
       })
     }

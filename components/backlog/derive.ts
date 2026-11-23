@@ -13,6 +13,11 @@ export type PendenciaDaImportacao = horario.PendenciaDaImportacao
 
 const ordinais = (faixas: number[]) => faixas.map((f) => `${f}ª`).join(" e ")
 
+export const motivoDaPendencia: Record<PendenciaDaImportacao["motivo"], string> = {
+  aula_manual: "a turma tem aula feita à mão nesse horário ou nessa disciplina",
+  choque_no_pdf: "o PDF põe outra aula da turma nessa faixa",
+}
+
 /** Sem caixa e sem acento: "211c manha" e "211C Manhã" são a mesma turma. */
 const chave = (nome: string) =>
   nome
@@ -38,7 +43,7 @@ export function pendenciasDaImportacao(lista: PendenciaDaImportacao[], turmas: T
       curso: null,
       turno: turnoDoNome(nome),
       href: turma ? hrefDaTurma(turma) : undefined,
-      detalhe: `${p.disciplina}, ${p.dia.toLowerCase()}-feira, ${ordinais(p.faixas)} aula: não entrou, a turma tem aula feita à mão nesse horário ou nessa disciplina`,
+      detalhe: `${p.disciplina}, ${p.dia.toLowerCase()}-feira, ${ordinais(p.faixas)} aula: não entrou, ${motivoDaPendencia[p.motivo]}`,
     }
   })
 }
