@@ -1,0 +1,38 @@
+import "server-only"
+
+import { type Contexto, ErroDoServico, EntradaInvalida } from "@aloca/services"
+import { refresh } from "next/cache"
+
+import { contextoDoUsuario } from "./contexto"
+
+/** O que uma Server Action devolve à tela: nunca lança, para a tela mostrar o motivo. */
+export type Resultado<T> = { ok: true; dados: T } | { ok: false; motivo: string; campos?: Record<string, string> }
+
+export type Falha = Extract<Resultado<never>, { ok: false }>
+
+/** Erro do serviço vira o motivo para a tela; o resto vai para o log e não vaza detalhe. */
+export function paraResultado(erro: unknown): Falha {
+  if (erro instanceof ErroDoServico) {
+    if (erro instanceof EntradaInvalida) {
+      const campos = Object.fromEntries(Object.entries(erro.campos).map(([campo, mensagens]) => [campo, mensagens[0] ?? ""]))
+      return { ok: false, motivo: erro.message, campos }
+    }
+    return { ok: false, motivo: erro.message }
+  }
+  console.error(erro)
+  return { ok: false, motivo: "Falha ao gravar no banco." }
+}
+
+/** Roda a alteração com o contexto de quem entrou; só com sucesso atualiza a tela (`refresh`, ou `revalidar`). */
+export async function executarAcao<T>(fazer: (ctx: Contexto) => Promise<T>, revalidar: () => void = refresh): Promise<Resultado<T>> {
+  // Fora do `try`: sem sessão, `usuarioAtual` redireciona ao login lançando, e isso não é falha da ação.
+  const ctx = await contextoDoUsuario()
+  let dados: T
+  try {
+    dados = await fazer(ctx)
+  } catch (erro) {
+    return paraResultado(erro)
+  }
+  revalidar()
+  return { ok: true, dados }
+}
