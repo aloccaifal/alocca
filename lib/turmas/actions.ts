@@ -3,6 +3,7 @@
 import type { alocacao } from "@aloca/contracts"
 import {
   ajustarSalaDaDisciplina,
+  alocarSalaDeReferencia,
   alterarAula,
   alterarDisciplina,
   type Contexto,
@@ -13,9 +14,13 @@ import {
   incluirDisciplina,
   incluirTurma,
   NaoEncontrado,
+  previaDaAlocacao,
+  previaDaTroca,
   registrarEstimativa,
   trocarDisciplinaDaAula,
+  trocarSalaAPartirDe,
 } from "@aloca/services"
+import type { PedidoDePrevia } from "@/components/allocation/acoes"
 import type { PropostaDoBanco } from "@/components/classes/acoes"
 import { semestreDeTrabalhoId } from "@/lib/server/contexto"
 import { executarAcao, type Resultado } from "@/lib/server/resultado"
@@ -53,6 +58,24 @@ export async function excluirDisciplinaAction(id: number): Promise<Resultado<alo
 
 export async function excluirAulaAction(aulaId: number): Promise<Resultado<void>> {
   return executarAcao((ctx) => excluirAula(ctx, { id: aulaId }))
+}
+
+/** O que a alocação ou a troca faria, sem gravar (RN18): é consulta, então não atualiza a tela. */
+export async function previaAction({ turmaId, salaId, aPartirDe }: PedidoDePrevia): Promise<Resultado<alocacao.PreviaDaSala>> {
+  return executarAcao(
+    (ctx) => (aPartirDe ? previaDaTroca(ctx, { turmaId, salaId, aPartirDe }) : previaDaAlocacao(ctx, { turmaId, salaId })),
+    () => {},
+  )
+}
+
+/** Acima da capacidade, a recusa vem com `regra: "RN25"`: a tela pede confirmação e reenvia. */
+export async function alocarSalaAction(e: alocacao.DefinirSalaDeReferencia): Promise<Resultado<alocacao.SalaGravada>> {
+  return executarAcao((ctx) => alocarSalaDeReferencia(ctx, e))
+}
+
+/** A troca a partir da data; antes dela, vale a sala antiga (RN23). */
+export async function trocarSalaAction(e: alocacao.TrocarSala): Promise<Resultado<alocacao.SalaGravada>> {
+  return executarAcao((ctx) => trocarSalaAPartirDe(ctx, e))
 }
 
 type Gravada = { motivoSemSala: alocacao.MotivoSemSala | null }

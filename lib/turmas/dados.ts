@@ -1,7 +1,7 @@
 import "server-only"
 
 import type { alocacao, cadastros } from "@aloca/contracts"
-import { detalharTurma, listarCursos, listarTurmas, listarTurnos, NaoEncontrado } from "@aloca/services"
+import { detalharTurma, listarCursos, listarTurmas, listarTurnos, NaoEncontrado, sugestoesDeSala } from "@aloca/services"
 
 import { contextoDoUsuario, semestreDeTrabalhoId } from "@/lib/server/contexto"
 
@@ -26,6 +26,19 @@ export async function lerTurmaDetalhada(id: number): Promise<alocacao.TurmaDetal
     if (erro instanceof NaoEncontrado) return null
     throw erro
   }
+}
+
+/**
+ * As salas para a sala de referência da turma, na ordem e com os motivos do serviço (RN29),
+ * e as que ficam fora das sugestões, com os impedimentos (RN30).
+ */
+export async function lerSugestoes(
+  turmaId: number,
+  aPartirDe?: string,
+  filtros: alocacao.FiltrosDeSala = {},
+): Promise<alocacao.Sugestoes> {
+  const ctx = await contextoDoUsuario()
+  return sugestoesDeSala(ctx, { turmaId, aPartirDe, filtros })
 }
 
 /** Os turnos do semestre de trabalho com as faixas de aula, na ordem: o da turma e os de contraturno. */

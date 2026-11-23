@@ -1,72 +1,35 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { AlertTriangle, Check } from "lucide-react";
+import type { alocacao } from "@aloca/contracts";
 import { cn } from "cn";
-import { rotuloData } from "@/components/calendar/calendar-logic";
 
 import { SectionCard } from "@/components/shared/section-card";
 import { Criterion } from "@/components/shared/criterion";
-import { Notice } from "@/components/shared/notice";
 import { InfoNote } from "@/components/shared/info-note";
 import { FilterSelect } from "@/components/shared/filter-select";
 import { ItensSelect } from "@/components/shared/items-select";
-import { StatusChip } from "@/components/shared/status-chip";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { hrefDaTurma } from "@/lib/turmas/url";
 
 import { TODAS } from "../shared/filter-neutral";
-import { cursoPadrao, porCurso } from "../classes/detail-data";
-import { disciplinasDaTurma } from "../classes/detail-logic";
-import { definirSala, useTurmas } from "../classes/store";
-import type { Turma } from "../classes/classes-data";
-import { dataPadraoTroca, explicacoesAlocacao } from "./rooms-data";
-import {
-  salaAtual,
-  useBlocos,
-  useCatalogo,
-} from "../registry/registry-store";
-import {
-  type CandidataSala,
-  contarAulasDaTurma,
-  contarSugestoes,
-  defeitosDaSala,
-  filtroSalasPadrao,
-  salasParaTurma,
-} from "./logic";
+import { codigoDaTurma } from "../classes/logic";
+import type { AcoesDaAlocacao } from "./acoes";
+import { buscaDosFiltros, type Filtros, temFiltro } from "./filtros";
+import { RoomDialog } from "./room-dialog";
+import { explicacoesAlocacao } from "./rooms-data";
 
-const dataMinima = "2026-02-09";
-const dataMaxima = "2026-07-10";
-
-function dataPorExtenso(iso: string): string {
-  const [ano, mes, dia] = iso.split("-");
-  return `${dia}/${mes}/${ano}`;
-}
-
-function valePara(turma: Turma): string {
-  return turma.nivel === "Técnico"
-    ? "2026.1 e 2026.2 (ano letivo do técnico)"
-    : "2026.1";
-}
+/** As opções dos filtros, do banco: os blocos pelo id e os itens do formulário de vistoria. */
+export type OpcoesDosFiltros = {
+  blocos: { id: number; sigla: string; nome: string }[];
+  itens: string[];
+};
 
 function Step({
   numero,
@@ -82,18 +45,13 @@ function Step({
       className={cn(
         "flex items-center gap-2 text-[13px] font-semibold",
         estado === "espera" ? "text-muted-foreground" : "text-foreground",
-
-        estado !== undefined &&
-          numero > 1 &&
-          "before:mr-1 before:h-px before:w-6 before:bg-border before:content-['']",
+        numero > 1 && "before:mr-1 before:h-px before:w-6 before:bg-border before:content-['']",
       )}
     >
       <span
         className={cn(
           "grid size-6 place-items-center rounded-full text-xs font-bold",
-          estado === "espera"
-            ? "bg-secondary text-muted-foreground"
-            : "bg-primary text-primary-foreground",
+          estado === "espera" ? "bg-secondary text-muted-foreground" : "bg-primary text-primary-foreground",
         )}
         aria-hidden
       >
@@ -104,23 +62,28 @@ function Step({
   );
 }
 
+/**
+ * Os três primeiros motivos do serviço são sempre faixas livres, bloco e capacidade (RN29);
+ * depois vêm sobra, destinação e sala anterior. Só a sobra é sinal contra.
+ */
+function atendeAoMotivo(c: alocacao.SalaCandidata, i: number, motivo: string): boolean {
+  if (i === 0) return c.livres === c.total;
+  if (i === 1) return c.doBloco;
+  if (i === 2) return c.cabe;
+  return motivo !== "sobra de cadeiras";
+}
+
 function RoomCard({
   posicao,
   candidata,
-  turma,
   onEscolher,
 }: {
   posicao: number | null;
-  candidata: CandidataSala;
-  turma: Turma;
+  candidata: alocacao.SalaCandidata;
   onEscolher: () => void;
 }) {
-  const blocos = useBlocos();
-  const { sala, livres, total, doBloco, cabe, sobra, destinada, anterior, fora } =
-    candidata;
-  const sugestao = fora.length === 0;
-  const todasLivres = livres === total;
-  const defeitos = defeitosDaSala(sala);
+  const { sala, impedimentos, motivo, defeitos } = candidata;
+  const sugestao = impedimentos.length === 0;
 
   return (
     <li
@@ -133,9 +96,7 @@ function RoomCard({
         aria-hidden
         className={cn(
           "grid size-[30px] place-items-center rounded-full border text-[13px] font-bold",
-          sugestao
-            ? "border-success-border bg-success-bg text-success"
-            : "border-border text-muted-foreground",
+          sugestao ? "border-success-border bg-success-bg text-success" : "border-border text-muted-foreground",
         )}
       >
         {posicao ?? "–"}
@@ -145,42 +106,25 @@ function RoomCard({
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
           <b className="font-mono text-[14.5px]">{sala.codigo}</b>
           <span className="text-[12.5px] text-muted-foreground">
-            {blocos[sala.bloco]} · {sala.andar} ·{" "}
-            {sala.cadeiras === null
-              ? "capacidade desconhecida"
-              : `${sala.cadeiras} cadeiras`}
+            {sala.bloco.sigla} ·{" "}
+            {sala.capacidade === null ? "capacidade desconhecida" : `${sala.capacidade} cadeiras`}
           </span>
-          {anterior ? <StatusChip tom="info">sala do semestre anterior</StatusChip> : null}
-          {destinada ? <StatusChip tom="ok">destinada ao curso</StatusChip> : null}
         </div>
 
         {!sugestao ? (
           <p className="mt-1 flex items-center gap-1.5 text-[12.5px] font-medium text-destructive">
             <AlertTriangle className="size-3.5" aria-hidden />
-            Fora das sugestões: {fora.join("; ")}
+            Fora das sugestões: {impedimentos.join("; ")}
           </p>
         ) : null}
 
         <div className="mt-1 flex flex-wrap gap-x-3.5 gap-y-1">
-          <Criterion atende={todasLivres}>
-            {todasLivres
-              ? "Livre em todas as faixas de horário"
-              : `Livre em ${livres} de ${total} faixas de horário`}
-          </Criterion>
-          <Criterion atende={doBloco}>
-            {doBloco ? "No bloco de referência" : "Fora do bloco de referência"}
-          </Criterion>
-          <Criterion atende={cabe}>
-            {sala.cadeiras === null
-              ? "Capacidade desconhecida"
-              : cabe
-                ? "Comporta a turma"
-                : "Acima da capacidade"}
-          </Criterion>
-          {sobra ? <Criterion atende={false}>Sobra de cadeiras</Criterion> : null}
-          {defeitos.length ? (
-            <Criterion atende={false}>{defeitos.join(", ")} com defeito</Criterion>
-          ) : null}
+          {motivo.map((m, i) => (
+            <Criterion key={m} atende={atendeAoMotivo(candidata, i, m)}>
+              {m}
+            </Criterion>
+          ))}
+          {defeitos.length ? <Criterion atende={false}>{defeitos.join(", ")} com defeito</Criterion> : null}
         </div>
       </div>
 
@@ -192,69 +136,104 @@ function RoomCard({
       >
         Escolher
       </Button>
-
-      <span className="sr-only">
-        {turma.sala ? `Sala atual: ${turma.sala}.` : "Turma sem sala."}
-      </span>
     </li>
   );
 }
 
-export function AllocationPanel({ turma: turmaDoFixture }: { turma: Turma }) {
+/** Os filtros das sugestões (RF045). Moram na URL: a página relê as salas do serviço com eles. */
+function FiltrosDasSalas({ filtros, opcoes }: { filtros: Filtros; opcoes: OpcoesDosFiltros }) {
   const router = useRouter();
-  const turmas = useTurmas();
-  const blocos = useBlocos();
+  const pathname = usePathname();
+  const [atualizando, startTransition] = useTransition();
+  const [capacidade, setCapacidade] = useState(filtros.capacidadeMinima ? String(filtros.capacidadeMinima) : "");
 
-  const itensVistoria = useCatalogo().filter((i) => i.ativo).map((i) => i.nome);
+  function aplicar(novos: Filtros) {
+    const busca = buscaDosFiltros(novos);
+    startTransition(() => router.replace(busca ? `${pathname}?${busca}` : pathname, { scroll: false }));
+  }
 
-  const turma =
-    useTurmas().find((t) => t.id === turmaDoFixture.id) ?? turmaDoFixture;
+  function mudarCapacidade(valor: string) {
+    setCapacidade(valor);
+    const n = Number(valor);
+    if (valor === "") aplicar({ ...filtros, capacidadeMinima: undefined });
+    else if (Number.isInteger(n) && n > 0) aplicar({ ...filtros, capacidadeMinima: n });
+  }
 
-  const [filtro, setFiltro] = useState(filtroSalasPadrao);
+  return (
+    <div className="flex flex-wrap items-center gap-2.5">
+      <FilterSelect
+        rotulo="Bloco"
+        legenda="Todos os blocos"
+        valor={filtros.blocoId === undefined ? TODAS : String(filtros.blocoId)}
+        opcoes={opcoes.blocos.map((b) => String(b.id))}
+        rotuloDe={(v) => opcoes.blocos.find((b) => String(b.id) === v)?.nome ?? v}
+        onChange={(v) => aplicar({ ...filtros, blocoId: v === TODAS ? undefined : Number(v) })}
+      />
+      <label className="flex items-center gap-2 text-[13px] font-semibold text-muted-foreground">
+        Cadeiras mínimas
+        <Input
+          type="number"
+          min={1}
+          value={capacidade}
+          aria-label="Cadeiras mínimas"
+          onChange={(e) => mudarCapacidade(e.target.value)}
+          className="h-9 w-[90px] bg-background px-2.5"
+        />
+      </label>
+      {opcoes.itens.length ? (
+        <ItensSelect
+          rotulo="Itens de vistoria em funcionamento"
+          itens={opcoes.itens}
+          valores={filtros.itens}
+          onChange={(novos) => aplicar({ ...filtros, itens: novos })}
+        />
+      ) : null}
+      {temFiltro(filtros) || capacidade !== "" ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            setCapacidade("");
+            aplicar({ itens: [] });
+          }}
+        >
+          Limpar filtros
+        </Button>
+      ) : null}
+      {atualizando ? (
+        <span role="status" className="text-[13px] text-muted-foreground">
+          Atualizando as salas…
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Alocação (turma sem sala) ou troca (turma com sala) da sala de referência. A lista, a ordem
+ * e os motivos são do serviço (RN29, RN30); a prévia e a gravação, das ações da página.
+ */
+export function AllocationPanel({
+  turma,
+  sugestoes,
+  filtros,
+  opcoes,
+  acoes,
+}: {
+  turma: alocacao.TurmaDetalhada;
+  sugestoes: alocacao.Sugestoes;
+  filtros: Filtros;
+  opcoes: OpcoesDosFiltros;
+  acoes: AcoesDaAlocacao;
+}) {
   const [todas, setTodas] = useState(false);
-  const [escolhida, setEscolhida] = useState<string | null>(null);
-  const [aPartirDe, setAPartirDe] = useState(dataPadraoTroca);
-  const [assumeAcima, setAssumeAcima] = useState(false);
+  const [escolhida, setEscolhida] = useState<alocacao.SalaCandidata | null>(null);
 
-  const candidatas = useMemo(
-    () => salasParaTurma(turma, filtro, turmas),
-    [turma, filtro, turmas],
-  );
-  const { sugestoes, fora: foraCount } = contarSugestoes(candidatas);
-  const outras = candidatas.length - sugestoes.length;
-  const lista = todas ? candidatas : sugestoes;
-  const aulas = contarAulasDaTurma(turma);
-  const blocoCurso = (porCurso[turma.curso] ?? cursoPadrao).blocoCodigo;
-  const maiorDisciplina = Math.max(
-    0,
-    ...disciplinasDaTurma(turma).map((d) => d.alunos ?? 0),
-  );
-  const pico =
-    maiorDisciplina > (turma.alunos ?? 0)
-      ? disciplinasDaTurma(turma).find((d) => d.alunos === maiorDisciplina)
-          ?.disciplina
-      : undefined;
-
-  const escolhidaSala = escolhida ? salaAtual(escolhida) : undefined;
-  const acima =
-    escolhidaSala !== undefined &&
-    escolhidaSala.cadeiras !== null &&
-    turma.alunos !== undefined &&
-    turma.alunos > escolhidaSala.cadeiras;
-  const temFiltro =
-    filtro.bloco !== "" || filtro.cadeiras !== null || filtro.itens.length > 0;
-
-  function escolher(codigo: string) {
-    setEscolhida(codigo);
-    setAssumeAcima(false);
-  }
-
-  function salvar() {
-    if (!escolhida) return;
-    definirSala(turma.id, escolhida, dataPorExtenso(aPartirDe));
-    setEscolhida(null);
-    router.push(`/alocacao/turmas/${turma.id}`);
-  }
+  const codigo = codigoDaTurma(turma.nome);
+  const atual = turma.salaReferencia;
+  const { quantidadeConsiderada: quantidade, picoDefinidoPor: pico, aulasNaSala } = sugestoes;
+  const fora = sugestoes.foraDasSugestoes.length;
+  const lista = todas ? [...sugestoes.sugestoes, ...sugestoes.foraDasSugestoes] : sugestoes.sugestoes;
 
   return (
     <TooltipProvider delayDuration={200}>
@@ -262,29 +241,24 @@ export function AllocationPanel({ turma: turmaDoFixture }: { turma: Turma }) {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="text-[28px] leading-tight font-semibold">
-              {turma.sala ? "Troca de sala da " : "Alocação da "}
-              <span className="font-semibold">{turma.codigo}</span>
+              {atual ? "Troca de sala da " : "Alocação da "}
+              <span className="font-semibold">{codigo}</span>
             </h1>
             <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[15px] text-muted-foreground">
-              {turma.curso} · {turma.turno} ·{" "}
-              {turma.alunos === undefined
-                ? "sem estimativa de alunos"
-                : `${turma.alunos} alunos considerados`}
+              {turma.curso.nome} · {turma.turno.nome} ·{" "}
+              {quantidade === null ? "sem estimativa de alunos" : `${quantidade} alunos considerados`}
               {pico ? ` (pico em ${pico})` : ""}
-              <InfoNote
-                assunto="quantidade de alunos considerada"
-                texto={explicacoesAlocacao.quantidade}
-              />
-              {turma.sala ? (
+              <InfoNote assunto="quantidade de alunos considerada" texto={explicacoesAlocacao.quantidade} />
+              {atual ? (
                 <>
                   {" · sala atual "}
-                  <span className="font-mono text-foreground">{turma.sala}</span>
+                  <span className="font-mono text-foreground">{atual.codigo}</span>
                 </>
               ) : null}
             </p>
           </div>
           <Link
-            href={`/alocacao/turmas/${turma.id}`}
+            href={hrefDaTurma(turma)}
             className={cn(
               "inline-flex h-9 items-center rounded-lg border border-border px-4 text-sm font-medium",
               "hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
@@ -296,163 +270,92 @@ export function AllocationPanel({ turma: turmaDoFixture }: { turma: Turma }) {
 
         <ol className="flex flex-wrap items-center gap-2">
           <Step numero={1} rotulo="Turma" estado="feito" />
-          <Step
-            numero={2}
-            rotulo="Escolher sala"
-            estado={escolhida ? "feito" : "atual"}
-          />
+          <Step numero={2} rotulo="Escolher sala" estado={escolhida ? "feito" : "atual"} />
           <Step
             numero={3}
-            rotulo={turma.sala ? "Data e usos afetados" : "Conferir e salvar"}
+            rotulo={atual ? "Data e usos afetados" : "Conferir e salvar"}
             estado={escolhida ? "atual" : "espera"}
           />
         </ol>
 
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-          <div className="flex flex-col gap-5">
-            <SectionCard>
-              <div className="border-b px-5 py-4">
-                <h2 className="flex items-center gap-1.5 text-[17px] font-semibold">
-                  Salas para a {turma.codigo}
-                  <InfoNote
-                    assunto="de onde vêm as sugestões"
-                    texto={explicacoesAlocacao.sugestao}
-                  />
-                </h2>
-                <p className="mt-0.5 text-[13px] text-muted-foreground">
-                  {aulas.naSala} aulas na sala de referência; {aulas.foraDaSala}{" "}
-                  ficam em laboratório ou fora da sala.
-                </p>
+          <SectionCard>
+            <div className="border-b px-5 py-4">
+              <h2 className="flex items-center gap-1.5 text-[17px] font-semibold">
+                Salas para a {codigo}
+                <InfoNote assunto="de onde vêm as sugestões" texto={explicacoesAlocacao.sugestao} />
+              </h2>
+              <p className="mt-0.5 text-[13px] text-muted-foreground">
+                {aulasNaSala} aulas usam a sala de referência.
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-3 border-b px-5 py-4">
+              <FiltrosDasSalas filtros={filtros} opcoes={opcoes} />
+
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <Tabs value={todas ? "todas" : "sugestoes"} onValueChange={(v) => setTodas(v === "todas")}>
+                  <TabsList>
+                    <TabsTrigger value="sugestoes">
+                      Sugestões <b className="ml-1">{sugestoes.sugestoes.length}</b>
+                    </TabsTrigger>
+                    <TabsTrigger value="todas">
+                      Todas as salas <b className="ml-1">{sugestoes.sugestoes.length + fora}</b>
+                    </TabsTrigger>
+                  </TabsList>
+                </Tabs>
+                <span className="text-[13px] text-muted-foreground">
+                  {todas
+                    ? `${fora} ${fora === 1 ? "sala fora das sugestões aparece" : "salas fora das sugestões aparecem"} no fim, com o motivo`
+                    : `${fora} ${fora === 1 ? "sala fica" : "salas ficam"} fora das sugestões`}
+                </span>
               </div>
+            </div>
 
-              <div className="flex flex-col gap-3 border-b px-5 py-4">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <FilterSelect
-                    rotulo="Bloco"
-                    legenda="Todos os blocos"
-                    valor={filtro.bloco || TODAS}
-                    opcoes={Object.keys(blocos)}
-                    rotuloDe={(v) => blocos[v]}
-                    onChange={(v) =>
-                      setFiltro((f) => ({ ...f, bloco: v === TODAS ? "" : v }))
-                    }
-                  />
-                  <label className="flex items-center gap-2 text-[13px] font-semibold text-muted-foreground">
-                    Cadeiras mínimas
-                    <Input
-                      type="number"
-                      min={0}
-                      value={filtro.cadeiras ?? ""}
-                      placeholder={turma.alunos ? String(turma.alunos) : ""}
-                      aria-label="Cadeiras mínimas"
-                      onChange={(e) =>
-                        setFiltro((f) => ({
-                          ...f,
-                          cadeiras:
-                            e.target.value === ""
-                              ? null
-                              : Number(e.target.value),
-                        }))
-                      }
-                      className="h-9 w-[90px] bg-background px-2.5"
-                    />
-                  </label>
-                  <ItensSelect
-                    rotulo="Itens de vistoria em funcionamento"
-                    itens={itensVistoria}
-                    valores={filtro.itens}
-                    onChange={(itens) => setFiltro((f) => ({ ...f, itens }))}
-                  />
-                  {temFiltro ? (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setFiltro(filtroSalasPadrao)}
-                    >
-                      Limpar filtros
-                    </Button>
-                  ) : null}
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2.5">
-                  <Tabs
-                    value={todas ? "todas" : "sugestoes"}
-                    onValueChange={(v) => setTodas(v === "todas")}
-                  >
-                    <TabsList>
-                      <TabsTrigger value="sugestoes">
-                        Sugestões <b className="ml-1">{sugestoes.length}</b>
-                      </TabsTrigger>
-                      <TabsTrigger value="todas">
-                        Todas as salas <b className="ml-1">{candidatas.length}</b>
-                      </TabsTrigger>
-                    </TabsList>
-                  </Tabs>
-                  <span className="text-[13px] text-muted-foreground">
-                    {todas
-                      ? `${outras} ${outras === 1 ? "sala fora das sugestões aparece" : "salas fora das sugestões aparecem"} no fim, com o motivo`
-                      : `${foraCount} ${foraCount === 1 ? "sala fica" : "salas ficam"} fora das sugestões`}
+            <div className="p-5">
+              {lista.length === 0 ? (
+                <div className="grid justify-items-center gap-1.5 py-9 text-center text-muted-foreground">
+                  <b className="text-[15px] text-foreground">Nenhuma sala com esses filtros</b>
+                  <span className="text-sm">
+                    {fora > 0 && !todas
+                      ? "Veja “Todas as salas” para incluir as que estão fora das sugestões."
+                      : "Tire algum filtro."}
                   </span>
                 </div>
-              </div>
-
-              <div className="p-5">
-                {lista.length === 0 ? (
-                  <div className="grid justify-items-center gap-1.5 py-9 text-center text-muted-foreground">
-                    <b className="text-[15px] text-foreground">
-                      Nenhuma sala com esses filtros
-                    </b>
-                    <span className="text-sm">
-                      {outras > 0 && !todas
-                        ? "Veja “Todas as salas” para incluir as que estão fora das sugestões."
-                        : "Tire algum filtro."}
-                    </span>
-                  </div>
-                ) : (
-                  <ul className="grid gap-2.5">
-                    {lista.map((c, i) => (
-                      <RoomCard
-                        key={c.sala.codigo}
-                        posicao={c.fora.length === 0 ? i + 1 : null}
-                        candidata={c}
-                        turma={turma}
-                        onEscolher={() => escolher(c.sala.codigo)}
-                      />
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </SectionCard>
-          </div>
+              ) : (
+                <ul className="grid gap-2.5">
+                  {lista.map((c, i) => (
+                    <RoomCard
+                      key={c.sala.id}
+                      posicao={c.impedimentos.length === 0 ? i + 1 : null}
+                      candidata={c}
+                      onEscolher={() => setEscolhida(c)}
+                    />
+                  ))}
+                </ul>
+              )}
+            </div>
+          </SectionCard>
 
           <aside>
             <SectionCard>
               <div className="border-b px-5 py-4">
-                <h2 className="text-[17px] font-semibold">
-                  Como as sugestões são ordenadas
-                </h2>
+                <h2 className="text-[17px] font-semibold">Como as sugestões são ordenadas</h2>
               </div>
               <div className="flex flex-col gap-2 p-5 text-[13.5px]">
+                <span>1. Livre em todas as aulas da turma</span>
+                <span>2. A sala anterior da turma e a destinada ao curso</span>
+                <span>3. No bloco de referência do curso</span>
                 <span>
-                  1. Livre em todas as faixas de horário da turma
-                </span>
-                <span>
-                  2. No bloco de referência do curso
-                  {blocoCurso ? ` (${blocoCurso})` : ""}
-                </span>
-                <span>
-                  3. Com cadeiras para{" "}
-                  {turma.alunos === undefined
-                    ? "a quantidade de alunos considerada"
-                    : `${turma.alunos} alunos`}
+                  4. Com cadeiras para{" "}
+                  {quantidade === null ? "a quantidade de alunos considerada" : `${quantidade} alunos`}, sem
+                  sobrar muitas
                 </span>
                 <p className="mt-1 text-[13px] text-muted-foreground">
                   Ficam fora das sugestões as salas indisponíveis, com uso fixo{" "}
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <span className="cursor-help underline decoration-dotted underline-offset-2">
-                        no turno
-                      </span>
+                      <span className="cursor-help underline decoration-dotted underline-offset-2">no turno</span>
                     </TooltipTrigger>
                     <TooltipContent side="top" className="max-w-80">
                       {explicacoesAlocacao.usoFixo}
@@ -461,158 +364,29 @@ export function AllocationPanel({ turma: turmaDoFixture }: { turma: Turma }) {
                   , destinadas a outro curso{" "}
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <span className="cursor-help underline decoration-dotted underline-offset-2">
-                        naquele turno
-                      </span>
+                      <span className="cursor-help underline decoration-dotted underline-offset-2">naquele turno</span>
                     </TooltipTrigger>
                     <TooltipContent side="top" className="max-w-80">
                       {explicacoesAlocacao.destinacao}
                     </TooltipContent>
                   </Tooltip>
-                  , ou sem faixa de horário livre. Em “Todas as salas” elas
-                  aparecem no fim, com o motivo, e ainda podem ser escolhidas.
+                  , ou sem aula livre. Em “Todas as salas” elas aparecem no fim, com o motivo, e ainda podem
+                  ser escolhidas.
                 </p>
               </div>
             </SectionCard>
           </aside>
         </div>
 
-        <Dialog
-          open={escolhida !== null}
-          onOpenChange={(aberto) => !aberto && setEscolhida(null)}
-        >
-          <DialogContent className="sm:max-w-2xl">
-            <DialogHeader>
-              <DialogTitle>
-                {turma.sala
-                  ? `Trocar a sala da ${turma.codigo}`
-                  : `Alocar a ${turma.codigo} na ${escolhida}`}
-              </DialogTitle>
-              <DialogDescription>
-                {turma.sala
-                  ? "Troca de sala a partir de uma data · antes dela, vale a sala anterior."
-                  : "Passo 3 de 3 · confira antes de salvar."}
-              </DialogDescription>
-            </DialogHeader>
-
-            {turma.sala ? (
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="grid gap-1.5">
-                  <span className="text-[12.5px] font-bold text-muted-foreground">
-                    Sala atual
-                  </span>
-                  <b className="font-mono">{turma.sala}</b>
-                </div>
-                <div className="grid gap-1.5">
-                  <span className="text-[12.5px] font-bold text-muted-foreground">
-                    Nova sala
-                  </span>
-                  <b className="font-mono">
-                    {escolhida} ·{" "}
-                    {escolhidaSala?.cadeiras === null ||
-                    escolhidaSala?.cadeiras === undefined
-                      ? "capacidade desconhecida"
-                      : `${escolhidaSala.cadeiras} cadeiras`}
-                  </b>
-                </div>
-                <div className="grid gap-1.5 sm:col-span-2">
-                  <Label
-                    htmlFor="a-partir-de"
-                    className="text-[12.5px] font-bold text-muted-foreground"
-                  >
-                    A partir de
-                  </Label>
-                  <Input
-                    id="a-partir-de"
-                    type="date"
-                    value={aPartirDe}
-                    min={dataMinima}
-                    max={dataMaxima}
-                    onChange={(e) => setAPartirDe(e.target.value)}
-                    className="bg-background"
-                  />
-                  <span className="text-xs text-muted-foreground">
-                    Até a véspera, a turma continua na {turma.sala}.
-                  </span>
-                </div>
-              </div>
-            ) : (
-              <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-5 gap-y-2 text-sm">
-                <dt className="text-muted-foreground">Sala de referência</dt>
-                <dd className="font-mono font-semibold">{escolhida}</dd>
-                <dt className="text-muted-foreground">Capacidade</dt>
-                <dd className="font-semibold">
-                  {escolhidaSala?.cadeiras == null
-                    ? "desconhecida"
-                    : `${escolhidaSala.cadeiras} cadeiras`}
-                </dd>
-                <dt className="text-muted-foreground">
-                  Quantidade de alunos considerada
-                </dt>
-                <dd className="font-semibold">{turma.alunos ?? "desconhecida"}</dd>
-                <dt className="text-muted-foreground">Vale para</dt>
-                <dd className="font-semibold">{valePara(turma)}</dd>
-              </dl>
-            )}
-
-            <div className="grid gap-2.5">
-              {turma.nivel === "Técnico" ? (
-                <Notice tom="info">
-                  Turma do técnico: a nova sala vale também em 2026.2, o outro
-                  semestre do ano letivo.
-                </Notice>
-              ) : null}
-
-              {acima ? (
-                <>
-                  <Notice tom="critico" titulo="Acima da capacidade">
-                    {turma.alunos} alunos considerados para{" "}
-                    {escolhidaSala?.cadeiras} cadeiras. A turma vira pendência.
-                  </Notice>
-                  <label className="flex items-start gap-2.5 text-sm">
-                    <Checkbox
-                      checked={assumeAcima}
-                      onCheckedChange={(marcado) =>
-                        setAssumeAcima(marcado === true)
-                      }
-                    />
-                    <span>
-                      Confirmo a{" "}
-                      {turma.sala ? "troca" : "alocação"} mesmo acima da
-                      capacidade.
-                    </span>
-                  </label>
-                </>
-              ) : null}
-
-              {escolhidaSala?.indisponivel ? (
-                <Notice tom="atencao" titulo="Sala indisponível no período">
-                  De {rotuloData(escolhidaSala.indisponivel.de)} a{" "}
-                  {rotuloData(escolhidaSala.indisponivel.ate)}:{" "}
-                  {escolhidaSala.indisponivel.motivo}.
-                </Notice>
-              ) : null}
-
-              <b className="text-[13.5px]">Usos afetados</b>
-              <Notice tom="ok" titulo="Nenhum uso afetado">
-                {explicacoesAlocacao.nenhumUso}
-              </Notice>
-            </div>
-
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setEscolhida(null)}>
-                Voltar
-              </Button>
-              <Button
-                onClick={salvar}
-
-                disabled={acima && !assumeAcima}
-              >
-                {turma.sala ? "Confirmar troca" : "Salvar alocação"}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        {escolhida ? (
+          <RoomDialog
+            key={escolhida.sala.id}
+            turma={turma}
+            candidata={escolhida}
+            acoes={acoes}
+            onFechar={() => setEscolhida(null)}
+          />
+        ) : null}
       </div>
     </TooltipProvider>
   );

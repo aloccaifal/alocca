@@ -14,17 +14,27 @@ const servicos = vi.hoisted(() => ({
   registrarEstimativa: vi.fn(),
   ajustarSalaDaDisciplina: vi.fn(),
 }))
+// A sala de referência fica fora de `servicos`: `ordem()` só olha as gravações da aula.
+const sala = vi.hoisted(() => ({
+  previaDaAlocacao: vi.fn(),
+  previaDaTroca: vi.fn(),
+  alocarSalaDeReferencia: vi.fn(),
+  trocarSalaAPartirDe: vi.fn(),
+}))
 const refresh = vi.hoisted(() => vi.fn())
 
-vi.mock("@aloca/services", async (original) => ({ ...(await original<typeof import("@aloca/services")>()), ...servicos }))
+vi.mock("@aloca/services", async (original) => ({ ...(await original<typeof import("@aloca/services")>()), ...servicos, ...sala }))
 vi.mock("@/lib/server/contexto", () => ({ contextoDoUsuario: vi.fn(async () => ({})), semestreDeTrabalhoId: vi.fn(async () => 1) }))
 vi.mock("next/cache", () => ({ refresh }))
 
 import {
   ajustarSalaDaDisciplinaAction,
+  alocarSalaAction,
   excluirDisciplinaAction,
+  previaAction,
   registrarEstimativaAction,
   salvarAulaAction,
+  trocarSalaAction,
 } from "./actions"
 
 /** A turma com uma disciplina (id 10) e uma aula dela na segunda, faixas 41 e 42. */
@@ -140,5 +150,52 @@ describe("as outras ações da turma", () => {
   it("excluir disciplina passa o id", async () => {
     await excluirDisciplinaAction(10)
     expect(servicos.excluirDisciplina).toHaveBeenCalledWith({}, { id: 10 })
+  })
+})
+
+describe("sala de referência", () => {
+  const previa = { precisaConfirmar: false } as alocacao.PreviaDaSala
+
+  it("a prévia sem data é a da alocação, e não atualiza a tela", async () => {
+    sala.previaDaAlocacao.mockResolvedValue(previa)
+    const r = await previaAction({ turmaId: 3, salaId: 7 })
+    expect(r).toEqual({ ok: true, dados: previa })
+    expect(sala.previaDaAlocacao).toHaveBeenCalledWith({}, { turmaId: 3, salaId: 7 })
+    expect(sala.previaDaTroca).not.toHaveBeenCalled()
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it("a prévia com data é a da troca", async () => {
+    sala.previaDaTroca.mockResolvedValue(previa)
+    await previaAction({ turmaId: 3, salaId: 7, aPartirDe: "2026-12-01" })
+    expect(sala.previaDaTroca).toHaveBeenCalledWith({}, { turmaId: 3, salaId: 7, aPartirDe: "2026-12-01" })
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it("a prévia recusada devolve o motivo", async () => {
+    sala.previaDaAlocacao.mockRejectedValue(new RegraRecusada("A 211C já está na BPRI-1-24."))
+    expect(await previaAction({ turmaId: 3, salaId: 7 })).toEqual({ ok: false, motivo: "A 211C já está na BPRI-1-24." })
+  })
+
+  it("alocar grava pelo serviço e atualiza a tela", async () => {
+    sala.alocarSalaDeReferencia.mockResolvedValue({ turma: turma(), semSala: [], tambemEm: null })
+    const r = await alocarSalaAction({ turmaId: 3, salaId: 7, confirmarCapacidade: true })
+    expect(r.ok).toBe(true)
+    expect(sala.alocarSalaDeReferencia).toHaveBeenCalledWith({}, { turmaId: 3, salaId: 7, confirmarCapacidade: true })
+    expect(refresh).toHaveBeenCalled()
+  })
+
+  it("alocar acima da capacidade devolve a RN25 sem atualizar", async () => {
+    sala.alocarSalaDeReferencia.mockRejectedValue(new RegraRecusada("São 45 alunos para 40 cadeiras.", { regra: "RN25" }))
+    const r = await alocarSalaAction({ turmaId: 3, salaId: 7 })
+    expect(r).toEqual({ ok: false, motivo: "São 45 alunos para 40 cadeiras.", regra: "RN25" })
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it("trocar leva a data ao serviço", async () => {
+    sala.trocarSalaAPartirDe.mockResolvedValue({ turma: turma(), semSala: [], tambemEm: null })
+    await trocarSalaAction({ turmaId: 3, salaId: 7, aPartirDe: "2026-12-01" })
+    expect(sala.trocarSalaAPartirDe).toHaveBeenCalledWith({}, { turmaId: 3, salaId: 7, aPartirDe: "2026-12-01" })
+    expect(refresh).toHaveBeenCalled()
   })
 })

@@ -1,215 +1,295 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import type { alocacao } from "@aloca/contracts"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { resetarTurmas, turmaPorId } from "../classes/store"
-import { turmas } from "../classes/classes-data"
+import type { Resultado } from "@/lib/server/resultado"
+
+import type { AcoesDaAlocacao } from "./acoes"
+import type { Filtros } from "./filtros"
 import { AllocationPanel } from "./panel"
 
 const push = vi.fn()
+const replace = vi.fn()
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push, replace: vi.fn(), prefetch: vi.fn(), back: vi.fn() }),
+  useRouter: () => ({ push, replace, prefetch: vi.fn(), back: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/alocacao/turmas/12-911c-manha/alocar",
 }))
 
 afterEach(() => {
   cleanup()
-  resetarTurmas()
   push.mockClear()
+  replace.mockClear()
 })
 
-const porId = (id: string) => {
-  const turma = turmas.find((t) => t.id === id)
-  if (!turma) throw new Error(`turma ${id} não existe no fixture`)
-  return turma
+const sala = (id: number, codigo: string, capacidade: number | null) => ({ id, codigo, capacidade })
+
+const turma = (salaReferencia: alocacao.SalaResumida | null = null) =>
+  ({
+    id: 12,
+    nome: "911C Manhã",
+    curso: { id: 1, sigla: "DS", nome: "Desenvolvimento de Sistemas" },
+    turno: { id: 1, nome: "Manhã" },
+    quantidadeConsiderada: 35,
+    estimativaAlunos: 35,
+    salaReferencia,
+    disciplinas: [],
+  }) as unknown as alocacao.TurmaDetalhada
+
+const candidata = (id: number, codigo: string, extra: Partial<alocacao.SalaCandidata> = {}): alocacao.SalaCandidata => ({
+  sala: { id, codigo, bloco: { id: 2, sigla: codigo.split("-")[0] }, tipo: "convencional", capacidade: 40 },
+  livres: 19,
+  total: 19,
+  doBloco: true,
+  cabe: true,
+  sobra: false,
+  destinada: false,
+  anterior: false,
+  defeitos: [],
+  impedimentos: [],
+  motivo: ["livre em todas as faixas", "do bloco do curso", "cabe 35 em 40 cadeiras"],
+  ...extra,
+})
+
+const sugestoes: alocacao.Sugestoes = {
+  quantidadeConsiderada: 35,
+  picoDefinidoPor: "Física",
+  aulasNaSala: 19,
+  sugestoes: [
+    candidata(7, "BINF-T-02"),
+    candidata(4, "BPRI-1-04", {
+      livres: 15,
+      doBloco: false,
+      motivo: ["livre em 15 de 19 aulas", "fora do bloco do curso", "cabe 35 em 40 cadeiras"],
+    }),
+  ],
+  foraDasSugestoes: [
+    candidata(21, "BPRI-T-05", { impedimentos: ["uso fixo no turno: Coral"], motivo: ["livre em todas as faixas"] }),
+  ],
 }
 
-const renderPainel = (id = "912c-manha") =>
-  render(<AllocationPanel turma={porId(id)} />)
+const previa = (extra: Partial<alocacao.PreviaDaSala> = {}): alocacao.PreviaDaSala => ({
+  sala: sala(7, "BINF-T-02", 40),
+  salaAnterior: null,
+  desde: "2026-11-24",
+  recebem: [{ id: 1, disciplina: "Física", quando: "segunda-feira, 1ª e 2ª aulas da manhã" }],
+  semSala: [],
+  mantidas: [],
+  capacidade: { quantidade: 35, capacidade: 40, situacao: "cabe" },
+  precisaConfirmar: false,
+  avisos: [],
+  tambemEm: null,
+  ...extra,
+})
 
-/** O cartão de uma candidata é o <li> cujo título é o código da sala. */
-const cartaoDaSala = (codigo: string) => {
-  const cartoes = [...document.querySelectorAll("ul li")]
-  return (
-    cartoes.find((li) => li.querySelector("b")?.textContent === codigo) ?? null
+const gravada = (): Resultado<alocacao.SalaGravada> => ({
+  ok: true,
+  dados: { turma: turma(sala(7, "BINF-T-02", 40)), semSala: [], tambemEm: null },
+})
+
+function acoesFalsas(p: Resultado<alocacao.PreviaDaSala> = { ok: true, dados: previa() }) {
+  return {
+    previa: vi.fn(async () => p),
+    alocar: vi.fn(async () => gravada()),
+    trocar: vi.fn(async () => gravada()),
+  } satisfies AcoesDaAlocacao
+}
+
+const opcoes = {
+  blocos: [
+    { id: 1, sigla: "BPRI", nome: "Bloco Principal" },
+    { id: 2, sigla: "BINF", nome: "Bloco de Informática" },
+  ],
+  itens: ["Projetor", "Ar-condicionado"],
+}
+
+function renderPainel({
+  salaReferencia = null as alocacao.SalaResumida | null,
+  acoes = acoesFalsas(),
+  filtros = { itens: [] } as Filtros,
+} = {}) {
+  render(
+    <AllocationPanel turma={turma(salaReferencia)} sugestoes={sugestoes} filtros={filtros} opcoes={opcoes} acoes={acoes} />,
   )
+  return acoes
 }
 
-const escolher = (gatilho: string, opcao: string) => {
-  fireEvent.click(screen.getByRole("combobox", { name: gatilho }))
-  fireEvent.click(screen.getByRole("option", { name: opcao }))
-}
+/** O cartão de uma sala é o <li> cujo título é o código dela. */
+const cartaoDaSala = (codigo: string) =>
+  [...document.querySelectorAll("ul li")].find((li) => li.querySelector("b")?.textContent === codigo) ?? null
 
-/*
- * Radix ativa a aba no mouseDown; um click sozinho não troca. O mouseDown aqui é
- * o que o mouse faz de verdade.
- */
+/* Radix ativa a aba no mouseDown; um click sozinho não troca. */
 const abrirAba = (nome: RegExp) => {
   const aba = screen.getByRole("tab", { name: nome })
   fireEvent.mouseDown(aba, { button: 0 })
   fireEvent.click(aba)
 }
 
-const escolherSala = (codigo: string) => {
+async function escolherSala(codigo: string) {
   const cartao = cartaoDaSala(codigo)
   if (!cartao) throw new Error(`${codigo} não está na lista`)
-  fireEvent.click(cartao.querySelector("button") as HTMLElement)
+  await act(async () => {
+    fireEvent.click(within(cartao as HTMLElement).getByRole("button", { name: "Escolher" }))
+  })
+  return screen.getByRole("dialog")
 }
 
-const primeiroEscolher = () =>
-  fireEvent.click(screen.getAllByRole("button", { name: "Escolher" })[0])
-
-describe("PainelAlocacao", () => {
-  it("titles the screen by what the class has", () => {
+describe("AllocationPanel", () => {
+  it("dá o título pelo que a turma tem e mostra a quantidade e o pico do serviço", () => {
     renderPainel()
-    expect(
-      screen.getByRole("heading", { level: 1, name: /Troca de sala da 912C/ }),
-    ).toBeTruthy()
-    // O subtítulo diz curso, turno, quantidade e a sala atual.
+    expect(screen.getByRole("heading", { level: 1, name: /Alocação da 911C/ })).toBeTruthy()
     expect(screen.getByText(/Desenvolvimento de Sistemas · Manhã/)).toBeTruthy()
-    expect(screen.getByText(/35 alunos considerados/)).toBeTruthy()
-    expect(screen.getByText("BPRI-1-24")).toBeTruthy()
+    expect(screen.getByText(/35 alunos considerados \(pico em Física\)/)).toBeTruthy()
+    expect(screen.getByText(/19 aulas usam a sala de referência/)).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Cancelar" }).getAttribute("href")).toBe("/alocacao/turmas/12-911c-manha")
   })
 
-  it("shows the three steps", () => {
+  it("mostra as sugestões do serviço na ordem e os motivos", () => {
     renderPainel()
-    expect(screen.getByText("Turma")).toBeTruthy()
-    expect(screen.getByText("Escolher sala")).toBeTruthy()
-    expect(screen.getByText("Data e usos afetados")).toBeTruthy()
-  })
-
-  it("says what competes for a room", () => {
-    renderPainel()
-    expect(
-      screen.getByText(/aulas na sala de referência; .* ficam em laboratório/),
-    ).toBeTruthy()
-  })
-
-  it("offers the rooms that serve the class and counts them", () => {
-    renderPainel()
-    // Paridade com o protótipo: 21 candidatas, 18 sem impedimento.
-    expect(screen.getByRole("tab", { name: /Sugestões 18/ })).toBeTruthy()
-    expect(screen.getByRole("tab", { name: /Todas as salas 21/ })).toBeTruthy()
-    expect(screen.getByText(/3 salas ficam fora das sugestões/)).toBeTruthy()
-  })
-
-  it("numbers the suggestions by rank", () => {
-    renderPainel()
-    // A primeira sugestão é a sala do bloco de referência do curso.
-    expect(cartaoDaSala("BINF-T-02")?.textContent).toContain("1")
-  })
-
-  it("writes why a room stayed out, and still lets it be chosen", () => {
-    renderPainel()
-    abrirAba(/Todas as salas/)
-    expect(
-      screen.getByText(/salas fora das sugestões aparecem no fim, com o motivo/),
-    ).toBeTruthy()
-    // O motivo é escrito na própria sala, não escondido.
-    const bpriT05 = cartaoDaSala("BPRI-T-05")
-    expect(bpriT05?.textContent).toContain("uso fixo no turno")
-    expect(bpriT05?.textContent).toContain("Fora das sugestões")
-    expect(cartaoDaSala("BELE-1-02")?.textContent).toContain(
-      "destinada a Eletrotécnica",
-    )
-  })
-
-  it("narrows candidates by block", () => {
-    renderPainel()
-    escolher("Bloco", "Bloco de Informática")
-    expect(cartaoDaSala("BINF-T-02")).toBeTruthy()
-    expect(cartaoDaSala("BPRI-1-04")).toBeNull()
-    // Bloco de Informática tem três salas convencionais; os laboratórios não
-    // competem como sala de referência.
+    const cartoes = [...document.querySelectorAll("ul li")].map((li) => li.querySelector("b")?.textContent)
+    expect(cartoes).toEqual(["BINF-T-02", "BPRI-1-04"])
+    const primeira = cartaoDaSala("BINF-T-02") as HTMLElement
+    expect(primeira.textContent).toContain("1")
+    expect(primeira.textContent).toContain("livre em todas as faixas")
+    expect(cartaoDaSala("BPRI-1-04")?.textContent).toContain("livre em 15 de 19 aulas")
+    expect(screen.getByRole("tab", { name: /Sugestões 2/ })).toBeTruthy()
     expect(screen.getByRole("tab", { name: /Todas as salas 3/ })).toBeTruthy()
   })
 
-  it("clears the filters", () => {
+  it("salas fora das sugestões só aparecem ao pedir todas, com o impedimento", () => {
     renderPainel()
-    escolher("Bloco", "Bloco de Informática")
-    fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }))
-    expect(screen.getByRole("tab", { name: /Todas as salas 21/ })).toBeTruthy()
-  })
-
-  it("asks for the date before changing the room", () => {
-    renderPainel()
-    primeiroEscolher()
-    expect(
-      screen.getByRole("heading", { name: "Trocar a sala da 912C" }),
-    ).toBeTruthy()
-    expect(screen.getByText("Sala atual")).toBeTruthy()
-    expect(screen.getByText("Nova sala")).toBeTruthy()
-    expect(screen.getByLabelText("A partir de")).toBeTruthy()
-    expect(
-      screen.getByText(/Até a véspera, a turma continua na BPRI-1-24/),
-    ).toBeTruthy()
-  })
-
-  it("keeps the class in the old room until the chosen date", () => {
-    renderPainel()
-    primeiroEscolher()
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar troca" }))
-
-    expect(turmaPorId("912c-manha")?.sala).toBe("BINF-T-02")
-    expect(turmaPorId("912c-manha")?.salaAnterior).toBe("BPRI-1-24")
-    // Volta para a tela de onde a pessoa saiu, que é onde o recado é lido.
-    expect(push).toHaveBeenCalledWith("/alocacao/turmas/912c-manha")
-  })
-
-  it("marks the room the class came from", () => {
-    renderPainel()
-    primeiroEscolher()
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar troca" }))
-    cleanup()
-    // De volta à alocação, a sala antiga aparece marcada como a do semestre anterior.
-    renderPainel()
-    expect(cartaoDaSala("BPRI-1-24")?.textContent).toContain(
-      "sala do semestre anterior",
-    )
-  })
-
-  it("gives a room to a class that has none", () => {
-    renderPainel("911c-manha")
-    expect(
-      screen.getByRole("heading", { level: 1, name: /Alocação da 911C/ }),
-    ).toBeTruthy()
-    primeiroEscolher()
-    expect(
-      screen.getByRole("heading", { name: /Alocar a 911C na/ }),
-    ).toBeTruthy()
-    expect(screen.getByText("Vale para")).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Salvar alocação" }))
-    expect(turmaPorId("911c-manha")?.sala).toBeTruthy()
-    expect(turmaPorId("911c-manha")?.salaAnterior).toBeUndefined()
-  })
-
-  it("refuses to save above capacity without saying so", () => {
-    // 3º P de Engenharia Civil tem 45 alunos; BPRI-1-07 tem 30 cadeiras.
-    renderPainel("3p-eng-civil-noite")
-    escolherSala("BPRI-1-07")
-    const dialogo = screen.getByRole("dialog")
-    const salvar = within(dialogo).getByRole("button", { name: "Confirmar troca" })
-    expect(salvar.hasAttribute("disabled")).toBe(true)
-    expect(within(dialogo).getByText("Acima da capacidade")).toBeTruthy()
-    fireEvent.click(within(dialogo).getByRole("checkbox", { name: /Confirmo a troca/ }))
-    expect(
-      within(screen.getByRole("dialog")).getByRole("button", {
-        name: "Confirmar troca",
-      }).hasAttribute("disabled"),
-    ).toBe(false)
-  })
-
-  it("says when no room matches the filters", () => {
-    renderPainel()
-    fireEvent.change(screen.getByLabelText("Cadeiras mínimas"), {
-      target: { value: "500" },
-    })
-    expect(screen.getByText("Nenhuma sala com esses filtros")).toBeTruthy()
-    expect(screen.getByText(/Tire algum filtro\./)).toBeTruthy()
-  })
-
-  it("shows what the room registry knows about defects", () => {
-    renderPainel()
+    expect(cartaoDaSala("BPRI-T-05")).toBeNull()
+    expect(screen.getByText(/1 sala fica fora das sugestões/)).toBeTruthy()
     abrirAba(/Todas as salas/)
-    // BPRI-1-07 tem ar-condicionado com defeito no cadastro.
-    expect(cartaoDaSala("BPRI-1-07")?.textContent).toContain("Ar-condicionado")
+    const fora = cartaoDaSala("BPRI-T-05") as HTMLElement
+    expect(fora.textContent).toContain("Fora das sugestões: uso fixo no turno: Coral")
+    // Ainda pode ser escolhida.
+    expect(within(fora).getByRole("button", { name: "Escolher" })).toBeTruthy()
+  })
+
+  it("antes de gravar mostra a prévia: quem recebe, quem fica sem sala, o que se mantém e a turma do outro semestre", async () => {
+    const acoes = renderPainel({
+      acoes: acoesFalsas({
+        ok: true,
+        dados: previa({
+          semSala: [{ id: 2, disciplina: "Química", quando: "terça-feira, 3ª aula da manhã", conflitos: [{ data: "2026-11-25", tipo: "aula" }] }],
+          mantidas: [{ id: 3, disciplina: "Robótica", quando: "quarta-feira, 1ª aula da manhã", sala: "BINF-1-02", origem: "horario_oficial" }],
+          avisos: ["A BINF-T-02 está destinada a Informática nesse turno (RN28)."],
+          tambemEm: { turmaId: 30, turma: "911C Manhã", semestre: "2027.2" },
+        }),
+      }),
+    })
+    const dialogo = await escolherSala("BINF-T-02")
+    expect(acoes.previa).toHaveBeenCalledWith({ turmaId: 12, salaId: 7 })
+    expect(within(dialogo).getByRole("heading", { name: "Alocar a 911C na BINF-T-02" })).toBeTruthy()
+    expect(dialogo.textContent).toContain("segunda-feira, 1ª e 2ª aulas da manhã")
+    expect(dialogo.textContent).toContain("terça-feira, 3ª aula da manhã")
+    expect(dialogo.textContent).toContain("Robótica")
+    expect(dialogo.textContent).toContain("BINF-1-02")
+    expect(dialogo.textContent).toContain("35 alunos para 40 cadeiras")
+    expect(dialogo.textContent).toContain("destinada a Informática")
+    expect(dialogo.textContent).toContain("A 911C Manhã do 2027.2 também recebe a BINF-T-02")
+  })
+
+  it("aloca a turma sem sala e volta para a turma", async () => {
+    const acoes = renderPainel()
+    const dialogo = await escolherSala("BINF-T-02")
+    await act(async () => {
+      fireEvent.click(within(dialogo).getByRole("button", { name: "Salvar alocação" }))
+    })
+    expect(acoes.alocar).toHaveBeenCalledWith({ turmaId: 12, salaId: 7, confirmarCapacidade: false })
+    expect(acoes.trocar).not.toHaveBeenCalled()
+    expect(push).toHaveBeenCalledWith("/alocacao/turmas/12-911c-manha")
+  })
+
+  it("acima da capacidade pede confirmação e reenvia com confirmarCapacidade", async () => {
+    const acoes = renderPainel({
+      acoes: acoesFalsas({
+        ok: true,
+        dados: previa({ capacidade: { quantidade: 45, capacidade: 40, situacao: "acima" }, precisaConfirmar: true }),
+      }),
+    })
+    const dialogo = await escolherSala("BINF-T-02")
+    expect(within(dialogo).getByText("Acima da capacidade")).toBeTruthy()
+    expect(within(dialogo).queryByRole("button", { name: "Salvar alocação" })).toBeNull()
+    await act(async () => {
+      fireEvent.click(within(dialogo).getByRole("button", { name: "Confirmar e salvar" }))
+    })
+    expect(acoes.alocar).toHaveBeenCalledWith(expect.objectContaining({ confirmarCapacidade: true }))
+  })
+
+  it("se o serviço recusa pela RN25 ao gravar, pergunta e reenvia confirmando", async () => {
+    const acoes = acoesFalsas()
+    acoes.alocar.mockResolvedValueOnce({ ok: false, motivo: "São 45 alunos para 40 cadeiras na BINF-T-02.", regra: "RN25" })
+    renderPainel({ acoes })
+    const dialogo = await escolherSala("BINF-T-02")
+    await act(async () => {
+      fireEvent.click(within(dialogo).getByRole("button", { name: "Salvar alocação" }))
+    })
+    expect(dialogo.textContent).toContain("São 45 alunos para 40 cadeiras")
+    expect(push).not.toHaveBeenCalled()
+    await act(async () => {
+      fireEvent.click(within(dialogo).getByRole("button", { name: "Confirmar e salvar" }))
+    })
+    expect(acoes.alocar).toHaveBeenLastCalledWith(expect.objectContaining({ confirmarCapacidade: true }))
+    expect(push).toHaveBeenCalled()
+  })
+
+  it("turma com sala usa trocar com a data a partir de", async () => {
+    const acoes = renderPainel({ salaReferencia: sala(24, "BPRI-1-24", 40) })
+    expect(screen.getByRole("heading", { level: 1, name: /Troca de sala da 911C/ })).toBeTruthy()
+    const dialogo = await escolherSala("BINF-T-02")
+    expect(within(dialogo).getByRole("heading", { name: "Trocar a sala da 911C" })).toBeTruthy()
+    const data = within(dialogo).getByLabelText("A partir de") as HTMLInputElement
+    // A data começa na primeira em que a troca pode valer, a que a prévia devolve.
+    await waitFor(() => expect(data.value).toBe("2026-11-24"))
+    await act(async () => {
+      fireEvent.change(data, { target: { value: "2026-12-01" } })
+    })
+    expect(acoes.previa).toHaveBeenLastCalledWith({ turmaId: 12, salaId: 7, aPartirDe: "2026-12-01" })
+    expect(dialogo.textContent).toContain("Até a véspera, a turma continua na BPRI-1-24")
+    await act(async () => {
+      fireEvent.click(within(dialogo).getByRole("button", { name: "Confirmar troca" }))
+    })
+    expect(acoes.trocar).toHaveBeenCalledWith({ turmaId: 12, salaId: 7, aPartirDe: "2026-12-01", confirmarCapacidade: false })
+    expect(acoes.alocar).not.toHaveBeenCalled()
+    expect(push).toHaveBeenCalledWith("/alocacao/turmas/12-911c-manha")
+  })
+
+  it("recusa do serviço aparece e a tela não navega", async () => {
+    const acoes = acoesFalsas()
+    acoes.alocar.mockResolvedValueOnce({ ok: false, motivo: "A BINF-T-02 está desativada." })
+    renderPainel({ acoes })
+    const dialogo = await escolherSala("BINF-T-02")
+    await act(async () => {
+      fireEvent.click(within(dialogo).getByRole("button", { name: "Salvar alocação" }))
+    })
+    expect(within(dialogo).getByRole("alert").textContent).toContain("A BINF-T-02 está desativada.")
+    expect(push).not.toHaveBeenCalled()
+    expect(screen.getByRole("dialog")).toBeTruthy()
+  })
+
+  it("prévia recusada mostra o motivo e não deixa gravar", async () => {
+    renderPainel({ acoes: acoesFalsas({ ok: false, motivo: "A 911C Manhã já está na BINF-T-02." }) })
+    const dialogo = await escolherSala("BINF-T-02")
+    expect(within(dialogo).getByRole("alert").textContent).toContain("já está na BINF-T-02")
+    expect(within(dialogo).getByRole("button", { name: "Salvar alocação" }).hasAttribute("disabled")).toBe(true)
+  })
+
+  it("o filtro de bloco vai para a URL, pelo id do banco", () => {
+    renderPainel()
+    fireEvent.click(screen.getByRole("combobox", { name: "Bloco" }))
+    fireEvent.click(screen.getByRole("option", { name: "Bloco de Informática" }))
+    expect(replace).toHaveBeenCalledWith("/alocacao/turmas/12-911c-manha/alocar?bloco=2", { scroll: false })
+  })
+
+  it("a capacidade mínima vai para a URL, e limpar tira os filtros", () => {
+    renderPainel({ filtros: { blocoId: 2, itens: ["Projetor"] } })
+    fireEvent.change(screen.getByLabelText("Cadeiras mínimas"), { target: { value: "40" } })
+    expect(replace).toHaveBeenLastCalledWith(
+      "/alocacao/turmas/12-911c-manha/alocar?bloco=2&capacidade=40&item=Projetor",
+      { scroll: false },
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }))
+    expect(replace).toHaveBeenLastCalledWith("/alocacao/turmas/12-911c-manha/alocar", { scroll: false })
   })
 })
