@@ -26,6 +26,7 @@ import {
 import { hydrateFromDatabase } from "./hydrate-schedule";
 import { recordScheduleImport } from "./schedule-store";
 import { classesPayload } from "@/lib/official-schedule/payload";
+import { titleCase } from "@/lib/official-schedule/text-case";
 
 const STEPS = ["Arquivo", "Processando", "Importar", "Pronto"];
 const LEVELS: NivelCurso[] = ["Técnico integrado", "Subsequente", "PROEJA", "Superior"];
@@ -189,7 +190,7 @@ export function PdfImportFlow({ arquivo, onDiscard: onDescartar }: { arquivo: Fi
           refusals.push(`${course.nome}: escolha o nível antes de importar`);
           continue;
         }
-        const result = criarCurso({ sigla: acronym, nome: course.nome, nivel: edit.nivel, bloco: "" });
+        const result = criarCurso({ sigla: acronym, nome: titleCase(course.nome), nivel: edit.nivel, bloco: "" });
         if (result.ok) created.push(acronym);
         else refusals.push(`${course.nome}: ${result.motivo}`);
       }

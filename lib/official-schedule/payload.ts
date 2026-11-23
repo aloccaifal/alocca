@@ -5,6 +5,7 @@ import { SEMESTRE_DE_TRABALHO } from "@/components/semesters/semester-data"
 import { semestresAtuais } from "@/components/semesters/semester-store"
 
 import type { ConvertedClass } from "../official-schedule/converter"
+import { titleCase } from "./text-case"
 
 /**
  * O que a tela de importação manda para o banco. O payload é montado no navegador e validado de novo
@@ -39,10 +40,11 @@ export function classesPayload(
         order: a.lesson.faixa,
         inicio: a.schedule.inicio,
         fim: a.schedule.fim,
-        disciplina: a.lesson.disciplina,
+        // O PDF escreve tudo em maiúsculas; o banco guarda "Física Geral III", "Rita de Cassia".
+        disciplina: titleCase(a.lesson.disciplina),
         // "Sem laboratório" chega como string vazia em 45 aulas do PDF real e como null em 1131:
         // as duas viram null. Guardar "" no banco é um estado que significa a mesma coisa duas vezes.
-        docente: a.lesson.docente.trim() || null,
+        docente: titleCase(a.lesson.docente.trim()) || null,
         lab: a.lab?.trim() || null,
       })
     }

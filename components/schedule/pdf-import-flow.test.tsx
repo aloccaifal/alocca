@@ -174,6 +174,8 @@ describe("ImportarPdfFluxo: plano de importação", () => {
     fireEvent.click(button(/^Importar tudo/))
     await waitFor(() => expect(screen.getByText(/Versão \d+ registrada/)).toBeTruthy())
     expect(cursosAtuais().some((c) => c.sigla === "MECANICA")).toBe(true)
+    // O PDF escreve MECÂNICA; o cadastro guarda o nome como se escreve.
+    expect(cursosAtuais().find((c) => c.sigla === "MECANICA")?.nome).toBe("Mecânica")
     // 914C, 431C, 512C já tinham curso; 311C ganhou o curso agora. 700C não tem grade.
     expect([...new Set(latestVersion().mudancas.map((m) => m.turma))].sort()).toEqual([
       "311C",
