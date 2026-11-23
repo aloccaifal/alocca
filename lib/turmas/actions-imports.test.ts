@@ -29,3 +29,11 @@ describe("lib/turmas/actions.ts", () => {
     expect(cliente.map((a) => a.replace(raiz, ""))).toEqual([])
   })
 })
+
+describe("lib/encaixes/actions.ts", () => {
+  it("não alcança, em tempo de execução, módulo de cliente nem store em memória", () => {
+    const arquivos = [...alcancados(resolve(raiz, "lib/encaixes/actions.ts"))]
+    const cliente = arquivos.filter((a) => /^\s*["']use client["']/.test(readFileSync(a, "utf8")) || /store/.test(a))
+    expect(cliente.map((a) => a.replace(raiz, ""))).toEqual([])
+  })
+})
