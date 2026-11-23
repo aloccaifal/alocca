@@ -117,7 +117,7 @@ const diasDoBanco = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"
 
 /**
  * A aula da tela nos ids do banco: o dia vira 1 (segunda) a 6 (sábado), cada faixa vira o
- * id da faixa do turno de mesma ordem, e a disciplina é a da turma de mesmo nome. Sem
+ * id da faixa de mesma ordem no turno escolhido (o da turma ou o contraturno), e a disciplina é a da turma de mesmo nome. Sem
  * disciplina de mesmo nome, ela é nova e não leva `disciplinaTurmaId`. O local que não é
  * a sala de referência nem fora da sala é o nome do laboratório no horário.
  */
@@ -126,13 +126,15 @@ export function propostaDoBanco(
   ctx: {
     turmaId: number
     disciplinas: { id: number; disciplina: string }[]
-    faixas: { id: number; ordem: number }[]
+    /** Os turnos do semestre, com as faixas. */
+    turnos: { nome: string; faixas: { id: number; ordem: number }[] }[]
     aulaId?: number
   },
 ): PropostaDoBanco {
   const nome = proposta.disciplina.trim()
   const disciplina = ctx.disciplinas.find((d) => chaveDoNome(d.disciplina) === chaveDoNome(nome))
-  const faixaIds = proposta.faixas.flatMap((ordem) => ctx.faixas.find((f) => f.ordem === ordem)?.id ?? [])
+  const doTurno = ctx.turnos.find((t) => t.nome === proposta.turno)?.faixas ?? []
+  const faixaIds = proposta.faixas.flatMap((ordem) => doTurno.find((f) => f.ordem === ordem)?.id ?? [])
   return {
     turmaId: ctx.turmaId,
     ...(ctx.aulaId !== undefined ? { aulaId: ctx.aulaId } : {}),

@@ -1,7 +1,7 @@
 import type { alocacao, cadastros } from "@aloca/contracts"
 import { describe, expect, it } from "vitest"
 
-import { aulasSemSalaDoBanco, dadosDoBanco, disciplinasDoBanco, gradeDoBanco } from "./db-view"
+import { aulasNoContraturnoDoBanco, aulasSemSalaDoBanco, dadosDoBanco, disciplinasDoBanco, gradeDoBanco } from "./db-view"
 
 const faixas: cadastros.FaixaDoTurno[] = [
   { id: 1, ordem: 1, inicio: "07:00", fim: "07:50" },
@@ -70,6 +70,33 @@ describe("gradeDoBanco", () => {
     expect(celula("Terça", 1)).toMatchObject({ tipo: "laboratorio", sala: "LAB-1" })
     expect(celula("Quarta", 1)).toMatchObject({ tipo: "fora", sala: null })
     expect(celula("Sexta", 1)).toMatchObject({ tipo: "vaga", chave: "vaga-5-1", sala: null, docente: null })
+  })
+})
+
+describe("aulas no contraturno", () => {
+  /** A turma da manhã com Química também na 1ª aula da tarde de segunda, sem sala. */
+  const comContraturno = () => {
+    const t = turma(sala)
+    t.disciplinas[3].aulas.push(
+      aula(104, 1, [], { sala: null, faixas: [{ id: 51, ordem: 3, turno: "Tarde", inicio: "13:00", fim: "13:50" }] }),
+    )
+    return t
+  }
+
+  it("gradeDoBanco não põe a aula de outro turno na célula da manhã", () => {
+    const grade = gradeDoBanco(comContraturno(), faixas)
+    expect(grade.find((c) => c.dia === "Segunda" && c.periodo === 3)).toMatchObject({ tipo: "vaga" })
+    expect(grade.some((c) => c.aulaId === 104)).toBe(false)
+  })
+
+  it("lista a aula de outro turno com o turno, o dia e o horário dela", () => {
+    expect(aulasNoContraturnoDoBanco(comContraturno())).toEqual([
+      expect.objectContaining({ aulaId: 104, disciplinaTurmaId: 13, disciplina: "Química", dia: "Segunda", periodo: 3, horario: "13h00", turno: "Tarde", sala: null }),
+    ])
+  })
+
+  it("sem aula de outro turno, a lista fica vazia", () => {
+    expect(aulasNoContraturnoDoBanco(turma(sala))).toEqual([])
   })
 })
 

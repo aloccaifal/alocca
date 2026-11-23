@@ -10,6 +10,7 @@ const servicos = vi.hoisted(() => ({
   incluirAula: vi.fn(),
   alterarAula: vi.fn(),
   excluirAula: vi.fn(),
+  trocarDisciplinaDaAula: vi.fn(),
   registrarEstimativa: vi.fn(),
   ajustarSalaDaDisciplina: vi.fn(),
 }))
@@ -50,6 +51,7 @@ beforeEach(() => {
   servicos.incluirAula.mockResolvedValue(gravada(null))
   servicos.alterarAula.mockResolvedValue(gravada(null))
   servicos.excluirAula.mockResolvedValue(undefined)
+  servicos.trocarDisciplinaDaAula.mockResolvedValue(gravada(null))
   servicos.excluirDisciplina.mockResolvedValue(turma())
   servicos.incluirDisciplina.mockResolvedValue(turma([biologia, robotica]))
 })
@@ -88,42 +90,30 @@ describe("salvarAulaAction", () => {
     expect(ordem()).toEqual(["alterarAula"])
   })
 
-  it("outra disciplina em outro horário: inclui a nova e só depois exclui a antiga", async () => {
+  it("outra disciplina: troca a disciplina da aula num passo só, em qualquer horário", async () => {
     servicos.detalharTurma.mockResolvedValue(turma([biologia, robotica]))
-    const r = await salvarAulaAction({ ...proposta, aulaId: 100, disciplinaTurmaId: 20 })
-    expect(r.ok).toBe(true)
-    expect(ordem()).toEqual(["incluirAula", "excluirAula"])
-    expect(servicos.excluirAula).toHaveBeenCalledWith({}, { id: 100 })
-  })
-
-  it("a antiga não sai se a nova foi recusada", async () => {
-    servicos.detalharTurma.mockResolvedValue(turma([biologia, robotica]))
-    servicos.incluirAula.mockRejectedValue(new RegraRecusada("Recusada."))
-    const r = await salvarAulaAction({ ...proposta, aulaId: 100, disciplinaTurmaId: 20 })
-    expect(r).toEqual({ ok: false, motivo: "Recusada." })
-    expect(servicos.excluirAula).not.toHaveBeenCalled()
-  })
-
-  /*
-    No mesmo horário, a nova chocaria com a antiga, que ainda está lá. A antiga sai primeiro
-    e, se a nova for recusada, volta como era.
-  */
-  it("outra disciplina no mesmo horário: tira a antiga, inclui a nova e devolve a antiga se a nova falhar", async () => {
-    servicos.detalharTurma.mockResolvedValue(turma([biologia, robotica]))
-    servicos.incluirAula.mockRejectedValueOnce(new RegraRecusada("Recusada.")).mockResolvedValueOnce(gravada(null))
+    servicos.trocarDisciplinaDaAula.mockResolvedValue(gravada("sala_ocupada"))
     const r = await salvarAulaAction({ ...proposta, aulaId: 100, disciplinaTurmaId: 20, diaSemana: 1, faixaIds: [41] })
-    expect(r).toEqual({ ok: false, motivo: "Recusada." })
-    expect(ordem()).toEqual(["excluirAula", "incluirAula", "incluirAula"])
-    expect(servicos.incluirAula).toHaveBeenLastCalledWith({}, { disciplinaTurmaId: 10, diaSemana: 1, faixaIds: [41, 42], laboratorioNoHorario: null })
-    // A tela relê: a aula antiga voltou como aula nova.
-    expect(refresh).toHaveBeenCalled()
+    expect(r).toEqual({ ok: true, dados: { motivoSemSala: "sala_ocupada" } })
+    expect(servicos.trocarDisciplinaDaAula).toHaveBeenCalledWith({}, { id: 100, disciplinaTurmaId: 20, diaSemana: 1, faixaIds: [41] })
+    expect(ordem()).toEqual(["trocarDisciplinaDaAula"])
   })
 
-  it("outra disciplina no mesmo horário que grava não devolve nada", async () => {
+  it("a troca recusada não grava mais nada", async () => {
     servicos.detalharTurma.mockResolvedValue(turma([biologia, robotica]))
-    const r = await salvarAulaAction({ ...proposta, aulaId: 100, disciplinaTurmaId: 20, diaSemana: 1, faixaIds: [41] })
-    expect(r.ok).toBe(true)
-    expect(ordem()).toEqual(["excluirAula", "incluirAula"])
+    servicos.trocarDisciplinaDaAula.mockRejectedValue(new RegraRecusada("A turma já tem aula de Física na segunda-feira nessa faixa."))
+    const r = await salvarAulaAction({ ...proposta, aulaId: 100, disciplinaTurmaId: 20, diaSemana: 3, faixaIds: [43] })
+    expect(r).toEqual({ ok: false, motivo: "A turma já tem aula de Física na segunda-feira nessa faixa." })
+    expect(ordem()).toEqual(["trocarDisciplinaDaAula"])
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it("aula trocada para uma disciplina nova: a disciplina entra antes e sai se a troca for recusada", async () => {
+    servicos.trocarDisciplinaDaAula.mockRejectedValue(new RegraRecusada("Recusada."))
+    const r = await salvarAulaAction({ ...proposta, aulaId: 100, disciplina: "Robótica" })
+    expect(r).toEqual({ ok: false, motivo: "Recusada." })
+    expect(ordem()).toEqual(["incluirDisciplina", "trocarDisciplinaDaAula", "excluirDisciplina"])
+    expect(servicos.excluirDisciplina).toHaveBeenCalledWith({}, { id: 20 })
   })
 
   it("aula que já não está na turma é recusada sem gravar", async () => {

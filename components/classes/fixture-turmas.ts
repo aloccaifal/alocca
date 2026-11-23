@@ -89,6 +89,22 @@ export const faixasDaManha: cadastros.FaixaDoTurno[] = [
   { id: 46, ordem: 6, inicio: "11:30", fim: "12:20" },
 ]
 
+/** Seis faixas da tarde. */
+export const faixasDaTarde: cadastros.FaixaDoTurno[] = [
+  { id: 51, ordem: 1, inicio: "13:00", fim: "13:50" },
+  { id: 52, ordem: 2, inicio: "13:50", fim: "14:40" },
+  { id: 53, ordem: 3, inicio: "14:40", fim: "15:30" },
+  { id: 54, ordem: 4, inicio: "15:50", fim: "16:40" },
+  { id: 55, ordem: 5, inicio: "16:40", fim: "17:30" },
+  { id: 56, ordem: 6, inicio: "17:30", fim: "18:20" },
+]
+
+/** Os turnos do semestre com as faixas, como a página os lê. */
+export const turnosComFaixas: cadastros.TurnoComFaixas[] = [
+  { id: 1, nome: "Manhã", faixas: faixasDaManha },
+  { id: 2, nome: "Tarde", faixas: faixasDaTarde },
+]
+
 /** Uma aula da turma nas faixas da manhã de `ordens`; na sala de referência, salvo `extra`. */
 export function aulaDaTurma(
   id: number,

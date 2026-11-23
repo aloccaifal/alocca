@@ -34,7 +34,10 @@ import type { AulaGrade } from "./detail-logic";
 import { propostaDoBanco, type PropostaAula } from "./lesson-editor";
 import { codigoDaTurma } from "./logic";
 
-/** A aula da célula, com todas as faixas dela; a vaga traz só o dia e a faixa clicada. */
+/**
+ * A aula da célula, com todas as faixas dela e o turno delas (o contraturno, se for o
+ * caso); a vaga traz só o dia e a faixa clicada, no turno da turma.
+ */
 function propostaDe(aula: AulaGrade | null, turma: alocacao.TurmaDetalhada): PropostaAula {
   const base = {
     disciplina: "",
@@ -55,6 +58,7 @@ function propostaDe(aula: AulaGrade | null, turma: alocacao.TurmaDetalhada): Pro
         disciplina: d.disciplina.nome,
         docente: d.docentes.join(" / "),
         local: doBanco.laboratorioNoHorario ?? "referencia",
+        turno: (doBanco.faixas[0]?.turno ?? turma.turno.nome) as Turno,
         faixas: doBanco.faixas.map((f) => f.ordem).sort((a, b) => a - b),
       };
   }
@@ -102,7 +106,7 @@ export function avisoSemSala(disciplina: string, motivo: alocacao.MotivoSemSala)
  */
 export function LessonDialog({
   turma,
-  faixas,
+  turnos,
   aula,
   salas,
   salvar,
@@ -110,8 +114,8 @@ export function LessonDialog({
   onFechar,
 }: {
   turma: alocacao.TurmaDetalhada;
-  /** As faixas do turno da turma. */
-  faixas: cadastros.FaixaDoTurno[];
+  /** Os turnos do semestre com as faixas: o da turma e os de contraturno. */
+  turnos: cadastros.TurnoComFaixas[];
   /** A célula clicada; `null` para incluir pelo botão. */
   aula: AulaGrade | null;
   /** As salas ativas do cadastro; aqui entram os laboratórios com nome no horário. */
@@ -131,6 +135,7 @@ export function LessonDialog({
   const daTurma = turma.disciplinas.find(
     (d) => chaveDoNome(d.disciplina.nome) === chaveDoNome(proposta.disciplina),
   );
+  const faixas = turnos.find((t) => t.nome === proposta.turno)?.faixas ?? [];
   const pronta = proposta.disciplina.trim() !== "" && proposta.faixas.length > 0;
 
   function mudar<K extends keyof PropostaAula>(campo: K, valor: PropostaAula[K]) {
@@ -141,7 +146,7 @@ export function LessonDialog({
     const p = propostaDoBanco(proposta, {
       turmaId: turma.id,
       disciplinas: turma.disciplinas.map((d) => ({ id: d.id, disciplina: d.disciplina.nome })),
-      faixas,
+      turnos,
       aulaId,
     });
     const resultado = await gravar(() => salvar(p));
@@ -165,7 +170,7 @@ export function LessonDialog({
           </DialogTitle>
           <DialogDescription>
             {aula
-              ? `${codigo} · ${aula.dia.toLowerCase()}-feira, ${aula.periodo}ª aula da ${turma.turno.nome.toLowerCase()}`
+              ? `${codigo} · ${aula.dia.toLowerCase()}-feira, ${aula.periodo}ª aula da ${proposta.turno.toLowerCase()}`
               : "A aula entra na grade da turma e recebe a sala de referência, exceto em laboratório ou fora da sala."}
           </DialogDescription>
         </DialogHeader>
@@ -211,6 +216,17 @@ export function LessonDialog({
           </div>
 
           <FieldSelect
+            rotulo="Turno"
+            valor={proposta.turno}
+            opcoes={turnos.map((t) => ({
+              valor: t.nome,
+              rotulo: `${t.nome} — ${t.nome === turma.turno.nome ? "turno da turma" : "contraturno"}`,
+            }))}
+            // As faixas são de um turno só: trocar o turno limpa as marcadas.
+            onChange={(t) => setProposta((p) => ({ ...p, turno: t as Turno, faixas: [] }))}
+          />
+
+          <FieldSelect
             rotulo="Dia"
             valor={proposta.dia}
             opcoes={dias.map((d) => ({ valor: d, rotulo: `${d}-feira` }))}
@@ -243,7 +259,7 @@ export function LessonDialog({
 
         <div>
           <span className="text-[13px] font-semibold text-foreground">
-            Faixas de horário da {turma.turno.nome.toLowerCase()}
+            Faixas de horário da {proposta.turno.toLowerCase()}
           </span>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
             {faixas.map((faixa) => {

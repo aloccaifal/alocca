@@ -26,14 +26,14 @@ export type DialogoDaTurma =
 export function DialogosDaTurma({
   dialogo,
   turma,
-  faixas,
+  turnos,
   salas,
   acoes,
   onFechar,
 }: {
   dialogo: DialogoDaTurma | null;
   turma: alocacao.TurmaDetalhada;
-  faixas: cadastros.FaixaDoTurno[];
+  turnos: cadastros.TurnoComFaixas[];
   salas: SalaParaEscolha[];
   acoes: AcoesDaTurma;
   onFechar: (aviso?: string) => void;
@@ -53,7 +53,7 @@ export function DialogosDaTurma({
       return (
         <LessonDialog
           turma={turma}
-          faixas={faixas}
+          turnos={turnos}
           aula={dialogo.aula}
           salas={salas}
           salvar={acoes.salvarAula}

@@ -16,7 +16,7 @@ import {
   registrarEstimativaAction,
   salvarAulaAction,
 } from "@/lib/turmas/actions"
-import { lerFaixasDoTurno, lerTurmaDetalhada } from "@/lib/turmas/dados"
+import { lerTurmaDetalhada, lerTurnosComFaixas } from "@/lib/turmas/dados"
 import { idDaRota, resolverRota } from "@/lib/turmas/url"
 import { paraResultado } from "@/lib/server/resultado"
 
@@ -63,10 +63,15 @@ export default async function DetalheTurmaPage({ params }: Props) {
 
   let turma: alocacao.TurmaDetalhada | null
   let faixas: cadastros.FaixaDoTurno[] = []
+  let turnos: cadastros.TurnoComFaixas[] = []
   let salas: SalaParaEscolha[] = []
   try {
     turma = await lerTurmaDetalhada(id)
-    if (turma) [faixas, salas] = await Promise.all([lerFaixasDoTurno(turma.turno.id), lerSalasParaEscolha()])
+    if (turma) {
+      ;[turnos, salas] = await Promise.all([lerTurnosComFaixas(), lerSalasParaEscolha()])
+      const turnoId = turma.turno.id
+      faixas = turnos.find((t) => t.id === turnoId)?.faixas ?? []
+    }
   } catch (erro) {
     // Sem sessão a leitura redireciona ao login lançando; isso não é falha de leitura.
     unstable_rethrow(erro)
@@ -86,7 +91,7 @@ export default async function DetalheTurmaPage({ params }: Props) {
 
   return (
     <div className="flex flex-1 flex-col px-7 py-6">
-      <ClassDetail turma={turma} faixas={faixas} salas={salas} acoes={acoes} />
+      <ClassDetail turma={turma} faixas={faixas} turnos={turnos} salas={salas} acoes={acoes} />
     </div>
   )
 }

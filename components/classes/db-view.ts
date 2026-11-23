@@ -28,15 +28,22 @@ function docentesDaDisciplina(d: alocacao.DisciplinaDaTurma): string | null {
   return d.docentes.join(" / ") || null
 }
 
+/** A aula é de outro turno que o da turma (contraturno): as faixas dela são de lá. */
+function deContraturno(t: alocacao.TurmaDetalhada, aula: alocacao.AulaDaTurma): boolean {
+  return aula.faixas.some((f) => f.turno !== t.turno.nome)
+}
+
 /**
  * Uma célula por (dia, faixa do turno). A grade tem os cinco dias de segunda a sexta,
  * como a tela hoje; aulas de sábado (diaSemana 6) não cabem nela e só aparecem na lista
- * de aulas sem sala, quando não têm sala.
+ * de aulas sem sala, quando não têm sala. A aula do contraturno também fica fora: a
+ * faixa de mesma ordem do turno da turma é outro horário (ver `aulasNoContraturnoDoBanco`).
  */
 export function gradeDoBanco(t: alocacao.TurmaDetalhada, faixas: cadastros.FaixaDoTurno[]): AulaGrade[] {
   const porCelula = new Map<string, { aula: alocacao.AulaDaTurma; disciplina: alocacao.DisciplinaDaTurma }>()
   for (const disciplina of t.disciplinas) {
     for (const aula of disciplina.aulas) {
+      if (deContraturno(t, aula)) continue
       for (const faixa of aula.faixas) porCelula.set(`${aula.diaSemana}-${faixa.ordem}`, { aula, disciplina })
     }
   }
@@ -65,6 +72,32 @@ export function gradeDoBanco(t: alocacao.TurmaDetalhada, faixas: cadastros.Faixa
     }
   })
   return celulas
+}
+
+/** As aulas da turma em outro turno, uma por aula, para a lista fora da grade. */
+export function aulasNoContraturnoDoBanco(
+  t: alocacao.TurmaDetalhada,
+): (AulaGrade & { turno: string; aulaId: number; disciplinaTurmaId: number })[] {
+  return t.disciplinas.flatMap((disciplina) =>
+    disciplina.aulas
+      .filter((aula) => deContraturno(t, aula) && aula.diaSemana <= dias.length)
+      .map((aula) => {
+        const [primeira] = [...aula.faixas].sort((a, b) => a.ordem - b.ordem)
+        return {
+          chave: `contraturno-${aula.id}`,
+          dia: dias[aula.diaSemana - 1],
+          periodo: primeira?.ordem ?? 1,
+          horario: primeira ? rotuloDoHorario(primeira.inicio) : "",
+          turno: primeira?.turno ?? "",
+          disciplina: disciplina.disciplina.nome,
+          sala: aula.sala?.codigo ?? null,
+          tipo: tipoDaAula(aula),
+          docente: docentesDaDisciplina(disciplina),
+          aulaId: aula.id,
+          disciplinaTurmaId: disciplina.id,
+        }
+      }),
+  )
 }
 
 export function dadosDoBanco(t: alocacao.TurmaDetalhada): DadosTurma {

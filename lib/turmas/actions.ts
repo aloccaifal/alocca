@@ -13,14 +13,12 @@ import {
   incluirDisciplina,
   incluirTurma,
   NaoEncontrado,
-  RegraRecusada,
   registrarEstimativa,
+  trocarDisciplinaDaAula,
 } from "@aloca/services"
-import { refresh } from "next/cache"
-
 import type { PropostaDoBanco } from "@/components/classes/acoes"
 import { semestreDeTrabalhoId } from "@/lib/server/contexto"
-import { executarAcao, paraResultado, type Resultado } from "@/lib/server/resultado"
+import { executarAcao, type Resultado } from "@/lib/server/resultado"
 
 import { chaveDoNome } from "./nome"
 import { hrefDaTurma } from "./url"
@@ -63,7 +61,7 @@ type Gravada = { motivoSemSala: alocacao.MotivoSemSala | null }
  * Grava a aula da tela. Sem `disciplinaTurmaId`, a disciplina entra na turma primeiro; se a
  * aula dela for recusada, a disciplina recém-criada (vazia) sai, e a recusa vai à tela.
  * Sem `aulaId`, a aula é incluída; com `aulaId` e a mesma disciplina, alterada; com outra
- * disciplina, ver `trocarDisciplina`.
+ * disciplina, `trocarDisciplinaDaAula` termina a antiga e inclui a nova numa transação só.
  */
 export async function salvarAulaAction(p: PropostaDoBanco): Promise<Resultado<Gravada>> {
   return executarAcao(async (ctx) => {
@@ -91,64 +89,20 @@ async function gravarAula(ctx: Contexto, p: PropostaDoBanco, disciplinaTurmaId: 
   const nova = { disciplinaTurmaId, diaSemana: p.diaSemana, faixaIds: p.faixaIds, laboratorioNoHorario: p.laboratorioNoHorario ?? null }
   if (p.aulaId === undefined) return semSala(await incluirAula(ctx, nova))
 
-  const antiga = await aulaDaTurma(ctx, p.turmaId, p.aulaId)
-  if (antiga.disciplinaTurmaId === disciplinaTurmaId) {
-    return semSala(await alterarAula(ctx, { id: p.aulaId, diaSemana: p.diaSemana, faixaIds: p.faixaIds }))
+  const horario = { diaSemana: p.diaSemana, faixaIds: p.faixaIds }
+  if ((await disciplinaDaAula(ctx, p.turmaId, p.aulaId)) === disciplinaTurmaId) {
+    return semSala(await alterarAula(ctx, { id: p.aulaId, ...horario }))
   }
-  return trocarDisciplina(ctx, antiga, nova)
+  // Num passo só no serviço: a antiga termina e a nova entra, ou, recusada, nada muda.
+  return semSala(await trocarDisciplinaDaAula(ctx, { id: p.aulaId, disciplinaTurmaId, ...horario }))
 }
 
-type AulaAntiga = { id: number; disciplinaTurmaId: number; diaSemana: number; faixaIds: number[]; laboratorioNoHorario: string | null }
-
-async function aulaDaTurma(ctx: Contexto, turmaId: number, aulaId: number): Promise<AulaAntiga> {
+/** A disciplina da turma que tem a aula hoje. */
+async function disciplinaDaAula(ctx: Contexto, turmaId: number, aulaId: number): Promise<number> {
   const turma = await detalharTurma(ctx, { id: turmaId })
-  for (const d of turma.disciplinas) {
-    const aula = d.aulas.find((a) => a.id === aulaId)
-    if (aula)
-      return {
-        id: aula.id,
-        disciplinaTurmaId: d.id,
-        diaSemana: aula.diaSemana,
-        faixaIds: aula.faixas.map((f) => f.id),
-        laboratorioNoHorario: aula.laboratorioNoHorario,
-      }
-  }
-  throw new NaoEncontrado("A aula não está mais na turma. Atualize a tela.")
-}
-
-/**
- * A aula muda de disciplina: a da outra disciplina entra e a antiga sai, e a antiga só sai
- * se a nova gravou. Em outro horário, a nova entra primeiro. No mesmo horário isso não dá,
- * porque a nova chocaria com a antiga, que ainda está lá: a antiga sai primeiro e, se a
- * nova for recusada, volta como era (como aula nova, a partir de quando a mudança vale).
- */
-async function trocarDisciplina(ctx: Contexto, antiga: AulaAntiga, nova: alocacao.IncluirAula): Promise<Gravada> {
-  const mesmoHorario = antiga.diaSemana === nova.diaSemana && antiga.faixaIds.some((f) => nova.faixaIds.includes(f))
-
-  if (!mesmoHorario) {
-    const gravada = await incluirAula(ctx, nova)
-    try {
-      await excluirAula(ctx, { id: antiga.id })
-    } catch (erro) {
-      // A nova já está gravada: a tela relê para mostrá-la, e diz que a antiga ficou.
-      refresh()
-      throw new RegraRecusada(`A aula nova foi gravada, mas a antiga não saiu: ${paraResultado(erro).motivo}`)
-    }
-    return semSala(gravada)
-  }
-
-  await excluirAula(ctx, { id: antiga.id })
-  try {
-    return semSala(await incluirAula(ctx, nova))
-  } catch (erro) {
-    const { disciplinaTurmaId, diaSemana, faixaIds, laboratorioNoHorario } = antiga
-    const devolvida = await tentar(() => incluirAula(ctx, { disciplinaTurmaId, diaSemana, faixaIds, laboratorioNoHorario }))
-    refresh()
-    if (!devolvida) {
-      throw new RegraRecusada(`${paraResultado(erro).motivo} A aula antiga saiu e não deu para devolvê-la: inclua-a de novo.`)
-    }
-    throw erro
-  }
+  const disciplina = turma.disciplinas.find((d) => d.aulas.some((a) => a.id === aulaId))
+  if (!disciplina) throw new NaoEncontrado("A aula não está mais na turma. Atualize a tela.")
+  return disciplina.id
 }
 
 function semSala({ motivoSemSala }: alocacao.AulaGravada): Gravada {

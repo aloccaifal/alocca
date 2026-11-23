@@ -108,7 +108,7 @@ export {
   removerDestinacao,
   removerUsoFixo,
 } from "./allocation/fixed-uses"
-export { alterarAula, excluirAula, incluirAula } from "./allocation/lessons"
+export { alterarAula, excluirAula, incluirAula, trocarDisciplinaDaAula } from "./allocation/lessons"
 export { alterarDisciplina, excluirDisciplina, incluirDisciplina } from "./allocation/subjects"
 export { ajustarSalaDaDisciplina, previaDoAjuste } from "./allocation/adjustments"
 export { aulasSemSala, encaixarAula, pendenciasDoSemestre, salasParaEncaixe, soltarAula } from "./allocation/fits"

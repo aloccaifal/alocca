@@ -191,6 +191,45 @@ export const alterarAula = alteracao({
   },
 })
 
+/**
+ * A aula passa a ser de outra disciplina da mesma turma, num só passo: a antiga termina
+ * (como em `alterarAula`) e a nova entra no dia e nas faixas dados, manual, com o
+ * laboratório da antiga. O choque é conferido sem a antiga; se recusar, nada muda. A sala
+ * vem de novo pela regra da aula nova (RN19, RN24): o ajuste e o encaixe eram da
+ * disciplina e da aula antigas, e não passam.
+ */
+export const trocarDisciplinaDaAula = alteracao({
+  area: "alocacao",
+  entrada: c.trocarDisciplinaDaAula,
+  async executar(ctx, { id, disciplinaTurmaId, diaSemana, faixaIds }): Promise<c.AulaGravada> {
+    const lida = await lerAula(ctx.db, id)
+    const origem = await lerDisciplinaDaTurma(ctx.db, lida.disciplinaTurmaId)
+    const destino = await lerDisciplinaDaTurma(ctx.db, disciplinaTurmaId)
+    if (destino.turmaId !== origem.turmaId) throw new RegraRecusada("A disciplina não é desta turma. Atualize a tela e tente de novo.")
+    const turma = await lerTurma(ctx.db, origem.turmaId)
+    const semestre = await lerSemestre(ctx.db, turma.semestreId)
+    const inicio = inicioDasMudancas(semestre)
+    await conferirFaixas(ctx.db, semestre.id, faixaIds)
+
+    const resultado = await comAutor(ctx.db, ctx.usuario.id, async (tx) => {
+      const turmaAtual = await travarTurma(tx, turma.id)
+      const atual = await lerAula(tx, id)
+      if (atual.vigenteAte !== null && atual.vigenteAte < inicio) throw new RegraRecusada("Essa aula já terminou.")
+      const desde = atual.vigenteDesde > inicio ? atual.vigenteDesde : inicio
+      await conferirChoqueNaTurma(tx, turma.id, { diaSemana, faixaIds, de: desde, ate: semestre.fim, exceto: id })
+      await encerrarAulas(tx, [id], desde)
+      return gravarAula(
+        tx,
+        { disciplinaTurmaId, diaSemana, faixaIds, laboratorioNoHorario: atual.laboratorioNoHorario, vigenteDesde: desde, versaoHorarioId: null },
+        turmaAtual,
+        semestre,
+        ctx.usuario.id,
+      )
+    })
+    return aulaGravada(ctx.db, resultado.id, semestre, resultado.motivo)
+  },
+})
+
 /** Exclui a aula. No semestre de trabalho, a que já começou termina ontem (RN56). */
 export const excluirAula = alteracao({
   area: "alocacao",

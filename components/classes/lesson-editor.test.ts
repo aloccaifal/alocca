@@ -111,13 +111,13 @@ describe("propostaDoBanco", () => {
     { id: 9, disciplina: "Física", docente: "Davi Souza", alunos: null, sala: null, origem: "", ajustaSala: true },
     { id: 10, disciplina: "Educação Física", docente: "—", alunos: null, sala: null, origem: "", ajustaSala: false },
   ]
-  const faixas = [
-    { id: 41, ordem: 1 },
-    { id: 42, ordem: 2 },
+  const turnos = [
+    { nome: "Manhã", faixas: [{ id: 41, ordem: 1 }, { id: 42, ordem: 2 }] },
+    { nome: "Tarde", faixas: [{ id: 51, ordem: 1 }, { id: 52, ordem: 2 }] },
   ]
 
   it("proposta de aula vira dia e ids de faixa do banco", () => {
-    expect(propostaDoBanco(proposta({ dia: "Quinta", faixas: [1, 2], disciplina: "física" }), { turmaId: 3, disciplinas, faixas })).toMatchObject({
+    expect(propostaDoBanco(proposta({ dia: "Quinta", faixas: [1, 2], disciplina: "física" }), { turmaId: 3, disciplinas, turnos })).toMatchObject({
       turmaId: 3,
       disciplinaTurmaId: 9,
       disciplina: "física",
@@ -127,35 +127,39 @@ describe("propostaDoBanco", () => {
   })
 
   it("disciplina nova não tem disciplinaTurmaId", () => {
-    const r = propostaDoBanco(proposta({ disciplina: " Robótica " }), { turmaId: 3, disciplinas, faixas })
+    const r = propostaDoBanco(proposta({ disciplina: " Robótica " }), { turmaId: 3, disciplinas, turnos })
     expect(r.disciplinaTurmaId).toBeUndefined()
     expect(r.disciplina).toBe("Robótica")
   })
 
   it("acha a disciplina sem diferença de acento", () => {
-    expect(propostaDoBanco(proposta({ disciplina: "educacao fisica" }), { turmaId: 3, disciplinas, faixas }).disciplinaTurmaId).toBe(10)
+    expect(propostaDoBanco(proposta({ disciplina: "educacao fisica" }), { turmaId: 3, disciplinas, turnos }).disciplinaTurmaId).toBe(10)
   })
 
   it("separa os docentes pela barra", () => {
-    expect(propostaDoBanco(proposta({ docente: "Ana Lima / Caio Reis /" }), { turmaId: 3, disciplinas, faixas }).docentes).toEqual([
+    expect(propostaDoBanco(proposta({ docente: "Ana Lima / Caio Reis /" }), { turmaId: 3, disciplinas, turnos }).docentes).toEqual([
       "Ana Lima",
       "Caio Reis",
     ])
   })
 
   it("leva o id da aula que está sendo alterada", () => {
-    expect(propostaDoBanco(proposta({ faixas: [1] }), { turmaId: 3, disciplinas, faixas, aulaId: 103 }).aulaId).toBe(103)
+    expect(propostaDoBanco(proposta({ faixas: [1] }), { turmaId: 3, disciplinas, turnos, aulaId: 103 }).aulaId).toBe(103)
+  })
+
+  it("as faixas são as do turno escolhido: a 1ª da tarde é a da tarde", () => {
+    expect(propostaDoBanco(proposta({ turno: "Tarde", faixas: [1, 2] }), { turmaId: 3, disciplinas, turnos }).faixaIds).toEqual([51, 52])
   })
 
   it("segunda é 1 e sexta é 5", () => {
-    expect(propostaDoBanco(proposta({ dia: "Segunda", faixas: [1] }), { turmaId: 3, disciplinas, faixas }).diaSemana).toBe(1)
-    expect(propostaDoBanco(proposta({ dia: "Sexta", faixas: [1] }), { turmaId: 3, disciplinas, faixas }).diaSemana).toBe(5)
+    expect(propostaDoBanco(proposta({ dia: "Segunda", faixas: [1] }), { turmaId: 3, disciplinas, turnos }).diaSemana).toBe(1)
+    expect(propostaDoBanco(proposta({ dia: "Sexta", faixas: [1] }), { turmaId: 3, disciplinas, turnos }).diaSemana).toBe(5)
   })
 
   it("laboratório vira o nome do horário; sala de referência, nenhum", () => {
-    expect(propostaDoBanco(proposta({ local: "Lab. Informática 1", faixas: [1] }), { turmaId: 3, disciplinas, faixas }).laboratorioNoHorario).toBe(
+    expect(propostaDoBanco(proposta({ local: "Lab. Informática 1", faixas: [1] }), { turmaId: 3, disciplinas, turnos }).laboratorioNoHorario).toBe(
       "Lab. Informática 1",
     )
-    expect(propostaDoBanco(proposta({ faixas: [1] }), { turmaId: 3, disciplinas, faixas }).laboratorioNoHorario).toBeNull()
+    expect(propostaDoBanco(proposta({ faixas: [1] }), { turmaId: 3, disciplinas, turnos }).laboratorioNoHorario).toBeNull()
   })
 })

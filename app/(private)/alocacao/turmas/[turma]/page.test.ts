@@ -2,9 +2,12 @@ import type { alocacao } from "@aloca/contracts"
 import type { ReactElement } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-const { lerTurmaDetalhada, lerFaixasDoTurno, notFound, redirect } = vi.hoisted(() => ({
+const { lerTurmaDetalhada, lerTurnosComFaixas, notFound, redirect } = vi.hoisted(() => ({
   lerTurmaDetalhada: vi.fn(),
-  lerFaixasDoTurno: vi.fn(async () => []),
+  lerTurnosComFaixas: vi.fn(async () => [
+    { id: 1, nome: "Manhã", faixas: [{ id: 41, ordem: 1, inicio: "07:00", fim: "07:50" }] },
+    { id: 2, nome: "Tarde", faixas: [{ id: 51, ordem: 1, inicio: "13:00", fim: "13:50" }] },
+  ]),
   // Como no Next: as duas lançam e interrompem a renderização.
   notFound: vi.fn(() => {
     throw new Error("NEXT_HTTP_ERROR_FALLBACK;404")
@@ -13,7 +16,7 @@ const { lerTurmaDetalhada, lerFaixasDoTurno, notFound, redirect } = vi.hoisted((
     throw new Error(`NEXT_REDIRECT;${para}`)
   }),
 }))
-vi.mock("@/lib/turmas/dados", () => ({ lerTurmaDetalhada, lerFaixasDoTurno }))
+vi.mock("@/lib/turmas/dados", () => ({ lerTurmaDetalhada, lerTurnosComFaixas }))
 const lerCadastroDeSalas = vi.hoisted(() =>
   vi.fn(async () => ({
     salas: [
@@ -69,13 +72,21 @@ describe("rota de detalhe da turma", () => {
     await expect(DetalheTurmaPage({ params: params("12-211c-manha") })).resolves.toBeTruthy()
     expect(redirect).not.toHaveBeenCalled()
     expect(notFound).not.toHaveBeenCalled()
-    expect(lerFaixasDoTurno).toHaveBeenCalledWith(1)
+    expect(lerTurnosComFaixas).toHaveBeenCalled()
   })
 
-  it("dá ao detalhe as salas ativas e as seis ações da turma", async () => {
+  it("dá ao detalhe as faixas, os turnos, as salas ativas e as seis ações da turma", async () => {
     lerTurmaDetalhada.mockResolvedValue(turma("211C Manhã"))
     const elemento = (await DetalheTurmaPage({ params: params("12-211c-manha") })) as ReactElement<{ children: ReactElement }>
-    const props = elemento.props.children.props as { salas: { id: number }[]; acoes: Record<string, unknown> }
+    const props = elemento.props.children.props as {
+      salas: { id: number }[]
+      acoes: Record<string, unknown>
+      faixas: { id: number }[]
+      turnos: { id: number }[]
+    }
+    // A grade usa as faixas do turno da turma; o diálogo de aula, as de todos os turnos.
+    expect(props.faixas.map((f) => f.id)).toEqual([41])
+    expect(props.turnos.map((t) => t.id)).toEqual([1, 2])
     expect(props.salas).toEqual([{ id: 1, codigo: "BPRI-1-24", capacidade: 40, tipo: "convencional", nomeNoHorario: null }])
     expect(Object.keys(props.acoes).sort()).toEqual(
       ["ajustarSalaDaDisciplina", "alterarDisciplina", "excluirAula", "excluirDisciplina", "registrarEstimativa", "salvarAula"],

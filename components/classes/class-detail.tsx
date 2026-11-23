@@ -47,6 +47,7 @@ import { avisoSemEstimativa, type SalaParaEscolha } from "./class-data-dialogs";
 import { DialogosDaTurma, type DialogoDaTurma } from "./class-detail-dialogs";
 import type { AulaGrade } from "./detail-logic";
 import {
+  aulasNoContraturnoDoBanco,
   aulasSemSalaDoBanco,
   dadosDoBanco,
   disciplinasDoBanco,
@@ -200,12 +201,15 @@ function WriteAction({
 export function ClassDetail({
   turma,
   faixas,
+  turnos,
   salas,
   acoes,
 }: {
   turma: alocacao.TurmaDetalhada;
   /** As faixas de aula do turno da turma, na ordem: as linhas da grade. */
   faixas: cadastros.FaixaDoTurno[];
+  /** Os turnos do semestre com as faixas, para a aula de contraturno. */
+  turnos: cadastros.TurnoComFaixas[];
   /** As salas ativas do cadastro, para o ajuste de sala e o laboratório da aula. */
   salas: SalaParaEscolha[];
   /** As Server Actions da página, que os diálogos chamam. */
@@ -218,6 +222,7 @@ export function ClassDetail({
   const grade = gradeDoBanco(turma, faixas);
   const disciplinas = disciplinasDoBanco(turma);
   const semSala = aulasSemSalaDoBanco(turma);
+  const contraturno = aulasNoContraturnoDoBanco(turma);
   const codigo = codigoDaTurma(turma.nome);
   const tinta = tintaReferencia[turma.turno.nome as Turno] ?? tintaReferencia["Manhã"];
   const abrir = (proximo: DialogoDaTurma) => {
@@ -434,6 +439,33 @@ export function ClassDetail({
           )}
         </SectionCard>
 
+        {contraturno.length ? (
+          <SectionCard>
+            <SectionTitle
+              titulo="Aulas no contraturno"
+              descricao="Aulas da turma fora do turno dela. Não cabem na grade acima."
+            />
+            <ul className="flex flex-col gap-2 p-5">
+              {contraturno.map((aula) => (
+                <li key={aula.chave}>
+                  <button
+                    type="button"
+                    onClick={() => abrirAula(aula)}
+                    title="Alterar ou excluir a aula"
+                    className="flex w-full flex-wrap items-center justify-between gap-2 rounded-[7px] border border-border px-3 py-2 text-left text-[13px] hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    <span className="font-bold">{aula.disciplina}</span>
+                    <span className="text-muted-foreground">
+                      {aula.dia}, {aula.horario} · {aula.turno}
+                    </span>
+                    <span className="text-muted-foreground">{aula.sala ?? "sem sala"}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </SectionCard>
+        ) : null}
+
         <SectionCard>
           <SectionTitle
             titulo="Aulas sem sala"
@@ -559,7 +591,7 @@ export function ClassDetail({
         <DialogosDaTurma
           dialogo={dialogo}
           turma={turma}
-          faixas={faixas}
+          turnos={turnos}
           salas={salas}
           acoes={acoes}
           onFechar={(mensagem) => {

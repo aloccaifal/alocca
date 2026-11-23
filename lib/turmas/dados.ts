@@ -28,12 +28,12 @@ export async function lerTurmaDetalhada(id: number): Promise<alocacao.TurmaDetal
   }
 }
 
-/** As faixas de aula do turno, na ordem. */
-export async function lerFaixasDoTurno(turnoId: number): Promise<cadastros.FaixaDoTurno[]> {
+/** Os turnos do semestre de trabalho com as faixas de aula, na ordem: o da turma e os de contraturno. */
+export async function lerTurnosComFaixas(): Promise<cadastros.TurnoComFaixas[]> {
   const ctx = await contextoDoUsuario()
   const semestreId = await semestreDeTrabalhoId(ctx)
   const { itens } = await listarTurnos(ctx, { semestreId })
-  return itens.find((t) => t.id === turnoId)?.faixas ?? []
+  return itens.map(({ id, nome, faixas }) => ({ id, nome, faixas }))
 }
 
 /** Os cursos ativos, para escolher o da turma nova. */

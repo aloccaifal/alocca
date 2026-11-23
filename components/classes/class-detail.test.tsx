@@ -4,7 +4,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import type { AcoesDaTurma } from "./acoes"
 import { ClassDetail } from "./class-detail"
 import type { SalaParaEscolha } from "./class-data-dialogs"
-import { aulaDaTurma, faixasDaManha, turmaDetalhada } from "./fixture-turmas"
+import { aulaDaTurma, faixasDaManha, faixasDaTarde, turmaDetalhada, turnosComFaixas } from "./fixture-turmas"
 
 afterEach(cleanup)
 
@@ -38,7 +38,7 @@ function acoesFalsas(parcial: Partial<AcoesDaTurma> = {}): AcoesDaTurma {
 }
 
 const renderDetalhe = (turma = turmaDetalhada(), acoes = acoesFalsas()) =>
-  render(<ClassDetail turma={turma} faixas={faixasDaManha} salas={salas} acoes={acoes} />)
+  render(<ClassDetail turma={turma} faixas={faixasDaManha} turnos={turnosComFaixas} salas={salas} acoes={acoes} />)
 
 const dialogo = () => screen.getByRole("dialog")
 
@@ -383,5 +383,53 @@ describe("DetalheTurma grava pelas ações", () => {
     fireEvent.click(within(dialogo()).getByRole("button", { name: /Excluir disciplina/ }))
     expect(await within(dialogo()).findByText("A disciplina não está mais na turma. Atualize a tela.")).toBeTruthy()
     expect(acoes.excluirDisciplina).toHaveBeenCalledWith(13)
+  })
+
+  describe("contraturno", () => {
+    /** A 211C da manhã com Física também na 2ª e 3ª aulas da tarde de quarta. */
+    const comContraturno = () => {
+      const t = turmaDetalhada()
+      t.disciplinas[3].aulas.push(
+        aulaDaTurma(104, 3, [], {
+          sala: null,
+          faixas: [2, 3].map((ordem) => ({ id: faixasDaTarde[ordem - 1].id, ordem, turno: "Tarde", inicio: faixasDaTarde[ordem - 1].inicio, fim: faixasDaTarde[ordem - 1].fim })),
+        }),
+      )
+      return t
+    }
+
+    it("a aula da tarde não entra na grade da manhã e aparece em Aulas no contraturno", () => {
+      renderDetalhe(comContraturno())
+      expect(celula("Quarta-2").textContent).toContain("Aula vaga")
+      const card = screen.getByRole("heading", { name: "Aulas no contraturno" }).closest("[data-slot=card]") as HTMLElement
+      expect(within(card).getByText("Física")).toBeTruthy()
+      expect(within(card).getByText(/Quarta, 13h50 · Tarde/)).toBeTruthy()
+    })
+
+    it("alterar a aula do contraturno manda as faixas da tarde", async () => {
+      const acoes = acoesFalsas()
+      renderDetalhe(comContraturno(), acoes)
+      const card = screen.getByRole("heading", { name: "Aulas no contraturno" }).closest("[data-slot=card]") as HTMLElement
+      fireEvent.click(within(card).getByRole("button", { name: /Física/ }))
+      expect(within(dialogo()).getByRole("heading", { name: "Aula de Física" })).toBeTruthy()
+      expect(within(dialogo()).getByRole("button", { name: /2ª · 13h50/ }).getAttribute("aria-pressed")).toBe("true")
+      fireEvent.click(within(dialogo()).getByRole("button", { name: /4ª/ }))
+      fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
+      await waitFor(() =>
+        expect(acoes.salvarAula).toHaveBeenCalledWith(expect.objectContaining({ aulaId: 104, disciplinaTurmaId: 13, diaSemana: 3, faixaIds: [52, 53, 54] })),
+      )
+    })
+
+    it("aula nova no turno da tarde manda as faixas da tarde", async () => {
+      const acoes = acoesFalsas()
+      renderDetalhe(turmaDetalhada(), acoes)
+      fireEvent.click(screen.getByRole("button", { name: "Incluir aula" }))
+      fireEvent.change(within(dialogo()).getByLabelText("Disciplina"), { target: { value: "Biologia" } })
+      fireEvent.click(within(dialogo()).getByRole("combobox", { name: "Turno" }))
+      fireEvent.click(screen.getByRole("option", { name: /Tarde/ }))
+      fireEvent.click(within(dialogo()).getByRole("button", { name: /1ª · 13h00/ }))
+      fireEvent.click(within(dialogo()).getByRole("button", { name: "Incluir aula" }))
+      await waitFor(() => expect(acoes.salvarAula).toHaveBeenCalledWith(expect.objectContaining({ disciplinaTurmaId: 10, diaSemana: 1, faixaIds: [51] })))
+    })
   })
 })
