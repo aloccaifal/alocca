@@ -1,6 +1,11 @@
+import type { mapa } from "@aloca/contracts"
 import type { Metadata } from "next"
+import { unstable_rethrow } from "next/navigation"
+import { Suspense } from "react"
 
 import { VersoesTela } from "@/components/room-map/versions-screen"
+import { lerVersoesDoMapa } from "@/lib/mapa/dados"
+import { paraResultado } from "@/lib/server/resultado"
 
 export const metadata: Metadata = {
   title: "Versões",
@@ -18,7 +23,22 @@ export default function VersoesMapaPage() {
         </p>
       </div>
 
-      <VersoesTela />
+      {/* O banco só responde na requisição. */}
+      <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando as versões…</p>}>
+        <Versoes />
+      </Suspense>
     </div>
   )
+}
+
+async function Versoes() {
+  let versoes: mapa.VersaoDoMapa[]
+  try {
+    versoes = await lerVersoesDoMapa()
+  } catch (erro) {
+    // Sem sessão a leitura redireciona ao login lançando; isso não é falha de leitura.
+    unstable_rethrow(erro)
+    return <VersoesTela versoes={[]} erroDeLeitura={paraResultado(erro).motivo} />
+  }
+  return <VersoesTela versoes={versoes} />
 }

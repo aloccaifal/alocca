@@ -2,8 +2,6 @@
 
 import { useSyncExternalStore } from "react"
 
-import { registrarMudancaMapa } from "../allocation/versions-store"
-
 import type { AulaSemSalaBase } from "./fits-data"
 
 type Estado = {
@@ -52,11 +50,6 @@ export function avisoEncaixeAtual(): string | null {
 }
 
 export function encaixarAula(aula: AulaSemSalaBase, sala: string) {
-  registrarMudancaMapa({
-    onde: `${aula.turma ?? aula.nome ?? aula.disciplina} · ${aula.disciplina}`,
-    antes: "sem sala",
-    depois: sala,
-  })
   publicar({
     salasDadas: { ...estado.salasDadas, [aula.id]: sala },
     aviso: `${aula.disciplina} encaixada na ${sala}.`,
@@ -65,12 +58,6 @@ export function encaixarAula(aula: AulaSemSalaBase, sala: string) {
 
 export function soltarAula(aula: AulaSemSalaBase) {
   const { [aula.id]: removida, ...resto } = estado.salasDadas
-  if (removida)
-    registrarMudancaMapa({
-      onde: `${aula.turma ?? aula.nome ?? aula.disciplina} · ${aula.disciplina}`,
-      antes: removida,
-      depois: "sem sala",
-    })
   publicar({
     salasDadas: resto,
     aviso: removida

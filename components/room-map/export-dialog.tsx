@@ -14,11 +14,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import type { Resultado } from "@/lib/server/resultado";
 
-import { semestre } from "../layout/header-data";
-import type { Turma, Turno } from "../classes/classes-data";
-import { useBlocos } from "../registry/registry-store";
-import { linhasDoMapa } from "./map-logic";
 import {
   baixarCsv,
   csvDoMapa,
@@ -30,68 +27,88 @@ import {
   type FiltrosMapa,
   type FormatoExporte,
 } from "./export-logic";
+import { escopoDoMapa, linhasDoMapaDoBanco, type MapaDoBanco } from "./map-view";
 
 function dataDeHoje(): string {
   return new Date().toLocaleDateString("pt-BR");
 }
 
+const OPCAO =
+  "flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-sm has-[[aria-checked=true]]:border-primary has-[[aria-checked=true]]:bg-secondary/60";
+
+/**
+ * Exporta o mapa como a D.E o recebe. O texto das células vem do serviço. O mapa da tela é o do filtro;
+ * o completo, com filtro aplicado, vem do servidor na hora de exportar (`obterMapa`).
+ */
 export function ExportarMapaDialog({
-  turmas,
+  mapa,
   filtros,
   versao,
+  obterMapa,
   onFechar,
 }: {
-  turmas: Turma[];
+  /** O mapa que a tela mostra, com os filtros aplicados. */
+  mapa: MapaDoBanco;
+  /** Os filtros pelo nome, para o nome do arquivo e o texto do escopo. */
   filtros: FiltrosMapa;
-  versao: number;
+  /** A última versão divulgada; `null` sem versão. */
+  versao: number | null;
+  /** O mapa sem filtro: o serviço o lê; só se pede quando há filtro e o conteúdo é o completo. */
+  obterMapa: () => Promise<Resultado<MapaDoBanco>>;
   onFechar: () => void;
 }) {
-  const blocos = useBlocos();
   const [formato, setFormato] = useState<FormatoExporte>("pdf");
   const [escopo, setEscopo] = useState<EscopoExporte>("completo");
   const [erro, setErro] = useState<string | null>(null);
+  const [gerando, setGerando] = useState(false);
 
-  const todas = linhasDoMapa({ turmas });
-  const filtradas = linhasDoMapa({
-    bloco: filtros.bloco ?? "",
-    curso: filtros.curso ?? "",
-    turmas,
-  });
   const temFiltro = Boolean(filtros.bloco || filtros.curso || filtros.turno);
-  const resumo = [
-    filtros.bloco ? (blocos[filtros.bloco] ?? filtros.bloco) : "todos os blocos",
-    filtros.curso || "todos os cursos",
-    filtros.turno || "todos os turnos",
-  ].join(", ");
-  const escolhidas = escopo === "filtro" ? filtradas : todas;
-  const arquivo = nomeDoArquivo({ formato, escopo, filtros });
+  const salasDoFiltro = linhasDoMapaDoBanco(mapa).length;
+  const resumo = escopoDoMapa(filtros).replaceAll(" · ", ", ");
+  const arquivo = nomeDoArquivo({ formato, escopo, filtros, semestre: mapa.semestre.codigo });
 
-  function confirmar() {
-    const tabela = tabelaDoMapa({
-      linhas: escolhidas,
-      turno: (filtros.turno ?? "") as Turno | "",
-    });
-    if (formato === "csv") {
-      baixarCsv(arquivo, csvDoMapa(tabela));
-      onFechar();
-      return;
-    }
-    const impresso = imprimirDocumento(
-      htmlDoDocumento({
-        titulo: `Salas · Turmas · ${semestre.anoLetivoTecnico}`,
-        escopo: resumo.toUpperCase(),
-        versao,
-        geradaEm: dataDeHoje(),
-        tabela,
-      }),
-    );
-    if (!impresso) {
-      setErro(
-        "O navegador bloqueou a janela de impressão. Libere pop-ups para gerar o arquivo.",
+  async function confirmar() {
+    setErro(null);
+    setGerando(true);
+    try {
+      let escolhido = mapa;
+      // O mapa completo com filtro aplicado: o da tela é só o recorte, então o servidor dá o inteiro.
+      if (escopo === "completo" && temFiltro) {
+        const resultado = await obterMapa();
+        if (!resultado.ok) {
+          setErro(resultado.motivo);
+          return;
+        }
+        escolhido = resultado.dados;
+      }
+      const porTurno = escopo === "filtro" && Boolean(filtros.turno);
+      const tabela = tabelaDoMapa({ linhas: linhasDoMapaDoBanco(escolhido), turnos: escolhido.turnos, porTurno });
+
+      if (formato === "csv") {
+        baixarCsv(arquivo, csvDoMapa(tabela));
+        onFechar();
+        return;
+      }
+      const impresso = imprimirDocumento(
+        htmlDoDocumento({
+          titulo: escolhido.titulo,
+          escopo: (escopo === "filtro" ? resumo : "todos os blocos, todos os cursos, todos os turnos").toUpperCase(),
+          versao,
+          geradaEm: dataDeHoje(),
+          tabela,
+        }),
       );
-      return;
+      if (!impresso) {
+        setErro("O navegador bloqueou a janela de impressão. Libere pop-ups para gerar o arquivo.");
+        return;
+      }
+      onFechar();
+    } catch (falha) {
+      console.error(falha);
+      setErro("Falha ao gerar o arquivo.");
+    } finally {
+      setGerando(false);
     }
-    onFechar();
   }
 
   return (
@@ -100,29 +117,21 @@ export function ExportarMapaDialog({
         <DialogHeader>
           <DialogTitle>Exportar o mapa de salas</DialogTitle>
           <DialogDescription>
-            Versão {versao} · semestre {semestre.atual} (ano letivo do técnico{" "}
-            {semestre.anoLetivoTecnico})
+            {versao === null ? "Sem versão divulgada" : `Versão ${versao}`} · semestre {mapa.semestre.codigo}
           </DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-4">
           <fieldset className="grid gap-2">
             <legend className="text-[12.5px] text-muted-foreground">Formato</legend>
-            <RadioGroup
-              value={formato}
-              onValueChange={(v) => setFormato(v as FormatoExporte)}
-              className="grid gap-2"
-            >
+            <RadioGroup value={formato} onValueChange={(v) => setFormato(v as FormatoExporte)} className="grid gap-2">
               {(
                 [
                   { valor: "pdf", titulo: "PDF, no formato enviado à D.E" },
                   { valor: "csv", titulo: "Planilha" },
                 ] as const
               ).map((opcao) => (
-                <label
-                  key={opcao.valor}
-                  className="flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-sm has-[[aria-checked=true]]:border-primary has-[[aria-checked=true]]:bg-secondary/60"
-                >
+                <label key={opcao.valor} className={OPCAO}>
                   <RadioGroupItem value={opcao.valor} aria-label={opcao.titulo} />
                   <span>{opcao.titulo}</span>
                 </label>
@@ -132,37 +141,20 @@ export function ExportarMapaDialog({
 
           <fieldset className="grid gap-2">
             <legend className="text-[12.5px] text-muted-foreground">Conteúdo</legend>
-            <RadioGroup
-              value={escopo}
-              onValueChange={(v) => setEscopo(v as EscopoExporte)}
-              className="grid gap-2"
-            >
-              <label
-                className="flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-sm has-[[aria-checked=true]]:border-primary has-[[aria-checked=true]]:bg-secondary/60"
-              >
-                <RadioGroupItem
-                  value="completo"
-                  aria-label={`Mapa completo, ${todas.length} salas, todos os blocos e turnos`}
-                />
-                <span>
-                  Mapa completo ({todas.length} salas, todos os blocos e turnos)
-                </span>
+            <RadioGroup value={escopo} onValueChange={(v) => setEscopo(v as EscopoExporte)} className="grid gap-2">
+              <label className={OPCAO}>
+                <RadioGroupItem value="completo" aria-label="Mapa completo, todos os blocos e turnos" />
+                <span>Mapa completo (todos os blocos e turnos)</span>
               </label>
-              <label
-                className={
-                  temFiltro
-                    ? "flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-sm has-[[aria-checked=true]]:border-primary has-[[aria-checked=true]]:bg-secondary/60"
-                    : "flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-sm opacity-50"
-                }
-              >
+              <label className={temFiltro ? OPCAO : "flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-sm opacity-50"}>
                 <RadioGroupItem
                   value="filtro"
                   disabled={!temFiltro}
-                  aria-label={`Só o filtro atual, ${resumo}, ${filtradas.length} salas`}
+                  aria-label={`Só o filtro atual, ${resumo}, ${salasDoFiltro} salas`}
                 />
                 <span>
                   {temFiltro
-                    ? `Só o filtro atual (${resumo}, ${filtradas.length} salas)`
+                    ? `Só o filtro atual (${resumo}, ${salasDoFiltro} salas)`
                     : "Só o filtro atual (nenhum filtro aplicado)"}
                 </span>
               </label>
@@ -184,7 +176,7 @@ export function ExportarMapaDialog({
           <Button type="button" variant="outline" onClick={onFechar}>
             Cancelar
           </Button>
-          <Button type="button" onClick={confirmar}>
+          <Button type="button" disabled={gerando} onClick={confirmar}>
             <Download />
             Exportar
           </Button>

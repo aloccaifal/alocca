@@ -15,26 +15,31 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import type { Resultado } from "@/lib/server/resultado";
 
 import { useTotalDaImportacao } from "../backlog/store";
-import {
-  marcarVersaoDivulgada,
-  responsavelAtual,
-  useAvisoVersao,
-  useMudancasPendentes,
-  useVersaoDivulgada,
-} from "./versions-store";
+import { Recusa, useGravacao } from "../classes/class-data-dialogs";
+import type { ResumoDoMapa } from "../room-map/map-view";
 
-export function AvisoVersaoMapa() {
-  const aviso = useAvisoVersao();
-  if (!aviso) return null;
+/** O aviso do mapa em relação à última versão divulgada; some quando o mapa está em dia. */
+export function AvisoVersaoMapa({ resumo }: { resumo?: ResumoDoMapa }) {
+  if (!resumo) return null;
+  const { situacao, versaoAtual, mudancas } = resumo;
+
+  let texto: string | null = null;
+  if (situacao === "sem_versao") texto = "O mapa ainda não foi divulgado: nenhuma versão registrada neste semestre.";
+  else if (situacao === "com_mudancas" && mudancas)
+    texto = `${mudancas} ${mudancas === 1 ? "mudança" : "mudanças"} desde a versão ${versaoAtual} ainda ${
+      mudancas === 1 ? "não divulgada" : "não divulgadas"
+    }.`;
+  if (!texto) return null;
 
   return (
     <div
       role="status"
       className="flex items-start justify-between gap-3 rounded-xl border border-info-border bg-info-bg px-4 py-3 text-sm text-info"
     >
-      <span>{aviso}</span>
+      <span>{texto}</span>
     </div>
   );
 }
@@ -42,26 +47,35 @@ export function AvisoVersaoMapa() {
 export function MarcarVersaoButton({
   variante = "default",
   totalDePendencias,
+  resumo,
+  divulgar,
 }: {
   variante?: "default" | "outline";
   /** A contagem do servidor; sem ela (ainda chegando, ou sem permissão), só as da importação. */
   totalDePendencias?: number;
+  /** O mapa em relação à última versão; sem ele (não deu para ler), o botão ainda divulga e o serviço decide. */
+  resumo?: ResumoDoMapa;
+  /** Registra a versão: devolve o motivo da recusa, por exemplo o mapa igual à última versão (RN42). */
+  divulgar: (observacao: string) => Promise<Resultado<unknown>>;
 }) {
   const pendenciasTotal = (totalDePendencias ?? 0) + useTotalDaImportacao();
   const [aberta, setAberta] = useState(false);
   const [observacao, setObservacao] = useState("");
-  const divulgada = useVersaoDivulgada();
-  const mudancas = useMudancasPendentes().length;
-  const nova = divulgada + 1;
+  const { gravando, recusa, gravar, limpar } = useGravacao();
+  const divulgada = resumo?.versaoAtual ?? null;
+  const nova = (divulgada ?? 0) + 1;
+  // O serviço recusa o mapa igual à última versão (RN42): o botão já diz isso.
+  const semMudanca = resumo?.situacao === "igual_a_ultima";
 
   function fechar() {
     setAberta(false);
     setObservacao("");
+    limpar();
   }
 
-  function confirmar() {
-    marcarVersaoDivulgada(observacao);
-    fechar();
+  async function confirmar() {
+    const resultado = await gravar(() => divulgar(observacao.trim()));
+    if (resultado.ok) fechar();
   }
 
   return (
@@ -78,7 +92,7 @@ export function MarcarVersaoButton({
               <DialogTitle>Marcar a versão {nova} como divulgada</DialogTitle>
               <DialogDescription>
                 Registra a versão com data, quem marcou e a lista de mudanças em
-                relação à versão {divulgada}.
+                relação à {divulgada === null ? "situação anterior" : `versão ${divulgada}`}.
               </DialogDescription>
             </DialogHeader>
 
@@ -106,15 +120,17 @@ export function MarcarVersaoButton({
                 </Notice>
               ) : null}
 
+              {semMudanca ? (
+                <Notice tom="atencao" titulo={`O mapa está igual à versão ${divulgada}.`}>
+                  Não há mudança para divulgar. Altere o mapa antes de registrar uma versão nova.
+                </Notice>
+              ) : null}
+
               <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 text-sm">
                 <dt className="text-muted-foreground">
-                  Mudanças desde a versão {divulgada}
+                  {divulgada === null ? "Mudanças" : `Mudanças desde a versão ${divulgada}`}
                 </dt>
-                <dd className="text-right font-semibold tabular-nums">
-                  {mudancas}
-                </dd>
-                <dt className="text-muted-foreground">Registrada por</dt>
-                <dd className="text-right font-semibold">{responsavelAtual()}</dd>
+                <dd className="text-right font-semibold tabular-nums">{resumo?.mudancas ?? "—"}</dd>
               </dl>
 
               <div className="grid gap-1.5">
@@ -128,13 +144,15 @@ export function MarcarVersaoButton({
                   onChange={(e) => setObservacao(e.target.value)}
                 />
               </div>
+
+              {recusa ? <Recusa>{recusa.motivo}</Recusa> : null}
             </div>
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={fechar}>
                 Cancelar
               </Button>
-              <Button type="button" onClick={confirmar}>
+              <Button type="button" disabled={gravando || semMudanca} onClick={confirmar}>
                 Marcar versão {nova} como divulgada
               </Button>
             </DialogFooter>

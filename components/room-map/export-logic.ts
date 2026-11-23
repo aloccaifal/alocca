@@ -1,15 +1,9 @@
 import { csvCell } from "../import/spreadsheet"
-import { semestre } from "../layout/header-data"
-import { ordemTurno, type Turno } from "../classes/classes-data"
-import {
-  alunosDaCelula,
-  observacaoDaCelula,
-  textoCelulaMapa,
-  type LinhaMapa,
-} from "./map-logic"
+import { alunosDaCelula, cursosDaCelula, type LinhaDaTabela, observacaoDaCelula, textoDaCelula } from "./map-view"
 
 export type FormatoExporte = "pdf" | "csv"
 export type EscopoExporte = "completo" | "filtro"
+/** O que filtra o mapa, pelo nome (para o nome do arquivo e o texto do escopo). */
 export type FiltrosMapa = { bloco?: string; curso?: string; turno?: string }
 
 export type Tabela = { colunas: string[]; linhas: string[][] }
@@ -25,19 +19,21 @@ const parte = (texto: string) =>
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "")
 
-const cadeirasDe = (linha: LinhaMapa) =>
-  linha.sala.cadeiras == null ? "?" : String(linha.sala.cadeiras)
+const cadeirasDe = (linha: LinhaDaTabela) => (linha.sala.capacidade === null ? "?" : String(linha.sala.capacidade))
 
 export function nomeDoArquivo({
   formato,
   escopo,
   filtros,
+  semestre,
 }: {
   formato: FormatoExporte
   escopo: EscopoExporte
   filtros: FiltrosMapa
+  /** O código do semestre, como "2026.1". */
+  semestre: string
 }): string {
-  const partes = [`mapa_salas_${semestre.atual}`]
+  const partes = [`mapa_salas_${semestre}`]
   if (escopo === "filtro") {
     for (const valor of [filtros.bloco, filtros.curso, filtros.turno]) {
       if (valor) partes.push(parte(valor))
@@ -46,47 +42,40 @@ export function nomeDoArquivo({
   return `${partes.join("_")}.${formato}`
 }
 
+/**
+ * A tabela do documento: uma coluna por turno, ou, com um turno só (`porTurno`), as colunas da turma,
+ * do curso, dos alunos e da observação. O texto das células é o do serviço.
+ */
 export function tabelaDoMapa({
   linhas,
-  turno,
+  turnos,
+  porTurno,
 }: {
-  linhas: LinhaMapa[]
-  turno: Turno | ""
+  linhas: LinhaDaTabela[]
+  turnos: { id: number; nome: string }[]
+  porTurno: boolean
 }): Tabela {
-  if (turno) {
+  if (porTurno) {
     return {
-      colunas: [
-        "Sala",
-        "Cadeiras",
-        "Turma",
-        "Curso",
-        "Alunos considerados",
-        "Observação",
-      ],
+      colunas: ["Sala", "Cadeiras", "Turma", "Curso", "Alunos considerados", "Observação"],
       linhas: linhas.map((linha) => {
-        const celula = linha.celulas[turno]
-        const alunos = alunosDaCelula(celula)
+        const celula = linha.celulas[0]
+        const alunos = celula ? alunosDaCelula(celula) : null
         return [
           linha.sala.codigo,
           cadeirasDe(linha),
-          celula.turmas.length
-            ? celula.turmas.map((t) => t.codigo).join(", ")
-            : textoCelulaMapa(celula, linha.sala),
-          celula.cursos.join(", "),
-          alunos == null ? "" : String(alunos),
-          observacaoDaCelula(celula, linha.sala),
+          celula ? textoDaCelula(celula) : "",
+          celula ? cursosDaCelula(celula).join(", ") : "",
+          alunos === null ? "" : String(alunos),
+          celula ? observacaoDaCelula(celula) : "",
         ]
       }),
     }
   }
 
   return {
-    colunas: ["Sala", "Cadeiras", ...ordemTurno],
-    linhas: linhas.map((linha) => [
-      linha.sala.codigo,
-      cadeirasDe(linha),
-      ...ordemTurno.map((t) => textoCelulaMapa(linha.celulas[t], linha.sala)),
-    ]),
+    colunas: ["Sala", "Cadeiras", ...turnos.map((t) => t.nome)],
+    linhas: linhas.map((linha) => [linha.sala.codigo, cadeirasDe(linha), ...linha.celulas.map((c) => textoDaCelula(c))]),
   }
 }
 
@@ -108,10 +97,12 @@ export function htmlDoDocumento({
 }: {
   titulo: string
   escopo: string
-  versao: number
+  /** O número da versão divulgada; `null` sem versão. */
+  versao: number | null
   geradaEm: string
   tabela: Tabela
 }): string {
+  const rotuloVersao = versao === null ? "Sem versão divulgada" : `Versão ${versao}`
   const cabecalho = tabela.colunas
     .map((c) => `<th>${escapa(c)}</th>`)
     .join("")
@@ -128,7 +119,7 @@ export function htmlDoDocumento({
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>${escapa(titulo)} · versão ${versao}</title>
+<title>${escapa(titulo)} · ${rotuloVersao}</title>
 <style>
   @page { size: A4 landscape; margin: 14mm; }
   body { font-family: "Open Sans", system-ui, sans-serif; color: #000; background: #fff; margin: 0; padding: 22px 26px 14px; }
@@ -152,7 +143,7 @@ export function htmlDoDocumento({
 ${corpo}
 </tbody>
 </table>
-<footer class="rodape"><span>Versão ${versao} · gerada em ${escapa(geradaEm)}</span><span>Sistema de Salas · D.A.A</span></footer>
+<footer class="rodape"><span>${rotuloVersao} · gerada em ${escapa(geradaEm)}</span><span>Sistema de Salas · D.A.A</span></footer>
 </body>
 </html>`
 }
