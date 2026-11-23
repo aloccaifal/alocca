@@ -40,7 +40,8 @@ export function PlacasTela({
   turmas: Turma[]
   encaixes: Record<string, string>
   semestre: string
-  versao: number
+  /** O número da última versão divulgada do mapa; `null` sem versão. */
+  versao: number | null
   data: string
 }) {
   const blocosDaLista = useMemo(() => [...new Set(salas.map((s) => s.bloco))], [salas])

@@ -1,78 +1,143 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { afterEach, describe, expect, it } from "vitest"
+import type { disponibilidade } from "@aloca/contracts"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
-import { turmas } from "../classes/classes-data"
-import { registrarUsoFixo, resetarUsos } from "../uses/uses-store"
+const replace = vi.fn()
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace, push: vi.fn(), prefetch: vi.fn(), back: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/salas/uso",
+}))
+
 import { UsagePanel } from "./usage-panel"
+
+beforeAll(() => {
+  HTMLElement.prototype.hasPointerCapture = vi.fn(() => false)
+  HTMLElement.prototype.releasePointerCapture = vi.fn()
+  HTMLElement.prototype.scrollIntoView = vi.fn()
+})
 
 afterEach(() => {
   cleanup()
-  resetarUsos()
+  replace.mockClear()
 })
 
-const codigosDaTabela = () =>
-  [...document.querySelectorAll("tbody tr td:first-child b")].map((b) => b.textContent)
+const sala = (id: number, codigo: string, capacidade: number | null, taxaDeUso: number, faixasComUso: number, aproveitamento: number | null): disponibilidade.UsoDaSalaNoSemestre => ({
+  sala: { id, codigo, bloco: { id: 1, sigla: "BPRI" }, tipo: "convencional", capacidade, defeitos: [] },
+  indicadores: { faixasComUso, faixasDaSemana: 90, taxaDeUso, aproveitamento },
+})
 
-const cartaoDe = (rotulo: string) =>
-  screen.getByText(rotulo).closest("div")?.textContent ?? ""
+const uso = (parcial: Partial<disponibilidade.UsoDasSalas> = {}): disponibilidade.UsoDasSalas => ({
+  semestre: { id: 1, codigo: "2026.1" },
+  naData: "2026-03-02",
+  dias: [1, 2, 3, 4, 5],
+  faixasDaSemana: 90,
+  salas: [sala(1, "BPRI-1-01", 40, 0.62, 56, 0.87), sala(2, "BPRI-1-02", null, 0.2, 18, null), sala(3, "BPRI-1-03", 30, 0.9, 81, 0.5)],
+  taxaDeUsoMedia: 0.27,
+  aproveitamento: 0.87,
+  turmasAcimaDaCapacidade: 2,
+  turmasComSobra: [{ turma: { id: 9, nome: "912C Manhã" }, quantidade: 30, sala: { codigo: "BPRI-1-24", capacidade: 80 } }],
+  limiteSobraCadeiras: 0.5,
+  ...parcial,
+})
 
-describe("UsagePanel", () => {
-  it("shows the four numbers of the semester", () => {
-    render(<UsagePanel />)
+const opcoes = { blocos: [{ id: 1, sigla: "BPRI", nome: "Bloco Principal" }, { id: 2, sigla: "BINF", nome: "Bloco de Informática" }] }
+
+const desenhar = ({ u = uso(), filtros = { tipo: "convencional" as const } as { tipo: "convencional" | "laboratorio"; blocoId?: number } } = {}) =>
+  render(<UsagePanel uso={u} filtros={filtros} opcoes={opcoes} />)
+
+const codigosDaTabela = () => [...document.querySelectorAll("tbody tr td:first-child b")].map((b) => b.textContent)
+const cartaoDe = (rotulo: string) => screen.getByText(rotulo).closest("div")?.textContent ?? ""
+
+describe("UsagePanel: do banco", () => {
+  it("mostra os quatro números do semestre como o serviço os deu", () => {
+    desenhar()
     expect(cartaoDe("taxa de uso média")).toContain("27%")
     expect(cartaoDe("aproveitamento da capacidade")).toContain("87%")
-    expect(cartaoDe("turmas acima da capacidade")).toContain("1")
+    expect(cartaoDe("turmas acima da capacidade")).toContain("2")
     expect(cartaoDe("turmas com sobra de cadeiras")).toContain("1")
   })
 
-  it("recounts while the screen is open, when another screen writes", () => {
-    render(<UsagePanel />)
-    const antes = cartaoDe("taxa de uso média")
-    act(() =>
-      registrarUsoFixo(
-        { sala: "BPRI-1-11", turno: "Manhã", atividade: "Monitoria de cálculo" },
-        turmas,
-      ),
-    )
-    expect(cartaoDe("taxa de uso média")).not.toBe(antes)
+  it("sem dado para a média ou o aproveitamento, mostra traço e não zero", () => {
+    desenhar({ u: uso({ taxaDeUsoMedia: null, aproveitamento: null, salas: [] }) })
+    expect(cartaoDe("taxa de uso média")).toContain("—")
+    expect(cartaoDe("aproveitamento da capacidade")).toContain("—")
   })
 
-  it("separates the labs from the conventional rooms", () => {
-    render(<UsagePanel />)
+  it("lista as salas na ordem do serviço, com as faixas com uso e o aproveitamento", () => {
+    desenhar()
+    expect(codigosDaTabela()).toEqual(["BPRI-1-01", "BPRI-1-02", "BPRI-1-03"])
+    const linha = screen.getByText("BPRI-1-01").closest("tr") as HTMLElement
+    expect(within(linha).getByText("56 de 90")).toBeTruthy()
+    expect(within(linha).getByText("62%")).toBeTruthy()
+    expect(within(linha).getByText("87%")).toBeTruthy()
+  })
+
+  it("capacidade desconhecida mostra ?, e aproveitamento sem dado mostra traço", () => {
+    desenhar()
+    const linha = screen.getByText("BPRI-1-02").closest("tr") as HTMLElement
+    expect(within(linha).getByText("?")).toBeTruthy()
+    expect(within(linha).getByText("—")).toBeTruthy()
+  })
+
+  it("ordena pela coluna: o primeiro clique é do maior para o menor, o segundo inverte, o terceiro volta", () => {
+    desenhar()
+    fireEvent.click(screen.getByRole("button", { name: "Sala" }))
+    expect(codigosDaTabela()).toEqual(["BPRI-1-03", "BPRI-1-02", "BPRI-1-01"])
+    fireEvent.click(screen.getByRole("button", { name: "Sala" }))
+    expect(codigosDaTabela()).toEqual(["BPRI-1-01", "BPRI-1-02", "BPRI-1-03"])
+    fireEvent.click(screen.getByRole("button", { name: "Sala" }))
+    expect(document.querySelector("th[aria-sort]")).toBeNull()
+  })
+
+  it("o tipo de sala vai para a URL", () => {
+    desenhar()
     fireEvent.click(screen.getByRole("button", { name: "Laboratórios" }))
-    expect(
-      (screen.getByRole("button", { name: "Laboratórios" }) as HTMLButtonElement).getAttribute(
-        "aria-pressed",
-      ),
-    ).toBe("true")
-    const codigos = codigosDaTabela()
-    expect(codigos.length).toBe(3)
-    expect(codigos.every((c) => c?.endsWith("-02") || c?.endsWith("-03") || c?.endsWith("-04"))).toBe(
-      true,
-    )
+    expect(replace).toHaveBeenLastCalledWith("/salas/uso?tipo=laboratorio", { scroll: false })
   })
 
-  it("sorts the rooms by the column that was clicked", () => {
-    render(<UsagePanel />)
-    const gatilho = screen.getByRole("button", { name: "Cadeiras" })
-    fireEvent.click(gatilho)
-    expect(gatilho.closest("th")?.getAttribute("aria-sort")).toBe("descending")
-    expect(codigosDaTabela()[0]).toBe("BPRI-T-05")
-    fireEvent.click(screen.getByRole("button", { name: "Cadeiras" }))
-    expect(gatilho.closest("th")?.getAttribute("aria-sort")).toBe("ascending")
+  it("o bloco vai para a URL pelo id, mantendo o tipo", () => {
+    desenhar({ filtros: { tipo: "laboratorio" } })
+    fireEvent.click(screen.getByRole("combobox", { name: "Bloco" }))
+    fireEvent.click(screen.getByRole("option", { name: "Bloco de Informática" }))
+    expect(replace).toHaveBeenLastCalledWith("/salas/uso?tipo=laboratorio&bloco=2", { scroll: false })
   })
 
-  it("lists the class that leaves half the room empty with a way to fix it", () => {
-    render(<UsagePanel />)
-    expect(screen.getByText("Turmas com sobra de cadeiras")).toBeTruthy()
-    const link = screen.getByRole("link", { name: "Ver salas menores" })
-    expect(link.getAttribute("href")).toBe("/alocacao/turmas/8p-letras-noite/alocar")
+  it("o tipo escolhido fica marcado", () => {
+    desenhar({ filtros: { tipo: "laboratorio" } })
+    expect(screen.getByRole("button", { name: "Laboratórios" }).getAttribute("aria-pressed")).toBe("true")
+    expect(screen.getByRole("button", { name: "Salas convencionais" }).getAttribute("aria-pressed")).toBe("false")
   })
 
-  it("keeps the export action focusable and marked aria-disabled", () => {
-    render(<UsagePanel />)
-    const botao = screen.getByRole("button", { name: "Exportar planilha" }) as HTMLButtonElement
-    expect(botao.disabled).toBe(false)
-    expect(botao.getAttribute("aria-disabled")).toBe("true")
+  it("lista as turmas com sobra, com a quantidade e a sala, e o link da alocação pelo id", () => {
+    desenhar()
+    expect(screen.getByText("912C")).toBeTruthy()
+    expect(screen.getByText("30 alunos na BPRI-1-24 (80 cadeiras)")).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Ver salas menores" }).getAttribute("href")).toBe("/alocacao/turmas/9-912c-manha/alocar")
+  })
+
+  it("o limite da sobra vem do serviço", () => {
+    desenhar({ u: uso({ limiteSobraCadeiras: 0.4 }) })
+    expect(screen.getByText(/abaixo de 40% da capacidade/)).toBeTruthy()
+  })
+
+  it("sem turma com sobra, diz que todas usam bem as salas", () => {
+    desenhar({ u: uso({ turmasComSobra: [] }) })
+    expect(screen.getByText("Todas as turmas usam bem as salas.")).toBeTruthy()
+  })
+
+  it("sem sala no recorte, diz isso", () => {
+    desenhar({ u: uso({ salas: [] }) })
+    expect(screen.getByText("Nenhuma sala")).toBeTruthy()
+  })
+
+  it("a exportação de planilha continua desativada", () => {
+    desenhar()
+    expect(screen.getByRole("button", { name: /Exportar planilha/ }).getAttribute("aria-disabled")).toBe("true")
+  })
+
+  it("com erro ao ler, mostra o motivo em vez de zeros", () => {
+    render(<UsagePanel uso={null} filtros={{ tipo: "convencional" }} opcoes={opcoes} erroDeLeitura="Você não tem permissão para ver o uso das salas." />)
+    expect(screen.getByText("Você não tem permissão para ver o uso das salas.")).toBeTruthy()
+    expect(screen.queryByText("turmas acima da capacidade")).toBeNull()
   })
 })

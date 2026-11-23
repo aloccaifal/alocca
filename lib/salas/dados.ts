@@ -13,6 +13,20 @@ export async function lerCadastroDeSalas(): Promise<{ salas: cadastros.SalaDaLis
 }
 
 /**
+ * Os blocos que têm sala, para o filtro de uma tela de outra área (uso, mapa). Quem não consulta os
+ * cadastros fica sem a lista de blocos, em vez de sem a tela.
+ */
+export async function lerBlocosComSala(): Promise<{ id: number; sigla: string; nome: string }[]> {
+  try {
+    const { blocos } = await lerCadastroDeSalas()
+    return blocos.filter((b) => b.salas > 0).map(({ id, sigla, nome }) => ({ id, sigla, nome }))
+  } catch (erro) {
+    if (erro instanceof SemPermissao) return []
+    throw erro
+  }
+}
+
+/**
  * Os nomes dos itens do formulário de vistoria, para filtrar salas pelo que funciona (RF045).
  * Quem não consulta vistorias fica sem esse filtro, em vez de sem a página.
  */

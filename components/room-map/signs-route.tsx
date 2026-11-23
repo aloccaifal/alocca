@@ -1,17 +1,17 @@
 "use client"
 
-import { dataEmDia, useVersaoDivulgada } from "../allocation/versions-store"
 import { useTurmas } from "../classes/store"
 import { useSalasDadas } from "../fits/fits-store"
 import { semestre } from "../layout/header-data"
 import { useSalas } from "../registry/registry-store"
+import { dataEmDia } from "./map-view"
 import { PlacasTela } from "./signs-screen"
 
-export function PlacasRota() {
+/** A versão vem do banco (a página a lê); salas, turmas e encaixes ainda são da memória. */
+export function PlacasRota({ versao }: { versao: number | null }) {
   const salas = useSalas()
   const turmas = useTurmas()
   const encaixes = useSalasDadas()
-  const versao = useVersaoDivulgada()
 
   return (
     <PlacasTela
@@ -24,4 +24,3 @@ export function PlacasRota() {
     />
   )
 }
-

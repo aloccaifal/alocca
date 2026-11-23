@@ -5,7 +5,7 @@
  * e às coordenações. A versão guarda a cópia do mapa daquele momento, e as
  * mudanças de cada versão são a diferença para a cópia da anterior.
  */
-import { comAutor, schema } from "@aloca/database"
+import { comAutor, type Executor, schema } from "@aloca/database"
 import { type Lista, mapa as c } from "@aloca/contracts"
 import { eq } from "drizzle-orm"
 
@@ -82,22 +82,27 @@ export const mapaDoSemestre = consulta({
   },
 })
 
+/** As versões do semestre, da mais recente à primeira, cada uma com as mudanças em relação à anterior. */
+async function montarVersoes(db: Executor, semestreId: number): Promise<c.VersaoDoMapa[]> {
+  const versoes = await lerVersoes(db, semestreId)
+  const copias = await lerCopias(db, versoes.map((v) => v.id))
+  const itens = versoes.map((versao, i): c.VersaoDoMapa => {
+    const copia = copias.get(versao.id)!
+    const anterior = i > 0 ? copias.get(versoes[i - 1].id)! : null
+    // Sem a cópia desta versão, as mudanças não se calculam, nem na versão 1.
+    const mudancas = copia.size === 0 ? null : anterior === null ? [] : anterior.size > 0 ? compararCopias(anterior, copia) : null
+    return { ...versao, vigente: i === versoes.length - 1, mudancas }
+  })
+  return itens.reverse()
+}
+
 /** As versões do semestre, da mais recente à primeira, cada uma com as mudanças em relação à anterior (UC42). */
 export const versoesDoMapa = consulta({
   area: "mapa_de_salas",
   entrada: c.versoesDoMapa,
   async executar(ctx, { semestreId }): Promise<Lista<c.VersaoDoMapa>> {
     await lerSemestre(ctx.db, semestreId)
-    const versoes = await lerVersoes(ctx.db, semestreId)
-    const copias = await lerCopias(ctx.db, versoes.map((v) => v.id))
-    const itens = versoes.map((versao, i): c.VersaoDoMapa => {
-      const copia = copias.get(versao.id)!
-      const anterior = i > 0 ? copias.get(versoes[i - 1].id)! : null
-      // Sem a cópia desta versão, as mudanças não se calculam, nem na versão 1.
-      const mudancas = copia.size === 0 ? null : anterior === null ? [] : anterior.size > 0 ? compararCopias(anterior, copia) : null
-      return { ...versao, vigente: i === versoes.length - 1, mudancas }
-    })
-    return { itens: itens.reverse() }
+    return { itens: await montarVersoes(ctx.db, semestreId) }
   },
 })
 
@@ -112,7 +117,9 @@ export const divulgarMapa = alteracao({
   entrada: c.divulgarMapa,
   async executar(ctx, { semestreId, observacao }): Promise<c.VersaoDoMapa> {
     const { codigo } = await lerSemestre(ctx.db, semestreId)
-    const versaoId = await comAutor(
+    // A versão sai de dentro da transação: se ler depois da gravação falhasse, a divulgação existiria
+    // e quem chamou veria uma falha (e a nova tentativa seria recusada, porque o mapa já está igual).
+    return comAutor(
       ctx.db,
       ctx.usuario.id,
       async (tx) => {
@@ -139,11 +146,9 @@ export const divulgarMapa = alteracao({
         await tx.insert(schema.versaoMapaItem).values(
           [...atual.values()].map((item) => ({ versaoMapaId: nova.id, salaId: item.sala.id, turnoId: item.turno.id, conteudo: item.conteudo })),
         )
-        return nova.id
+        return (await montarVersoes(tx, semestreId)).find((v) => v.id === nova.id)!
       },
       { detalhe: `Divulgação do mapa de salas do ${codigo}` },
     )
-    const { itens } = await versoesDoMapa(ctx, { semestreId })
-    return itens.find((v) => v.id === versaoId)!
   },
 })

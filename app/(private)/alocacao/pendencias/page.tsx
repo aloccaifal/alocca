@@ -11,6 +11,8 @@ import {
 import {
   TooltipProvider,
 } from "@/components/ui/tooltip"
+import { divulgarMapaAction } from "@/lib/mapa/actions"
+import { lerResumoDoMapa } from "@/lib/mapa/dados"
 import { lerPendenciasDaTela } from "@/lib/pendencias/dados"
 
 export const metadata: Metadata = {
@@ -33,12 +35,14 @@ export default function BacklogPage() {
             </p>
           </div>
 
-          <Suspense fallback={<MarcarVersaoButton />}>
+          <Suspense fallback={<MarcarVersaoButton divulgar={divulgarMapaAction} />}>
             <MarcarVersao />
           </Suspense>
         </div>
 
-        <AvisoVersaoMapa />
+        <Suspense fallback={null}>
+          <AvisoDoMapa />
+        </Suspense>
 
         {/* O banco só responde na requisição. */}
         <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando as pendências…</p>}>
@@ -54,7 +58,11 @@ async function PainelDePendencias() {
   return <BacklogPanel pendencias={pendencias} turmas={turmas} erroDeLeitura={erroDeLeitura} />
 }
 
+async function AvisoDoMapa() {
+  return <AvisoVersaoMapa resumo={await lerResumoDoMapa()} />
+}
+
 async function MarcarVersao() {
-  const { pendencias, erroDeLeitura } = await lerPendenciasDaTela()
-  return <MarcarVersaoButton totalDePendencias={erroDeLeitura ? undefined : pendencias.length} />
+  const [{ pendencias, erroDeLeitura }, resumo] = await Promise.all([lerPendenciasDaTela(), lerResumoDoMapa()])
+  return <MarcarVersaoButton totalDePendencias={erroDeLeitura ? undefined : pendencias.length} resumo={resumo} divulgar={divulgarMapaAction} />
 }

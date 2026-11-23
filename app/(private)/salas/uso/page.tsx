@@ -1,14 +1,23 @@
+import type { disponibilidade } from "@aloca/contracts"
 import type { Metadata } from "next"
+import { unstable_rethrow } from "next/navigation"
+import { Suspense } from "react"
 
+import { explicacoesSalas } from "@/components/calendar/calendar-data"
 import { InfoNote } from "@/components/shared/info-note"
 import { UsagePanel } from "@/components/usage/usage-panel"
-import { explicacoesSalas } from "@/components/calendar/calendar-data"
+import { filtrosDaBusca } from "@/components/usage/usage-filters"
+import { paraResultado } from "@/lib/server/resultado"
+import { lerBlocosComSala } from "@/lib/salas/dados"
+import { lerUsoDasSalas } from "@/lib/uso/dados"
 
 export const metadata: Metadata = {
   title: "Uso e aproveitamento",
 }
 
-export default function UsagePage() {
+type Busca = Record<string, string | string[] | undefined>
+
+export default function UsagePage({ searchParams }: { searchParams: Promise<Busca> }) {
   return (
     <div className="flex flex-1 flex-col gap-5 px-7 py-6">
       <div className="flex flex-wrap items-start justify-between gap-5">
@@ -24,7 +33,26 @@ export default function UsagePage() {
         </div>
       </div>
 
-      <UsagePanel />
+      {/* O banco e o searchParams só chegam na requisição. */}
+      <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando o uso das salas…</p>}>
+        <Uso searchParams={searchParams} />
+      </Suspense>
     </div>
   )
+}
+
+async function Uso({ searchParams }: { searchParams: Promise<Busca> }) {
+  const filtros = filtrosDaBusca(await searchParams)
+
+  let uso: disponibilidade.UsoDasSalas
+  let blocos: { id: number; sigla: string; nome: string }[]
+  try {
+    // Os blocos vêm dos cadastros, que são outra permissão: sem eles o uso aparece sem o filtro de bloco.
+    ;[uso, blocos] = await Promise.all([lerUsoDasSalas(filtros), lerBlocosComSala()])
+  } catch (erro) {
+    // Sem sessão a leitura redireciona ao login lançando; isso não é falha de leitura.
+    unstable_rethrow(erro)
+    return <UsagePanel uso={null} filtros={filtros} opcoes={{ blocos: [] }} erroDeLeitura={paraResultado(erro).motivo} />
+  }
+  return <UsagePanel uso={uso} filtros={filtros} opcoes={{ blocos }} />
 }

@@ -45,6 +45,11 @@ describe("PlacasTela", () => {
     expect(screen.getByText("placa_BPRI-1-03_2026.1.pdf")).toBeTruthy()
   })
 
+  it("without a published version, the plate says so instead of inventing a number", () => {
+    render(<PlacasTela {...props} versao={null} />)
+    expect(screen.getByText("Gerada em 15/11/2026 · mapa de salas, sem versão divulgada")).toBeTruthy()
+  })
+
   it("switches the block and the room that is previewed", () => {
     render(<PlacasTela {...props} />)
     fireEvent.change(screen.getByLabelText("Bloco"), { target: { value: "BINF" } })

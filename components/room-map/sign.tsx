@@ -24,7 +24,8 @@ export function PlacaDaSala({
   turmas: Turma[]
   encaixes: Record<string, string>
   semestre: string
-  versao: number
+  /** O número da última versão divulgada do mapa; `null` sem versão. */
+  versao: number | null
   data: string
 }) {
   return (
@@ -71,7 +72,7 @@ export function PlacaDaSala({
 
       <footer className="placa-de-rodape">
         <span>
-          Gerada em {data} · mapa de salas, versão {versao}
+          Gerada em {data} · mapa de salas, {versao === null ? "sem versão divulgada" : `versão ${versao}`}
         </span>
         <span className="placa-de-marca">
           <Building2 size={14} aria-hidden />

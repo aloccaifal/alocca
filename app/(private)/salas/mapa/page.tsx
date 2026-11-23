@@ -1,17 +1,27 @@
+import type { mapa } from "@aloca/contracts"
 import type { Metadata } from "next"
+import { unstable_rethrow } from "next/navigation"
 import { Suspense } from "react"
 
-import { InfoNote } from "@/components/shared/info-note"
-import { RoomMapPanel } from "@/components/room-map/room-map-panel"
-import { explicacoesSalas } from "@/components/calendar/calendar-data"
 import { MarcarVersaoButton } from "@/components/allocation/mark-version-button"
+import { explicacoesSalas } from "@/components/calendar/calendar-data"
+import { RoomMapPanel, type OpcoesDoMapa } from "@/components/room-map/room-map-panel"
+import { filtrosDaBusca, resumoDoMapa } from "@/components/room-map/map-view"
+import { InfoNote } from "@/components/shared/info-note"
+import { Notice } from "@/components/shared/notice"
+import { divulgarMapaAction, mapaParaExportarAction } from "@/lib/mapa/actions"
+import { lerMapa, lerVersoesDoMapa } from "@/lib/mapa/dados"
 import { lerTotalDePendencias } from "@/lib/pendencias/dados"
+import { paraResultado } from "@/lib/server/resultado"
+import { lerOpcoesDoMapa } from "@/lib/mapa/opcoes"
 
 export const metadata: Metadata = {
   title: "Mapa de salas",
 }
 
-export default function RoomMapPage() {
+type Busca = Record<string, string | string[] | undefined>
+
+export default function RoomMapPage({ searchParams }: { searchParams: Promise<Busca> }) {
   return (
     <div className="flex flex-1 flex-col gap-5 px-7 py-6">
       <div className="flex flex-wrap items-start justify-between gap-5">
@@ -27,18 +37,53 @@ export default function RoomMapPage() {
         </div>
       </div>
 
-      <RoomMapPanel
-        marcarVersao={
-          // A contagem das pendências vem do banco, por requisição: o botão chega antes dela.
-          <Suspense fallback={<MarcarVersaoButton />}>
-            <MarcarVersao />
-          </Suspense>
-        }
-      />
+      {/* O banco e o searchParams só chegam na requisição. */}
+      <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando o mapa…</p>}>
+        <Mapa searchParams={searchParams} />
+      </Suspense>
     </div>
   )
 }
 
-async function MarcarVersao() {
-  return <MarcarVersaoButton totalDePendencias={await lerTotalDePendencias()} />
+async function Mapa({ searchParams }: { searchParams: Promise<Busca> }) {
+  const filtros = filtrosDaBusca(await searchParams)
+
+  let m: mapa.MapaDoSemestre
+  let versoes: mapa.VersaoDoMapa[]
+  let opcoes: OpcoesDoMapa | null
+  try {
+    // As opções dos filtros vêm dos cadastros, que são outra permissão: sem elas o mapa aparece
+    // mesmo assim, com os filtros indisponíveis.
+    ;[m, versoes, opcoes] = await Promise.all([lerMapa(filtros), lerVersoesDoMapa(), lerOpcoesDoMapa()])
+  } catch (erro) {
+    // Sem sessão a leitura redireciona ao login lançando; isso não é falha de leitura.
+    unstable_rethrow(erro)
+    return (
+      <Notice tom="critico" titulo="Não deu para ler o mapa de salas.">
+        {paraResultado(erro).motivo}
+      </Notice>
+    )
+  }
+
+  const resumo = resumoDoMapa(m)
+  return (
+    <RoomMapPanel
+      mapa={m}
+      versoes={versoes}
+      filtros={filtros}
+      opcoes={opcoes}
+      resumo={resumo}
+      obterMapa={mapaParaExportarAction}
+      marcarVersao={
+        // A contagem das pendências vem do banco, por requisição: o botão chega antes dela.
+        <Suspense fallback={<MarcarVersaoButton resumo={resumo} divulgar={divulgarMapaAction} />}>
+          <MarcarVersao resumo={resumo} />
+        </Suspense>
+      }
+    />
+  )
+}
+
+async function MarcarVersao({ resumo }: { resumo: ReturnType<typeof resumoDoMapa> }) {
+  return <MarcarVersaoButton totalDePendencias={await lerTotalDePendencias()} resumo={resumo} divulgar={divulgarMapaAction} />
 }

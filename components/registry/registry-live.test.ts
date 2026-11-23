@@ -2,8 +2,6 @@ import { beforeEach, describe, expect, it } from "vitest"
 
 import { cadeirasDaTurma, turmas } from "../classes/classes-data"
 import { salasLivresEm } from "../calendar/occupancy-logic"
-import { indicadoresDaSala } from "../usage/usage-logic"
-import { salas } from "../allocation/rooms-data"
 
 import { alternarSituacaoSala, registrarVistoriaSala, resetarCadastro } from "./registry-store"
 
@@ -47,8 +45,5 @@ describe("o cadastro alimenta as outras telas", () => {
       itens: { "Ar-condicionado": { total: 2, problema: 2, naoVerificado: 0, observacao: "" } },
     })
     expect(cadeirasDaTurma(turma)).toBe(36)
-    /* Uso e aproveitamento usa a mesma sala: sem a vistoria daria 40 cadeiras. */
-    const ind = indicadoresDaSala(salas.find((s) => s.codigo === "BPRI-1-04")!, "2026-04-15", turmas)
-    expect(ind.total).toBeGreaterThan(0)
   })
 })

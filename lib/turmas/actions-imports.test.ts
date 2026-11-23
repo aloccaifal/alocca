@@ -45,3 +45,11 @@ describe("lib/usos/actions.ts", () => {
     expect(cliente.map((a) => a.replace(raiz, ""))).toEqual([])
   })
 })
+
+describe("lib/mapa/actions.ts", () => {
+  it("não alcança, em tempo de execução, módulo de cliente nem store em memória", () => {
+    const arquivos = [...alcancados(resolve(raiz, "lib/mapa/actions.ts"))]
+    const cliente = arquivos.filter((a) => /^\s*["']use client["']/.test(readFileSync(a, "utf8")) || /store/.test(a))
+    expect(cliente.map((a) => a.replace(raiz, ""))).toEqual([])
+  })
+})
