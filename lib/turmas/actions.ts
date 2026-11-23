@@ -13,6 +13,7 @@ import {
   incluirAula,
   incluirDisciplina,
   incluirTurma,
+  listarTurmas,
   NaoEncontrado,
   previaDaAlocacao,
   previaDaTroca,
@@ -23,7 +24,8 @@ import {
 import type { PedidoDePrevia } from "@/components/allocation/acoes"
 import type { PropostaDoBanco } from "@/components/classes/acoes"
 import { semestreDeTrabalhoId } from "@/lib/server/contexto"
-import { executarAcao, type Resultado } from "@/lib/server/resultado"
+import { casarTurmas } from "@/components/classes/estimates-import"
+import { executarAcao, paraResultado, type Resultado } from "@/lib/server/resultado"
 
 import { chaveDoNome } from "./nome"
 import { hrefDaTurma } from "./url"
@@ -41,6 +43,35 @@ export async function incluirTurmaAction(
 
 export async function registrarEstimativaAction(e: alocacao.RegistrarEstimativa): Promise<Resultado<alocacao.TurmaDetalhada>> {
   return executarAcao((ctx) => registrarEstimativa(ctx, e))
+}
+
+/**
+ * Grava a estimativa de cada linha da planilha na turma do semestre de trabalho (o servidor casa
+ * o nome, não confia no que a tela casou). A linha recusada entra em `recusadas` com o motivo e
+ * não derruba as outras; a tela se atualiza uma vez só, no fim.
+ */
+export async function importarEstimativasAction(
+  linhas: { turma: string; alunos: number }[],
+): Promise<Resultado<{ gravadas: number; recusadas: { turma: string; motivo: string }[] }>> {
+  return executarAcao(async (ctx) => {
+    const semestreId = await semestreDeTrabalhoId(ctx)
+    const { itens } = await listarTurmas(ctx, { semestreId })
+    const recusadas: { turma: string; motivo: string }[] = []
+    let gravadas = 0
+    for (const casada of casarTurmas(linhas, itens)) {
+      if (casada.turmaId === undefined) {
+        recusadas.push({ turma: casada.turma, motivo: casada.motivo })
+        continue
+      }
+      try {
+        await registrarEstimativa(ctx, { modo: "direta", turmaId: casada.turmaId, alunos: casada.alunos })
+        gravadas++
+      } catch (erro) {
+        recusadas.push({ turma: casada.turma, motivo: paraResultado(erro).motivo })
+      }
+    }
+    return { gravadas, recusadas }
+  })
 }
 
 /** Com a quantidade acima da capacidade, a recusa vem com `regra: "RN25"`: a tela pede confirmação e reenvia. */

@@ -191,7 +191,9 @@ export function configDiasSemAula(): ConfigImportacao<LinhaDiaSemAula> {
     },
     colunas: ["Data", "Motivo"],
     celulas: (l) => [l.data ?? "—", l.motivo],
-    gravar: (linhas) => importarDiasSemAula(linhas.map((l) => ({ data: l.data!, motivo: l.motivo }))),
+    gravar: (linhas) => {
+      importarDiasSemAula(linhas.map((l) => ({ data: l.data!, motivo: l.motivo })));
+    },
   }
 }
 

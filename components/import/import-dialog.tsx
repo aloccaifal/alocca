@@ -31,6 +31,7 @@ import {
   type ConfigImportacao,
   type LinhaConferida,
   type LinhaPlanilha,
+  type ResultadoDaGravacao,
 } from "./spreadsheet";
 
 export function ImportDialog<L>({
@@ -46,6 +47,36 @@ export function ImportDialog<L>({
   const [arquivo, setArquivo] = useState("");
   const [linhas, setLinhas] = useState<LinhaPlanilha[] | null>(null);
   const [erro, setErro] = useState("");
+  const [gravando, setGravando] = useState(false);
+  const [erroGravacao, setErroGravacao] = useState("");
+  /** Depois de uma gravação com linhas recusadas, o diálogo fica aberto para mostrar quais. */
+  const [resumo, setResumo] = useState<Required<Pick<ResultadoDaGravacao, "mensagem" | "recusadas">> | null>(null);
+
+  async function gravar() {
+    setErroGravacao("");
+    setGravando(true);
+    let retorno: ResultadoDaGravacao | void;
+    try {
+      retorno = await cfg.gravar(validas, arquivo);
+    } catch {
+      setErroGravacao("Não foi possível gravar a planilha.");
+      return;
+    } finally {
+      setGravando(false);
+    }
+    if (retorno?.erro) {
+      setErroGravacao(retorno.erro);
+      return;
+    }
+    const mensagem =
+      retorno?.mensagem ?? `${validas.length} ${validas.length === 1 ? "linha gravada" : "linhas gravadas"}.`;
+    if (retorno?.recusadas?.length) {
+      setResumo({ mensagem, recusadas: retorno.recusadas });
+      return;
+    }
+    onGravado(mensagem);
+    onFechar();
+  }
 
   function receber(arquivoRecebido: File | undefined) {
     if (!arquivoRecebido) return;
@@ -101,7 +132,21 @@ export function ImportDialog<L>({
           </DialogDescription>
         </DialogHeader>
 
-        {etapa === 0 ? (
+        {resumo ? (
+          <div className="grid gap-4">
+            <Notice tom="atencao" titulo={resumo.mensagem}>
+              {resumo.recusadas.length === 1 ? "Uma linha não foi gravada:" : `${resumo.recusadas.length} linhas não foram gravadas:`}
+            </Notice>
+            <ul className="grid max-h-[240px] gap-1 overflow-auto rounded-xl border border-border px-4 py-3 text-[13px]">
+              {resumo.recusadas.map((r, i) => (
+                <li key={`${r.linha}-${i}`}>
+                  <b>{r.linha}</b>
+                  <span className="text-muted-foreground"> · {r.motivo}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : etapa === 0 ? (
           <div className="grid gap-4">
             <Notice tom="info" titulo="Use a planilha modelo">
               Ela traz os títulos das colunas e uma linha de exemplo. Aceita CSV em UTF-8,
@@ -240,8 +285,24 @@ export function ImportDialog<L>({
           </div>
         )}
 
+        {erroGravacao ? (
+          <Notice tom="critico" titulo="Não deu para gravar.">
+            {erroGravacao}
+          </Notice>
+        ) : null}
+
         <DialogFooter>
-          {etapa === 0 ? (
+          {resumo ? (
+            <Button
+              type="button"
+              onClick={() => {
+                onGravado(resumo.mensagem);
+                onFechar();
+              }}
+            >
+              Fechar
+            </Button>
+          ) : etapa === 0 ? (
             <>
               <Button type="button" variant="outline" onClick={onFechar}>
                 Cancelar
@@ -257,14 +318,8 @@ export function ImportDialog<L>({
               </Button>
               <Button
                 type="button"
-                disabled={!validas.length}
-                onClick={() => {
-                  cfg.gravar(validas, arquivo);
-                  onGravado(
-                    `${validas.length} ${validas.length === 1 ? "linha gravada" : "linhas gravadas"}.`,
-                  );
-                  onFechar();
-                }}
+                disabled={!validas.length || gravando}
+                onClick={gravar}
               >
                 Gravar {validas.length} {validas.length === 1 ? "linha válida" : "linhas válidas"}
               </Button>

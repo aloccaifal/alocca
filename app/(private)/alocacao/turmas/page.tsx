@@ -35,7 +35,9 @@ export default function ClassesPage() {
           </div>
 
           <div className="flex items-center gap-2.5">
-            <ImportarEstimativasButton />
+            <Suspense fallback={null}>
+              <ImportarEstimativas />
+            </Suspense>
             <Suspense fallback={null}>
               <NovaTurma />
             </Suspense>
@@ -62,6 +64,17 @@ async function PainelDeTurmas() {
     erroDeLeitura = paraResultado(erro).motivo
   }
   return <ClassesPanel turmas={turmas} erroDeLeitura={erroDeLeitura} />
+}
+
+async function ImportarEstimativas() {
+  let turmas: { id: number; nome: string }[] = []
+  try {
+    turmas = (await lerTurmasDoSemestre()).map(({ id, nome }) => ({ id, nome }))
+  } catch (erro) {
+    // Sem sessão a leitura redireciona ao login lançando; sem as turmas, a prévia recusa todas as linhas.
+    unstable_rethrow(erro)
+  }
+  return <ImportarEstimativasButton turmas={turmas} />
 }
 
 async function NovaTurma() {

@@ -6,12 +6,13 @@ import { Upload } from "lucide-react";
 import { ImportDialog } from "@/components/import/import-dialog";
 import { Button } from "@/components/ui/button";
 
-import { configEstimativas } from "./estimates-import";
-import { useTurmas } from "./store";
+import { importarEstimativasAction } from "@/lib/turmas/actions";
 
-export function ImportarEstimativasButton() {
+import { configEstimativas } from "./estimates-import";
+
+/** `turmas` são as do semestre de trabalho, lidas no servidor, para a prévia casar o nome. */
+export function ImportarEstimativasButton({ turmas }: { turmas: { id: number; nome: string }[] }) {
   const [aberta, setAberta] = useState(false);
-  const turmas = useTurmas();
 
   return (
     <>
@@ -21,7 +22,7 @@ export function ImportarEstimativasButton() {
       </Button>
       {aberta ? (
         <ImportDialog
-          cfg={configEstimativas(turmas)}
+          cfg={configEstimativas(turmas, importarEstimativasAction)}
           onFechar={() => setAberta(false)}
           onGravado={() => setAberta(false)}
         />

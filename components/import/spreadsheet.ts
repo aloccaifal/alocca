@@ -13,6 +13,12 @@ export type LinhaValidada = {
   nota?: string
 }
 
+export type ResultadoDaGravacao = {
+  mensagem?: string
+  erro?: string
+  recusadas?: { linha: string; motivo: string }[]
+}
+
 export type ConfigImportacao<L> = {
   titulo: string
 
@@ -29,7 +35,11 @@ export type ConfigImportacao<L> = {
 
   celulas(linha: L): string[]
 
-  gravar(linhas: L[], arquivo: string): void
+  /**
+   * Grava as linhas válidas. Pode ser assíncrona (gravação no servidor): então o diálogo espera,
+   * e o retorno diz o que mostrar (`erro` mantém o diálogo aberto; `recusadas` lista o que ficou de fora).
+   */
+  gravar(linhas: L[], arquivo: string): void | ResultadoDaGravacao | Promise<void | ResultadoDaGravacao>
 
   resumo?(validas: L[]): string[]
 }
