@@ -1,22 +1,53 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
-import { afterEach, describe, expect, it } from "vitest"
+import type { cadastros } from "@aloca/contracts"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { TooltipProvider } from "@/components/ui/tooltip"
 
-import { turmas } from "../classes/classes-data"
-
+import type { AcoesDeSalas } from "./acoes-de-salas"
 import { RegistryPanel } from "./registry-panel"
-import { blocosAtuais, catalogoAtual, resetarCadastro, salasAtuais } from "./registry-store"
+import { catalogoAtual, resetarCadastro, salasAtuais } from "./registry-store"
 
 afterEach(() => {
   cleanup()
   resetarCadastro()
 })
 
-const renderPainel = (props: Parameters<typeof RegistryPanel>[0] = {}) =>
+const bloco: cadastros.BlocoDaLista = { id: 1, sigla: "BXYZ", nome: "Bloco XYZ", salas: 2 }
+const sala = (id: number, codigo: string): cadastros.SalaDaLista => ({
+  id,
+  codigo,
+  bloco: { id: 1, sigla: "BXYZ", nome: "Bloco XYZ" },
+  andar: 1,
+  tipo: "convencional",
+  nomeNoHorario: null,
+  situacao: "ativa",
+  indisponibilidade: null,
+  capacidade: 30,
+  defeitos: [],
+  ultimaVistoria: null,
+})
+
+const acoesFalsas = (): AcoesDeSalas =>
+  ({
+    incluirSala: vi.fn(),
+    alterarSala: vi.fn(),
+    desativarSala: vi.fn(),
+    reativarSala: vi.fn(),
+    incluirBloco: vi.fn(),
+    renomearBloco: vi.fn(),
+    excluirBloco: vi.fn(async () => ({ ok: false as const, motivo: "Desative as salas do bloco antes." })),
+  }) as unknown as AcoesDeSalas
+
+const renderPainel = (props: Partial<Parameters<typeof RegistryPanel>[0]> = {}) =>
   render(
     <TooltipProvider>
-      <RegistryPanel {...props} />
+      <RegistryPanel
+        salas={[sala(1, "BXYZ-1-01"), sala(2, "BXYZ-1-02")]}
+        blocos={[bloco]}
+        acoes={acoesFalsas()}
+        {...props}
+      />
     </TooltipProvider>,
   )
 
@@ -29,7 +60,6 @@ const aba = (nome: string) => {
   fireEvent.click(gatilho)
   return gatilho
 }
-const aviso = () => document.querySelector("[role=status]")?.textContent ?? ""
 
 /*
  * As ações da linha ficam atrás do "⋯"; o menu abre no pointerDown, como a aba.
@@ -42,18 +72,12 @@ const abrirAcoes = (gatilho: HTMLElement) => {
 const codigosNaTabela = () =>
   [...document.querySelectorAll("tbody tr")].map((tr) => tr.querySelector("td")?.textContent ?? "")
 
-/** Abre a caixa da sala pelo código, passando pela busca (a tabela é paginada). */
-const abrirSala = (codigo: string) => {
-  fireEvent.change(screen.getByLabelText("Buscar sala pelo código"), { target: { value: codigo } })
-  fireEvent.click(screen.getByRole("row", { name: new RegExp(codigo) }))
-}
-
 describe("RegistryPanel", () => {
-  it("opens on the rooms tab with every registered room", () => {
+  it("opens on the rooms tab with the rooms read from the database", () => {
     renderPainel()
     expect(aba("Salas").getAttribute("aria-selected")).toBe("true")
-    expect(codigosNaTabela().length).toBeGreaterThan(0)
-    expect(document.body.textContent).toContain(`${salasAtuais().length} salas`)
+    expect(codigosNaTabela()).toEqual(["BXYZ-1-01", "BXYZ-1-02"])
+    expect(document.body.textContent).toContain("2 salas")
   })
 
   it("starts on the tab the address asked for", () => {
@@ -62,77 +86,40 @@ describe("RegistryPanel", () => {
     expect(document.body.textContent).toContain("Desenvolvimento de Sistemas")
   })
 
-  it("refuses a code that is already taken, so no room is written twice", () => {
-    renderPainel()
-    fireEvent.click(screen.getByRole("button", { name: /Nova sala/ }))
-    fireEvent.change(screen.getByLabelText("Número"), { target: { value: "07" } })
-    fireEvent.click(screen.getByRole("button", { name: "Cadastrar sala" }))
-    expect(aviso()).toContain("BPRI-T-07")
-
-    fireEvent.click(screen.getByRole("button", { name: /Nova sala/ }))
-    fireEvent.change(screen.getByLabelText("Número"), { target: { value: "07" } })
-    fireEvent.click(screen.getByRole("button", { name: "Cadastrar sala" }))
-    expect(document.body.textContent).toContain("existe a sala BPRI-T-07")
-    expect(salasAtuais().filter((s) => s.codigo === "BPRI-T-07").length).toBe(1)
+  it("shows why the rooms did not load instead of an empty table", () => {
+    renderPainel({ salas: [], blocos: [], erroDeLeitura: "Você não tem permissão." })
+    expect(document.body.textContent).toContain("Você não tem permissão.")
+    expect(document.body.textContent).not.toContain("Nenhuma sala cadastrada")
   })
 
-  it("refuses to deactivate the room a class uses as reference and says why", () => {
-    const salaComTurma = turmas.find((t) => t.sala)!.sala!
-    renderPainel()
-    abrirSala(salaComTurma)
-    fireEvent.click(screen.getByRole("button", { name: "Desativar" }))
-
-    expect(document.body.textContent).toContain("A ação não foi feita.")
-    expect(document.body.textContent).toContain("referência")
-    expect(salasAtuais().find((s) => s.codigo === salaComTurma)!.situacao).toBe("Ativa")
-  })
-
-  it("puts the room out of the grid for the days of a registered work order", () => {
-    renderPainel()
-    abrirSala("BPRI-1-11")
-    fireEvent.click(screen.getByRole("button", { name: "Registrar indisponibilidade" }))
-    fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "Troca do piso" } })
-    fireEvent.click(screen.getByRole("button", { name: "Registrar" }))
-
-    const sala = salasAtuais().find((s) => s.codigo === "BPRI-1-11")!
-    expect(sala.indisponivel?.motivo).toBe("Troca do piso")
-  })
-
-  it("keeps a block that still has rooms and names the rooms", () => {
-    renderPainel()
+  it("keeps a block that still has rooms and names the reason the service gave", async () => {
+    const acoes = acoesFalsas()
+    renderPainel({ acoes })
     aba("Blocos")
     abrirAcoes(screen.getAllByRole("button", { name: /^Ações do bloco/ })[0])
     fireEvent.click(screen.getByRole("menuitem", { name: "Excluir bloco" }))
+    // Apaga do banco: o primeiro passo só pergunta.
+    expect(acoes.excluirBloco).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain("Isso apaga o bloco BXYZ")
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar exclusão" }))
 
-    expect(document.body.textContent).toContain("O bloco não pode ser excluído")
+    await waitFor(() => expect(document.body.textContent).toContain("O bloco não pode ser excluído"))
     expect(document.body.textContent).toContain("Desative as salas")
-    expect(blocosAtuais().BPRI).toBeTruthy()
+    expect(acoes.excluirBloco).toHaveBeenCalledWith(1)
   })
 
-  it("shows what a sheet would write before writing any of it", async () => {
+  it("does not offer the spreadsheet import for rooms until it writes to the database", () => {
     renderPainel()
-    fireEvent.click(screen.getByRole("button", { name: /Importar blocos e salas/ }))
-    fireEvent.click(screen.getByRole("button", { name: "Usar a planilha de exemplo" }))
-    fireEvent.click(screen.getByRole("button", { name: "Validar planilha" }))
-
-    // O exemplo traz linhas que o cadastro recusa: tipo inválido, bloco sem nome,
-    // e a sala de referência de uma turma que não pode ser desativada.
-    expect(document.body.textContent).toContain("Tipo inválido")
-    expect(document.body.textContent).toContain("não cadastrado")
-    expect(salasAtuais().some((s) => s.codigo === "BCUL-T-01")).toBe(false)
-
-    fireEvent.click(screen.getByRole("button", { name: /Gravar \d+ linhas válidas/ }))
-
-    await waitFor(() => expect(salasAtuais().some((s) => s.codigo === "BCUL-T-01")).toBe(true))
-    expect(blocosAtuais().BCUL).toBe("Bloco de Cultura")
+    const botao = screen.getByRole("button", { name: /Importar blocos e salas/ }) as HTMLButtonElement
+    expect(botao.disabled).toBe(true)
   })
 
   it("counts the active rooms a block holds", () => {
     renderPainel()
     aba("Blocos")
-    const linha = screen.getByRole("row", { name: /BPRI/ })
-    const ativas = salasAtuais().filter((s) => s.bloco === "BPRI" && s.situacao === "Ativa").length
-    expect(linha!.textContent).toContain(String(ativas))
+    const linha = screen.getByRole("row", { name: /BXYZ/ })
+    expect(linha.textContent).toContain("2")
+    expect(linha.textContent).toContain("60")
   })
 
   it("renames a catalog item without losing what the rooms already recorded", () => {

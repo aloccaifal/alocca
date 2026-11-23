@@ -1,25 +1,36 @@
+import type { Resultado } from "@/lib/server/resultado";
+import { casarTurmas, type TurmaParaCasar } from "@/lib/turmas/casar";
+
 import {
-  normalizarTitulo,
   numeroPl,
   repetidaAntes,
   textoPl,
   type ConfigImportacao,
 } from "../import/spreadsheet";
-import type { Turma } from "./classes-data";
-import { definirEstimativa } from "./store";
+
+export type LinhaParaImportar = { turma: string; alunos: number };
+
+export type ResumoDaImportacao = {
+  gravadas: number;
+  recusadas: { turma: string; motivo: string }[];
+};
+
+/** A que o servidor responde: o que a tela do botão recebe (a action, ou um dublê nos testes). */
+export type GravarEstimativas = (linhas: LinhaParaImportar[]) => Promise<Resultado<ResumoDaImportacao>>;
 
 export type LinhaEstimativa = {
   turmaTxt: string;
-  turma: Turma | null;
+  turmaId: number | null;
+  /** Por que a turma não casou; vazio quando casou. */
+  motivoTurma: string;
   alunos: number | null;
   alunosTxt: string;
 };
 
-export function configEstimativas(turmas: Turma[]): ConfigImportacao<LinhaEstimativa> {
-  const porCodigo = new Map(
-    turmas.map((t) => [normalizarTitulo(t.codigo), t]),
-  );
-
+export function configEstimativas(
+  turmas: TurmaParaCasar[],
+  gravarNoServidor: GravarEstimativas,
+): ConfigImportacao<LinhaEstimativa> {
   return {
     titulo: "Importar estimativas de alunos por planilha",
     arquivoModelo: "modelo_estimativas_de_alunos.csv",
@@ -32,7 +43,8 @@ export function configEstimativas(turmas: Turma[]): ConfigImportacao<LinhaEstima
         chave: "turma",
         titulo: "Turma",
         obrigatorio: true,
-        instrucao: "Nome da turma, como no horário oficial. Não diferencia maiúsculas de minúsculas.",
+        instrucao:
+          "Nome da turma, como no horário oficial, com o turno se o código existir em mais de um (ex.: 211C Manhã). Não diferencia maiúsculas de minúsculas.",
         exemplo: "911C",
       },
       {
@@ -50,36 +62,40 @@ export function configEstimativas(turmas: Turma[]): ConfigImportacao<LinhaEstima
     ],
     ler: (bruta) => {
       const turmaTxt = textoPl(bruta.turma);
+      const [casada] = casarTurmas([{ turma: turmaTxt }], turmas);
       return {
         turmaTxt,
-        turma: porCodigo.get(normalizarTitulo(turmaTxt)) ?? null,
+        turmaId: casada.turmaId ?? null,
+        motivoTurma: casada.motivo ?? "",
         alunos: numeroPl(bruta.alunos),
         alunosTxt: textoPl(bruta.alunos),
       };
     },
     validar: (l, indice, todas) => {
-      if (!l.turma) return { problema: "Turma não encontrada no semestre" };
+      if (l.turmaId === null) return { problema: l.motivoTurma };
       if (l.alunos === null) return { problema: "Estimativa de alunos não informada" };
       if (!Number.isFinite(l.alunos) || l.alunos <= 0)
         return { problema: "A estimativa de alunos deve ser um número maior que zero." };
+      // O serviço só aceita inteiro: a prévia diz já, e não a recusa depois de confirmar.
+      if (!Number.isInteger(l.alunos)) return { problema: "A estimativa de alunos deve ser um número inteiro." };
 
-      const repetida = repetidaAntes(todas, indice, (x) => x.turma?.id ?? x.turmaTxt);
+      const repetida = repetidaAntes(todas, indice, (x) => String(x.turmaId ?? x.turmaTxt));
       if (repetida) return { problema: `Turma repetida na planilha (linha ${repetida})` };
 
-      return {
-        acao: "atualiza",
-        nota:
-          l.turma.alunos === l.alunos
-            ? "Sem mudança"
-            : l.turma.alunos
-              ? `Hoje: ${l.turma.alunos}`
-              : "sem estimativa hoje",
-      };
+      return { acao: "atualiza" };
     },
     colunas: ["Turma", "Estimativa de alunos"],
     celulas: (l) => [l.turmaTxt, l.alunosTxt],
-    gravar: (linhas) => {
-      for (const l of linhas) if (l.turma && l.alunos) definirEstimativa(l.turma.id, l.alunos);
+    gravar: async (linhas) => {
+      const resultado = await gravarNoServidor(
+        linhas.filter((l) => l.alunos !== null).map((l) => ({ turma: l.turmaTxt, alunos: l.alunos! })),
+      );
+      if (!resultado.ok) return { erro: resultado.motivo };
+      const { gravadas, recusadas } = resultado.dados;
+      return {
+        mensagem: `${gravadas} ${gravadas === 1 ? "gravada" : "gravadas"}.`,
+        recusadas: recusadas.map((r) => ({ linha: r.turma, motivo: r.motivo })),
+      };
     },
   };
 }

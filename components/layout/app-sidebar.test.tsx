@@ -1,7 +1,10 @@
 import { cleanup, render } from "@testing-library/react"
 import { House } from "lucide-react"
 import type { ReactNode } from "react"
+import { act } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { registrarPendenciasDaImportacao } from "@/components/backlog/store"
 
 import { SidebarProvider } from "@/components/ui/sidebar"
 
@@ -10,7 +13,10 @@ vi.mock("next/navigation", () => ({ usePathname: () => path.value }))
 
 import { AppSidebar } from "./app-sidebar"
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  registrarPendenciasDaImportacao([])
+})
 
 /** Sidebar exige o provider (useSidebar); sem ele, ela nem renderiza. */
 const renderSidebar = (ui: ReactNode) => render(<SidebarProvider>{ui}</SidebarProvider>)
@@ -77,12 +83,32 @@ describe("AppSidebar", () => {
     )
   })
 
-  it("shows one badge in the menu: the pendências computed from the classes", () => {
+  const insignias = () => [...document.querySelectorAll('[data-slot="sidebar-menu-badge"]')]
+
+  it("shows one badge in the menu: the pendências counted by the server", () => {
+    path.value = "/"
+    renderSidebar(<AppSidebar totalDePendencias={3} />)
+    expect(insignias().map((b) => b.textContent)).toEqual(["3"])
+    expect(
+      insignias()[0]?.closest('[data-slot="sidebar-menu-item"]')?.textContent,
+    ).toContain("Pendências")
+  })
+
+  it("adds the PDF lessons the last import left out to the server count", () => {
+    path.value = "/"
+    renderSidebar(<AppSidebar totalDePendencias={3} />)
+    act(() =>
+      registrarPendenciasDaImportacao([
+        { turma: "211C Manhã", disciplina: "Desenho", dia: "Segunda", faixas: [1, 2], motivo: "aula_manual", aulaManualId: 3 },
+      ]),
+    )
+    expect(insignias().map((b) => b.textContent)).toEqual(["4"])
+  })
+
+  it("shows no badge while the count has not arrived (or could not be read)", () => {
     path.value = "/"
     renderSidebar(<AppSidebar />)
-    const badges = document.querySelectorAll('[data-slot="sidebar-menu-badge"]')
-    expect(badges.length).toBe(1)
-    expect(badges[0]?.textContent).toBe("11")
+    expect(insignias()).toEqual([])
   })
 
   it("renders a destructive badge only when the count is above zero", () => {

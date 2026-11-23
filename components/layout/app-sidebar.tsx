@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/sidebar"
 
 import { BrandLockup } from "./brand-lockup"
-import { usePendencias } from "@/components/backlog/store"
+import { useTotalDaImportacao } from "@/components/backlog/store"
 import { isActiveNav, navGroups, navTop, PENDENCIAS_HREF, type NavGroup } from "./nav-model"
 
 const ITEM =
@@ -38,8 +38,19 @@ function MarcaAtiva() {
   )
 }
 
-export function AppSidebar({ groups = navGroups }: { groups?: NavGroup[] }) {
-  const totalDePendencias = usePendencias().length
+/**
+ * `totalDePendencias` é a contagem do servidor (o layout a lê); sem ela (ainda chegando, ou sem
+ * permissão), o menu não mostra número. Com ela, somam as aulas do PDF que a importação não gravou.
+ */
+export function AppSidebar({
+  groups = navGroups,
+  totalDePendencias,
+}: {
+  groups?: NavGroup[]
+  totalDePendencias?: number
+}) {
+  const daImportacao = useTotalDaImportacao()
+  const insignia = totalDePendencias === undefined ? undefined : totalDePendencias + daImportacao
   const pathname = usePathname()
   const { isMobile, setOpenMobile } = useSidebar()
   const TopIcon = navTop.icon
@@ -91,7 +102,7 @@ export function AppSidebar({ groups = navGroups }: { groups?: NavGroup[] }) {
             <SidebarMenu>
               {group.items.map((doMenu) => {
                 const item =
-                  doMenu.href === PENDENCIAS_HREF ? { ...doMenu, badge: totalDePendencias } : doMenu
+                  doMenu.href === PENDENCIAS_HREF ? { ...doMenu, badge: insignia } : doMenu
                 const active = isActiveNav(item.href, pathname)
                 const Icon = item.icon
                 return (

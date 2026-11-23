@@ -1,12 +1,28 @@
 import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 
+import { pendenciasDeExemplo, turmasDeExemplo } from "@/components/backlog/pendencias-de-exemplo"
+import type { PendenciasDaTela } from "@/components/backlog/server-adapter"
+import { registrarPendenciasDaImportacao } from "@/components/backlog/store"
+
 import { Greeting } from "./greeting"
 import { Home } from "./home"
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  registrarPendenciasDaImportacao([])
+})
 
-const renderHome = () => render(<Home saudacao={<Greeting nome="Paulo Henrique Lima" />} />)
+const doServidor: PendenciasDaTela = { pendencias: pendenciasDeExemplo, turmas: turmasDeExemplo }
+
+/** Sem argumento, as pendências do servidor; `undefined` é a leitura que ainda não chegou. */
+const renderHome = (...args: [PendenciasDaTela | undefined] | []) =>
+  render(
+    <Home
+      saudacao={<Greeting nome="Paulo Henrique Lima" />}
+      pendencias={args.length ? args[0] : doServidor}
+    />,
+  )
 
 const hrefDe = (el: HTMLElement | null) =>
   el?.closest("a")?.getAttribute("href") ?? el?.getAttribute("href") ?? null
@@ -68,7 +84,7 @@ describe("Home", () => {
     renderHome()
     const resolvers = screen.getAllByText("Resolver").map((el) => hrefDe(el))
     expect(resolvers.length).toBe(5)
-    resolvers.forEach((href) => expect(href).toMatch(/^\/alocacao\/turmas\/[a-z0-9-]+$/))
+    resolvers.forEach((href) => expect(href).toMatch(/^\/alocacao\/turmas\/\d+-[a-z0-9-]+$/))
   })
 
   it("gives every explanation button an accessible name", () => {
@@ -80,5 +96,36 @@ describe("Home", () => {
     renderHome()
     const link = screen.getByRole("link", { name: /Ver as outras 6 pendências/ })
     expect(hrefDe(link)).toBe("/alocacao/pendencias")
+  })
+
+  it("counts the server pendências in the KPI, the reasons and Ver todas", () => {
+    renderHome()
+    const kpi = screen.getByText("pendências antes da divulgação").parentElement!.parentElement!
+    expect(kpi.textContent).toMatch(/^11pendências antes da divulgação/)
+    expect(screen.getByRole("link", { name: "Ver todas as 11" })).toBeTruthy()
+    const motivo = (rotulo: string) =>
+      [...document.querySelectorAll("li")].find((li) => li.textContent?.endsWith(rotulo))?.textContent
+    expect(motivo("Aula sem sala")).toBe("6Aula sem sala")
+    expect(motivo("Turma sem sala")).toBe("3Turma sem sala")
+  })
+
+  it("adds the import's leftover lessons to the count", () => {
+    registrarPendenciasDaImportacao([
+      { turma: "211C Manhã", disciplina: "Desenho", dia: "Segunda", faixas: [1, 2], motivo: "aula_manual", aulaManualId: 3 },
+    ])
+    renderHome()
+    expect(screen.getByRole("link", { name: "Ver todas as 12" })).toBeTruthy()
+  })
+
+  it("says why when the server could not give the pendências", () => {
+    renderHome({ pendencias: [], turmas: [], erroDeLeitura: "Sem permissão para alocação." })
+    expect(screen.getByText("Sem permissão para alocação.")).toBeTruthy()
+    expect(screen.queryAllByText("Resolver")).toEqual([])
+  })
+
+  it("waits for the pendências without inventing a number", () => {
+    renderHome(undefined)
+    expect(screen.getByText("Carregando as pendências…")).toBeTruthy()
+    expect(screen.queryByRole("link", { name: /Ver todas as \d/ })).toBeNull()
   })
 })

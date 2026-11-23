@@ -232,7 +232,9 @@ export function configCatalogo(): ConfigImportacao<{ nome: string }> {
     },
     colunas: ["Item de vistoria"],
     celulas: (l) => [l.nome],
-    gravar: (linhas) => importarCatalogo(linhas.map((l) => l.nome)),
+    gravar: (linhas) => {
+      importarCatalogo(linhas.map((l) => l.nome));
+    },
   }
 }
 
@@ -254,6 +256,8 @@ export function configForaDaSala(): ConfigImportacao<{ disc: string }> {
     },
     colunas: ["Disciplina"],
     celulas: (l) => [l.disc],
-    gravar: (linhas) => importarDisciplinasFora(linhas.map((l) => l.disc)),
+    gravar: (linhas) => {
+      importarDisciplinasFora(linhas.map((l) => l.disc));
+    },
   }
 }

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest"
 
 import { crumbsFor, isActiveNav, navGroups, navTop } from "./nav-model"
-import { turmas, type Turma } from "../classes/classes-data"
 
 const todos = [navTop, ...navGroups.flatMap((g) => g.items)]
 
@@ -119,19 +118,22 @@ describe("crumbsFor", () => {
     ])
   })
 
-  it("names a class added at runtime by its code, not by the route slug", () => {
-    const manual: Turma = {
-      id: "m22-914c",
-      codigo: "914C",
-      ingresso: false,
-      curso: "Química",
-      turno: "Noite",
-      manual: true,
-    }
-    expect(crumbsFor("/alocacao/turmas/m22-914c", [...turmas, manual])).toEqual([
+  it("names a class of the database by the code in its URL", () => {
+    // O cabeçalho não lê o banco: o código vem do slug, sem o id e sem o turno.
+    expect(crumbsFor("/alocacao/turmas/12-211c-manha")).toEqual([
       { label: "Alocação" },
       { label: "Turmas", href: "/alocacao/turmas" },
-      { label: "914C" },
+      { label: "211C" },
     ])
+    expect(crumbsFor("/alocacao/turmas/12-211c-manha/alocar")[2]).toEqual({
+      label: "211C",
+      href: "/alocacao/turmas/12-211c-manha",
+    })
+  })
+
+  it("uses the label it is given for a segment", () => {
+    expect(crumbsFor("/alocacao/turmas/12-211c-manha", { "12-211c-manha": "211C Manhã" })[2]).toEqual({
+      label: "211C Manhã",
+    })
   })
 })

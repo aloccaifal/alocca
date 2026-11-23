@@ -36,6 +36,10 @@ export type AulaGrade = {
   tipo: TipoAula
 
   docente: string | null
+
+  /** Só nas células vindas do banco: a aula e a disciplina da turma que ela representa. */
+  aulaId?: number
+  disciplinaTurmaId?: number
 }
 
 function celulaDeAulaManual(
@@ -73,6 +77,9 @@ export type DisciplinaDaTurma = {
   origem: string
 
   ajustaSala: boolean
+
+  /** Disciplina do cadastro "fora da sala": não usa sala. Sem isto, a falta de sala é só "sem sala". */
+  foraDaSala?: boolean
 }
 
 export type AulaSemSala = {

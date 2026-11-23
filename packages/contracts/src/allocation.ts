@@ -237,6 +237,10 @@ export type AlterarAula = z.input<typeof alterarAula>
 
 export const daAula = z.object({ id })
 
+/** A aula passa a ser de outra disciplina da turma, no dia e nas faixas dados (a antiga termina). */
+export const trocarDisciplinaDaAula = z.object({ id, disciplinaTurmaId: id, diaSemana: diaDaSemana, faixaIds })
+export type TrocarDisciplinaDaAula = z.input<typeof trocarDisciplinaDaAula>
+
 /** Por que a aula ficou sem sala ao ser gravada (RN24). */
 export type MotivoSemSala = "contraturno" | "sala_ocupada" | "turma_sem_sala"
 

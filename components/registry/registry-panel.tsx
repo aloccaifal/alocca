@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import type { cadastros } from "@aloca/contracts";
 
 import { Notice } from "@/components/shared/notice";
 import { ImportDialog } from "@/components/import/import-dialog";
-import { useTurmas } from "@/components/classes/store";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { BlocksTab } from "./blocks-tab";
@@ -13,11 +13,12 @@ import { CoursesTab } from "./courses-tab";
 import { OutOfClassTab } from "./out-of-class-tab";
 import { RoomsTab } from "./rooms-tab";
 import { SlotsTab } from "./slots-tab";
-import { configCatalogo, configCursos, configForaDaSala, configSalas } from "./import-configs";
+import { configCatalogo, configCursos, configForaDaSala } from "./import-configs";
+import type { AcoesDeSalas } from "./acoes-de-salas";
 import { resetarCadastro, useAvisoCadastro } from "./registry-store";
 
 type Aba = "salas" | "blocos" | "cursos" | "faixas" | "fora" | "catalogo";
-type Importacao = "salas" | "cursos" | "catalogo" | "fora";
+type Importacao = "cursos" | "catalogo" | "fora";
 
 const ABAS: { valor: Aba; rotulo: string }[] = [
   { valor: "salas", rotulo: "Salas" },
@@ -28,9 +29,21 @@ const ABAS: { valor: Aba; rotulo: string }[] = [
   { valor: "catalogo", rotulo: "Catálogo de vistoria" },
 ];
 
-export function RegistryPanel({ abaInicial = "salas" }: { abaInicial?: string }) {
+export function RegistryPanel({
+  abaInicial = "salas",
+  salas,
+  blocos,
+  acoes,
+  erroDeLeitura,
+}: {
+  abaInicial?: string;
+  salas: cadastros.SalaDaLista[];
+  blocos: cadastros.BlocoDaLista[];
+  acoes: AcoesDeSalas;
+  /** Por que as salas e os blocos não vieram do banco; as duas abas mostram só isto. */
+  erroDeLeitura?: string;
+}) {
   const aviso = useAvisoCadastro();
-  const turmas = useTurmas();
   const [aba, setAba] = useState<Aba>(
     ABAS.some((a) => a.valor === abaInicial) ? (abaInicial as Aba) : "salas",
   );
@@ -57,10 +70,18 @@ export function RegistryPanel({ abaInicial = "salas" }: { abaInicial?: string })
         </TabsList>
 
         <TabsContent value="salas">
-          <RoomsTab onImportar={() => setImportacao("salas")} />
+          {erroDeLeitura ? (
+            <ErroDeLeitura mensagem={erroDeLeitura} />
+          ) : (
+            <RoomsTab salas={salas} blocos={blocos} acoes={acoes} />
+          )}
         </TabsContent>
         <TabsContent value="blocos">
-          <BlocksTab onImportar={() => setImportacao("salas")} />
+          {erroDeLeitura ? (
+            <ErroDeLeitura mensagem={erroDeLeitura} />
+          ) : (
+            <BlocksTab blocos={blocos} salas={salas} acoes={acoes} />
+          )}
         </TabsContent>
         <TabsContent value="cursos">
           <CoursesTab onImportar={() => setImportacao("cursos")} />
@@ -76,9 +97,6 @@ export function RegistryPanel({ abaInicial = "salas" }: { abaInicial?: string })
         </TabsContent>
       </Tabs>
 
-      {importacao === "salas" ? (
-        <ImportDialog cfg={configSalas(turmas)} onFechar={fecharImportacao} onGravado={fecharImportacao} />
-      ) : null}
       {importacao === "cursos" ? (
         <ImportDialog cfg={configCursos()} onFechar={fecharImportacao} onGravado={fecharImportacao} />
       ) : null}
@@ -99,5 +117,13 @@ export function RegistryPanel({ abaInicial = "salas" }: { abaInicial?: string })
         </button>
       </div>
     </>
+  );
+}
+
+function ErroDeLeitura({ mensagem }: { mensagem: string }) {
+  return (
+    <Notice tom="critico" titulo="Não deu para ler as salas e os blocos.">
+      {mensagem}
+    </Notice>
   );
 }

@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { Suspense } from "react"
 
 import { InfoNote } from "@/components/shared/info-note"
 import { explicacaoPendencias } from "@/components/backlog/backlog-data"
@@ -10,6 +11,7 @@ import {
 import {
   TooltipProvider,
 } from "@/components/ui/tooltip"
+import { lerPendenciasDaTela } from "@/lib/pendencias/dados"
 
 export const metadata: Metadata = {
   title: "Pendências",
@@ -31,13 +33,28 @@ export default function BacklogPage() {
             </p>
           </div>
 
-          <MarcarVersaoButton />
+          <Suspense fallback={<MarcarVersaoButton />}>
+            <MarcarVersao />
+          </Suspense>
         </div>
 
         <AvisoVersaoMapa />
 
-        <BacklogPanel />
+        {/* O banco só responde na requisição. */}
+        <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando as pendências…</p>}>
+          <PainelDePendencias />
+        </Suspense>
       </TooltipProvider>
     </div>
   )
+}
+
+async function PainelDePendencias() {
+  const { pendencias, turmas, erroDeLeitura } = await lerPendenciasDaTela()
+  return <BacklogPanel pendencias={pendencias} turmas={turmas} erroDeLeitura={erroDeLeitura} />
+}
+
+async function MarcarVersao() {
+  const { pendencias, erroDeLeitura } = await lerPendenciasDaTela()
+  return <MarcarVersaoButton totalDePendencias={erroDeLeitura ? undefined : pendencias.length} />
 }

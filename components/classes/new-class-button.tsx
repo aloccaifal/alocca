@@ -13,10 +13,17 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-import { cursos, turnos, type Turno } from "./classes-data";
-import { incluirTurma } from "./store";
+import type { incluirTurmaAction } from "@/lib/turmas/actions";
 
-export function NovaTurmaButton() {
+export function NovaTurmaButton({
+  cursos,
+  turnos,
+  incluir,
+}: {
+  cursos: { id: number; sigla: string; nome: string }[];
+  turnos: { id: number; nome: string }[];
+  incluir: typeof incluirTurmaAction;
+}) {
   const [aberta, setAberta] = useState(false);
   const [ingresso, setIngresso] = useState(false);
   const [vagas, setVagas] = useState("");
@@ -34,21 +41,14 @@ export function NovaTurmaButton() {
       rotulo: "Curso",
       tipo: "select",
       dica: "Escolha o curso",
-      opcoes: cursos.map((c) => ({ valor: c, rotulo: c })),
+      opcoes: cursos.map((c) => ({ valor: String(c.id), rotulo: c.nome })),
     },
     {
       id: "turno",
       rotulo: "Turno",
       tipo: "select",
-      valor: "Manhã",
-      opcoes: turnos.map((t) => ({ valor: t, rotulo: t })),
-    },
-    {
-      id: "alunos",
-      rotulo: "Estimativa de alunos",
-      tipo: "numero",
-      opcional: true,
-      ajuda: "Sem estimativa de alunos, a turma entra nas pendências.",
+      valor: String(turnos[0]?.id ?? ""),
+      opcoes: turnos.map((t) => ({ valor: String(t.id), rotulo: t.nome })),
     },
   ];
 
@@ -58,18 +58,17 @@ export function NovaTurmaButton() {
     setVagas("");
   }
 
-  function salvar(valores: Record<string, string>): string | null {
-    const resultado = incluirTurma({
-      codigo: valores.codigo,
-      curso: valores.curso,
-      turno: valores.turno as Turno,
-      alunos: valores.alunos?.trim() ? Number(valores.alunos) : undefined,
-      ingresso,
-      vagas: ingresso && vagas.trim() ? Number(vagas) : undefined,
+  async function salvar(valores: Record<string, string>): Promise<string | null> {
+    const resultado = await incluir({
+      nome: valores.codigo,
+      cursoId: Number(valores.curso),
+      turnoId: Number(valores.turno),
+      deIngresso: ingresso,
+      vagasOfertadas: ingresso && vagas.trim() ? Number(vagas) : null,
+      reoferta: false,
     });
     if (!resultado.ok) return resultado.motivo;
-    fechar();
-    router.push(`/alocacao/turmas/${resultado.id}`);
+    router.push(resultado.dados.href);
     return null;
   }
 

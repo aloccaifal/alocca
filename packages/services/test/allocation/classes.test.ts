@@ -13,8 +13,8 @@ import {
   turmasDeOrigemPossiveis,
 } from "../../src/allocation/classes"
 import { destinarSala, listarDestinacoes, listarUsosFixos, registrarUsoFixo, removerDestinacao, removerUsoFixo } from "../../src/allocation/fixed-uses"
-import { alterarAula, excluirAula, incluirAula } from "../../src/allocation/lessons"
-import { alterarDisciplina, excluirDisciplina, incluirDisciplina } from "../../src/allocation/subjects"
+import { alterarAula, excluirAula, incluirAula, trocarDisciplinaDaAula } from "../../src/allocation/lessons"
+import { alterarDisciplina, excluirDisciplina, excluirDisciplinaVazia, incluirDisciplina } from "../../src/allocation/subjects"
 import { recusa, usarBancoDeDemonstracao } from "../support"
 
 const { emTransacao, contextoDe } = usarBancoDeDemonstracao()
@@ -214,6 +214,31 @@ describe("disciplinas da turma (RF035, RF041)", () => {
   })
 })
 
+describe("excluirDisciplinaVazia", () => {
+  it("tira a disciplina que não tem aula", async () => {
+    await emTransacao(async (db) => {
+      const { ctx, turma } = await turmaNova(db, "931C")
+      const com = await incluirDisciplina(ctx, { turmaId: turma.id, nome: "Robótica" })
+      const nova = com.disciplinas.find((d) => d.disciplina.nome === "Robótica")!
+      const sem = await excluirDisciplinaVazia(ctx, { id: nova.id })
+      expect(sem.disciplinas.map((d) => d.disciplina.nome)).not.toContain("Robótica")
+    })
+  })
+
+  it("recusa a disciplina que já tem aula, sem levar a aula junto", async () => {
+    await emTransacao(async (db) => {
+      const { ctx, turma } = await turmaNova(db, "931C")
+      const com = await incluirDisciplina(ctx, { turmaId: turma.id, nome: "Robótica" })
+      const nova = com.disciplinas.find((d) => d.disciplina.nome === "Robótica")!
+      // Outra pessoa gravou uma aula nela depois de criada.
+      const { aula } = await incluirAula(ctx, { disciplinaTurmaId: nova.id, diaSemana: 2, faixaIds: await faixas(db, "2026.2", 2, [3]) })
+      await recusa(excluirDisciplinaVazia(ctx, { id: nova.id }), "regra")
+      const [ainda] = await db.select().from(schema.aula).where(eq(schema.aula.id, aula.id))
+      expect(ainda).toBeDefined()
+    })
+  })
+})
+
 describe("aulas (RF028; RN19, RN24, RN32)", () => {
   it("gives a new lesson the class's room of reference when it is free", async () => {
     await emTransacao(async (db) => {
@@ -294,6 +319,71 @@ describe("aulas (RF028; RN19, RN24, RN32)", () => {
       const movida = await alterarAula(ctx, { id: aula.id, diaSemana: 2, faixaIds: await faixas(db, "2026.2", 1, [3]) })
       const [nova] = await db.select().from(schema.aula).where(eq(schema.aula.id, movida.aula.id))
       expect(nova.versaoHorarioId).toBeNull()
+    })
+  })
+})
+
+describe("troca da disciplina da aula (RF028)", () => {
+  /** A 931C com Matemática na segunda, 1ª aula, na BPRI-1-03, vinda de uma versão do horário, e Física sem aulas. */
+  async function comAula(db: Executor) {
+    const { ctx, turma, dt } = await turmaNova(db, "931C", "BPRI-1-03")
+    const comFisica = await incluirDisciplina(ctx, { turmaId: turma.id, nome: "Física" })
+    const fisica = comFisica.disciplinas.find((d) => d.disciplina.nome === "Física")!.id
+    const { aula } = await incluirAula(ctx, { disciplinaTurmaId: dt, diaSemana: 1, faixaIds: await faixas(db, "2026.2", 1, [1]) })
+    const versao = await comAutor(db, ctx.usuario.id, async (tx) => {
+      const [v] = await tx
+        .insert(schema.versaoHorario)
+        .values({ semestreId: await id(tx, "semestre", "2026.2"), numero: 1, arquivo: "h.pdf", formato: "pdf", importadaPor: ctx.usuario.id })
+        .returning()
+      await tx.update(schema.aula).set({ versaoHorarioId: v.id }).where(eq(schema.aula.id, aula.id))
+      return v.id
+    })
+    return { ctx, turma, dt, fisica, aula, versao }
+  }
+
+  it("ends the old lesson and gives its slot to the other subject, as a manual lesson", async () => {
+    await emTransacao(async (db) => {
+      const { ctx, turma, fisica, aula } = await comAula(db)
+      const faixa1 = await faixas(db, "2026.2", 1, [1])
+      const trocada = await trocarDisciplinaDaAula(ctx, { id: aula.id, disciplinaTurmaId: fisica, diaSemana: 1, faixaIds: faixa1 })
+      expect(trocada).toMatchObject({ motivoSemSala: null, aula: { diaSemana: 1, sala: { codigo: "BPRI-1-03" } } })
+      expect(trocada.aula.id).not.toBe(aula.id)
+      const [nova] = await db.select().from(schema.aula).where(eq(schema.aula.id, trocada.aula.id))
+      expect(nova).toMatchObject({ disciplinaTurmaId: fisica, versaoHorarioId: null })
+      // No semestre em preparação, a aula que ainda não começou sai.
+      expect(await db.select().from(schema.aula).where(eq(schema.aula.id, aula.id))).toEqual([])
+      const detalhe = await detalharTurma(ctx, { id: turma.id })
+      expect(detalhe.disciplinas.find((d) => d.disciplina.nome === "Matemática")!.aulas).toEqual([])
+      expect(detalhe.disciplinas.find((d) => d.disciplina.nome === "Física")!.aulas.map((a) => a.id)).toEqual([trocada.aula.id])
+    })
+  })
+
+  it("refuses a clash with another lesson and leaves the old lesson as it was", async () => {
+    await emTransacao(async (db) => {
+      const { ctx, dt, fisica, aula, versao } = await comAula(db)
+      await incluirAula(ctx, { disciplinaTurmaId: dt, diaSemana: 1, faixaIds: await faixas(db, "2026.2", 1, [2]) })
+      const salaAntes = (await detalharTurma(ctx, { id: (await db.select().from(schema.disciplinaTurma).where(eq(schema.disciplinaTurma.id, dt)))[0].turmaId }))
+        .disciplinas.find((d) => d.id === dt)!.aulas.find((a) => a.id === aula.id)!.sala
+      const erro = await recusa(
+        trocarDisciplinaDaAula(ctx, { id: aula.id, disciplinaTurmaId: fisica, diaSemana: 1, faixaIds: await faixas(db, "2026.2", 1, [1, 2]) }),
+        "regra",
+      )
+      expect(erro.message).toBe("A turma já tem aula de Matemática na segunda-feira nessa faixa.")
+      const [antiga] = await db.select().from(schema.aula).where(eq(schema.aula.id, aula.id))
+      expect(antiga).toMatchObject({ disciplinaTurmaId: dt, versaoHorarioId: versao, vigenteAte: null })
+      const turmaId = (await db.select().from(schema.disciplinaTurma).where(eq(schema.disciplinaTurma.id, dt)))[0].turmaId
+      const depois = (await detalharTurma(ctx, { id: turmaId })).disciplinas.find((d) => d.id === dt)!.aulas.find((a) => a.id === aula.id)!
+      expect(depois.sala).toEqual(salaAntes)
+      expect(depois.sala).toMatchObject({ codigo: "BPRI-1-03" })
+      expect((await detalharTurma(ctx, { id: turmaId })).disciplinas.find((d) => d.id === fisica)!.aulas).toEqual([])
+    })
+  })
+
+  it("refuses a subject of another class", async () => {
+    await emTransacao(async (db) => {
+      const { ctx, aula } = await comAula(db)
+      const outra = await turmaNova(db, "932C")
+      await recusa(trocarDisciplinaDaAula(ctx, { id: aula.id, disciplinaTurmaId: outra.dt, diaSemana: 1, faixaIds: await faixas(db, "2026.2", 1, [1]) }), "regra")
     })
   })
 })

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Notice } from "@/components/shared/notice";
 import { Button } from "@/components/ui/button";
@@ -49,7 +49,8 @@ export function EntityDialog({
   descricao?: string
   campos: CampoFormulario[]
   botao?: string
-  onSalvar: (valores: Record<string, string>) => string | null
+  /** Devolve o motivo da recusa, ou `null` se gravou. Pode ser assíncrona. */
+  onSalvar: (valores: Record<string, string>) => string | null | Promise<string | null>
   onFechar: () => void
   children?: React.ReactNode
 }) {
@@ -57,14 +58,37 @@ export function EntityDialog({
     Object.fromEntries(campos.map((c) => [c.id, c.valor ?? ""])),
   )
   const [erro, setErro] = useState<string | null>(null)
+  const [gravando, setGravando] = useState(false)
+  // Se o editor saiu (o pai trocou de modo) enquanto gravava, a resposta não fecha o que abriu depois.
+  const montado = useRef(true)
+  useEffect(() => {
+    montado.current = true
+    return () => {
+      montado.current = false
+    }
+  }, [])
 
-  function salvar() {
+  async function salvar() {
     const falta = campos.find((c) => !c.opcional && !c.bloqueado && !valores[c.id]?.trim())
     if (falta) {
       setErro(`Preencha ${falta.rotulo.toLowerCase()}.`)
       return
     }
-    const motivo = onSalvar(valores)
+    const retorno = onSalvar(valores)
+    let motivo: string | null
+    if (retorno instanceof Promise) {
+      setGravando(true)
+      try {
+        motivo = await retorno
+      } catch {
+        motivo = "Não foi possível gravar agora. Tente de novo."
+      } finally {
+        if (montado.current) setGravando(false)
+      }
+    } else {
+      motivo = retorno
+    }
+    if (!montado.current) return
     if (motivo) setErro(motivo)
     else onFechar()
   }
@@ -135,7 +159,7 @@ export function EntityDialog({
           <Button type="button" variant="outline" onClick={onFechar}>
             Cancelar
           </Button>
-          <Button type="button" onClick={salvar}>
+          <Button type="button" onClick={salvar} disabled={gravando}>
             {botao}
           </Button>
         </DialogFooter>

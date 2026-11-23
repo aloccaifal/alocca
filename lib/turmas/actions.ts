@@ -1,0 +1,193 @@
+"use server"
+
+import type { alocacao } from "@aloca/contracts"
+import {
+  ajustarSalaDaDisciplina,
+  alocarSalaDeReferencia,
+  alterarAula,
+  alterarDisciplina,
+  type Contexto,
+  detalharTurma,
+  excluirAula,
+  excluirDisciplina,
+  excluirDisciplinaVazia,
+  incluirAula,
+  incluirDisciplina,
+  incluirTurma,
+  listarTurmas,
+  NaoEncontrado,
+  previaDaAlocacao,
+  previaDaTroca,
+  registrarEstimativa,
+  trocarDisciplinaDaAula,
+  trocarSalaAPartirDe,
+} from "@aloca/services"
+import type { PedidoDePrevia } from "@/components/allocation/acoes"
+import type { PropostaDoBanco } from "@/components/classes/acoes"
+import { semestreDeTrabalhoId } from "@/lib/server/contexto"
+import { casarTurmas } from "./casar"
+import { executarAcao, paraResultado, type Resultado } from "@/lib/server/resultado"
+
+import { chaveDoNome } from "./nome"
+import { hrefDaTurma } from "./url"
+
+/** Inclui a turma no semestre de trabalho e devolve o endereço dela, para a tela seguir até lá. */
+export async function incluirTurmaAction(
+  entrada: Omit<alocacao.IncluirTurma, "semestreId">,
+): Promise<Resultado<{ href: string }>> {
+  return executarAcao(async (ctx) => {
+    const semestreId = await semestreDeTrabalhoId(ctx)
+    const turma = await incluirTurma(ctx, { ...entrada, semestreId })
+    return { href: hrefDaTurma(turma) }
+  })
+}
+
+export async function registrarEstimativaAction(e: alocacao.RegistrarEstimativa): Promise<Resultado<alocacao.TurmaDetalhada>> {
+  return executarAcao((ctx) => registrarEstimativa(ctx, e))
+}
+
+/**
+ * Grava a estimativa de cada linha da planilha na turma do semestre de trabalho (o servidor casa
+ * o nome, não confia no que a tela casou). A linha recusada entra em `recusadas` com o motivo e
+ * não derruba as outras; a tela se atualiza uma vez só, no fim.
+ */
+export async function importarEstimativasAction(
+  linhas: { turma: string; alunos: number }[],
+): Promise<Resultado<{ gravadas: number; recusadas: { turma: string; motivo: string }[] }>> {
+  return executarAcao(async (ctx) => {
+    const semestreId = await semestreDeTrabalhoId(ctx)
+    const { itens } = await listarTurmas(ctx, { semestreId })
+    const recusadas: { turma: string; motivo: string }[] = []
+    let gravadas = 0
+    for (const casada of casarTurmas(linhas, itens)) {
+      if (casada.turmaId === undefined) {
+        recusadas.push({ turma: casada.turma, motivo: casada.motivo })
+        continue
+      }
+      try {
+        await registrarEstimativa(ctx, { modo: "direta", turmaId: casada.turmaId, alunos: casada.alunos })
+        gravadas++
+      } catch (erro) {
+        recusadas.push({ turma: casada.turma, motivo: paraResultado(erro).motivo })
+      }
+    }
+    return { gravadas, recusadas }
+  })
+}
+
+/** Com a quantidade acima da capacidade, a recusa vem com `regra: "RN25"`: a tela pede confirmação e reenvia. */
+export async function ajustarSalaDaDisciplinaAction(e: alocacao.AjustarSalaDaDisciplina): Promise<Resultado<alocacao.SalaGravada>> {
+  return executarAcao((ctx) => ajustarSalaDaDisciplina(ctx, e))
+}
+
+export async function alterarDisciplinaAction(e: alocacao.AlterarDisciplina): Promise<Resultado<alocacao.TurmaDetalhada>> {
+  return executarAcao((ctx) => alterarDisciplina(ctx, e))
+}
+
+export async function excluirDisciplinaAction(id: number): Promise<Resultado<alocacao.TurmaDetalhada>> {
+  return executarAcao((ctx) => excluirDisciplina(ctx, { id }))
+}
+
+export async function excluirAulaAction(aulaId: number): Promise<Resultado<void>> {
+  return executarAcao((ctx) => excluirAula(ctx, { id: aulaId }))
+}
+
+/** O que a alocação ou a troca faria, sem gravar (RN18): é consulta, então não atualiza a tela. */
+export async function previaAction({ turmaId, salaId, aPartirDe }: PedidoDePrevia): Promise<Resultado<alocacao.PreviaDaSala>> {
+  return executarAcao(
+    (ctx) => (aPartirDe ? previaDaTroca(ctx, { turmaId, salaId, aPartirDe }) : previaDaAlocacao(ctx, { turmaId, salaId })),
+    () => {},
+  )
+}
+
+/** Acima da capacidade, a recusa vem com `regra: "RN25"`: a tela pede confirmação e reenvia. */
+export async function alocarSalaAction(e: alocacao.DefinirSalaDeReferencia): Promise<Resultado<alocacao.SalaGravada>> {
+  return executarAcao((ctx) => alocarSalaDeReferencia(ctx, e))
+}
+
+/** A troca a partir da data; antes dela, vale a sala antiga (RN23). */
+export async function trocarSalaAction(e: alocacao.TrocarSala): Promise<Resultado<alocacao.SalaGravada>> {
+  return executarAcao((ctx) => trocarSalaAPartirDe(ctx, e))
+}
+
+type Gravada = { motivoSemSala: alocacao.MotivoSemSala | null }
+
+/**
+ * Grava a aula da tela. Sem `disciplinaTurmaId`, a disciplina entra na turma primeiro; se a
+ * aula dela for recusada, a disciplina recém-criada (vazia) sai, e a recusa vai à tela.
+ * Sem `aulaId`, a aula é incluída; com `aulaId` e a mesma disciplina, alterada; com outra
+ * disciplina, `trocarDisciplinaDaAula` termina a antiga e inclui a nova numa transação só.
+ */
+export async function salvarAulaAction(p: PropostaDoBanco): Promise<Resultado<Gravada>> {
+  return executarAcao(async (ctx) => {
+    if (p.disciplinaTurmaId !== undefined) return gravarAula(ctx, p, p.disciplinaTurmaId)
+
+    const disciplinaTurmaId = await incluirNaTurma(ctx, p)
+    try {
+      return await gravarAula(ctx, p, disciplinaTurmaId)
+    } catch (erro) {
+      // Só se continua sem aula: outra pessoa pode ter gravado uma nela, e apagar levaria a dela junto.
+      await tentar(() => excluirDisciplinaVazia(ctx, { id: disciplinaTurmaId }))
+      throw erro
+    }
+  })
+}
+
+/** Inclui a disciplina na turma e acha o id dela na turma devolvida (o serviço compara o nome sem acento nem caixa). */
+async function incluirNaTurma(ctx: Contexto, p: PropostaDoBanco): Promise<number> {
+  const turma = await incluirDisciplina(ctx, { turmaId: p.turmaId, nome: p.disciplina, docentes: p.docentes, quantidadeAlunos: null })
+  const nova = turma.disciplinas.find((d) => chaveDoNome(d.disciplina.nome) === chaveDoNome(p.disciplina))
+  if (!nova) throw new NaoEncontrado("A disciplina não apareceu na turma. Atualize a tela.")
+  return nova.id
+}
+
+async function gravarAula(ctx: Contexto, p: PropostaDoBanco, disciplinaTurmaId: number): Promise<Gravada> {
+  const nova = { disciplinaTurmaId, diaSemana: p.diaSemana, faixaIds: p.faixaIds, laboratorioNoHorario: p.laboratorioNoHorario ?? null }
+  if (p.aulaId === undefined) return semSala(await incluirAula(ctx, nova))
+
+  const horario = { diaSemana: p.diaSemana, faixaIds: p.faixaIds }
+  const atual = await aulaNaTurma(ctx, p.turmaId, p.aulaId)
+  if (atual.disciplinaTurmaId === disciplinaTurmaId) {
+    // Nada mudou: alterar terminaria a aula e criaria outra manual, e a aula do PDF deixaria
+    // de acompanhar as próximas importações (a importação não mexe em aula feita à mão).
+    if (mesmoHorario(atual.aula, horario)) return { motivoSemSala: null }
+    return semSala(await alterarAula(ctx, { id: p.aulaId, ...horario }))
+  }
+  // Num passo só no serviço: a antiga termina e a nova entra, ou, recusada, nada muda.
+  return semSala(await trocarDisciplinaDaAula(ctx, { id: p.aulaId, disciplinaTurmaId, ...horario }))
+}
+
+/** A aula como está hoje, com a disciplina da turma que a tem. */
+async function aulaNaTurma(
+  ctx: Contexto,
+  turmaId: number,
+  aulaId: number,
+): Promise<{ disciplinaTurmaId: number; aula: alocacao.AulaDaTurma }> {
+  const turma = await detalharTurma(ctx, { id: turmaId })
+  for (const d of turma.disciplinas) {
+    const aula = d.aulas.find((a) => a.id === aulaId)
+    if (aula) return { disciplinaTurmaId: d.id, aula }
+  }
+  throw new NaoEncontrado("A aula não está mais na turma. Atualize a tela.")
+}
+
+function mesmoHorario(aula: alocacao.AulaDaTurma, { diaSemana, faixaIds }: { diaSemana: number; faixaIds: number[] }): boolean {
+  const atuais = new Set(aula.faixas.map((f) => f.id))
+  const novas = new Set(faixaIds)
+  return aula.diaSemana === diaSemana && atuais.size === novas.size && [...novas].every((f) => atuais.has(f))
+}
+
+function semSala({ motivoSemSala }: alocacao.AulaGravada): Gravada {
+  return { motivoSemSala }
+}
+
+/** Desfaz o que já foi gravado; se não der, registra e segue, porque quem chamou já vai dizer a falha. */
+async function tentar(fazer: () => Promise<unknown>): Promise<boolean> {
+  try {
+    await fazer()
+    return true
+  } catch (erro) {
+    console.error(erro)
+    return false
+  }
+}

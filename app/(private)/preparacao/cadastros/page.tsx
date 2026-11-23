@@ -1,9 +1,38 @@
 import type { Metadata } from "next"
+import { unstable_rethrow } from "next/navigation"
 import { Suspense } from "react"
 
 import { InfoNote } from "@/components/shared/info-note"
 import { RegistryPanel } from "@/components/registry/registry-panel"
 import { explicacoesCadastro } from "@/components/registry/registry-data"
+import type { AcoesDeSalas } from "@/components/registry/acoes-de-salas"
+import {
+  alterarSalaAction,
+  desativarSalaAction,
+  encerrarIndisponibilidadeAction,
+  excluirBlocoAction,
+  incluirBlocoAction,
+  incluirSalaAction,
+  marcarIndisponibilidadeAction,
+  previaDaIndisponibilidadeAction,
+  reativarSalaAction,
+  renomearBlocoAction,
+} from "@/lib/salas/actions"
+import { lerCadastroDeSalas } from "@/lib/salas/dados"
+import { paraResultado } from "@/lib/server/resultado"
+
+const acoes: AcoesDeSalas = {
+  incluirSala: incluirSalaAction,
+  alterarSala: alterarSalaAction,
+  desativarSala: desativarSalaAction,
+  reativarSala: reativarSalaAction,
+  incluirBloco: incluirBlocoAction,
+  renomearBloco: renomearBlocoAction,
+  excluirBloco: excluirBlocoAction,
+  marcarIndisponibilidade: marcarIndisponibilidadeAction,
+  encerrarIndisponibilidade: encerrarIndisponibilidadeAction,
+  previaDaIndisponibilidade: previaDaIndisponibilidadeAction,
+}
 
 export const metadata: Metadata = {
   title: "Cadastros",
@@ -28,15 +57,24 @@ export default function RegistryPage({
         </div>
       </div>
 
-      {/*
-       * O searchParams só chega na requisição. Até lá, o painel na aba padrão
-       * segura o lugar, igual à tela aberta sem ?aba, para não piscar.
-       */}
-      <Suspense fallback={<RegistryPanel />}>
-        {searchParams.then(({ aba }) => (
-          <RegistryPanel abaInicial={aba} />
-        ))}
+      {/* O searchParams e o banco só chegam na requisição. */}
+      <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando os cadastros…</p>}>
+        <PainelDeCadastros searchParams={searchParams} />
       </Suspense>
     </div>
   )
+}
+
+async function PainelDeCadastros({ searchParams }: { searchParams: Promise<{ aba?: string }> }) {
+  const { aba } = await searchParams
+  let dados: Awaited<ReturnType<typeof lerCadastroDeSalas>> = { salas: [], blocos: [] }
+  let erroDeLeitura: string | undefined
+  try {
+    dados = await lerCadastroDeSalas()
+  } catch (erro) {
+    // Sem sessão a leitura redireciona ao login lançando; isso não é falha de leitura.
+    unstable_rethrow(erro)
+    erroDeLeitura = paraResultado(erro).motivo
+  }
+  return <RegistryPanel abaInicial={aba} salas={dados.salas} blocos={dados.blocos} acoes={acoes} erroDeLeitura={erroDeLeitura} />
 }

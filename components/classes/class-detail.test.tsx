@@ -1,65 +1,75 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
-import { afterEach, describe, expect, it } from "vitest"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
+import type { AcoesDaTurma } from "./acoes"
 import { ClassDetail } from "./class-detail"
-import { definirSala, resetarTurmas } from "./store"
-import { turmas } from "./classes-data"
+import type { SalaParaEscolha } from "./class-data-dialogs"
+import { aulaDaTurma, faixasDaManha, faixasDaTarde, turmaDetalhada, turnosComFaixas } from "./fixture-turmas"
 
-afterEach(() => {
-  cleanup()
-  resetarTurmas()
+afterEach(cleanup)
+
+beforeAll(() => {
+  // O Select do Radix usa o que o jsdom não tem.
+  HTMLElement.prototype.hasPointerCapture = vi.fn(() => false)
+  HTMLElement.prototype.releasePointerCapture = vi.fn()
+  HTMLElement.prototype.scrollIntoView = vi.fn()
 })
 
-const porId = (id: string) => {
-  const turma = turmas.find((t) => t.id === id)
-  if (!turma) throw new Error(`turma ${id} não existe no fixture`)
-  return turma
+/** As salas ativas como a página as lê do cadastro. */
+const salas: SalaParaEscolha[] = [
+  { id: 1, codigo: "BPRI-1-24", capacidade: 40, tipo: "convencional", nomeNoHorario: null },
+  { id: 7, codigo: "BPRI-1-30", capacidade: 30, tipo: "convencional", nomeNoHorario: null },
+  { id: 2, codigo: "LAB-INF-1", capacidade: 30, tipo: "laboratorio", nomeNoHorario: "Lab. Informática 1" },
+]
+
+const ok = <T,>(dados: T) => ({ ok: true as const, dados })
+
+/** Ações que gravam e dão certo; o teste troca a que importa. */
+function acoesFalsas(parcial: Partial<AcoesDaTurma> = {}): AcoesDaTurma {
+  return {
+    registrarEstimativa: vi.fn(async () => ok(turmaDetalhada())),
+    ajustarSalaDaDisciplina: vi.fn(async () => ok({ turma: turmaDetalhada(), semSala: [], tambemEm: null })),
+    salvarAula: vi.fn(async () => ok({ motivoSemSala: null })),
+    excluirAula: vi.fn(async () => ok(undefined)),
+    alterarDisciplina: vi.fn(async () => ok(turmaDetalhada())),
+    excluirDisciplina: vi.fn(async () => ok(turmaDetalhada())),
+    ...parcial,
+  }
 }
 
-const renderDetalhe = (id = "912c-manha") =>
-  render(<ClassDetail turma={porId(id)} />)
+const renderDetalhe = (turma = turmaDetalhada(), acoes = acoesFalsas()) =>
+  render(<ClassDetail turma={turma} faixas={faixasDaManha} turnos={turnosComFaixas} salas={salas} acoes={acoes} />)
 
-const celulasGrade = () =>
-  [...document.querySelectorAll("[data-aula]")].map((el) =>
-    el.textContent?.trim(),
-  )
+const dialogo = () => screen.getByRole("dialog")
 
-/** Uma faixa da grade, pelo nome que a loja usa: "Quinta-6". */
+const celulasGrade = () => [...document.querySelectorAll("[data-aula]")].map((el) => el.textContent?.trim())
+
+/** Uma faixa da grade: "Quinta-2". */
 const celula = (chave: string) => {
   const el = document.querySelector(`[data-aula="${chave}"]`)
   if (!el) throw new Error(`faixa ${chave} não está na grade`)
   return el as HTMLElement
 }
 
-const dialogo = () => screen.getByRole("dialog")
-
 const cardDisciplinas = () =>
-  screen
-    .getByRole("heading", { name: "Disciplinas e salas" })
-    .closest("[data-slot=card]") as HTMLElement
+  screen.getByRole("heading", { name: "Disciplinas e salas" }).closest("[data-slot=card]") as HTMLElement
 
 /** A linha da disciplina na tabela de disciplinas e salas. */
-const linhaDe = (disciplina: string) =>
-  within(cardDisciplinas()).getByText(disciplina).closest("tr") as HTMLElement
-
-/** Botão desativado que ainda recebe foco: é assim que o motivo fica acessível. */
-const acaoDesativada = (nome: string) => {
-  const botao = screen.getByRole("button", { name: nome })
-  expect(botao.getAttribute("aria-disabled")).toBe("true")
-  expect(botao.hasAttribute("disabled")).toBe(false)
-  return botao
-}
+const linhaDe = (disciplina: string) => within(cardDisciplinas()).getByText(disciplina).closest("tr") as HTMLElement
 
 describe("DetalheTurma", () => {
-  it("titles the class the way the prototype writes it", () => {
-    renderDetalhe()
-    expect(
-      screen.getByRole("heading", { level: 1, name: /912C · Desenvolvimento de Sistemas/ }),
-    ).toBeTruthy()
-    expect(screen.getByText(/Manhã · Técnico · ano letivo 2026.1\/2026.2/)).toBeTruthy()
+  it("mostra a grade e a sala vindas do banco", () => {
+    renderDetalhe(turmaDetalhada({ salaReferencia: { id: 1, codigo: "BPRI-1-24", capacidade: 40 } }))
+    expect(screen.getAllByText("BPRI-1-24").length).toBeGreaterThan(0)
   })
 
-  it("shows the reference room, its chairs and the situation", () => {
+  it("titula a turma pelo código, sem o turno do nome", () => {
+    renderDetalhe()
+    expect(screen.getByRole("heading", { level: 1, name: /211C · Desenvolvimento de Sistemas/ })).toBeTruthy()
+    expect(screen.getByText(/Manhã · semestre 2026.1/)).toBeTruthy()
+  })
+
+  it("mostra a sala de referência, as cadeiras e a situação", () => {
     renderDetalhe()
     // A sala aparece no card de dados, na grade e nas disciplinas.
     expect(screen.getAllByText("BPRI-1-24").length).toBeGreaterThan(1)
@@ -67,267 +77,453 @@ describe("DetalheTurma", () => {
     expect(screen.getByText("Alocada")).toBeTruthy()
   })
 
-  it("shows the class without a room as sem sala, not blank", () => {
-    renderDetalhe("911c-manha")
+  it("mostra a turma sem sala como sem sala, não em branco", () => {
+    renderDetalhe(turmaDetalhada({ salaReferencia: null, situacao: "sem_sala" }))
     expect(screen.getByText("Sem sala")).toBeTruthy()
     expect(screen.getAllByText("sem sala").length).toBeGreaterThan(0)
   })
 
-  it("draws the 30 slots of the week with one free slot", () => {
+  it("desenha uma faixa por dia e faixa do turno", () => {
     renderDetalhe()
     const celulas = celulasGrade()
     expect(celulas).toHaveLength(30)
-    expect(celulas.filter((c) => c?.includes("Aula vaga"))).toHaveLength(1)
+    // Biologia ocupa duas faixas na segunda, Programação Web duas na terça,
+    // Educação Física duas na quarta e Física uma na quinta.
+    expect(celulas.filter((c) => c?.includes("Aula vaga"))).toHaveLength(23)
   })
 
-  it("puts the first class of the week in the reference room", () => {
+  it("põe a primeira aula da semana na sala de referência", () => {
     renderDetalhe()
     expect(celulasGrade()[0]).toBe("BiologiaBPRI-1-24")
+    expect(celula("Segunda-1").textContent).toBe("BiologiaBPRI-1-24")
   })
 
-  it("reports how many classes the week has", () => {
+  it("escreve laboratório, fora da sala e sem sala na grade", () => {
+    renderDetalhe()
+    expect(celula("Terça-1").textContent).toBe("Programação WebLAB-INF-1")
+    expect(celula("Quarta-5").textContent).toBe("Educação Físicafora da sala")
+    expect(celula("Quinta-2").textContent).toBe("Físicasem sala")
+  })
+
+  it("rotula as linhas da grade com as faixas do turno", () => {
+    renderDetalhe()
+    expect(screen.getByText("9h50")).toBeTruthy()
+  })
+
+  it("conta as aulas da semana", () => {
     renderDetalhe()
     const campo = screen.getByText("Aulas na semana").parentElement
-    expect(campo?.textContent).toBe("Aulas na semana29")
+    expect(campo?.textContent).toBe("Aulas na semana4")
   })
 
-  it("lists the class pendências as aulas sem sala", () => {
+  it("lista as aulas sem sala da turma", () => {
     renderDetalhe()
-    expect(screen.getByText("Física")).toBeTruthy()
-    expect(screen.getByText("quinta-feira, 2ª aula da manhã")).toBeTruthy()
+    const card = screen.getByRole("heading", { name: "Aulas sem sala" }).closest("[data-slot=card]") as HTMLElement
+    expect(within(card).getByText("Física")).toBeTruthy()
+    expect(within(card).getByText("Quinta, 7h50")).toBeTruthy()
+    expect(within(card).getByRole("link", { name: "Encaixar" }).getAttribute("href")).toBe("/alocacao/encaixes?aula=103")
   })
 
-  it("says so when the class has no class without a room", () => {
-    renderDetalhe("721c-tarde")
+  it("diz quando a turma não tem aula sem sala", () => {
+    renderDetalhe(
+      turmaDetalhada({
+        disciplinas: [
+          { id: 10, disciplina: { id: 1, nome: "Biologia" }, docentes: [], quantidadeAlunos: null, aulas: [aulaDaTurma(100, 1, [1])] },
+        ],
+      }),
+    )
     expect(screen.getByText("Nenhuma aula sem sala nesta turma.")).toBeTruthy()
   })
 
-  it("offers Ajustar sala only where the class uses the reference room", () => {
+  it("lista as disciplinas com docente, sala e origem", () => {
     renderDetalhe()
-    // Oito disciplinas, seis delas na sala da turma.
-    expect(screen.getAllByRole("button", { name: "Ajustar sala" })).toHaveLength(6)
-
-    const card = screen
-      .getByRole("heading", { name: "Disciplinas e salas" })
-      .closest("[data-slot=card]") as HTMLElement
-    const linha = within(card)
-      .getByText("Programação Web")
-      .closest("tr") as HTMLElement
-    expect(within(linha).queryByRole("button", { name: "Ajustar sala" })).toBeNull()
-    expect(within(linha).getByText("Horário oficial")).toBeTruthy()
+    expect(within(linhaDe("Biologia")).getByText("Ana Lima")).toBeTruthy()
+    expect(within(linhaDe("Biologia")).getByText("BPRI-1-24")).toBeTruthy()
+    expect(within(linhaDe("Programação Web")).getByText("Horário oficial")).toBeTruthy()
+    expect(within(linhaDe("Educação Física")).getByText("fora da sala")).toBeTruthy()
   })
 
-  it("links Voltar back to the list", () => {
+  it("só oferece Ajustar sala onde a disciplina usa a sala da turma", () => {
     renderDetalhe()
-    expect(screen.getByRole("link", { name: /Voltar/ }).getAttribute("href")).toBe(
-      "/alocacao/turmas",
-    )
+    expect(within(linhaDe("Biologia")).getByRole("button", { name: "Ajustar sala" })).toBeTruthy()
+    expect(within(linhaDe("Programação Web")).queryByRole("button", { name: "Ajustar sala" })).toBeNull()
+    expect(within(linhaDe("Educação Física")).queryByRole("button", { name: "Ajustar sala" })).toBeNull()
   })
 
-  /*
-    O tooltip em si não se abre no jsdom: o Radix abre no timer do
-    delayDuration e o ambiente não dispara o ciclo inteiro — no navegador ele
-    abre no foco, que é o que importa. O que dá para provar aqui é que o botão
-    continua no fluxo de tabulação, porque é isso que torna o motivo legível.
-  */
-  it("sends the room action to the allocation screen", () => {
+  it("leva Voltar de volta à lista", () => {
     renderDetalhe()
-    // Trocar sala deixou de ser botão mudo: tem destino, e o destino é a tela
-    // que escolhe a sala.
-    const trocar = screen.getByRole("link", { name: "Trocar sala" })
-    expect(trocar.getAttribute("href")).toBe("/alocacao/turmas/912c-manha/alocar")
+    expect(screen.getByRole("link", { name: /Voltar/ }).getAttribute("href")).toBe("/alocacao/turmas")
   })
 
-  it("calls the action alocar when the class has no room", () => {
-    renderDetalhe("911c-manha")
-    const alocar = screen.getByRole("link", { name: "Alocar sala" })
-    expect(alocar.getAttribute("href")).toBe("/alocacao/turmas/911c-manha/alocar")
-  })
-
-  it("tells what the last action did", () => {
+  it("manda a troca de sala para a tela de alocação, pela URL do id", () => {
     renderDetalhe()
-    // A troca acontece fora do componente — é a loja que avisa, e a tela relê.
-    act(() => definirSala("912c-manha", "BINF-T-02", "20/04/2026"))
-    expect(
-      screen.getByRole("status").textContent,
-    ).toContain("912C na BINF-T-02 a partir de 20/04/2026")
-    // E a sala nova é a que aparece no card de dados.
-    expect(screen.getAllByText("BINF-T-02").length).toBeGreaterThan(0)
-    resetarTurmas()
+    expect(screen.getByRole("link", { name: "Trocar sala" }).getAttribute("href")).toBe("/alocacao/turmas/12-211c-manha/alocar")
   })
 
-  /*
-    O que ainda não tem serviço atrás continua botao focável com o motivo no
-    tooltip. O que tem dado na loja — estimativa, sala de disciplina, disciplina e
-    encaixe — deixou de ser botão mudo.
-  */
-  it("keeps every action of the cards reachable", () => {
-    renderDetalhe()
-    acaoDesativada("Histórico")
-    acaoDesativada("Alterar dados")
-
-    for (const nome of ["Editar", "Ajustar sala", "Alterar"])
-      expect(
-        screen.getAllByRole("button", { name: nome }).every((b) => !b.hasAttribute("disabled")),
-      ).toBe(true)
+  it("chama a ação de Alocar sala quando a turma não tem sala", () => {
+    renderDetalhe(turmaDetalhada({ salaReferencia: null, situacao: "sem_sala" }))
+    expect(screen.getByRole("link", { name: "Alocar sala" }).getAttribute("href")).toBe("/alocacao/turmas/12-211c-manha/alocar")
   })
 
-  it("sends a class without a room to the screen that gives it one", () => {
-    renderDetalhe()
-    const encaixar = screen.getAllByRole("link", { name: "Encaixar" })[0]
-    expect(encaixar.getAttribute("href")).toContain("/alocacao/encaixes?aula=")
-  })
-
-  /*
-    A grade não é um cartaz para olhar: cada faixa é um botão, e é por ela que a
-    aula entra, muda e sai — como no protótipo navegável.
-  */
-  it("makes every slot of the week a button", () => {
-    renderDetalhe()
-    expect(document.querySelectorAll("button[data-aula]")).toHaveLength(30)
-  })
-
-  it("opens the dialog of the class clicked in the grid", () => {
-    renderDetalhe()
-    fireEvent.click(celula("Segunda-1"))
-    expect(within(dialogo()).getByRole("heading").textContent).toContain("Aula de Biologia")
-    expect(
-      within(dialogo()).getByRole("button", { name: "Excluir aula" }),
-    ).toBeTruthy()
-    // A aula que se edita não se muda de faixa: ela já tem a sua.
-    expect(within(dialogo()).getByRole("button", { name: /1ª · 7h00/ }).hasAttribute("disabled")).toBe(true)
-  })
-
-  it("opens an empty dialog from Incluir aula", () => {
-    renderDetalhe()
-    fireEvent.click(screen.getByRole("button", { name: "Incluir aula" }))
-    expect(within(dialogo()).getByRole("heading").textContent).toContain("Incluir aula na 912C")
-    expect(within(dialogo()).queryByRole("button", { name: "Excluir aula" })).toBeNull()
-  })
-
-  it("writes the class typed into the slot it was given", () => {
-    renderDetalhe()
-    // Quinta 6ª é a única faixa vaga da semana.
-    fireEvent.click(celula("Quinta-6"))
-    fireEvent.change(within(dialogo()).getByLabelText("Disciplina"), {
-      target: { value: "Física" },
-    })
-    fireEvent.click(
-      within(dialogo()).getByRole("button", { name: "Incluir aula" }),
-    )
-    expect(celula("Quinta-6").textContent).toContain("Física")
-    // E a tela diz o que aconteceu.
-    expect(screen.getByRole("status").textContent).toContain("Física")
-  })
-
-  it("excludes the class and leaves the slot vaga", () => {
-    renderDetalhe()
-    fireEvent.click(celula("Segunda-1"))
-    fireEvent.click(
-      within(dialogo()).getByRole("button", { name: "Excluir aula" }),
-    )
-    expect(celula("Segunda-1").textContent).toContain("Aula vaga")
-  })
-
-  it("says why a slot cannot take the class before saving", () => {
-    renderDetalhe()
-    fireEvent.click(celula("Quinta-6"))
-    fireEvent.change(within(dialogo()).getByLabelText("Disciplina"), {
-      target: { value: "Física" },
-    })
-    // Quinta 1ª já é Biologia: a turma não ocupa o mesmo horário duas vezes.
-    fireEvent.click(
-      within(dialogo()).getByRole("button", { name: /1ª · 7h00/ }),
-    )
-    expect(within(dialogo()).getByText(/já tem Biologia/)).toBeTruthy()
-    expect(
-      within(dialogo()).getByRole("button", { name: "Incluir aula" }).hasAttribute("disabled"),
-    ).toBe(true)
-  })
-
-  /*
-    O que já tem dado na loja tem de poder ser escrito: estimativa, sala de uma
-    disciplina e a própria disciplina. Cada um abre um diálogo, grava e diz o que
-    mudou — não um botão mudo.
-  */
-  it("writes the estimate the person typed", () => {
-    renderDetalhe()
-    fireEvent.click(screen.getByRole("button", { name: "Editar" }))
-    fireEvent.change(within(dialogo()).getByLabelText("Estimativa de alunos"), {
-      target: { value: "28" },
-    })
-    fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
-    expect(screen.getAllByText(/28 alunos/).length).toBeGreaterThan(0)
-    expect(screen.getByRole("status").textContent).toContain("28")
-  })
-
-  it("moves only the subject whose room was adjusted", () => {
-    renderDetalhe()
-    const linha = linhaDe("Biologia")
-    fireEvent.click(within(linha).getByRole("button", { name: "Ajustar sala" }))
-    fireEvent.click(within(dialogo()).getByRole("combobox", { name: "Sala" }))
-    /*
-      O conteúdo do Select vive em portal próprio, fora do diálogo — é por isso
-      que a opção se procura no documento, como na tela de alocação.
-    */
-    fireEvent.click(screen.getByRole("option", { name: /BPRI-1-04/ }))
-    fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
-
-    expect(within(linhaDe("Biologia")).getByText("BPRI-1-04")).toBeTruthy()
-    // As outras disciplinas ficaram na sala de referência.
-    expect(within(linhaDe("História")).getByText("BPRI-1-24")).toBeTruthy()
-  })
-
-  it("renames the subject everywhere it appears", () => {
-    renderDetalhe()
-    fireEvent.click(within(linhaDe("Biologia")).getByRole("button", { name: "Alterar" }))
-    fireEvent.change(within(dialogo()).getByLabelText("Nome da disciplina"), {
-      target: { value: "Biologia Aplicada" },
-    })
-    fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
-
-    expect(linhaDe("Biologia Aplicada")).toBeTruthy()
-    // A grade também passou a escrever o nome novo.
-    expect(celula("Segunda-1").textContent).toContain("Biologia Aplicada")
-  })
-
-  it("refuses a name the class already has", () => {
-    renderDetalhe()
-    fireEvent.click(within(linhaDe("Biologia")).getByRole("button", { name: "Alterar" }))
-    fireEvent.change(within(dialogo()).getByLabelText("Nome da disciplina"), {
-      target: { value: "História" },
-    })
-    expect(within(dialogo()).getByText(/já tem a disciplina/)).toBeTruthy()
-    expect(
-      within(dialogo()).getByRole("button", { name: "Salvar" }).hasAttribute("disabled"),
-    ).toBe(true)
-  })
-
-  it("takes the subject out of the week when it is excluded", () => {
-    renderDetalhe()
-    fireEvent.click(within(linhaDe("Biologia")).getByRole("button", { name: "Alterar" }))
-    fireEvent.click(within(dialogo()).getByRole("button", { name: "Excluir disciplina" }))
-
-    expect(within(cardDisciplinas()).queryByText("Biologia")).toBeNull()
-    expect(celula("Segunda-1").textContent).toContain("Aula vaga")
-  })
-
-  it("says the estimate is missing instead of showing zero", () => {
-    renderDetalhe("1p-gestao-turismo-noite")
+  it("diz que falta a estimativa em vez de mostrar zero", () => {
+    renderDetalhe(turmaDetalhada({ estimativaAlunos: null, quantidadeConsiderada: null, situacao: "sem_estimativa" }))
     expect(screen.getByText("sem estimativa")).toBeTruthy()
     expect(screen.getByText("ainda não definida")).toBeTruthy()
   })
 
-  it("names where the class comes from without inventing a class", () => {
-    renderDetalhe("912c-manha")
-    expect(screen.getByText(/30 aprovados \+ 5 repetentes/)).toBeTruthy()
+  it("nomeia a turma de origem quando há uma", () => {
+    renderDetalhe(turmaDetalhada({ turmaOrigem: { id: 3, nome: "111C Manhã", semestre: "2025.2", salaReferencia: null } }))
+    expect(screen.getByText("111C Manhã")).toBeTruthy()
   })
 
-  it("tells an intake class from one that continues", () => {
-    renderDetalhe("911c-manha")
+  it("distingue a turma de ingresso da que continua", () => {
+    renderDetalhe(turmaDetalhada({ deIngresso: true }))
     expect(screen.getByText("turma nova neste semestre")).toBeTruthy()
     cleanup()
-    renderDetalhe("913c-manha")
+    renderDetalhe()
     expect(screen.getByText("continua de semestre anterior")).toBeTruthy()
+  })
+
+  it("não mostra o bloco que a turma do banco não traz", () => {
+    renderDetalhe()
+    expect(screen.queryByText("Bloco de referência do curso")).toBeNull()
+  })
+
+  it("mostra a origem do cadastro", () => {
+    renderDetalhe(turmaDetalhada({ origemCadastro: "manual" }))
+    expect(screen.getByText("inclusão manual")).toBeTruthy()
+  })
+})
+
+describe("DetalheTurma grava pelas ações", () => {
+  it("cada controle que grava abre o seu diálogo", () => {
+    renderDetalhe()
+    const abre = (botao: HTMLElement, titulo: RegExp) => {
+      fireEvent.click(botao)
+      expect(within(dialogo()).getByRole("heading", { name: titulo })).toBeTruthy()
+      fireEvent.click(within(dialogo()).getByRole("button", { name: "Cancelar" }))
+      expect(screen.queryByRole("dialog")).toBeNull()
+    }
+    abre(screen.getByRole("button", { name: "Editar" }), /Estimativa de alunos da 211C/)
+    abre(screen.getByRole("button", { name: "Incluir aula" }), /Incluir aula na 211C/)
+    abre(within(linhaDe("Biologia")).getByRole("button", { name: "Ajustar sala" }), /Ajustar sala de Biologia/)
+    abre(within(linhaDe("Física")).getByRole("button", { name: "Alterar" }), /^Física$/)
+    abre(celula("Segunda-1"), /Aula de Biologia/)
+    abre(celula("Sexta-6"), /Incluir aula na 211C/)
+  })
+
+  it("nada que grava fica desativado com as ações", () => {
+    renderDetalhe()
+    for (const botao of document.querySelectorAll<HTMLElement>("button[data-aula]")) expect(botao.getAttribute("aria-disabled")).toBeNull()
+    expect(screen.queryByRole("note")).toBeNull()
+  })
+
+  it("estimativa direta chama registrarEstimativa no modo direta", async () => {
+    const acoes = acoesFalsas()
+    renderDetalhe(turmaDetalhada({ id: 3 }), acoes)
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }))
+    fireEvent.change(within(dialogo()).getByLabelText("Estimativa de alunos"), { target: { value: "32" } })
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(acoes.registrarEstimativa).toHaveBeenCalledWith({ modo: "direta", turmaId: 3, alunos: 32 })
+  })
+
+  it("turma de ingresso estima pelas vagas ofertadas", async () => {
+    const acoes = acoesFalsas()
+    renderDetalhe(turmaDetalhada({ id: 3, deIngresso: true, vagasOfertadas: 40 }), acoes)
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }))
+    expect((within(dialogo()).getByLabelText("Vagas ofertadas") as HTMLInputElement).value).toBe("40")
+    fireEvent.change(within(dialogo()).getByLabelText("Vagas ofertadas"), { target: { value: "45" } })
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
+    await waitFor(() => expect(acoes.registrarEstimativa).toHaveBeenCalledWith({ modo: "ingresso", turmaId: 3, vagas: 45 }))
+  })
+
+  it("turma de ingresso também aceita o número direto", async () => {
+    const acoes = acoesFalsas()
+    renderDetalhe(turmaDetalhada({ id: 3, deIngresso: true }), acoes)
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }))
+    fireEvent.click(within(dialogo()).getByRole("radio", { name: /Número de alunos/ }))
+    fireEvent.change(within(dialogo()).getByLabelText("Estimativa de alunos"), { target: { value: "38" } })
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
+    await waitFor(() => expect(acoes.registrarEstimativa).toHaveBeenCalledWith({ modo: "direta", turmaId: 3, alunos: 38 }))
+  })
+
+  it("a estimativa que termina de gravar depois de o diálogo fechar não fecha a aula aberta em seguida", async () => {
+    let terminar: (r: Awaited<ReturnType<AcoesDaTurma["registrarEstimativa"]>>) => void = () => {}
+    const registrar = vi.fn<AcoesDaTurma["registrarEstimativa"]>(() => new Promise((resolve) => (terminar = resolve)))
+    renderDetalhe(turmaDetalhada(), acoesFalsas({ registrarEstimativa: registrar }))
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }))
+    fireEvent.change(within(dialogo()).getByLabelText("Estimativa de alunos"), { target: { value: "32" } })
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
+    // Cancela enquanto grava e abre uma aula.
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Cancelar" }))
+    fireEvent.click(celula("Quinta-6"))
+    expect(within(dialogo()).getByRole("heading", { name: /Incluir aula/ })).toBeTruthy()
+    await act(async () => {
+      terminar(ok(turmaDetalhada()))
+    })
+    expect(within(dialogo()).getByRole("heading", { name: /Incluir aula/ })).toBeTruthy()
+  })
+
+  it("avisa que a turma sem estimativa entra nas pendências", () => {
+    renderDetalhe(turmaDetalhada({ estimativaAlunos: null, quantidadeConsiderada: null, situacao: "sem_estimativa" }))
+    expect(screen.getByText("Sem estimativa de alunos, a turma entra nas pendências.")).toBeTruthy()
+    cleanup()
+    renderDetalhe()
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }))
+    expect(within(dialogo()).getByText("Sem estimativa de alunos, a turma entra nas pendências.")).toBeTruthy()
+  })
+
+  it("recusa da estimativa fica no diálogo", async () => {
+    renderDetalhe(turmaDetalhada(), acoesFalsas({ registrarEstimativa: vi.fn(async () => ({ ok: false as const, motivo: "Semestre encerrado." })) }))
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }))
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
+    expect(await within(dialogo()).findByText("Semestre encerrado.")).toBeTruthy()
+  })
+
+  it("aula que fica sem sala avisa o motivo do serviço", async () => {
+    const acoes = acoesFalsas({ salvarAula: vi.fn(async () => ok({ motivoSemSala: "sala_ocupada" as const })) })
+    renderDetalhe(turmaDetalhada(), acoes)
+    fireEvent.click(celula("Quinta-6"))
+    fireEvent.change(within(dialogo()).getByLabelText("Disciplina"), { target: { value: "física" } })
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Incluir aula" }))
+    expect(await screen.findByText(/Sala de referência ocupada/)).toBeTruthy()
+    expect(screen.queryByRole("dialog")).toBeNull()
+    expect(acoes.salvarAula).toHaveBeenCalledWith(
+      expect.objectContaining({ turmaId: 12, disciplinaTurmaId: 13, diaSemana: 4, faixaIds: [46], laboratorioNoHorario: null }),
+    )
+  })
+
+  it("aula de disciplina nova leva o nome e os docentes", async () => {
+    const acoes = acoesFalsas()
+    renderDetalhe(turmaDetalhada(), acoes)
+    fireEvent.click(screen.getByRole("button", { name: "Incluir aula" }))
+    fireEvent.change(within(dialogo()).getByLabelText("Disciplina"), { target: { value: "Robótica" } })
+    fireEvent.change(within(dialogo()).getByLabelText(/Docente/), { target: { value: "Ana Lima / Caio Reis" } })
+    fireEvent.click(within(dialogo()).getByRole("button", { name: /3ª/ }))
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Incluir aula" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    const proposta = vi.mocked(acoes.salvarAula).mock.calls[0][0]
+    expect(proposta).toMatchObject({ turmaId: 12, disciplina: "Robótica", docentes: ["Ana Lima", "Caio Reis"], diaSemana: 1, faixaIds: [43] })
+    expect(proposta.disciplinaTurmaId).toBeUndefined()
+  })
+
+  it("aula aberta da grade traz as faixas dela e grava como alteração", async () => {
+    const acoes = acoesFalsas()
+    renderDetalhe(turmaDetalhada(), acoes)
+    fireEvent.click(celula("Segunda-2"))
+    expect(within(dialogo()).getByRole("button", { name: /1ª/ }).getAttribute("aria-pressed")).toBe("true")
+    expect(within(dialogo()).getByRole("button", { name: /2ª/ }).getAttribute("aria-pressed")).toBe("true")
+    fireEvent.click(within(dialogo()).getByRole("button", { name: /3ª/ }))
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
+    await waitFor(() =>
+      expect(acoes.salvarAula).toHaveBeenCalledWith(expect.objectContaining({ aulaId: 100, disciplinaTurmaId: 10, diaSemana: 1, faixaIds: [41, 42, 43] })),
+    )
+  })
+
+  it("aula aberta sem mudança não grava: Salvar fica desativado", () => {
+    const acoes = acoesFalsas()
+    renderDetalhe(turmaDetalhada(), acoes)
+    fireEvent.click(celula("Segunda-2"))
+    expect(within(dialogo()).getByRole("button", { name: "Salvar" }).hasAttribute("disabled")).toBe(true)
+    fireEvent.click(within(dialogo()).getByRole("button", { name: /3ª/ }))
+    expect(within(dialogo()).getByRole("button", { name: "Salvar" }).hasAttribute("disabled")).toBe(false)
+    fireEvent.click(within(dialogo()).getByRole("button", { name: /3ª/ }))
+    expect(within(dialogo()).getByRole("button", { name: "Salvar" }).hasAttribute("disabled")).toBe(true)
+    expect(acoes.salvarAula).not.toHaveBeenCalled()
+  })
+
+  it("ação que não responde mostra a falha e libera o botão", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    renderDetalhe(turmaDetalhada(), acoesFalsas({ salvarAula: vi.fn(async () => Promise.reject(new Error("servidor fora"))) }))
+    fireEvent.click(celula("Quinta-6"))
+    fireEvent.change(within(dialogo()).getByLabelText("Disciplina"), { target: { value: "Biologia" } })
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Incluir aula" }))
+    expect(await within(dialogo()).findByText("Falha ao gravar no banco.")).toBeTruthy()
+    expect(within(dialogo()).getByRole("button", { name: "Incluir aula" }).hasAttribute("disabled")).toBe(false)
+  })
+
+  it("recusa do serviço ao salvar a aula fica no diálogo", async () => {
+    renderDetalhe(turmaDetalhada(), acoesFalsas({ salvarAula: vi.fn(async () => ({ ok: false as const, motivo: "A turma já tem aula de Física na quinta-feira nessa faixa." })) }))
+    fireEvent.click(celula("Quinta-6"))
+    fireEvent.change(within(dialogo()).getByLabelText("Disciplina"), { target: { value: "Biologia" } })
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Incluir aula" }))
+    expect(await within(dialogo()).findByText(/já tem aula de Física/)).toBeTruthy()
+  })
+
+  it("não deixa incluir aula sem disciplina", () => {
+    renderDetalhe()
+    fireEvent.click(celula("Quinta-6"))
+    expect(within(dialogo()).getByRole("button", { name: "Incluir aula" }).hasAttribute("disabled")).toBe(true)
+  })
+
+  it("exclui a aula aberta", async () => {
+    const acoes = acoesFalsas()
+    renderDetalhe(turmaDetalhada(), acoes)
+    fireEvent.click(celula("Quinta-2"))
+    fireEvent.click(within(dialogo()).getByRole("button", { name: /Excluir aula/ }))
+    // O primeiro clique só pergunta: a aula sai do banco.
+    expect(acoes.excluirAula).not.toHaveBeenCalled()
+    expect(within(dialogo()).getByText(/apaga a aula da grade/)).toBeTruthy()
+    fireEvent.click(within(dialogo()).getByRole("button", { name: /Confirmar exclusão/ }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(acoes.excluirAula).toHaveBeenCalledWith(103)
+  })
+
+  it("ajusta a sala da disciplina pelo id da sala", async () => {
+    const acoes = acoesFalsas()
+    renderDetalhe(turmaDetalhada(), acoes)
+    fireEvent.click(within(linhaDe("Biologia")).getByRole("button", { name: "Ajustar sala" }))
+    fireEvent.click(within(dialogo()).getByRole("combobox", { name: "Sala" }))
+    fireEvent.click(screen.getByRole("option", { name: /BPRI-1-30/ }))
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(acoes.ajustarSalaDaDisciplina).toHaveBeenCalledWith({ disciplinaTurmaId: 10, salaId: 7, confirmarCapacidade: false })
+  })
+
+  it("quando o serviço pede confirmação de capacidade, pergunta e reenvia confirmado", async () => {
+    const ajustar = vi
+      .fn<AcoesDaTurma["ajustarSalaDaDisciplina"]>()
+      .mockResolvedValueOnce({ ok: false, motivo: "São 35 alunos para 30 cadeiras na BPRI-1-30. Confirme para gravar acima da capacidade.", regra: "RN25" })
+      .mockResolvedValueOnce(ok({ turma: turmaDetalhada(), semSala: [], tambemEm: null }))
+    renderDetalhe(turmaDetalhada(), acoesFalsas({ ajustarSalaDaDisciplina: ajustar }))
+    fireEvent.click(within(linhaDe("Biologia")).getByRole("button", { name: "Ajustar sala" }))
+    fireEvent.click(within(dialogo()).getByRole("combobox", { name: "Sala" }))
+    fireEvent.click(screen.getByRole("option", { name: /BPRI-1-30/ }))
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
+    expect(await within(dialogo()).findByText(/35 alunos para 30 cadeiras/)).toBeTruthy()
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Confirmar e salvar" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(ajustar).toHaveBeenLastCalledWith({ disciplinaTurmaId: 10, salaId: 7, confirmarCapacidade: true })
+  })
+
+  it("a recusa de capacidade que volta depois de trocar a sala não vale para a sala nova", async () => {
+    let responder: (r: Awaited<ReturnType<AcoesDaTurma["ajustarSalaDaDisciplina"]>>) => void = () => {}
+    const ajustar = vi.fn<AcoesDaTurma["ajustarSalaDaDisciplina"]>(() => new Promise((resolve) => (responder = resolve)))
+    renderDetalhe(turmaDetalhada(), acoesFalsas({ ajustarSalaDaDisciplina: ajustar }))
+    fireEvent.click(within(linhaDe("Biologia")).getByRole("button", { name: "Ajustar sala" }))
+    fireEvent.click(within(dialogo()).getByRole("combobox", { name: "Sala" }))
+    fireEvent.click(screen.getByRole("option", { name: /BPRI-1-30/ }))
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
+    // Antes de a resposta voltar, a pessoa troca para outra sala.
+    fireEvent.click(within(dialogo()).getByRole("combobox", { name: "Sala" }))
+    fireEvent.click(screen.getByRole("option", { name: /Sala de referência/ }))
+    await act(async () => {
+      responder({ ok: false, motivo: "São 35 alunos para 30 cadeiras na BPRI-1-30.", regra: "RN25" })
+    })
+    // A confirmação era da BPRI-1-30: para a sala de agora, a primeira tentativa segue a validação normal.
+    expect(within(dialogo()).queryByRole("button", { name: "Confirmar e salvar" })).toBeNull()
+    expect(within(dialogo()).queryByText(/35 alunos para 30 cadeiras/)).toBeNull()
+    expect(within(dialogo()).getByRole("button", { name: "Salvar" })).toBeTruthy()
+  })
+
+  it("a sala do ajuste que foi desativada aparece como tal e exige escolher outra antes de salvar", () => {
+    const t = turmaDetalhada()
+    t.disciplinas[0].aulas[0].sala = { id: 99, codigo: "BPRI-9-99", origem: "ajuste_disciplina" }
+    renderDetalhe(t, acoesFalsas())
+    fireEvent.click(within(linhaDe("Biologia")).getByRole("button", { name: "Ajustar sala" }))
+    expect(within(dialogo()).getByText(/BPRI-9-99 está desativada/)).toBeTruthy()
+    expect(within(dialogo()).getByRole("button", { name: "Salvar" }).hasAttribute("disabled")).toBe(true)
+    fireEvent.click(within(dialogo()).getByRole("combobox", { name: "Sala" }))
+    fireEvent.click(screen.getByRole("option", { name: /Sala de referência/ }))
+    expect(within(dialogo()).getByRole("button", { name: "Salvar" }).hasAttribute("disabled")).toBe(false)
+  })
+
+  it("volta a disciplina à sala da turma com salaId nulo", async () => {
+    const acoes = acoesFalsas()
+    renderDetalhe(turmaDetalhada(), acoes)
+    fireEvent.click(within(linhaDe("Biologia")).getByRole("button", { name: "Ajustar sala" }))
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
+    await waitFor(() => expect(acoes.ajustarSalaDaDisciplina).toHaveBeenCalledWith({ disciplinaTurmaId: 10, salaId: null, confirmarCapacidade: false }))
+  })
+
+  it("altera nome, docentes e quantidade da disciplina", async () => {
+    const acoes = acoesFalsas()
+    renderDetalhe(turmaDetalhada(), acoes)
+    fireEvent.click(within(linhaDe("Biologia")).getByRole("button", { name: "Alterar" }))
+    expect((within(dialogo()).getByLabelText(/Docente/) as HTMLInputElement).value).toBe("Ana Lima")
+    fireEvent.change(within(dialogo()).getByLabelText("Nome da disciplina"), { target: { value: "Biologia II" } })
+    fireEvent.change(within(dialogo()).getByLabelText(/Quantidade de alunos/), { target: { value: "20" } })
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(acoes.alterarDisciplina).toHaveBeenCalledWith({ id: 10, nome: "Biologia II", docentes: ["Ana Lima"], quantidadeAlunos: 20 })
+  })
+
+  it("recusa do serviço ao excluir disciplina aparece na tela", async () => {
+    const acoes = acoesFalsas({
+      excluirDisciplina: vi.fn(async () => ({ ok: false as const, motivo: "A disciplina não está mais na turma. Atualize a tela." })),
+    })
+    renderDetalhe(turmaDetalhada(), acoes)
+    fireEvent.click(within(linhaDe("Física")).getByRole("button", { name: "Alterar" }))
+    fireEvent.click(within(dialogo()).getByRole("button", { name: /Excluir disciplina/ }))
+    // O primeiro clique avisa o que sai; só a confirmação apaga.
+    expect(acoes.excluirDisciplina).not.toHaveBeenCalled()
+    expect(within(dialogo()).getByText(/apaga a disciplina e (a aula|as \d+ aulas) dela/)).toBeTruthy()
+    fireEvent.click(within(dialogo()).getByRole("button", { name: /Confirmar exclusão/ }))
+    expect(await within(dialogo()).findByText("A disciplina não está mais na turma. Atualize a tela.")).toBeTruthy()
+    expect(acoes.excluirDisciplina).toHaveBeenCalledWith(13)
+  })
+
+  describe("sábado", () => {
+    it("a aula de sábado aparece numa lista própria e abre para alterar ou excluir", async () => {
+      const t = turmaDetalhada()
+      t.disciplinas[3].aulas.push(aulaDaTurma(120, 6, [1], { sala: { id: 1, codigo: "BPRI-1-24", origem: "sala_referencia" } }))
+      const acoes = acoesFalsas()
+      renderDetalhe(t, acoes)
+      const card = screen.getByRole("heading", { name: "Aulas de sábado" }).closest("[data-slot=card]") as HTMLElement
+      fireEvent.click(within(card).getByRole("button", { name: /Física/ }))
+      expect(within(dialogo()).getByRole("heading", { name: "Aula de Física" })).toBeTruthy()
+      fireEvent.click(within(dialogo()).getByRole("button", { name: /Excluir aula/ }))
+      fireEvent.click(within(dialogo()).getByRole("button", { name: /Confirmar exclusão/ }))
+      await waitFor(() => expect(acoes.excluirAula).toHaveBeenCalledWith(120))
+    })
+  })
+
+  describe("contraturno", () => {
+    /** A 211C da manhã com Física também na 2ª e 3ª aulas da tarde de quarta. */
+    const comContraturno = () => {
+      const t = turmaDetalhada()
+      t.disciplinas[3].aulas.push(
+        aulaDaTurma(104, 3, [], {
+          sala: null,
+          faixas: [2, 3].map((ordem) => ({ id: faixasDaTarde[ordem - 1].id, ordem, turno: "Tarde", inicio: faixasDaTarde[ordem - 1].inicio, fim: faixasDaTarde[ordem - 1].fim })),
+        }),
+      )
+      return t
+    }
+
+    it("a aula da tarde não entra na grade da manhã e aparece em Aulas no contraturno", () => {
+      renderDetalhe(comContraturno())
+      expect(celula("Quarta-2").textContent).toContain("Aula vaga")
+      const card = screen.getByRole("heading", { name: "Aulas no contraturno" }).closest("[data-slot=card]") as HTMLElement
+      expect(within(card).getByText("Física")).toBeTruthy()
+      expect(within(card).getByText(/Quarta, 13h50 · Tarde/)).toBeTruthy()
+    })
+
+    it("alterar a aula do contraturno manda as faixas da tarde", async () => {
+      const acoes = acoesFalsas()
+      renderDetalhe(comContraturno(), acoes)
+      const card = screen.getByRole("heading", { name: "Aulas no contraturno" }).closest("[data-slot=card]") as HTMLElement
+      fireEvent.click(within(card).getByRole("button", { name: /Física/ }))
+      expect(within(dialogo()).getByRole("heading", { name: "Aula de Física" })).toBeTruthy()
+      expect(within(dialogo()).getByRole("button", { name: /2ª · 13h50/ }).getAttribute("aria-pressed")).toBe("true")
+      fireEvent.click(within(dialogo()).getByRole("button", { name: /4ª/ }))
+      fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
+      await waitFor(() =>
+        expect(acoes.salvarAula).toHaveBeenCalledWith(expect.objectContaining({ aulaId: 104, disciplinaTurmaId: 13, diaSemana: 3, faixaIds: [52, 53, 54] })),
+      )
+    })
+
+    it("aula nova no turno da tarde manda as faixas da tarde", async () => {
+      const acoes = acoesFalsas()
+      renderDetalhe(turmaDetalhada(), acoes)
+      fireEvent.click(screen.getByRole("button", { name: "Incluir aula" }))
+      fireEvent.change(within(dialogo()).getByLabelText("Disciplina"), { target: { value: "Biologia" } })
+      fireEvent.click(within(dialogo()).getByRole("combobox", { name: "Turno" }))
+      fireEvent.click(screen.getByRole("option", { name: /Tarde/ }))
+      fireEvent.click(within(dialogo()).getByRole("button", { name: /1ª · 13h00/ }))
+      fireEvent.click(within(dialogo()).getByRole("button", { name: "Incluir aula" }))
+      await waitFor(() => expect(acoes.salvarAula).toHaveBeenCalledWith(expect.objectContaining({ disciplinaTurmaId: 10, diaSemana: 1, faixaIds: [51] })))
+    })
   })
 })

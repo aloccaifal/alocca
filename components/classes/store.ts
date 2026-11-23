@@ -2,17 +2,8 @@
 
 import { useSyncExternalStore } from "react"
 
-import {
-  chaveFaixa,
-  conferirAula,
-  faixasDaDisciplina,
-  localDaCelula,
-  type PropostaAula,
-} from "./lesson-editor"
-import {
-  gradeDaTurma,
-  quantidadeDaDisciplina,
-} from "./detail-logic"
+import { chaveFaixa } from "./lesson-editor"
+import { gradeDaTurma } from "./detail-logic"
 import {
   turmas as turmasDoFixture,
   type AulaManual,
@@ -58,20 +49,8 @@ export function useTurmas(): Turma[] {
   return useSyncExternalStore(assinar, pegar, pegarServidor).turmas
 }
 
-export function useAviso(): string | null {
-  return useSyncExternalStore(assinar, pegar, pegarServidor).aviso
-}
-
-export function useHorarioCarregado(): boolean {
-  return useSyncExternalStore(assinar, pegar, pegarServidor).carregado
-}
-
 export function marcarHorarioCarregado() {
   if (!estado.carregado) publicar({ ...estado, carregado: true })
-}
-
-export function avisoAtual(): string | null {
-  return estado.aviso
 }
 
 export function turmasAtuais(): Turma[] {
@@ -86,33 +65,14 @@ function substituirTurma(turmaId: string, nova: Turma, aviso: string) {
   })
 }
 
-export function turmaPorId(id: string): Turma | undefined {
-  return estado.turmas.find((t) => t.id === id)
-}
-
 export function resetarTurmas() {
   publicar(inicial)
-}
-
-export function limparAviso() {
-  if (estado.aviso !== null) publicar({ ...estado, aviso: null })
 }
 
 /** Id da turma que vem do horário oficial: só letras, números e hífen, para a URL não precisar codificar. */
 function idDaTurma(codigo: string, turno: Turno): string {
   return slugTurma(`${codigo}-${turno}`)
 }
-
-export type NovaTurma = {
-  codigo: string
-  curso: string
-  turno: Turno
-  alunos?: number
-  ingresso: boolean
-  vagas?: number
-}
-
-export type ResultadoInclusao = { ok: true; id: string } | { ok: false; motivo: string }
 
 function slugTurma(codigo: string): string {
   return codigo
@@ -121,52 +81,6 @@ function slugTurma(codigo: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
-}
-
-function novoId(codigo: string): string {
-  const base = `m${estado.turmas.length + 1}-${slugTurma(codigo) || "turma"}`
-  let id = base
-  let sobra = 2
-  while (estado.turmas.some((t) => t.id === id)) {
-    id = `${base}-${sobra}`
-    sobra += 1
-  }
-  return id
-}
-
-export function incluirTurma(nova: NovaTurma): ResultadoInclusao {
-  const codigo = nova.codigo.trim()
-  const repetida = estado.turmas.find(
-    (t) => t.codigo.toLowerCase() === codigo.toLowerCase(),
-  )
-  if (repetida)
-    return {
-      ok: false,
-      motivo: `Já existe a turma ${repetida.codigo} (${repetida.curso}, ${repetida.turno}) neste semestre. O nome não pode se repetir (RN07).`,
-    }
-  if (nova.alunos !== undefined && (!Number.isFinite(nova.alunos) || nova.alunos <= 0))
-    return { ok: false, motivo: "A estimativa de alunos deve ser um número maior que zero." }
-  if (nova.ingresso && (!nova.vagas || nova.vagas <= 0))
-    return { ok: false, motivo: "Informe as vagas ofertadas da turma de ingresso." }
-
-  const id = novoId(codigo)
-  const turma: Turma = {
-    id,
-    codigo,
-    ingresso: nova.ingresso,
-    curso: nova.curso,
-    turno: nova.turno,
-    ...(nova.alunos ? { alunos: nova.alunos } : {}),
-    ...(nova.vagas ? { vagas: nova.vagas } : {}),
-    manual: true,
-  }
-
-  publicar({
-    ...estado,
-    turmas: [...estado.turmas, turma],
-    aviso: `Turma ${codigo} incluída. Agora inclua as aulas dela.`,
-  })
-  return { ok: true, id }
 }
 
 export function definirSala(turmaId: string, sala: string, aPartirDe: string): boolean {
@@ -191,210 +105,6 @@ export function definirSala(turmaId: string, sala: string, aPartirDe: string): b
     antes
       ? `${atual.codigo} na ${sala} a partir de ${aPartirDe}. Antes disso, continua na ${antes}.`
       : `${atual.codigo} na ${sala} a partir de ${aPartirDe}.`,
-  )
-  return true
-}
-
-function quandoAula(proposta: PropostaAula): string {
-  const faixas = proposta.faixas.map((f) => `${f}ª`).join(" e ")
-  return `${proposta.dia.toLowerCase()}-feira, ${faixas} aula da ${proposta.turno.toLowerCase()}`
-}
-
-export function salvarAula(turmaId: string, proposta: PropostaAula): boolean {
-  const atual = estado.turmas.find((t) => t.id === turmaId)
-  if (!atual) return false
-
-  const { bloqueio, destino } = conferirAula({
-    turma: atual,
-    turmas: estado.turmas,
-    proposta,
-  })
-  if (bloqueio) return false
-
-  const quando = quandoAula(proposta)
-  const aula = {
-    disciplina: proposta.disciplina.trim(),
-    docente: proposta.docente.trim(),
-    alunos: proposta.alunos,
-    local: proposta.local,
-  }
-
-  if (destino === "sem-sala") {
-    substituirTurma(
-      turmaId,
-      {
-        ...atual,
-        aulasSemSala: [
-          ...(atual.aulasSemSala ?? []),
-          {
-            id: `aula-${turmaId}-${(atual.aulasSemSala?.length ?? 0) + 1}`,
-            disciplina: aula.disciplina,
-            quando,
-            motivo:
-              proposta.turno !== atual.turno
-                ? "Contraturno"
-                : "Sala ocupada na inclusão manual",
-            turno: proposta.turno,
-            dia: proposta.dia,
-            faixas: proposta.faixas,
-            alunos: proposta.alunos ?? atual.alunos ?? null,
-          },
-        ],
-      },
-      `${aula.disciplina} entrou como aula sem sala (${quando}). Ela está em Aulas sem sala e em pendências.`,
-    )
-    return true
-  }
-
-  substituirTurma(
-    turmaId,
-    {
-      ...atual,
-      gradeEditada: {
-        ...(atual.gradeEditada ?? {}),
-        ...Object.fromEntries(
-          proposta.faixas.map((faixa) => [chaveFaixa(proposta.dia, faixa), aula]),
-        ),
-      },
-    },
-    proposta.substituindo
-      ? `${aula.disciplina} alterada — ${quando}.`
-      : `${aula.disciplina} incluída na grade da ${atual.codigo} (${quando}).`,
-  )
-  return true
-}
-
-export function excluirAula(turmaId: string, chave: string): boolean {
-  const atual = estado.turmas.find((t) => t.id === turmaId)
-  if (!atual) return false
-
-  substituirTurma(
-    turmaId,
-    { ...atual, gradeEditada: { ...(atual.gradeEditada ?? {}), [chave]: null } },
-    "Aula excluída. A faixa de horário ficou como aula vaga.",
-  )
-  return true
-}
-
-export function definirEstimativa(turmaId: string, alunos: number): boolean {
-  const atual = estado.turmas.find((t) => t.id === turmaId)
-  if (!atual) return false
-  if (!Number.isFinite(alunos) || alunos <= 0) return false
-
-  substituirTurma(
-    turmaId,
-    { ...atual, alunos },
-    `${atual.codigo}: ${alunos} alunos considerados para a sala de referência.`,
-  )
-  return true
-}
-
-export function ajustarSalaDaDisciplina(
-  turmaId: string,
-  disciplina: string,
-  { sala, alunos }: { sala: string; alunos: number | null },
-): boolean {
-  const atual = estado.turmas.find((t) => t.id === turmaId)
-  if (!atual) return false
-
-  const ajustes = { ...(atual.ajustes ?? {}) }
-  if (sala === "referencia" || sala === atual.sala) delete ajustes[disciplina]
-  else ajustes[disciplina] = sala
-
-  const qtdDisciplina = { ...(atual.qtdDisciplina ?? {}) }
-  if (alunos == null || alunos === atual.alunos) delete qtdDisciplina[disciplina]
-  else qtdDisciplina[disciplina] = alunos
-
-  substituirTurma(
-    turmaId,
-    { ...atual, ajustes, qtdDisciplina },
-    `${disciplina} passa a usar ${ajustes[disciplina] ?? atual.sala ?? "a sala de referência"}.`,
-  )
-  return true
-}
-
-function renomear<V>(
-  map: Record<string, V> | undefined,
-  de: string,
-  para: string,
-): Record<string, V> | undefined {
-  if (!map || para === de || !(de in map)) return map
-  const proximo = { ...map }
-  const valor = proximo[de]
-  delete proximo[de]
-  proximo[para] = valor
-  return proximo
-}
-
-export function alterarDisciplina(
-  turmaId: string,
-  disciplina: string,
-  { nome, docente }: { nome: string; docente: string },
-): boolean {
-  const atual = estado.turmas.find((t) => t.id === turmaId)
-  if (!atual) return false
-
-  const novo = nome.trim()
-  if (!novo) return false
-
-  const jaExiste = gradeDaTurma(atual).some(
-    (a) => a.tipo !== "vaga" && a.disciplina.toLowerCase() === novo.toLowerCase(),
-  )
-  if (novo !== disciplina && jaExiste) return false
-
-  const gradeEditada = { ...(atual.gradeEditada ?? {}) }
-  for (const aula of faixasDaDisciplina(atual, disciplina)) {
-    gradeEditada[chaveFaixa(aula.dia, aula.periodo)] = {
-      disciplina: novo,
-      docente: docente || aula.docente || "",
-      alunos: quantidadeDaDisciplina(atual, disciplina),
-      local: localDaCelula(aula),
-    }
-  }
-
-  const docentes = { ...(atual.docentes ?? {}) }
-  if (docente) docentes[novo] = docente
-
-  substituirTurma(
-    turmaId,
-    {
-      ...atual,
-      gradeEditada,
-      ajustes: renomear(atual.ajustes, disciplina, novo),
-      qtdDisciplina: renomear(atual.qtdDisciplina, disciplina, novo),
-      docentes: Object.keys(docentes).length ? docentes : atual.docentes,
-      aulasSemSala: atual.aulasSemSala?.map((a) =>
-        a.disciplina === disciplina ? { ...a, disciplina: novo } : a,
-      ),
-    },
-    novo === disciplina
-      ? `${novo} salva.`
-      : `${disciplina} agora é ${novo}.`,
-  )
-  return true
-}
-
-export function excluirDisciplina(turmaId: string, disciplina: string): boolean {
-  const atual = estado.turmas.find((t) => t.id === turmaId)
-  if (!atual) return false
-
-  const faixas = faixasDaDisciplina(atual, disciplina)
-  if (faixas.length === 0) return false
-
-  const gradeEditada = { ...(atual.gradeEditada ?? {}) }
-  for (const aula of faixas) gradeEditada[chaveFaixa(aula.dia, aula.periodo)] = null
-
-  substituirTurma(
-    turmaId,
-    {
-      ...atual,
-      gradeEditada,
-      ajustes: renomear(atual.ajustes, disciplina, ""),
-      qtdDisciplina: renomear(atual.qtdDisciplina, disciplina, ""),
-      docentes: renomear(atual.docentes, disciplina, ""),
-      aulasSemSala: atual.aulasSemSala?.filter((a) => a.disciplina !== disciplina),
-    },
-    `${disciplina} excluída. As faixas de horário dela ficaram como aula vaga.`,
   )
   return true
 }

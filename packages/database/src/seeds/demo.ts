@@ -20,6 +20,7 @@ import * as s from "../schema"
 import { comAutor, conferirConflito, travarSalas } from "../transaction"
 import type { Executor, Transacao } from "../types"
 import { desativarUsuario, incluirUsuario } from "../users"
+import { gravarCampus } from "./campus"
 import { type AulaDaGrade, type DadosDoPrototipo, lerDadosDoPrototipo, type TurnoDoPrototipo } from "./prototype"
 import { gravarPapeisDeReferencia } from "./reference"
 
@@ -231,74 +232,32 @@ async function gravarDadosAcademicos(
   }
 
   // --- Campus e vistoria -------------------------------------------------
-  const blocos = new Map<string, number>()
-  for (const bloco of D.blocos) {
-    const [novo] = await tx.insert(s.bloco).values({ sigla: bloco.id, nome: bloco.nome }).returning({ id: s.bloco.id })
-    blocos.set(bloco.id, novo.id)
-  }
+  const { blocos, itens, salas } = await gravarCampus(tx, D)
 
-  const itens = new Map<string, number>()
-  const nomesDosItens = [
-    ...D.itensVistoria,
-    ...D.salas.flatMap((sala) => Object.keys(sala.itens).map((nome) => ({ nome, ativo: true }))),
-  ]
-  for (const item of nomesDosItens) {
-    if (itens.has(item.nome)) continue
-    const [novo] = await tx
-      .insert(s.itemVistoria)
-      .values({ nome: item.nome, noFormulario: item.ativo, ordem: itens.size + 1 })
-      .returning({ id: s.itemVistoria.id })
-    itens.set(item.nome, novo.id)
-  }
-
-  const salas = new Map<string, number>()
+  // Vistoria concluída no semestre de trabalho: dá a capacidade (RN09). Sem ela, a capacidade é desconhecida.
   for (const sala of D.salas) {
-    const andar = sala.codigo.split("-")[1]
-    const [nova] = await tx
-      .insert(s.sala)
+    if (!sala.vistoria || sala.cadeiras == null) continue
+    const data = dataIso(sala.vistoria)
+    const [vistoria] = await tx
+      .insert(s.vistoria)
       .values({
-        blocoId: blocos.get(sala.bloco)!,
-        codigo: sala.codigo,
-        andar: andar === "T" ? 0 : Number(andar),
-        tipo: sala.tipo === "Laboratório" ? "laboratorio" : "convencional",
-        nomeNoHorario: sala.lab ?? null,
-        situacao: sala.situacao === "Desativada" ? "desativada" : "ativa",
+        salaId: salas.get(sala.codigo)!,
+        semestreId: trabalho,
+        situacao: "concluida",
+        data,
+        cadeirasPresentes: sala.cadeiras,
+        concluidaEm: meioDia(data),
       })
-      .returning({ id: s.sala.id })
-    salas.set(sala.codigo, nova.id)
-
-    // Vistoria concluída no semestre de trabalho: dá a capacidade (RN09). Sem ela, a capacidade é desconhecida.
-    if (sala.vistoria && sala.cadeiras != null) {
-      const data = dataIso(sala.vistoria)
-      const [vistoria] = await tx
-        .insert(s.vistoria)
-        .values({
-          salaId: nova.id,
-          semestreId: trabalho,
-          situacao: "concluida",
-          data,
-          cadeirasPresentes: sala.cadeiras,
-          concluidaEm: meioDia(data),
-        })
-        .returning({ id: s.vistoria.id })
-      await tx.insert(s.itemVistoriado).values(
-        Object.entries(sala.itens).map(([nome, [quantidade, funciona]]) => ({
-          vistoriaId: vistoria.id,
-          itemVistoriaId: itens.get(nome)!,
-          totalPresente: quantidade,
-          comProblema: funciona ? 0 : quantidade,
-          problema: funciona ? null : "Não funciona.",
-        })),
-      )
-    }
-    if (sala.indisponivel) {
-      await tx.insert(s.indisponibilidadeSala).values({
-        salaId: nova.id,
-        de: dataIso(sala.indisponivel.de),
-        ate: dataIso(sala.indisponivel.ate),
-        motivo: sala.indisponivel.motivo,
-      })
-    }
+      .returning({ id: s.vistoria.id })
+    await tx.insert(s.itemVistoriado).values(
+      Object.entries(sala.itens).map(([nome, [quantidade, funciona]]) => ({
+        vistoriaId: vistoria.id,
+        itemVistoriaId: itens.get(nome)!,
+        totalPresente: quantidade,
+        comProblema: funciona ? 0 : quantidade,
+        problema: funciona ? null : "Não funciona.",
+      })),
+    )
   }
   const nomeNoHorario = new Map(D.salas.filter((sala) => sala.lab).map((sala) => [sala.codigo, sala.lab!]))
 

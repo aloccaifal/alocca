@@ -50,8 +50,6 @@ export const itensVistoria = [
 
 export const limiteSobra = 0.5
 
-export const dataPadraoTroca = "2026-04-20"
-
 type SalaNova = {
   tipo?: TipoSala
   situacao?: SituacaoSala

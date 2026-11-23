@@ -119,13 +119,15 @@ export const incluirAula = alteracao({
     const inicio = inicioDasMudancas(semestre, aPartirDe)
     await conferirFaixas(ctx.db, semestre.id, faixaIds)
 
-    const { id, motivo } = await comAutor(ctx.db, ctx.usuario.id, async (tx) => {
+    // A resposta sai de dentro da transação: se ler a aula gravada falhar, a aula não fica gravada
+    // enquanto quem chamou acha que a gravação falhou (e desfaz o que criou em volta).
+    return comAutor(ctx.db, ctx.usuario.id, async (tx) => {
       // Com a turma travada, outra aula gravada nela ao mesmo tempo espera e vê esta no choque.
       const atual = await travarTurma(tx, turma.id)
       await conferirChoqueNaTurma(tx, turma.id, { diaSemana, faixaIds, de: inicio, ate: semestre.fim })
-      return gravarAula(tx, { disciplinaTurmaId, diaSemana, faixaIds, laboratorioNoHorario, vigenteDesde: inicio }, atual, semestre, ctx.usuario.id)
+      const { id, motivo } = await gravarAula(tx, { disciplinaTurmaId, diaSemana, faixaIds, laboratorioNoHorario, vigenteDesde: inicio }, atual, semestre, ctx.usuario.id)
+      return aulaGravada(tx, id, semestre, motivo)
     })
-    return aulaGravada(ctx.db, id, semestre, motivo)
   },
 })
 
@@ -188,6 +190,46 @@ export const alterarAula = alteracao({
       )
     })
     return aulaGravada(ctx.db, resultado.id, semestre, resultado.motivo)
+  },
+})
+
+/**
+ * A aula passa a ser de outra disciplina da mesma turma, num só passo: a antiga termina
+ * (como em `alterarAula`) e a nova entra no dia e nas faixas dados, manual, com o
+ * laboratório da antiga. O choque é conferido sem a antiga; se recusar, nada muda. A sala
+ * vem de novo pela regra da aula nova (RN19, RN24): o ajuste e o encaixe eram da
+ * disciplina e da aula antigas, e não passam.
+ */
+export const trocarDisciplinaDaAula = alteracao({
+  area: "alocacao",
+  entrada: c.trocarDisciplinaDaAula,
+  async executar(ctx, { id, disciplinaTurmaId, diaSemana, faixaIds }): Promise<c.AulaGravada> {
+    const lida = await lerAula(ctx.db, id)
+    const origem = await lerDisciplinaDaTurma(ctx.db, lida.disciplinaTurmaId)
+    const destino = await lerDisciplinaDaTurma(ctx.db, disciplinaTurmaId)
+    if (destino.turmaId !== origem.turmaId) throw new RegraRecusada("A disciplina não é desta turma. Atualize a tela e tente de novo.")
+    const turma = await lerTurma(ctx.db, origem.turmaId)
+    const semestre = await lerSemestre(ctx.db, turma.semestreId)
+    const inicio = inicioDasMudancas(semestre)
+    await conferirFaixas(ctx.db, semestre.id, faixaIds)
+
+    return comAutor(ctx.db, ctx.usuario.id, async (tx) => {
+      const turmaAtual = await travarTurma(tx, turma.id)
+      const atual = await lerAula(tx, id)
+      if (atual.vigenteAte !== null && atual.vigenteAte < inicio) throw new RegraRecusada("Essa aula já terminou.")
+      const desde = atual.vigenteDesde > inicio ? atual.vigenteDesde : inicio
+      await conferirChoqueNaTurma(tx, turma.id, { diaSemana, faixaIds, de: desde, ate: semestre.fim, exceto: id })
+      await encerrarAulas(tx, [id], desde)
+      const gravada = await gravarAula(
+        tx,
+        { disciplinaTurmaId, diaSemana, faixaIds, laboratorioNoHorario: atual.laboratorioNoHorario, vigenteDesde: desde, versaoHorarioId: null },
+        turmaAtual,
+        semestre,
+        ctx.usuario.id,
+      )
+      // Dentro da transação: se ler falhar, a troca inteira desfaz, e a aula antiga não fica encerrada.
+      return aulaGravada(tx, gravada.id, semestre, gravada.motivo)
+    })
   },
 })
 

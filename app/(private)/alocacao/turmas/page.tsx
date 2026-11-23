@@ -1,13 +1,16 @@
 import type { Metadata } from "next"
+import { unstable_rethrow } from "next/navigation"
+import { Suspense } from "react"
 
 import { InfoNote } from "@/components/shared/info-note"
 import { ClassesPanel } from "@/components/classes/panel"
 import { explicacaoTurmas } from "@/components/classes/classes-data"
 import { ImportarEstimativasButton } from "@/components/classes/import-estimates-button"
 import { NovaTurmaButton } from "@/components/classes/new-class-button"
-import {
-  TooltipProvider,
-} from "@/components/ui/tooltip"
+import { TooltipProvider } from "@/components/ui/tooltip"
+import { incluirTurmaAction } from "@/lib/turmas/actions"
+import { lerCursos, lerTurmasDoSemestre, lerTurnos } from "@/lib/turmas/dados"
+import { paraResultado } from "@/lib/server/resultado"
 
 export const metadata: Metadata = {
   title: "Turmas",
@@ -32,13 +35,57 @@ export default function ClassesPage() {
           </div>
 
           <div className="flex items-center gap-2.5">
-            <ImportarEstimativasButton />
-            <NovaTurmaButton />
+            <Suspense fallback={null}>
+              <ImportarEstimativas />
+            </Suspense>
+            <Suspense fallback={null}>
+              <NovaTurma />
+            </Suspense>
           </div>
         </div>
 
-        <ClassesPanel />
+        {/* O banco só responde na requisição. */}
+        <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando as turmas…</p>}>
+          <PainelDeTurmas />
+        </Suspense>
       </TooltipProvider>
     </div>
   )
+}
+
+async function PainelDeTurmas() {
+  let turmas: Awaited<ReturnType<typeof lerTurmasDoSemestre>> = []
+  let erroDeLeitura: string | undefined
+  try {
+    turmas = await lerTurmasDoSemestre()
+  } catch (erro) {
+    // Sem sessão a leitura redireciona ao login lançando; isso não é falha de leitura.
+    unstable_rethrow(erro)
+    erroDeLeitura = paraResultado(erro).motivo
+  }
+  return <ClassesPanel turmas={turmas} erroDeLeitura={erroDeLeitura} />
+}
+
+async function ImportarEstimativas() {
+  let turmas: { id: number; nome: string }[] = []
+  try {
+    turmas = (await lerTurmasDoSemestre()).map(({ id, nome }) => ({ id, nome }))
+  } catch (erro) {
+    // Sem sessão a leitura redireciona ao login lançando; sem as turmas, a prévia recusa todas as linhas.
+    unstable_rethrow(erro)
+  }
+  return <ImportarEstimativasButton turmas={turmas} />
+}
+
+async function NovaTurma() {
+  let cursos: Awaited<ReturnType<typeof lerCursos>> = []
+  let turnos: Awaited<ReturnType<typeof lerTurnos>> = []
+  try {
+    ;[cursos, turnos] = await Promise.all([lerCursos(), lerTurnos()])
+  } catch (erro) {
+    unstable_rethrow(erro)
+    // Sem a lista não há o que escolher; o painel ao lado já mostra o motivo.
+    return null
+  }
+  return <NovaTurmaButton cursos={cursos} turnos={turnos} incluir={incluirTurmaAction} />
 }

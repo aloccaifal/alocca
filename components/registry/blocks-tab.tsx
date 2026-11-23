@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { cadastros } from "@aloca/contracts";
 import { Pencil, Plus, Trash2, Upload } from "lucide-react";
 
 import { EntityDialog } from "@/components/shared/entity-dialog";
@@ -29,25 +30,28 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
+import type { AcoesDeSalas } from "./acoes-de-salas";
 import { explicacoesCadastro } from "./registry-data";
-import {
-  criarBloco,
-  excluirBloco,
-  renomearBloco,
-  useBlocos,
-  useCursos,
-  useSalas,
-} from "./registry-store";
+import { useCursos } from "./registry-store";
 
-export function BlocksTab({ onImportar }: { onImportar: () => void }) {
-  const blocos = useBlocos();
-  const salas = useSalas();
+export function BlocksTab({
+  blocos,
+  salas,
+  acoes,
+}: {
+  blocos: cadastros.BlocoDaLista[];
+  salas: cadastros.SalaDaLista[];
+  acoes: AcoesDeSalas;
+}) {
   const cursos = useCursos();
   const [edicao, setEdicao] = useState<string | null | "novo">(null);
   const [recusa, setRecusa] = useState<string | null>(null);
+  // Excluir apaga do banco, e "Descartar as mudanças desta sessão" não volta: pergunta antes.
+  const [aExcluir, setAExcluir] = useState<{ id: number; sigla: string } | null>(null);
 
-  function excluir(sigla: string) {
-    const resultado = excluirBloco(sigla);
+  async function excluir(id: number) {
+    setAExcluir(null);
+    const resultado = await acoes.excluirBloco(id);
     if (!resultado.ok) setRecusa(resultado.motivo);
   }
 
@@ -60,7 +64,10 @@ export function BlocksTab({ onImportar }: { onImportar: () => void }) {
           info={{ assunto: "blocos", texto: explicacoesCadastro.blocos }}
           acao={
             <div className="flex items-center gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={onImportar}>
+              <span className="text-[12.5px] text-muted-foreground">
+                A importação volta quando gravar no banco.
+              </span>
+              <Button type="button" variant="outline" size="sm" disabled>
                 <Upload />
                 Importar blocos e salas
               </Button>
@@ -85,12 +92,12 @@ export function BlocksTab({ onImportar }: { onImportar: () => void }) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {Object.entries(blocos).map(([sigla, nome]) => {
-              const ativas = salas.filter((s) => s.bloco === sigla && s.situacao === "Ativa");
-              const cadeiras = ativas.reduce((total, s) => total + (s.cadeiras ?? 0), 0);
+            {blocos.map(({ id, sigla, nome }) => {
+              const ativas = salas.filter((s) => s.bloco.sigla === sigla && s.situacao !== "desativada");
+              const cadeiras = ativas.reduce((total, s) => total + (s.capacidade ?? 0), 0);
               const cursosDoBloco = cursos.filter((c) => c.bloco === sigla);
               return (
-                <TableRow key={sigla}>
+                <TableRow key={id}>
                   <TableCell className="font-mono font-semibold">{sigla}</TableCell>
                   <TableCell>{nome}</TableCell>
                   <TableCell className="text-right tabular-nums">{ativas.length}</TableCell>
@@ -108,7 +115,7 @@ export function BlocksTab({ onImportar }: { onImportar: () => void }) {
                             Alterar
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
-                          <DropdownMenuItem variant="destructive" onSelect={() => excluir(sigla)}>
+                          <DropdownMenuItem variant="destructive" onSelect={() => setAExcluir({ id, sigla })}>
                             <Trash2 aria-hidden />
                             Excluir bloco
                           </DropdownMenuItem>
@@ -123,8 +130,32 @@ export function BlocksTab({ onImportar }: { onImportar: () => void }) {
         </Table>
       </SectionCard>
 
+      {aExcluir ? (
+        <Dialog open onOpenChange={(aberto) => !aberto && setAExcluir(null)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Excluir o bloco {aExcluir.sigla}?</DialogTitle>
+              <DialogDescription>
+                Isso apaga o bloco {aExcluir.sigla} do cadastro e não tem volta. Bloco com sala não se exclui.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setAExcluir(null)}>
+                Cancelar
+              </Button>
+              <Button type="button" variant="destructive" onClick={() => excluir(aExcluir.id)}>
+                Confirmar exclusão
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      ) : null}
+
       {edicao !== null ? (
-        <BlockDialog sigla={edicao === "novo" ? null : edicao} onFechar={() => setEdicao(null)} />
+        <BlockDialog
+          bloco={edicao === "novo" ? null : (blocos.find((b) => b.sigla === edicao) ?? null)}
+          acoes={acoes}
+          onFechar={() => setEdicao(null)} />
       ) : null}
 
       {recusa ? (
@@ -146,9 +177,17 @@ export function BlocksTab({ onImportar }: { onImportar: () => void }) {
   );
 }
 
-function BlockDialog({ sigla, onFechar }: { sigla: string | null; onFechar: () => void }) {
-  const blocos = useBlocos();
-  const nome = sigla ? blocos[sigla] : "";
+function BlockDialog({
+  bloco,
+  acoes,
+  onFechar,
+}: {
+  bloco: cadastros.BlocoDaLista | null;
+  acoes: AcoesDeSalas;
+  onFechar: () => void;
+}) {
+  const sigla = bloco?.sigla ?? null;
+  const nome = bloco?.nome ?? "";
   return (
     <EntityDialog
       titulo={sigla ? `Alterar o ${nome}` : "Novo bloco"}
@@ -166,8 +205,10 @@ function BlockDialog({ sigla, onFechar }: { sigla: string | null; onFechar: () =
         { id: "nome", rotulo: "Nome", valor: nome, dica: "Ex.: Bloco de Cultura" },
       ]}
       botao={sigla ? "Salvar" : "Cadastrar bloco"}
-      onSalvar={(v) => {
-        const resultado = sigla ? renomearBloco(sigla, v.nome) : criarBloco({ sigla: v.sigla, nome: v.nome });
+      onSalvar={async (v) => {
+        const resultado = bloco
+          ? await acoes.renomearBloco({ id: bloco.id, nome: v.nome })
+          : await acoes.incluirBloco({ sigla: v.sigla, nome: v.nome });
         return resultado.ok ? null : resultado.motivo;
       }}
       onFechar={onFechar}

@@ -1,8 +1,11 @@
 import type { Metadata } from "next"
+import { Suspense } from "react"
 
 import { InfoNote } from "@/components/shared/info-note"
 import { RoomMapPanel } from "@/components/room-map/room-map-panel"
 import { explicacoesSalas } from "@/components/calendar/calendar-data"
+import { MarcarVersaoButton } from "@/components/allocation/mark-version-button"
+import { lerTotalDePendencias } from "@/lib/pendencias/dados"
 
 export const metadata: Metadata = {
   title: "Mapa de salas",
@@ -24,7 +27,18 @@ export default function RoomMapPage() {
         </div>
       </div>
 
-      <RoomMapPanel />
+      <RoomMapPanel
+        marcarVersao={
+          // A contagem das pendências vem do banco, por requisição: o botão chega antes dela.
+          <Suspense fallback={<MarcarVersaoButton />}>
+            <MarcarVersao />
+          </Suspense>
+        }
+      />
     </div>
   )
+}
+
+async function MarcarVersao() {
+  return <MarcarVersaoButton totalDePendencias={await lerTotalDePendencias()} />
 }
