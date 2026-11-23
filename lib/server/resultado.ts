@@ -5,8 +5,13 @@ import { refresh } from "next/cache"
 
 import { contextoDoUsuario } from "./contexto"
 
-/** O que uma Server Action devolve à tela: nunca lança, para a tela mostrar o motivo. */
-export type Resultado<T> = { ok: true; dados: T } | { ok: false; motivo: string; campos?: Record<string, string> }
+/**
+ * O que uma Server Action devolve à tela: nunca lança, para a tela mostrar o motivo. A
+ * `regra` é a que recusou, quando o serviço a diz: com "RN25", a tela pede confirmação.
+ */
+export type Resultado<T> =
+  | { ok: true; dados: T }
+  | { ok: false; motivo: string; campos?: Record<string, string>; regra?: string }
 
 export type Falha = Extract<Resultado<never>, { ok: false }>
 
@@ -17,7 +22,7 @@ export function paraResultado(erro: unknown): Falha {
       const campos = Object.fromEntries(Object.entries(erro.campos).map(([campo, mensagens]) => [campo, mensagens[0] ?? ""]))
       return { ok: false, motivo: erro.message, campos }
     }
-    return { ok: false, motivo: erro.message }
+    return { ok: false, motivo: erro.message, ...(erro.regra ? { regra: erro.regra } : {}) }
   }
   console.error(erro)
   return { ok: false, motivo: "Falha ao gravar no banco." }

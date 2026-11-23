@@ -10,6 +10,14 @@ describe("paraResultado", () => {
     expect(paraResultado(new RegraRecusada("A sala está desativada."))).toEqual({ ok: false, motivo: "A sala está desativada." })
   })
 
+  it("leva a regra do serviço, para a tela pedir confirmação quando é a de capacidade", () => {
+    expect(paraResultado(new RegraRecusada("São 45 alunos para 40 cadeiras.", { regra: "RN25" }))).toEqual({
+      ok: false,
+      motivo: "São 45 alunos para 40 cadeiras.",
+      regra: "RN25",
+    })
+  })
+
   it("conflito também", () => {
     expect(paraResultado(new Conflito("A sala já está ocupada nessa faixa.")).motivo).toBe("A sala já está ocupada nessa faixa.")
   })
