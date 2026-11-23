@@ -2,9 +2,9 @@
 
 import { useMemo, useSyncExternalStore } from "react"
 
-import { useTurmas } from "../classes/store"
 import type { Pendencia } from "./backlog-data"
-import { pendenciasDasTurmas, type PendenciaDaImportacao } from "./derive"
+import { juntarPendencias, pendenciasDaImportacao, type PendenciaDaImportacao } from "./derive"
+import type { TurmaDoVinculo } from "./server-adapter"
 
 /**
  * Aulas do PDF que a última importação não gravou. O banco não guarda essa lista: ela vale enquanto a
@@ -24,12 +24,25 @@ export function registrarPendenciasDaImportacao(lista: PendenciaDaImportacao[]) 
   inscritos.forEach((avisa) => avisa())
 }
 
-export function usePendencias(): Pendencia[] {
-  const turmas = useTurmas()
-  const importadas = useSyncExternalStore(assinar, () => daImportacao, () => vazio)
-  return useMemo(() => pendenciasDasTurmas(turmas, importadas), [turmas, importadas])
+function useImportadas() {
+  return useSyncExternalStore(assinar, () => daImportacao, () => vazio)
 }
 
-export function TotalDePendencias() {
-  return usePendencias().length
+/** Quantas aulas do PDF a última importação deixou de fora; somam com a contagem do servidor. */
+export function useTotalDaImportacao(): number {
+  return useImportadas().length
+}
+
+/** As pendências do servidor mais as aulas do PDF que a última importação não gravou. */
+export function usePendencias(doServidor: Pendencia[], turmas: TurmaDoVinculo[] = []): Pendencia[] {
+  const importadas = useImportadas()
+  return useMemo(
+    () => juntarPendencias(doServidor, pendenciasDaImportacao(importadas, turmas)),
+    [doServidor, importadas, turmas],
+  )
+}
+
+/** O total na tela: as do servidor mais as da importação. */
+export function TotalDePendencias({ doServidor }: { doServidor: number }) {
+  return doServidor + useTotalDaImportacao()
 }

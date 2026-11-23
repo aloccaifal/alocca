@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, type ReactNode, useMemo, useState } from "react";
 import Link from "next/link";
 import { Download, History, DoorOpen } from "lucide-react";
 
@@ -48,7 +48,11 @@ import {
 
 const tamanhosPagina = [25, 50, 100];
 
-export function RoomMapPanel() {
+/**
+ * `marcarVersao` é o botão com a contagem das pendências do servidor (a página o monta); sem ele,
+ * o botão sem a contagem.
+ */
+export function RoomMapPanel({ marcarVersao }: { marcarVersao?: ReactNode } = {}) {
   const turmas = useTurmas();
   const blocos = useBlocos();
   const [bloco, setBloco] = useState("");
@@ -148,7 +152,7 @@ export function RoomMapPanel() {
                   <Download />
                   Exportar
                 </Button>
-                <MarcarVersaoButton />
+                {marcarVersao ?? <MarcarVersaoButton />}
               </div>
             }
           />

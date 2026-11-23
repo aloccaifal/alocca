@@ -4,7 +4,9 @@ import { Map } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import type { PendenciasDaTela } from "@/components/backlog/server-adapter"
 import { TotalDePendencias } from "@/components/backlog/store"
+import { Notice } from "@/components/shared/notice"
 import { hrefs, kpis } from "@/components/home/home-data"
 
 import { SectionCard } from "@/components/shared/section-card"
@@ -22,8 +24,18 @@ const TituloMiudo =
 /**
  * `saudacao` é o título com o nome de quem entrou. Vem de fora porque lê a
  * sessão e chega depois do resto da página (ver app/(private)/page.tsx).
+ * `pendencias` vem do servidor pelo mesmo motivo; enquanto não chega, `undefined`.
  */
-export function Home({ saudacao }: { saudacao: ReactNode }) {
+export function Home({
+  saudacao,
+  pendencias,
+}: {
+  saudacao: ReactNode
+  pendencias?: PendenciasDaTela
+}) {
+  const lidas = pendencias && !pendencias.erroDeLeitura ? pendencias : null
+  const total = lidas ? <TotalDePendencias doServidor={lidas.pendencias.length} /> : null
+
   return (
     <TooltipProvider delayDuration={200}>
       <div className="flex flex-1 flex-col gap-5 px-7 py-6">
@@ -43,7 +55,7 @@ export function Home({ saudacao }: { saudacao: ReactNode }) {
             <KpiCard
               key={kpi.id}
               kpi={kpi}
-              valor={kpi.id === "pendencias" ? <TotalDePendencias /> : undefined}
+              valor={kpi.id === "pendencias" ? (total ?? "—") : undefined}
             />
           ))}
         </div>
@@ -59,17 +71,31 @@ export function Home({ saudacao }: { saudacao: ReactNode }) {
               </div>
               <Button asChild variant="outline" size="sm">
                 <Link href={hrefs.verPendencias}>
-                  Ver todas as <TotalDePendencias />
+                  {total ? <>Ver todas as {total}</> : "Ver todas"}
                 </Link>
               </Button>
             </div>
 
-            <div className="border-t border-border px-6 pt-5 pb-1">
-              <Reasons />
-            </div>
+            {lidas ? (
+              <>
+                <div className="border-t border-border px-6 pt-5 pb-1">
+                  <Reasons pendencias={lidas.pendencias} turmas={lidas.turmas} />
+                </div>
 
-            <h3 className={`px-6 pt-3 pb-1 ${TituloMiudo}`}>Mais urgentes</h3>
-            <BacklogList />
+                <h3 className={`px-6 pt-3 pb-1 ${TituloMiudo}`}>Mais urgentes</h3>
+                <BacklogList pendencias={lidas.pendencias} turmas={lidas.turmas} />
+              </>
+            ) : (
+              <div className="border-t border-border px-6 py-5">
+                {pendencias?.erroDeLeitura ? (
+                  <Notice tom="critico" titulo="Não deu para ler as pendências.">
+                    {pendencias.erroDeLeitura}
+                  </Notice>
+                ) : (
+                  <p className="text-sm text-muted-foreground">Carregando as pendências…</p>
+                )}
+              </div>
+            )}
           </SectionCard>
 
           <div className="flex flex-col gap-5">

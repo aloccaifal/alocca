@@ -6,6 +6,7 @@ import { cn } from "cn"
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react"
 
 import { SectionCard } from "@/components/shared/section-card"
+import { Notice } from "@/components/shared/notice"
 import { FilterSelect } from "@/components/shared/filter-select"
 import { Pagination } from "@/components/shared/pagination"
 import { Badge } from "@/components/ui/badge"
@@ -35,9 +36,11 @@ import {
   TODAS,
 } from "./logic"
 import { usePendencias } from "./store"
+import type { TurmaDoVinculo } from "./server-adapter"
 import {
   hrefTratar,
   ordemTurno,
+  type Pendencia,
   type TipoPendenciaId,
   rotuloDoTipo,
   tomDoTipo,
@@ -77,7 +80,17 @@ function TypeTag({ tipo }: { tipo: TipoPendenciaId }) {
   )
 }
 
-export function BacklogPanel() {
+export function BacklogPanel({
+  pendencias: doServidor,
+  turmas,
+  erroDeLeitura,
+}: {
+  /** As pendências calculadas pelo servidor; a tela soma as aulas do PDF que a importação não gravou. */
+  pendencias: Pendencia[]
+  turmas: TurmaDoVinculo[]
+  /** Por que as pendências não vieram do banco; a tela mostra só isto. */
+  erroDeLeitura?: string
+}) {
   const [tipo, setTipo] = useState<TipoPendenciaId | FiltroNeutro>(TODAS)
   const [curso, setCurso] = useState<string>(TODAS)
   const [turno, setTurno] = useState<string>(TODAS)
@@ -85,7 +98,7 @@ export function BacklogPanel() {
   const [porPagina, setPorPagina] = useState(tamanhosPagina[0])
   const [pagina, setPagina] = useState(1)
 
-  const pendencias = usePendencias()
+  const pendencias = usePendencias(doServidor, turmas)
   const cursos = useMemo(
     () =>
       [...new Set(pendencias.map((p) => p.curso).filter((c): c is string => c !== null))].sort(
@@ -121,6 +134,14 @@ export function BacklogPanel() {
   }
 
   const faixa = faixaPaginacao(paginaResultado)
+
+  if (erroDeLeitura) {
+    return (
+      <Notice tom="critico" titulo="Não deu para ler as pendências.">
+        {erroDeLeitura}
+      </Notice>
+    )
+  }
 
   return (
     <SectionCard>

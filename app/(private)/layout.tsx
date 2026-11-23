@@ -5,11 +5,15 @@ import { AppSidebar } from "@/components/layout/app-sidebar"
 import { SessionHeader } from "@/components/layout/session-header"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { HydrateSchedule } from "@/components/schedule/hydrate-schedule"
+import { lerTotalDePendencias } from "@/lib/pendencias/dados"
 
 export default function PrivateLayout({ children }: { children: ReactNode }) {
   return (
     <SidebarProvider>
-      <AppSidebar />
+      {/* A contagem das pendências vem do banco, por requisição: o menu chega sem o número e ele vem depois. */}
+      <Suspense fallback={<AppSidebar />}>
+        <MenuComPendencias />
+      </Suspense>
 
       <SidebarInset className="min-w-0">
         {/* A sessão é lida por requisição: o cabeçalho com o usuário chega depois do resto. */}
@@ -22,4 +26,8 @@ export default function PrivateLayout({ children }: { children: ReactNode }) {
       </SidebarInset>
     </SidebarProvider>
   )
+}
+
+async function MenuComPendencias() {
+  return <AppSidebar totalDePendencias={await lerTotalDePendencias()} />
 }

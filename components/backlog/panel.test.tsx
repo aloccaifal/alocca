@@ -3,17 +3,17 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
 import { act } from "@testing-library/react"
 
-import { definirSala, resetarTurmas } from "../classes/store"
 import { BacklogPanel } from "./panel"
+import { pendenciasDeExemplo, turmasDeExemplo } from "./pendencias-de-exemplo"
 import { registrarPendenciasDaImportacao } from "./store"
 
 afterEach(() => {
   cleanup()
-  resetarTurmas()
   registrarPendenciasDaImportacao([])
 })
 
-const renderPainel = () => render(<BacklogPanel />)
+const renderPainel = (pendencias = pendenciasDeExemplo) =>
+  render(<BacklogPanel pendencias={pendencias} turmas={turmasDeExemplo} />)
 
 const linhas = () =>
   [...document.querySelectorAll('[data-slot="table-body"] tr')].filter(
@@ -46,7 +46,7 @@ const escolher = (gatilho: string, opcao: string) => {
 }
 
 describe("PainelPendencias", () => {
-  it("opens on the first ten of eleven, computed from the classes", () => {
+  it("opens on the first ten of the eleven that came from the server", () => {
     renderPainel()
     expect(linhas().length).toBe(10)
     expect(screen.getByText("11 pendências")).toBeTruthy()
@@ -121,7 +121,7 @@ describe("PainelPendencias", () => {
     expect(document.querySelector("th[aria-sort]")).toBeNull()
     expect(celulas(linhas()[0]!)).toEqual([
       "Turma sem sala",
-      "911CNenhuma sala de referência na manhã",
+      "911C2 aulas esperam a sala de referência",
       "Desenvolvimento de Sistemas",
       "Manhã",
       "Resolver",
@@ -151,10 +151,10 @@ describe("PainelPendencias", () => {
       .getAllByRole("link", { name: "Resolver" })
       .map(hrefDe)
     expect(resolvers.length).toBe(10)
-    resolvers.forEach((href) => expect(href).toMatch(/^\/alocacao\/turmas\/[a-z0-9-]+$/))
+    resolvers.forEach((href) => expect(href).toMatch(/^\/alocacao\/turmas\/\d+-[a-z0-9-]+$/))
 
     const turma = screen.getAllByRole("link", { name: "911C" })[0]!
-    expect(hrefDe(turma)).toBe("/alocacao/turmas/911c-manha")
+    expect(hrefDe(turma)).toBe("/alocacao/turmas/1-911c-manha")
   })
 
   it("filters by course and shift through the selects", () => {
@@ -171,10 +171,15 @@ describe("PainelPendencias", () => {
     expect(linhas().length).toBe(10)
   })
 
-  it("alocar a sala tira a turma de Turma sem sala na hora", () => {
-    renderPainel()
+  it("a lista nova do servidor (depois de alocar a sala) troca as contagens", () => {
+    const { rerender } = renderPainel()
     expect(chip("Turma sem sala (3)")).toBeTruthy()
-    act(() => void definirSala("911c-manha", "BPRI-1-24", "01/03/2026"))
+    rerender(
+      <BacklogPanel
+        pendencias={pendenciasDeExemplo.filter((p) => p.id !== "turma_sem_sala-1-0")}
+        turmas={turmasDeExemplo}
+      />,
+    )
     expect(chip("Turma sem sala (2)")).toBeTruthy()
     expect(chip("Todas (10)")).toBeTruthy()
   })
@@ -189,6 +194,14 @@ describe("PainelPendencias", () => {
     fireEvent.click(chip("Conflito com a nova versão do horário (1)"))
     expect(linhas().length).toBe(1)
     expect(screen.getByText(/Desenho, segunda-feira, 1ª e 2ª aula: não entrou/)).toBeTruthy()
-    expect(hrefDe(screen.getByRole("link", { name: "211C" }))).toBe("/alocacao/turmas/211c-manha")
+    expect(hrefDe(screen.getByRole("link", { name: "211C" }))).toBe("/alocacao/turmas/5-211c-manha")
+    expect(chip("Todas (12)")).toBeTruthy()
+  })
+
+  it("mostra o motivo quando o servidor não deu as pendências", () => {
+    render(<BacklogPanel pendencias={[]} turmas={[]} erroDeLeitura="Sem permissão para alocação." />)
+    expect(screen.getByText("Não deu para ler as pendências.")).toBeTruthy()
+    expect(screen.getByText("Sem permissão para alocação.")).toBeTruthy()
+    expect(screen.queryByRole("table")).toBeNull()
   })
 })

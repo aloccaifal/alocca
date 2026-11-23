@@ -52,7 +52,7 @@ export const kpis: Kpi[] = [
   },
   {
     id: "pendencias",
-    // A home troca pelo total calculado das turmas (TotalDePendencias).
+    // A home troca pelo total do servidor mais o da importação (TotalDePendencias).
     valor: 0,
     rotulo: "pendências antes da divulgação",
     tom: "alerta",

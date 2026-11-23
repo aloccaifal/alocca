@@ -16,7 +16,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-import { usePendencias } from "../backlog/store";
+import { useTotalDaImportacao } from "../backlog/store";
 import {
   marcarVersaoDivulgada,
   responsavelAtual,
@@ -41,10 +41,13 @@ export function AvisoVersaoMapa() {
 
 export function MarcarVersaoButton({
   variante = "default",
+  totalDePendencias,
 }: {
   variante?: "default" | "outline";
+  /** A contagem do servidor; sem ela (ainda chegando, ou sem permissão), só as da importação. */
+  totalDePendencias?: number;
 }) {
-  const pendenciasTotal = usePendencias().length;
+  const pendenciasTotal = (totalDePendencias ?? 0) + useTotalDaImportacao();
   const [aberta, setAberta] = useState(false);
   const [observacao, setObservacao] = useState("");
   const divulgada = useVersaoDivulgada();
