@@ -28,7 +28,12 @@ import { sala } from "./schema"
 import { conferirData, type Data, type Executor, type Transacao } from "./types"
 
 export interface OpcoesDoAutor {
-  /** Texto livre que vai para `registro_historico.detalhe`, como "Importação da versão 3 do horário". */
+  /**
+   * Texto livre que vai para `registro_historico.detalhe`, como "Importação da
+   * versão 3 do horário". Numa transação aninhada sem detalhe, vale o da
+   * transação de fora: as gravações de uma importação levam o detalhe dela. Ao
+   * terminar, a aninhada devolve o detalhe de fora.
+   */
   detalhe?: string
 }
 
@@ -47,9 +52,17 @@ export async function comAutor<T>(
     throw new TypeError(`autor inválido: ${usuarioId}. Informe o id do usuário que está gravando.`)
   }
   return db.transaction(async (tx) => {
+    // O detalhe de fora: vale para esta gravação sem detalhe próprio. Fora de qualquer
+    // transação, o valor local já voltou a vazio.
+    const deFora: { rows: { detalhe: string | null }[] } = await tx.execute(sql`select current_setting('app.detalhe', true) as detalhe`)
+    const detalheDeFora = deFora.rows[0]?.detalhe ?? ""
     await tx.execute(sql`select set_config('app.usuario_id', ${String(usuarioId)}, true)`)
-    await tx.execute(sql`select set_config('app.detalhe', ${opcoes.detalhe ?? ""}, true)`)
-    return gravar(tx)
+    await tx.execute(sql`select set_config('app.detalhe', ${opcoes.detalhe ?? detalheDeFora}, true)`)
+    const resultado = await gravar(tx)
+    // O ponto de salvamento liberado mantém o valor local: o detalhe de fora volta aqui,
+    // para a gravação irmã seguinte, na mesma transação, não herdar o desta.
+    await tx.execute(sql`select set_config('app.detalhe', ${detalheDeFora}, true)`)
+    return resultado
   })
 }
 

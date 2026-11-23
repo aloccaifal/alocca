@@ -19,7 +19,7 @@ const p = (
   turno: string,
   detalhe: string,
   aulaId: number | null = null,
-): alocacao.Pendencia => ({ tipo, turma: { id: turma[0], nome: turma[1] }, curso, turno, detalhe, aulaId })
+): alocacao.Pendencia => ({ tipo, turma: { id: turma[0], nome: turma[1] }, curso, turno, detalhe, aulaId, eventualidade: null })
 
 export const pendenciasDoServico: alocacao.Pendencia[] = [
   p("turma_sem_sala", [1, "911C Manhã"], DS, "Manhã", "2 aulas esperam a sala de referência"),

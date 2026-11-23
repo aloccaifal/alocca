@@ -25,6 +25,7 @@ const tipoDaTela: Record<alocacao.TipoDePendencia, TipoPendenciaId> = {
   acima_da_capacidade: "acima-capacidade",
   aula_sem_sala: "aula-sem-sala",
   sem_estimativa: "sem-estimativa",
+  eventualidade_sem_ocorrencia: "eventualidade-sem-ocorrencia",
 }
 
 export function pendenciaDaTela(p: alocacao.Pendencia): Pendencia {
@@ -36,6 +37,7 @@ export function pendenciaDaTela(p: alocacao.Pendencia): Pendencia {
     curso: p.curso.nome,
     // O turno vem pelo nome cadastrado no banco: Manhã, Tarde ou Noite.
     turno: p.turno as Turno,
-    href: hrefDaTurma(p.turma),
+    // A eventualidade se resolve na agenda; as outras, na página da turma.
+    href: p.tipo === "eventualidade_sem_ocorrencia" ? "/salas/agenda" : hrefDaTurma(p.turma),
   }
 }

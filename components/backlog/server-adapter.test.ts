@@ -10,6 +10,7 @@ const doServico = (parcial: Partial<alocacao.Pendencia> = {}): alocacao.Pendenci
   turno: "Manhã",
   detalhe: "2 aulas esperam a sala de referência",
   aulaId: null,
+  eventualidade: null,
   ...parcial,
 })
 
@@ -34,6 +35,16 @@ describe("pendenciaDaTela", () => {
   it("aula sem sala: o id leva a aula e o turno é o da aula", () => {
     const p = pendenciaDaTela(doServico({ tipo: "aula_sem_sala", aulaId: 31, turno: "Tarde", detalhe: "Física, quinta-feira, 1ª aula (contraturno)" }))
     expect(p).toMatchObject({ tipo: "aula-sem-sala", id: "aula_sem_sala-7-31", turno: "Tarde", href: "/alocacao/turmas/7-211c-manha" })
+  })
+
+  it("eventualidade sem ocorrência leva à agenda, não à turma", () => {
+    const p = pendenciaDaTela(doServico({ tipo: "eventualidade_sem_ocorrencia", eventualidade: { id: 5, data: "2026-09-10" }, detalhe: "Aula de reposição sem sala" }))
+    expect(p).toMatchObject({
+      tipo: "eventualidade-sem-ocorrencia",
+      id: "eventualidade_sem_ocorrencia-7-0",
+      turma: "211C",
+      href: "/salas/agenda",
+    })
   })
 
   it("sem estimativa", () => {

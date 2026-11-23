@@ -14,6 +14,7 @@ const pendencia: alocacao.Pendencia = {
   turma: { id: 7, nome: "211C Manhã" },
   curso: { sigla: "EDI", nome: "Edificações" },
   turno: "Manhã",
+  eventualidade: null,
   detalhe: "2 aulas esperam a sala de referência",
   aulaId: null,
 }

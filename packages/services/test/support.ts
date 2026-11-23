@@ -5,7 +5,7 @@
 import { type Executor, schema } from "@aloca/database"
 import { bancoDeDemonstracao } from "@aloca/database/testing"
 import { eq } from "drizzle-orm"
-import { afterAll, beforeAll, expect } from "vitest"
+import { afterAll, beforeAll, expect, vi } from "vitest"
 
 import { type Contexto, criarContexto } from "../src/context"
 import { ErroDoServico, type TipoDeErro } from "../src/errors"
@@ -69,6 +69,23 @@ export function usarBancoDeDemonstracao() {
       return banco.administradorId
     },
   }
+}
+
+/** O hoje dos testes que dependem da data: o 2026.1 já terminou e o 2026.2 ainda está em preparação. */
+export const HOJE_DOS_TESTES = "2026-11-22"
+
+/**
+ * Fixa o hoje do arquivo de teste ao meio-dia de `HOJE_DOS_TESTES`, no fuso do
+ * campus: as regras de data passada (RN56) dão o mesmo resultado em qualquer dia.
+ * Só o `Date` é trocado; os temporizadores seguem os de verdade.
+ */
+export function fixarHoje(data = HOJE_DOS_TESTES) {
+  beforeAll(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${data}T12:00:00-03:00`) })
+  })
+  afterAll(() => {
+    vi.useRealTimers()
+  })
 }
 
 /** Confere que a promessa falha com um erro do serviço do tipo pedido, e o devolve. */

@@ -7,12 +7,14 @@
  * nessa faixa conta como livre (RN32).
  */
 import { comAutor, type Executor, quantidadeConsideradaDasAulas, schema, travarSalas } from "@aloca/database"
-import { alocacao as c, type Lista } from "@aloca/contracts"
+import { alocacao as c, disponibilidade, type Lista } from "@aloca/contracts"
 import { and, eq, gte, isNull, lte, or } from "drizzle-orm"
 
 import { hoje } from "../common"
 import { Conflito, NaoEncontrado, RegraRecusada } from "../errors"
 import { alteracao, consulta } from "../operation"
+import { emBr, faixasPorExtenso } from "../availability/common"
+import { eventualidadesSemOcorrencia } from "../availability/eventualities-read"
 import { avaliarSalas, capacidadeDaPrevia, conflitosDaAula, mensagemDeCapacidade, quandoDaAula, usosParaAsAulas } from "./candidates"
 import { lerAulas, lerTurmas } from "./classes-read"
 import { lerTurma, travarTurma } from "./classes"
@@ -218,26 +220,29 @@ const ORDEM_DA_PENDENCIA: Record<c.TipoDePendencia, number> = {
   acima_da_capacidade: 1,
   aula_sem_sala: 2,
   sem_estimativa: 3,
+  eventualidade_sem_ocorrencia: 4,
 }
 
 /**
  * As pendências do semestre, calculadas a cada leitura: turma sem sala, turma
- * acima da capacidade (RF051), aula sem sala (RN24) e turma sem estimativa (RN17).
+ * acima da capacidade (RF051), aula sem sala (RN24), turma sem estimativa (RN17)
+ * e eventualidade de hoje em diante sem ocorrência na grade (RF122, RN57).
  */
 export const pendenciasDoSemestre = consulta({
   area: "alocacao",
   entrada: c.pendencias,
   async executar(ctx, { semestreId }): Promise<Lista<c.Pendencia>> {
     const semestre = await lerSemestre(ctx.db, semestreId)
-    const [turmas, semSala, turnos, cursos] = await Promise.all([
+    const [turmas, semSala, turnos, cursos, semOcorrencia] = await Promise.all([
       lerTurmas(ctx.db, { semestreId }),
       lerAulasSemSala(ctx.db, semestre),
       ctx.db.select().from(schema.turno),
       ctx.db.select({ id: schema.curso.id, sigla: schema.curso.sigla, nome: schema.curso.nome }).from(schema.curso),
+      eventualidadesSemOcorrencia(ctx.db, semestreId),
     ])
     const itens: c.Pendencia[] = []
     for (const t of turmas) {
-      const base = { turma: { id: t.id, nome: t.nome }, curso: cursos.find((x) => x.id === t.curso.id)!, turno: t.turno.nome, aulaId: null }
+      const base = { turma: { id: t.id, nome: t.nome }, curso: cursos.find((x) => x.id === t.curso.id)!, turno: t.turno.nome, aulaId: null, eventualidade: null }
       const daTurma = semSala.filter((a) => a.turma.id === t.id && a.motivo === "turma_sem_sala")
       if (daTurma.length) {
         itens.push({ ...base, tipo: "turma_sem_sala", detalhe: `${daTurma.length} ${daTurma.length === 1 ? "aula espera" : "aulas esperam"} a sala de referência` })
@@ -260,6 +265,21 @@ export const pendenciasDoSemestre = consulta({
         turno: turnos.find((x) => x.id === a.aula.turnoId)?.nome ?? turma.turno.nome,
         detalhe: `${a.aula.disciplina}, ${a.aula.quando} (${c.ROTULO_DO_MOTIVO_SEM_SALA[a.motivo].toLowerCase()})`,
         aulaId: a.aula.id,
+        eventualidade: null,
+      })
+    }
+    // A mudança no horário tirou a ocorrência: a eventualidade espera ser desfeita ou registrada de novo (RN57).
+    for (const e of semOcorrencia) {
+      const turma = turmas.find((t) => t.id === e.turma.id)!
+      const onde = e.disciplina ? `${e.disciplina}, ${faixasPorExtenso(e.faixas)}` : `${e.turno.nome.toLowerCase()} inteira`
+      itens.push({
+        tipo: "eventualidade_sem_ocorrencia",
+        turma: e.turma,
+        curso: cursos.find((x) => x.id === turma.curso.id)!,
+        turno: e.turno.nome,
+        detalhe: `${emBr(e.data)} · ${disponibilidade.ROTULO_DO_TIPO_DE_EVENTUALIDADE[e.tipo]}: ${onde} (${e.motivo})`,
+        aulaId: null,
+        eventualidade: { id: e.id, data: e.data },
       })
     }
     return { itens: itens.sort((x, y) => ORDEM_DA_PENDENCIA[x.tipo] - ORDEM_DA_PENDENCIA[y.tipo] || x.turma.nome.localeCompare(y.turma.nome)) }
