@@ -29,6 +29,9 @@ export type Pendencia = {
 
   curso: string | null
   turno: Turno
+
+  /** Onde resolver. Sem isto, a lista de turmas. */
+  href?: string
 }
 
 export const tipos: TipoPendencia[] = [
@@ -172,20 +175,6 @@ export const pendencias: Pendencia[] = [
     turno: "Noite",
   },
 ]
-
-export const pendenciasTotal = pendencias.length
-
-export const cursos: string[] = [
-  ...new Set(
-    pendencias
-      .map((p) => p.curso)
-      .filter((c): c is string => c !== null),
-  ),
-].sort(new Intl.Collator("pt-BR").compare)
-
-export const turnos: Turno[] = ordemTurno.filter((t) =>
-  pendencias.some((p) => p.turno === t),
-)
 
 export const rotuloDoTipo = (id: TipoPendenciaId): string =>
   tipos.find((t) => t.id === id)?.rotulo ?? id

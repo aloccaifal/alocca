@@ -120,6 +120,10 @@ export {
   trocarSalaAPartirDe,
 } from "./allocation/reference-room"
 
+// Horário oficial
+export { importarHorarioOficial } from "./schedule/official-import"
+export { lerHorarioOficial, listarVersoesDoHorario } from "./schedule/official-read"
+
 // Disponibilidade e reservas
 export { agendaDoDia } from "./availability/agenda"
 export {
@@ -142,3 +146,4 @@ export { divulgarMapa, mapaDoSemestre, versoesDoMapa } from "./map/map"
 
 // Importação por planilha modelo (na área de cada cadastro)
 export { importar, planilhaModelo, previaDaImportacao } from "./imports/imports"
+

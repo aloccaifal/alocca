@@ -1,14 +1,25 @@
+"use client"
+
 import Link from "next/link"
 import { ChevronRight } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import {
-  hrefs,
-  pendencias,
-  pendenciasOmitidas,
-} from "@/components/home/home-data"
+import { rotuloDoTipo } from "@/components/backlog/backlog-data"
+import { usePendencias } from "@/components/backlog/store"
+import { hrefs } from "@/components/home/home-data"
+
+const NA_INICIAL = 5
 
 export function BacklogList() {
+  const todas = usePendencias()
+  const pendencias = todas.slice(0, NA_INICIAL).map((p) => ({
+    id: p.id,
+    turma: p.turma,
+    motivo: rotuloDoTipo(p.tipo).toLowerCase(),
+    detalhe: p.detalhe,
+    href: p.href ?? hrefs.verPendencias,
+  }))
+  const pendenciasOmitidas = todas.length - pendencias.length
   return (
     <>
       <ul className="flex flex-col">
@@ -28,7 +39,7 @@ export function BacklogList() {
             </span>
 
             <Button asChild variant="outline" size="sm" className="shrink-0">
-              <Link href={hrefs.verPendencias}>Resolver</Link>
+              <Link href={p.href}>Resolver</Link>
             </Button>
           </li>
         ))}

@@ -9,7 +9,9 @@ import { WizardSteps } from "@/components/shared/wizard-steps";
 import { Notice } from "@/components/shared/notice";
 import { SectionCard } from "@/components/shared/section-card";
 import type { NivelCurso } from "@/components/registry/registry-data";
-import { criarCurso, cursosAtuais } from "@/components/registry/registry-store";
+import { criarCurso, cursosAtuais, desfazerCursos } from "@/components/registry/registry-store";
+import { registrarPendenciasDaImportacao } from "@/components/backlog/store";
+import { motivoDaPendencia } from "@/components/backlog/derive";
 import { aplicarHorarioOficial } from "@/components/classes/store";
 import { usuario } from "@/components/layout/header-data";
 import { type ReadResult, readLocalPdf } from "@/lib/official-schedule/reading";
@@ -23,8 +25,10 @@ import {
   approvedClasses,
   writableClasses,
 } from "./pdf-import-plan";
+import { hydrateFromDatabase } from "./hydrate-schedule";
 import { recordScheduleImport } from "./schedule-store";
-import { classesPayload } from "@/lib/official-schedule/payload";
+import { classesPayload, comCaixaDoBanco } from "@/lib/official-schedule/payload";
+import { titleCase } from "@/lib/official-schedule/text-case";
 
 const STEPS = ["Arquivo", "Processando", "Importar", "Pronto"];
 const LEVELS: NivelCurso[] = ["Técnico integrado", "Subsequente", "PROEJA", "Superior"];
@@ -37,7 +41,28 @@ type CourseEdit = {
   /** Sigla de curso já cadastrado que é o mesmo curso; null é criar um novo. */
   link: string | null;
 };
-type RegistryEntry = { lessons: number; classes: number; created: string[]; refusals: string[]; versao: number | null };
+type Pendency = {
+  turma: string;
+  disciplina: string;
+  dia: string;
+  faixas: number[];
+  motivo: keyof typeof motivoDaPendencia;
+  aulaManualId: number | null;
+};
+type DatabaseSummary = { inicio: string; mantidas: number; encerradas: number; novas: number; pendencias: Pendency[] };
+type RegistryEntry = {
+  lessons: number;
+  classes: number;
+  created: string[];
+  refusals: string[];
+  versao: number | null;
+  /** O que o banco fez; null quando a gravação ficou só na memória. */
+  summary: DatabaseSummary | null;
+};
+
+const dateOnScreen = (iso: string) => iso.split("-").reverse().join("/");
+const slotsLabel = (orders: number[]) =>
+  orders.length > 1 ? `${orders[0]}ª–${orders[orders.length - 1]}ª` : `${orders[0]}ª`;
 
 /**
  * Importação do PDF do horário oficial. O padrão é automático: o sistema lê tudo, mostra UM plano
@@ -56,6 +81,10 @@ export function PdfImportFlow({ arquivo, onDiscard: onDescartar }: { arquivo: Fi
   const [registryVersion, setRegistryVersion] = useState(0);
   const [record, setRecord] = useState<RegistryEntry | null>(null);
   const [persistenceNotice, setPersistenceNotice] = useState<string | null>(null);
+  // Gravou no banco, mas a releitura falhou: a tela mostra o que mandou, não o que o banco guardou.
+  const [refreshFailed, setRefreshFailed] = useState(false);
+  /** "Vale a partir de"; vazio deixa o servidor decidir (início do semestre na 1ª versão, hoje nas outras). */
+  const [validFrom, setValidFrom] = useState("");
   const controller = useRef<AbortController | null>(null);
 
   const conversion = useMemo(
@@ -172,7 +201,7 @@ export function PdfImportFlow({ arquivo, onDiscard: onDescartar }: { arquivo: Fi
           refusals.push(`${course.nome}: escolha o nível antes de importar`);
           continue;
         }
-        const result = criarCurso({ sigla: acronym, nome: course.nome, nivel: edit.nivel, bloco: "" });
+        const result = criarCurso({ sigla: acronym, nome: titleCase(course.nome), nivel: edit.nivel, bloco: "" });
         if (result.ok) created.push(acronym);
         else refusals.push(`${course.nome}: ${result.motivo}`);
       }
@@ -191,11 +220,18 @@ export function PdfImportFlow({ arquivo, onDiscard: onDescartar }: { arquivo: Fi
       setError("Nada para gravar: nenhuma turma com curso cadastrado.");
       return;
     }
-    const { mudancas: changes } = aplicarHorarioOficial(lessons);
-
-    // O banco manda na numeração: se ele der o número, é esse que a tela mostra, para não ter duas
-    // contagens de versão convivendo. Se ele falhar, a memória segura o resto e diz a verdade.
-    const payload = classesPayload(writable, extraction.arquivo.nome, "pdf");
+    // O banco manda: na numeração da versão, e se ele recusa (data, permissão, entrada) nada muda,
+    // nem na memória, e a pessoa fica na etapa com o motivo. Só quando o servidor não responde a
+    // memória segura o resto e diz a verdade.
+    // "Completo" diz ao banco que o PDF é o semestre inteiro, e ele encerra as turmas que ficaram de
+    // fora. Se a pessoa deixou alguma turma de fora (pulou, desmarcou o curso), o envio é parcial:
+    // deixar de fora não é tirar do horário.
+    const leftOut = now.classes.some((t) => t.lessons.length > 0 && !writable.includes(t));
+    const payload = classesPayload(writable, extraction.arquivo.nome, "pdf", {
+      escopo: auto && !leftOut ? "completo" : "parcial",
+      ...(validFrom ? { valeAPartirDe: validFrom } : {}),
+    });
+    let summary: DatabaseSummary | null = null;
     let databaseVersion: number | null = null;
     let persistenceNotice: string | null = null;
     if ("error" in payload) {
@@ -208,12 +244,36 @@ export function PdfImportFlow({ arquivo, onDiscard: onDescartar }: { arquivo: Fi
           body: JSON.stringify(payload),
         });
         const result = await response.json();
-        if (response.ok && result.ok) databaseVersion = result.versao as number;
-        else persistenceNotice = String(result.motivo ?? "falha desconhecida no banco");
+        if (response.ok && result.ok) {
+          databaseVersion = result.versao as number;
+          summary = {
+            inicio: result.inicio,
+            mantidas: result.mantidas,
+            encerradas: result.encerradas,
+            novas: result.novas,
+            pendencias: result.pendencias ?? [],
+          };
+        } else if (response.status >= 400 && response.status < 500) {
+          // Recusada, nada fica: nem os cursos que esta importação acabou de cadastrar.
+          desfazerCursos(created);
+          setError(String(result.reason ?? "O servidor recusou a importação."));
+          return;
+        } else {
+          persistenceNotice = String(result.reason ?? "falha desconhecida no banco");
+        }
       } catch (e) {
         persistenceNotice = e instanceof Error ? e.message : "o servidor não respondeu";
       }
     }
+    // Com a caixa do banco ("Física", não "FÍSICA"): reimportar o mesmo PDF não conta mudança falsa.
+    const { mudancas: changes } = aplicarHorarioOficial(lessons.map(comCaixaDoBanco));
+    // O que a tela mostra depois de gravar é o que o banco guardou.
+    let refreshed = true;
+    if (summary) {
+      refreshed = (await hydrateFromDatabase({ history: false })) !== "falha";
+      registrarPendenciasDaImportacao(summary.pendencias);
+    }
+    setRefreshFailed(!refreshed);
     const version = recordScheduleImport({
       arquivo: extraction.arquivo.nome,
       paginas: extraction.totalPages,
@@ -231,9 +291,26 @@ export function PdfImportFlow({ arquivo, onDiscard: onDescartar }: { arquivo: Fi
       created: created,
       refusals: refusals,
       versao: version,
+      summary,
     });
     setStep(3);
   }
+
+  const validFromField = (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <label htmlFor="vale-a-partir-de">Vale a partir de</label>
+      <Input
+        id="vale-a-partir-de"
+        type="date"
+        value={validFrom}
+        onChange={(e) => setValidFrom(e.target.value)}
+        className="h-8 w-40"
+      />
+      <span className="text-xs text-muted-foreground">
+        Em branco: o início do semestre na primeira versão, hoje nas seguintes.
+      </span>
+    </div>
+  );
 
   const decided = Object.keys(effectiveDecisions).length;
   const skipped = Object.values(effectiveDecisions).filter((d) => d === "pulada").length;
@@ -436,7 +513,9 @@ export function PdfImportFlow({ arquivo, onDiscard: onDescartar }: { arquivo: Fi
               </div>
             ) : null}
 
-            <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+            <div className="border-t pt-3">{validFromField}</div>
+
+            <div className="flex flex-wrap items-center gap-2">
               <Button type="button" size="sm" disabled={withoutLevel.length > 0} onClick={() => void write(true)}>
                 {`Importar tudo (${totalLessons} aulas)`}
               </Button>
@@ -454,7 +533,7 @@ export function PdfImportFlow({ arquivo, onDiscard: onDescartar }: { arquivo: Fi
                 Descartar
               </Button>
               <span className="ml-auto text-xs text-muted-foreground">
-                {classes.length} turmas · {totalLessons} aulas pagesRead
+                {classes.length} turmas · {totalLessons} aulas lidas
               </span>
             </div>
           </div>
@@ -467,6 +546,22 @@ export function PdfImportFlow({ arquivo, onDiscard: onDescartar }: { arquivo: Fi
                 {persistenceNotice}
               </Notice>
             ) : null}
+            {refreshFailed ? (
+              <Notice tom="atencao" titulo="Gravado no banco, mas não deu para reler o horário do banco.">
+                <span className="block">
+                  A grade mostra o que foi enviado; as aulas que o banco não aceitou ainda aparecem.
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="mt-2"
+                  onClick={async () => setRefreshFailed((await hydrateFromDatabase({ history: false })) === "falha")}
+                >
+                  Reler o horário do banco
+                </Button>
+              </Notice>
+            ) : null}
             <Notice tom="ok" titulo={`Versão ${record.versao} registrada.`}>
               {`${record.lessons} aulas de ${record.classes} turmas entraram na grade.`}
               {record.created.length
@@ -474,6 +569,33 @@ export function PdfImportFlow({ arquivo, onDiscard: onDescartar }: { arquivo: Fi
                 : ""}
               {record.refusals.length ? ` Não foi possível: ${record.refusals.join("; ")}.` : ""}
             </Notice>
+
+            {record.summary ? (
+              <p className="text-sm">
+                {`Vale a partir de ${dateOnScreen(record.summary.inicio)} · ${record.summary.mantidas} mantidas · ${record.summary.encerradas} encerradas · ${record.summary.novas} novas`}
+              </p>
+            ) : null}
+
+            {record.summary?.pendencias.length ? (
+              <Notice
+                tom="atencao"
+                titulo={
+                  record.summary.pendencias.length === 1
+                    ? "1 aula do PDF não entrou."
+                    : `${record.summary.pendencias.length} aulas do PDF não entraram.`
+                }
+              >
+                {/* O aviso põe o conteúdo num <span>: linhas em bloco, sem lista dentro de inline. */}
+                {record.summary.pendencias.map((p) => (
+                  <span key={`${p.turma}|${p.disciplina}|${p.dia}|${p.faixas.join(",")}`} className="block">
+                    {`${p.turma} · ${p.disciplina} · ${p.dia} ${slotsLabel(p.faixas)}: ${motivoDaPendencia[p.motivo]}`}
+                  </span>
+                ))}
+                <span className="block text-xs text-muted-foreground">
+                  Resolva na turma, em Alocação: a aula feita à mão fica até alguém trocá-la, e no choque do PDF entrou a primeira aula.
+                </span>
+              </Notice>
+            ) : null}
 
             {pendingItems.length ? (
               <div className="grid gap-2">
@@ -586,7 +708,9 @@ export function PdfImportFlow({ arquivo, onDiscard: onDescartar }: { arquivo: Fi
               </p>
             )}
 
-            <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+            <div className="border-t pt-3">{validFromField}</div>
+
+            <div className="flex flex-wrap items-center gap-2">
               <Button type="button" variant="ghost" size="sm" onClick={() => setStep(2)}>
                 Voltar ao plano
               </Button>

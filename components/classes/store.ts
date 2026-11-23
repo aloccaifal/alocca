@@ -20,15 +20,18 @@ import {
   type Turno,
 } from "./classes-data"
 import { registrarMudancaMapa } from "../allocation/versions-store"
-import type { Dia } from "./detail-data"
+import { dias, horariosPorTurno, type Dia } from "./detail-data"
 
 type Estado = {
   turmas: Turma[]
 
   aviso: string | null
+
+  /** Já tentou trazer o horário do banco. Antes disso, turma que falta pode só não ter chegado. */
+  carregado: boolean
 }
 
-const inicial: Estado = { turmas: turmasDoFixture, aviso: null }
+const inicial: Estado = { turmas: turmasDoFixture, aviso: null, carregado: false }
 
 let estado: Estado = inicial
 const inscritos = new Set<() => void>()
@@ -59,6 +62,14 @@ export function useAviso(): string | null {
   return useSyncExternalStore(assinar, pegar, pegarServidor).aviso
 }
 
+export function useHorarioCarregado(): boolean {
+  return useSyncExternalStore(assinar, pegar, pegarServidor).carregado
+}
+
+export function marcarHorarioCarregado() {
+  if (!estado.carregado) publicar({ ...estado, carregado: true })
+}
+
 export function avisoAtual(): string | null {
   return estado.aviso
 }
@@ -69,6 +80,7 @@ export function turmasAtuais(): Turma[] {
 
 function substituirTurma(turmaId: string, nova: Turma, aviso: string) {
   publicar({
+    ...estado,
     turmas: estado.turmas.map((t) => (t.id === turmaId ? nova : t)),
     aviso,
   })
@@ -84,6 +96,11 @@ export function resetarTurmas() {
 
 export function limparAviso() {
   if (estado.aviso !== null) publicar({ ...estado, aviso: null })
+}
+
+/** Id da turma que vem do horário oficial: só letras, números e hífen, para a URL não precisar codificar. */
+function idDaTurma(codigo: string, turno: Turno): string {
+  return slugTurma(`${codigo}-${turno}`)
 }
 
 export type NovaTurma = {
@@ -145,6 +162,7 @@ export function incluirTurma(nova: NovaTurma): ResultadoInclusao {
   }
 
   publicar({
+    ...estado,
     turmas: [...estado.turmas, turma],
     aviso: `Turma ${codigo} incluída. Agora inclua as aulas dela.`,
   })
@@ -420,13 +438,14 @@ export function aplicarHorarioOficial(aulas: AulaDoHorario[]): {
     )
     if (!alvo) {
       alvo = {
-        id: `${aula.codigo.toLowerCase()}-${aula.turno.toLowerCase()}`,
+        id: idDaTurma(aula.codigo, aula.turno),
         codigo: aula.codigo.toUpperCase(),
         ingresso: false,
         curso: aula.curso,
         turno: aula.turno,
         variacao: 0,
-        gradeEditada: {},
+        gradeEditada: gradeVaga(aula.turno),
+        doBanco: true,
       }
       turmas = [...turmas, alvo]
       criadas.add(alvo.id)
@@ -489,6 +508,7 @@ export function aplicarHorarioOficial(aulas: AulaDoHorario[]): {
   }
 
   publicar({
+    ...estado,
     turmas,
     aviso:
       `${aulas.length} ${aulas.length === 1 ? "aula gravada" : "aulas gravadas"} do horário oficial` +
@@ -503,6 +523,16 @@ export function aplicarHorarioOficial(aulas: AulaDoHorario[]): {
  * fonte daquela turma, então a grade é substituída — misturar com o que o fixture traz mostraria aula
  * que o PDF não tem. Não registra mudança: nada mudou, a tela só acordou com o que já estava gravado.
  */
+/**
+ * A grade toda vaga do turno: na turma do horário oficial, a faixa sem aula é vaga. Sem isto, a faixa
+ * que o banco não trouxe mostraria a aula do modelo do protótipo (`gradeDaTurma` preenche o vazio).
+ */
+function gradeVaga(turno: Turno): Record<string, AulaManual | null> {
+  return Object.fromEntries(
+    dias.flatMap((dia) => horariosPorTurno[turno].map((h) => [chaveFaixa(dia, h.periodo), null] as const)),
+  )
+}
+
 export function restaurarHorarioDoBanco(
   aulas: AulaDoHorario[],
 ): { turmas: number; aulas: number } {
@@ -515,8 +545,7 @@ export function restaurarHorarioDoBanco(
   let turmas = estado.turmas
   let gravadas = 0
   for (const [chave, lista] of porTurma) {
-    const [codigo, turno] = chave.split("|")
-    const grade: Record<string, AulaManual> = {}
+    const grade: Record<string, AulaManual | null> = gradeVaga(lista[0].turno)
     for (const aula of lista) {
       grade[chaveFaixa(aula.dia, aula.faixa)] = {
         disciplina: aula.disciplina,
@@ -527,23 +556,29 @@ export function restaurarHorarioDoBanco(
     }
     const alvo = turmas.find((t) => `${t.codigo.toLowerCase()}|${t.turno}` === chave)
     if (alvo) {
-      turmas = turmas.map((t) => (t.id === alvo.id ? { ...t, gradeEditada: grade } : t))
+      turmas = turmas.map((t) => (t.id === alvo.id ? { ...t, gradeEditada: grade, doBanco: true } : t))
     } else {
       turmas = [
         ...turmas,
         {
-          id: `${codigo}-${turno.toLowerCase()}`,
-          codigo: codigo.toUpperCase(),
+          id: idDaTurma(lista[0].codigo, lista[0].turno),
+          codigo: lista[0].codigo.toUpperCase(),
           ingresso: false,
           curso: lista[0].curso,
           turno: lista[0].turno,
           variacao: 0,
           gradeEditada: grade,
+          doBanco: true,
         },
       ]
     }
-    gravadas += Object.keys(grade).length
+    gravadas += lista.length
   }
+  // A turma do banco que não veio nesta leitura teve as aulas encerradas: a grade dela esvazia,
+  // e o cadastro (id, código, curso, turno) fica.
+  turmas = turmas.map((t) =>
+    t.doBanco && !porTurma.has(`${t.codigo.toLowerCase()}|${t.turno}`) ? { ...t, gradeEditada: gradeVaga(t.turno) } : t,
+  )
   publicar({ ...estado, turmas })
   return { turmas: porTurma.size, aulas: gravadas }
 }

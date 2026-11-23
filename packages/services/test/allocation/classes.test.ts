@@ -279,6 +279,23 @@ describe("aulas (RF028; RN19, RN24, RN32)", () => {
       expect(turma.disciplinas[0].aulas).toEqual([])
     })
   })
+
+  it("a lesson changed by hand becomes manual: the next PDF import does not own it", async () => {
+    await emTransacao(async (db) => {
+      const { ctx, dt } = await turmaNova(db, "931C", "BPRI-1-03")
+      const { aula } = await incluirAula(ctx, { disciplinaTurmaId: dt, diaSemana: 1, faixaIds: await faixas(db, "2026.2", 1, [1]) })
+      await comAutor(db, ctx.usuario.id, async (tx) => {
+        const [versao] = await tx
+          .insert(schema.versaoHorario)
+          .values({ semestreId: await id(tx, "semestre", "2026.2"), numero: 1, arquivo: "h.pdf", formato: "pdf", importadaPor: ctx.usuario.id })
+          .returning()
+        await tx.update(schema.aula).set({ versaoHorarioId: versao.id }).where(eq(schema.aula.id, aula.id))
+      })
+      const movida = await alterarAula(ctx, { id: aula.id, diaSemana: 2, faixaIds: await faixas(db, "2026.2", 1, [3]) })
+      const [nova] = await db.select().from(schema.aula).where(eq(schema.aula.id, movida.aula.id))
+      expect(nova.versaoHorarioId).toBeNull()
+    })
+  })
 })
 
 describe("usos fixos e destinações (UC17, UC18, RN33)", () => {

@@ -16,8 +16,10 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
-import { pendenciasTotal } from "../backlog/backlog-data"
 import { codigoDaTurma, turmas as turmasFixture, type Turma } from "../classes/classes-data"
+
+/** A contagem da insígnia vem das turmas da tela: o menu a calcula ao desenhar. */
+export const PENDENCIAS_HREF = "/alocacao/pendencias"
 
 export type NavItem = {
   label: string
@@ -49,10 +51,8 @@ export const navGroups: NavGroup[] = [
     items: [
       {
         label: "Pendências",
-        href: "/alocacao/pendencias",
+        href: PENDENCIAS_HREF,
         icon: TriangleAlert,
-
-        badge: pendenciasTotal,
       },
       { label: "Turmas", href: "/alocacao/turmas", icon: LayoutGrid },
       { label: "Encaixes", href: "/alocacao/encaixes", icon: ArrowLeftRight },

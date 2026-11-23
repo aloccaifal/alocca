@@ -18,7 +18,8 @@ import {
 } from "@/components/ui/sidebar"
 
 import { BrandLockup } from "./brand-lockup"
-import { isActiveNav, navGroups, navTop, type NavGroup } from "./nav-model"
+import { usePendencias } from "@/components/backlog/store"
+import { isActiveNav, navGroups, navTop, PENDENCIAS_HREF, type NavGroup } from "./nav-model"
 
 const ITEM =
   "relative h-10 rounded-xl pl-4 group-data-[collapsible=icon]:rounded-md data-[active=true]:bg-linear-to-r data-[active=true]:from-brand-on-dark-soft/20 data-[active=true]:to-brand-on-dark-soft/5 data-[active=true]:font-bold data-[active=true]:text-sidebar-accent-foreground"
@@ -38,6 +39,7 @@ function MarcaAtiva() {
 }
 
 export function AppSidebar({ groups = navGroups }: { groups?: NavGroup[] }) {
+  const totalDePendencias = usePendencias().length
   const pathname = usePathname()
   const { isMobile, setOpenMobile } = useSidebar()
   const TopIcon = navTop.icon
@@ -87,7 +89,9 @@ export function AppSidebar({ groups = navGroups }: { groups?: NavGroup[] }) {
               {group.label}
             </SidebarGroupLabel>
             <SidebarMenu>
-              {group.items.map((item) => {
+              {group.items.map((doMenu) => {
+                const item =
+                  doMenu.href === PENDENCIAS_HREF ? { ...doMenu, badge: totalDePendencias } : doMenu
                 const active = isActiveNav(item.href, pathname)
                 const Icon = item.icon
                 return (

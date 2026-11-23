@@ -476,6 +476,18 @@ export function criarCurso(curso: {
   return ok(`${nome} cadastrado.`)
 }
 
+/**
+ * Tira os cursos que a importação criou e o histórico deles, quando o banco recusou a importação:
+ * a recusa não deixa cadastro pela metade, que pesaria na próxima tentativa.
+ */
+export function desfazerCursos(siglas: string[]) {
+  if (!siglas.length) return
+  const tirar = new Set(siglas)
+  const historico = { ...estado.historico }
+  for (const sigla of tirar) delete historico[`curso:${sigla}`]
+  publicar({ ...estado, cursos: estado.cursos.filter((c) => !tirar.has(c.sigla)), historico })
+}
+
 export function alterarCurso(
   sigla: string,
   curso: { nome: string; nivel: NivelCurso; bloco: string },
@@ -787,7 +799,9 @@ export function resetarCadastro() {
  * a página foi aberta de novo. Sem isso, a turma importada existe mas o cadastro não a conhece.
  */
 export function restaurarCursosDoBanco(cursos: Curso[]): number {
-  const novos = cursos.filter((c) => !estado.cursos.some((atual) => atual.sigla === c.sigla))
+  // O banco manda um curso por turma: o mesmo curso chega repetido, e entra uma cópia só.
+  const porSigla = new Map(cursos.map((c) => [c.sigla, c] as const))
+  const novos = [...porSigla.values()].filter((c) => !estado.cursos.some((atual) => atual.sigla === c.sigla))
   if (!novos.length) return 0
   publicar({ ...estado, cursos: [...estado.cursos, ...novos] })
   return novos.length

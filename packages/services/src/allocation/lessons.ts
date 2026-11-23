@@ -73,7 +73,7 @@ async function aulaGravada(db: Executor, aulaId: number, semestre: Semestre, mot
 }
 
 /** Grava a aula e as faixas, e dá a ela a sala que deve ter. */
-async function gravarAula(
+export async function gravarAula(
   tx: Transacao,
   dados: {
     disciplinaTurmaId: number
@@ -178,7 +178,8 @@ export const alterarAula = alteracao({
           faixaIds,
           laboratorioNoHorario: atual.laboratorioNoHorario,
           vigenteDesde: desde,
-          versaoHorarioId: atual.versaoHorarioId,
+          // Alterada à mão, a aula deixa de ser do PDF: a próxima importação não a encerra.
+          versaoHorarioId: null,
         },
         turmaAtual,
         semestre,

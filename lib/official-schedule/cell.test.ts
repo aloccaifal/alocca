@@ -98,3 +98,90 @@ describe("interpretarCelula", () => {
     })
   })
 })
+
+// Células medidas no PDF real (HORÁRIO_2026.1_2026.2_CURSOS.pdf), com a altura de cada linha.
+describe("parseCell: casos do PDF real", () => {
+  it("laboratório LaBIM não vira docente nem empurra o docente para a disciplina", () => {
+    const r = parseCell(
+      ["DESENHO DO", "PROJETO DE", "RODOVIAS", "ROMILDO JOSÉ", "LaBIM I"],
+      [174.15, 182.31, 190.47, 206.19, 238.11],
+    )
+    expect(r).toMatchObject({ disciplina: "DESENHO DO PROJETO DE RODOVIAS", teachers: ["ROMILDO JOSÉ"], lab: "LaBIM I" })
+  })
+
+  it("laboratório em várias linhas no fim da célula sai inteiro", () => {
+    const r = parseCell(
+      ["ELETRICIDADE", "RITA DE CASSIA", "LABORATÓRIO DE", "ELETRICIDADE"],
+      [280.71, 312.63, 336.39, 344.55],
+    )
+    expect(r).toMatchObject({ disciplina: "ELETRICIDADE", teachers: ["RITA DE CASSIA"], lab: "LABORATÓRIO DE ELETRICIDADE" })
+  })
+
+  it("disciplina que começa com LABORATÓRIO DE não é tomada por laboratório", () => {
+    const r = parseCell(
+      ["LABORATÓRIO DE", "CIRCUITOS ELÉTRICOS", "JOAO HENRIQUE", "Lab de Eletrônica", "Analógia e Circuitos", "Elétricos"],
+      [279.42, 287.46, 299.36, 303.03, 311.19, 319.35],
+    )
+    expect(r).toMatchObject({
+      disciplina: "LABORATÓRIO DE CIRCUITOS ELÉTRICOS",
+      teachers: ["JOAO HENRIQUE"],
+      lab: "Lab de Eletrônica Analógia e Circuitos Elétricos",
+    })
+  })
+
+  it("três linhas de disciplina com vão igual: o docente é a linha de vão diferente", () => {
+    const r = parseCell(["LABORATÓRIO DE", "ELETRÔNICA", "ANALÓGICA", "DANIEL FERREIRA"], [172.86, 180.9, 188.94, 192.8])
+    expect(r).toMatchObject({ disciplina: "LABORATÓRIO DE ELETRÔNICA ANALÓGICA", teachers: ["DANIEL FERREIRA"] })
+    const i = parseCell(["INSTRUMENTAÇÃO E", "AUTOMAÇÃO", "ELETRÔNICA", "ALBERTO JORGE"], [332.7, 340.74, 348.78, 352.64])
+    expect(i).toMatchObject({ disciplina: "INSTRUMENTAÇÃO E AUTOMAÇÃO ELETRÔNICA", teachers: ["ALBERTO JORGE"] })
+  })
+
+  it("docente de nome em duas linhas continua inteiro", () => {
+    const r = parseCell(
+      ["ELETRÔNICA BÁSICA E", "INDUSTRIAL", "ROMULO AFONSO LUNA V DE", "OMENA", "LABORATÓRIO DE", "ELETRICIDADE"],
+      [93.06, 101.1, 110.12, 115.76, 124.71, 132.87],
+    )
+    expect(r).toMatchObject({
+      disciplina: "ELETRÔNICA BÁSICA E INDUSTRIAL",
+      teachers: ["ROMULO AFONSO LUNA V DE OMENA"],
+      lab: "LABORATÓRIO DE ELETRICIDADE",
+    })
+  })
+
+  it("disciplina terminada em DE continua na linha que está na mesma altura do docente", () => {
+    const r = parseCell(["SABERES E PRÁTICAS DO ENSINO DE", "LUIZ GALDINO", "MATEMÁTICA II"], [491.07, 499.11, 499.23])
+    expect(r).toMatchObject({ disciplina: "SABERES E PRÁTICAS DO ENSINO DE MATEMÁTICA II", teachers: ["LUIZ GALDINO"] })
+  })
+})
+
+describe("parseCell: limites das regras novas", () => {
+  it("LABORATÓRIO depois de linha terminada em DE é a disciplina continuando", () => {
+    const r = parseCell(["EXPERIÊNCIAS", "BÁSICAS DE", "LABORATÓRIO", "MARIA DE FATIMA"], [100, 108.04, 116.08, 119.93])
+    expect(r).toMatchObject({ disciplina: "EXPERIÊNCIAS BÁSICAS DE LABORATÓRIO", teachers: ["MARIA DE FATIMA"], lab: null })
+  })
+
+  it("célula entrelaçada, com dois laboratórios no texto, continua marcada para conferir", () => {
+    const r = parseCell(
+      ["PROJETO DE", "INSTALAÇÕES", "LABORATÓRIO DE", "ELÉTRICAS PREDIAIS", "JACKSIEL JOSE", "INSTALAÇÕES", "ELÉTRICAS,LAB. CAD", "1"],
+      [146.22, 154.26, 161.67, 162.3, 166.16, 169.83, 177.99, 186.15],
+    )
+    expect(r.review).toBe(true)
+  })
+
+  it("sem docente sobrando, a célula fica para conferir", () => {
+    expect(parseCell(["PROJETO DE", "INSTALAÇÕES"]).review).toBe(true)
+  })
+})
+
+it("disciplina chamada LABORATÓRIO DE… bem separada não fica para conferir", () => {
+  const r = parseCell(["LABORATÓRIO DE", "ELETRÔNICA DIGITAL", "ROMULO PIRES", "LAB DE ELETRONICA", "DIGITAL"], [332.7, 340.74, 352.64, 364.35, 372.51])
+  expect(r).toMatchObject({ disciplina: "LABORATÓRIO DE ELETRÔNICA DIGITAL", teachers: ["ROMULO PIRES"], review: false })
+})
+
+it("LAB seguido de palavra é laboratório por extenso; LAB com código não", () => {
+  const r = parseCell(
+    ["DESENHO TÉCNICO E", "SIMULAÇÃO", "ELETRÔNICA", "GREGOR GAMA", "LAB MULTIDISCIPLINA", "R - ELETRONICA"],
+    [100, 108.04, 116.08, 119.93, 131.64, 139.8],
+  )
+  expect(r).toMatchObject({ disciplina: "DESENHO TÉCNICO E SIMULAÇÃO ELETRÔNICA", teachers: ["GREGOR GAMA"], lab: "LAB MULTIDISCIPLINA R - ELETRONICA" })
+})

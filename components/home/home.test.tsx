@@ -64,11 +64,11 @@ describe("Home", () => {
     expect(removidos).toContain("sem turma")
   })
 
-  it("points each Resolver at the pendências screen", () => {
+  it("points each Resolver at the class that has the pendência", () => {
     renderHome()
     const resolvers = screen.getAllByText("Resolver").map((el) => hrefDe(el))
     expect(resolvers.length).toBe(5)
-    resolvers.forEach((href) => expect(href).toBe("/alocacao/pendencias"))
+    resolvers.forEach((href) => expect(href).toMatch(/^\/alocacao\/turmas\/[a-z0-9-]+$/))
   })
 
   it("gives every explanation button an accessible name", () => {
@@ -78,7 +78,7 @@ describe("Home", () => {
 
   it("counts the pendências left out of the short list", () => {
     renderHome()
-    const link = screen.getByRole("link", { name: /Ver as outras 10 pendências/ })
+    const link = screen.getByRole("link", { name: /Ver as outras 6 pendências/ })
     expect(hrefDe(link)).toBe("/alocacao/pendencias")
   })
 })
