@@ -497,3 +497,53 @@ export function aplicarHorarioOficial(aulas: AulaDoHorario[]): {
 
   return { turmas: [...afetadas], mudancas }
 }
+
+/**
+ * Coloca no store a grade que está no banco. Diferente de `aplicarHorarioOficial`: aqui o banco é a
+ * fonte daquela turma, então a grade é substituída — misturar com o que o fixture traz mostraria aula
+ * que o PDF não tem. Não registra mudança: nada mudou, a tela só acordou com o que já estava gravado.
+ */
+export function restaurarHorarioDoBanco(
+  aulas: AulaDoHorario[],
+): { turmas: number; aulas: number } {
+  const porTurma = new Map<string, AulaDoHorario[]>()
+  for (const aula of aulas) {
+    const chave = `${aula.codigo.toLowerCase()}|${aula.turno}`
+    porTurma.set(chave, [...(porTurma.get(chave) ?? []), aula])
+  }
+
+  let turmas = estado.turmas
+  let gravadas = 0
+  for (const [chave, lista] of porTurma) {
+    const [codigo, turno] = chave.split("|")
+    const grade: Record<string, AulaManual> = {}
+    for (const aula of lista) {
+      grade[chaveFaixa(aula.dia, aula.faixa)] = {
+        disciplina: aula.disciplina,
+        docente: aula.docente,
+        alunos: null,
+        local: aula.local || "referencia",
+      }
+    }
+    const alvo = turmas.find((t) => `${t.codigo.toLowerCase()}|${t.turno}` === chave)
+    if (alvo) {
+      turmas = turmas.map((t) => (t.id === alvo.id ? { ...t, gradeEditada: grade } : t))
+    } else {
+      turmas = [
+        ...turmas,
+        {
+          id: `${codigo}-${turno.toLowerCase()}`,
+          codigo: codigo.toUpperCase(),
+          ingresso: false,
+          curso: lista[0].curso,
+          turno: lista[0].turno,
+          variacao: 0,
+          gradeEditada: grade,
+        },
+      ]
+    }
+    gravadas += Object.keys(grade).length
+  }
+  publicar({ ...estado, turmas })
+  return { turmas: porTurma.size, aulas: gravadas }
+}

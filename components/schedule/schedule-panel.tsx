@@ -35,6 +35,7 @@ import {
   conferirLinhas,
   lerPlanilha,
   linhasValidas,
+  planilhaModelo,
   type ConfigImportacao,
   type LinhaConferida,
   type LinhaPlanilha,
@@ -49,47 +50,48 @@ import {
   type TipoMudanca,
 } from "./schedule-logic";
 import { explicacoesHorario, periodoDoHorario } from "./schedule-data";
+import { PdfImportFlow } from "./pdf-import-flow";
 import {
-  useAvisoHorario,
-  useImportesHorario,
-  ultimaVersao,
+  useScheduleNotice,
+  useScheduleImports,
+  latestVersion,
 } from "./schedule-store";
 
-const TOM_POR_TIPO: Record<string, Tom> = {
+const TONE_BY_TYPE: Record<string, Tom> = {
   "Em conflito": "critico",
   Alterada: "info",
   Incluída: "ok",
   Removida: "neutro",
 };
 
-const ETAPAS = ["Selecionar planilha", "Conferir prévia"];
+const STEPS = ["Selecionar arquivo", "Conferir prévia"];
 
 export function SchedulePanel({
-  abaInicial = "importacao",
+  initialTab: abaInicial = "importacao",
 }: {
-  abaInicial?: string;
+  initialTab?: string;
 }) {
-  const aviso = useAvisoHorario();
-  const [aba, setAba] = useState(abaInicial);
+  const notice = useScheduleNotice();
+  const [tab, setTab] = useState(abaInicial);
 
   return (
     <>
-      {aviso ? (
+      {notice ? (
         <div role="status" className="mb-4">
           <Notice tom="ok" titulo="O horário gravou.">
-            {aviso}
+            {notice}
           </Notice>
         </div>
       ) : null}
 
-      <Tabs value={aba} onValueChange={setAba}>
+      <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="importacao">Importação</TabsTrigger>
           <TabsTrigger value="versao">Nova versão do horário</TabsTrigger>
         </TabsList>
 
         <TabsContent value="importacao">
-          <ImportacaoTab />
+          <ImportTab />
         </TabsContent>
 
         <TabsContent value="versao">
@@ -100,49 +102,56 @@ export function SchedulePanel({
   );
 }
 
-function ImportacaoTab() {
+function ImportTab() {
   const cfg = configHorarioOficial();
-  const importes = useImportesHorario();
+  const importRecords = useScheduleImports();
 
-  const [etapa, setEtapa] = useState<0 | 1>(0);
-  const [arquivo, setArquivo] = useState("");
-  const [linhas, setLinhas] = useState<LinhaPlanilha[] | null>(null);
-  const [erro, setErro] = useState("");
+  const [step, setStep] = useState<0 | 1>(0);
+  const [file, setFile] = useState("");
+  const [rows, setRows] = useState<LinhaPlanilha[] | null>(null);
+  const [error, setError] = useState("");
+  // O PDF não passa pelo leitor de planilha: vira diálogo próprio, com conferência à parte.
+  const [pdf, setPdf] = useState<File | null>(null);
 
-  function receber(arquivoRecebido: File | undefined) {
-    if (!arquivoRecebido) return;
-    if (!/\.csv$/i.test(arquivoRecebido.name)) {
-      setErro(
-        "Envie um CSV (UTF-8). A planilha modelo desta tela já vem nesse formato.",
-      );
-      setLinhas(null);
-      setArquivo(arquivoRecebido.name);
+  function receive(receivedFile: File | undefined) {
+    if (!receivedFile) return;
+    if (/\.pdf$/i.test(receivedFile.name)) {
+      setError("");
+      setPdf(receivedFile);
       return;
     }
-    const leitor = new FileReader();
-    leitor.onerror = () => setErro("Não foi possível abrir o arquivo.");
-    leitor.onload = () => {
-      const resultado = lerPlanilha(String(leitor.result ?? ""), cfg);
-      if (resultado.erro) {
-        setErro(resultado.erro);
-        setLinhas(null);
+    if (!/\.csv$/i.test(receivedFile.name)) {
+      setError(
+        "Envie o PDF do horário oficial ou um CSV (UTF-8) no formato da planilha modelo.",
+      );
+      setRows(null);
+      setFile(receivedFile.name);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => setError("Não foi possível abrir o arquivo.");
+    reader.onload = () => {
+      const result = lerPlanilha(String(reader.result ?? ""), cfg);
+      if (result.erro) {
+        setError(result.erro);
+        setRows(null);
       } else {
-        setErro("");
-        setLinhas(resultado.linhas!);
+        setError("");
+        setRows(result.linhas!);
       }
-      setArquivo(arquivoRecebido.name);
+      setFile(receivedFile.name);
     };
-    leitor.readAsText(arquivoRecebido, "utf-8");
+    reader.readAsText(receivedFile, "utf-8");
   }
 
-  function usarExemplo() {
-    setErro("");
-    setArquivo("horario_oficial_exemplo.csv");
-    setLinhas(
-      cfg.exemplo.map((bruta, i) => ({
+  function useExample() {
+    setError("");
+    setFile("horario_oficial_exemplo.csv");
+    setRows(
+      cfg.exemplo.map((raw, i) => ({
         n: i + 2,
         bruta: Object.fromEntries(
-          Object.entries(bruta).map(([chave, valor]) => [
+          Object.entries(raw).map(([chave, valor]) => [
             chave,
             String(valor ?? ""),
           ]),
@@ -151,28 +160,53 @@ function ImportacaoTab() {
     );
   }
 
-  function descartar() {
-    setEtapa(0);
-    setArquivo("");
-    setLinhas(null);
-    setErro("");
+  // O modelo em CSV vive aqui, junto de quem o lê: sem isso, a tela precisaria de um segundo
+  // botão no cabeçalho abrindo outro diálogo de planilha.
+  function downloadTemplate() {
+    try {
+      const url = URL.createObjectURL(
+        new Blob([planilhaModelo(cfg)], { type: "text/csv;charset=utf-8" }),
+      );
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = cfg.arquivoModelo;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setError("O navegador bloqueou o download da planilha modelo.");
+    }
   }
 
-  const conferidas = etapa === 1 && linhas ? conferirLinhas(cfg, linhas) : [];
-  const validas = linhasValidas(conferidas);
-  const comProblema = conferidas.filter((c) => c.resultado.problema);
+  function discard() {
+    setStep(0);
+    setFile("");
+    setRows(null);
+    setError("");
+    setPdf(null);
+  }
+
+  const checked = step === 1 && rows ? conferirLinhas(cfg, rows) : [];
+  const valid = linhasValidas(checked);
+  const withProblem = checked.filter((c) => c.resultado.problema);
 
   return (
     <>
-      <WizardSteps etapas={ETAPAS} atual={etapa} />
+      {/* O PDF traz as próprias etapas (Arquivo → Processando → Conferir → Gravar); duas barras
+          de progresso na mesma tela fariam a pessoa duvidar de qual delas ela está seguindo. */}
+      {pdf ? (
+        <PdfImportFlow arquivo={pdf} onDiscard={() => setPdf(null)} />
+      ) : (
+        <WizardSteps etapas={STEPS} atual={step} />
+      )}
 
-      {etapa === 0 ? (
+      {!pdf && step === 0 ? (
         <SectionCard>
           <div className="grid gap-3.5 px-6 py-5">
             <FileDrop
-              rotulo="Arraste a planilha do horário oficial aqui"
-              dica="A planilha modelo do horário, em CSV (UTF-8). Até 10 MB."
-              onArquivo={receber}
+              rotulo="Arraste o horário oficial aqui"
+              dica="O PDF que o aSc exporta, ou a planilha modelo em CSV (UTF-8)."
+              aceito=".pdf,.csv"
+              onArquivo={receive}
             />
 
             <div>
@@ -180,30 +214,38 @@ function ImportacaoTab() {
                 type="button"
                 variant="ghost"
                 size="sm"
-                onClick={usarExemplo}
+                onClick={useExample}
               >
                 Usar planilha de exemplo
               </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={downloadTemplate}
+              >
+                Baixar planilha modelo
+              </Button>
             </div>
 
-            {erro ? (
-              <Notice tom="critico" titulo="A planilha não pôde ser usada.">
-                {erro}
+            {error ? (
+              <Notice tom="critico" titulo="O arquivo não pôde ser usado.">
+                {error}
               </Notice>
             ) : null}
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-2 border-t px-6 py-4">
             <span className="mr-auto text-sm text-muted-foreground">
-              {arquivo || "Nenhuma planilha selecionada"}
+              {file || "Nenhum arquivo selecionado"}
             </span>
             <div className="flex items-center gap-2">
-              {arquivo ? (
+              {file ? (
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={descartar}
+                  onClick={discard}
                 >
                   Remover
                 </Button>
@@ -211,35 +253,37 @@ function ImportacaoTab() {
               <Button
                 type="button"
                 size="sm"
-                disabled={!linhas}
-                onClick={() => setEtapa(1)}
+                disabled={!rows}
+                onClick={() => setStep(1)}
               >
                 Importar
               </Button>
             </div>
           </div>
         </SectionCard>
-      ) : (
+      ) : null}
+
+      {!pdf && step === 1 ? (
         <>
           <Notice
             tom="ok"
-            titulo={`Planilha lida: ${conferidas.length} linhas.`}
+            titulo={`Planilha lida: ${checked.length} linhas.`}
           >
             Confira antes de gravar. Nada entra na grade até você confirmar.
           </Notice>
 
-          {cfg.resumo && validas.length ? (
+          {cfg.resumo && valid.length ? (
             <ul className="grid gap-1 rounded-xl border border-info-border bg-info-bg px-4 py-3 text-[13px] text-info-foreground">
-              {cfg.resumo(validas).map((frase) => (
-                <li key={frase}>{frase}</li>
+              {cfg.resumo(valid).map((phrase) => (
+                <li key={phrase}>{phrase}</li>
               ))}
             </ul>
           ) : null}
 
-          {comProblema.length ? (
+          {withProblem.length ? (
             <Notice
               tom="atencao"
-              titulo={`${comProblema.length} ${comProblema.length === 1 ? "linha não pode ser gravada" : "linhas não podem ser gravadas"}.`}
+              titulo={`${withProblem.length} ${withProblem.length === 1 ? "linha não pode ser gravada" : "linhas não podem ser gravadas"}.`}
             >
               O que está certo entra; o que tem problema continua na planilha da
               pessoa, que corrige e importa de novo.
@@ -252,7 +296,7 @@ function ImportacaoTab() {
               descricao="Clique em Gravar para escrever só o que está certo."
               extra={
                 <span className="text-[13px] text-muted-foreground">
-                  {arquivo}
+                  {file}
                 </span>
               }
             />
@@ -268,8 +312,8 @@ function ImportacaoTab() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {conferidas.map((c) => (
-                    <LinhaPreview key={c.n} cfg={cfg} conferida={c} />
+                  {checked.map((c) => (
+                    <PreviewRow key={c.n} cfg={cfg} checked={c} />
                   ))}
                 </TableBody>
               </Table>
@@ -280,26 +324,26 @@ function ImportacaoTab() {
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={descartar}
+                onClick={discard}
               >
                 Descartar
               </Button>
               <Button
                 type="button"
                 size="sm"
-                disabled={!validas.length}
+                disabled={!valid.length}
                 onClick={() => {
-                  cfg.gravar(validas, arquivo);
-                  descartar();
+                  cfg.gravar(valid, file);
+                  discard();
                 }}
               >
-                Gravar {validas.length}{" "}
-                {validas.length === 1 ? "linha válida" : "linhas válidas"}
+                Gravar {valid.length}{" "}
+                {valid.length === 1 ? "linha válida" : "linhas válidas"}
               </Button>
             </div>
           </SectionCard>
         </>
-      )}
+      ) : null}
 
       <SectionCard>
         <SectionTitle titulo="Importações deste semestre" />
@@ -313,7 +357,7 @@ function ImportacaoTab() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {importes.map((imp) => (
+            {importRecords.map((imp) => (
               <TableRow key={`${imp.arquivo}-${imp.versao}`}>
                 <TableCell className="font-mono text-[13px]">
                   {imp.arquivo}
@@ -343,37 +387,37 @@ function ImportacaoTab() {
   );
 }
 
-function LinhaPreview({
+function PreviewRow({
   cfg,
-  conferida,
+  checked: conferida,
 }: {
   cfg: ConfigImportacao<LinhaHorario>;
-  conferida: LinhaConferida<LinhaHorario>;
+  checked: LinhaConferida<LinhaHorario>;
 }) {
-  const { resultado } = conferida;
+  const { resultado: result } = conferida;
   return (
     <TableRow
-      className={resultado.problema ? "bg-destructive-bg/60" : undefined}
+      className={result.problema ? "bg-destructive-bg/60" : undefined}
     >
       <TableCell className="tabular-nums text-muted-foreground">
         {conferida.n}
       </TableCell>
-      {cfg.celulas(conferida.linha).map((celula, i) => (
-        <TableCell key={`${conferida.n}-${i}`}>{celula}</TableCell>
+      {cfg.celulas(conferida.linha).map((cell, i) => (
+        <TableCell key={`${conferida.n}-${i}`}>{cell}</TableCell>
       ))}
       <TableCell>
-        {resultado.problema ? (
+        {result.problema ? (
           <span className="text-[13px] font-semibold text-destructive">
-            {resultado.problema}
+            {result.problema}
           </span>
         ) : (
           <span className="text-[13px]">
-            {resultado.acao === "atualiza"
+            {result.acao === "atualiza"
               ? "Atualiza o que existe"
               : "Será incluída"}
-            {resultado.nota ? (
+            {result.nota ? (
               <span className="ml-1 text-muted-foreground">
-                · {resultado.nota}
+                · {result.nota}
               </span>
             ) : null}
           </span>
@@ -384,14 +428,14 @@ function LinhaPreview({
 }
 
 function ChangesTab() {
-  const versao = ultimaVersao();
-  const [tipo, setTipo] = useState<TipoMudanca | "">("");
-  const [termo, setTermo] = useState("");
+  const version = latestVersion();
+  const [type, setType] = useState<TipoMudanca | "">("");
+  const [term, setTerm] = useState("");
 
-  const base = versao.mudancas;
-  const lista = mudancasFiltradas(base, { tipo, termo });
-  const contagem = contarMudancas(base);
-  const conflitos = contagem.conflitos;
+  const base = version.mudancas;
+  const list = mudancasFiltradas(base, { tipo: type, termo: term });
+  const count = contarMudancas(base);
+  const conflicts = count.conflitos;
 
   return (
     <>
@@ -405,22 +449,22 @@ function ChangesTab() {
         />
         <MetricCard
           icone={TriangleAlert}
-          valor={conflitos}
+          valor={conflicts}
           rotulo="aulas em conflito"
           assunto="conflitos"
           explicacao="Duas turmas passaram a ocupar a mesma sala no mesmo dia e faixa. É o que impede divulgar o mapa."
-          tom={conflitos ? "alerta" : "neutro"}
+          tom={conflicts ? "alerta" : "neutro"}
         />
         <MetricCard
           icone={Plus}
-          valor={contagem.incluidas}
+          valor={count.incluidas}
           rotulo="aulas incluídas"
           assunto="inclusões"
           explicacao="Faixa que estava vaga, ou turma que o horário não tinha."
         />
         <MetricCard
           icone={FileSpreadsheet}
-          valor={contagem.alteradas}
+          valor={count.alteradas}
           rotulo="aulas alteradas"
           assunto="alterações"
           explicacao="A mesma faixa passou a dizer outra disciplina, outro docente ou outro horário. Inclui as aulas em conflito."
@@ -429,11 +473,11 @@ function ChangesTab() {
 
       <SectionCard>
         <SectionTitle
-          titulo={`Versão ${versao.versao} · ${versao.em}`}
-          descricao={`Horário oficial ${periodoDoHorario} · versão ${versao.versao} comparada com a versão ${versao.versao - 1}. ${explicacoesHorario.mudancas} Trazida por ${versao.por}.`}
+          titulo={`Versão ${version.versao} · ${version.em}`}
+          descricao={`Horário oficial ${periodoDoHorario} · versão ${version.versao} comparada com a versão ${version.versao - 1}. ${explicacoesHorario.mudancas} Trazida por ${version.por}.`}
           extra={
             <span className="text-[13px] text-muted-foreground">
-              {lista.length} de {base.length} mudanças
+              {list.length} de {base.length} mudanças
             </span>
           }
         />
@@ -446,8 +490,8 @@ function ChangesTab() {
             />
             <Input
               type="search"
-              value={termo}
-              onChange={(e) => setTermo(e.target.value)}
+              value={term}
+              onChange={(e) => setTerm(e.target.value)}
               placeholder="Buscar turma ou disciplina"
               aria-label="Buscar turma ou disciplina"
               className="h-9 bg-card pr-2.5 pl-8"
@@ -457,22 +501,22 @@ function ChangesTab() {
             <FilterChip
               rotulo="Todas"
               quantidade={base.length}
-              ativo={tipo === ""}
-              onClick={() => setTipo("")}
+              ativo={type === ""}
+              onClick={() => setType("")}
             />
             {tiposMudanca.map((t) => (
               <FilterChip
                 key={t}
                 rotulo={t}
                 quantidade={base.filter((m) => m.tipo === t).length}
-                ativo={tipo === t}
-                onClick={() => setTipo(t)}
+                ativo={type === t}
+                onClick={() => setType(t)}
               />
             ))}
           </div>
         </div>
 
-        {lista.length === 0 ? (
+        {list.length === 0 ? (
           <EmptyState
             titulo={
               base.length === 0
@@ -497,10 +541,10 @@ function ChangesTab() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {lista.map((m, i) => (
+              {list.map((m, i) => (
                 <TableRow key={`${m.turma}-${m.disc}-${i}`}>
                   <TableCell>
-                    <StatusChip tom={TOM_POR_TIPO[m.tipo] ?? "neutro"}>
+                    <StatusChip tom={TONE_BY_TYPE[m.tipo] ?? "neutro"}>
                       {m.tipo}
                     </StatusChip>
                   </TableCell>

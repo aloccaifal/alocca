@@ -54,7 +54,6 @@ import {
 } from "./logic";
 import {
   cadeirasDaTurma,
-  cursos,
   explicacaoQuantidade,
   rotuloSituacao,
   situacaoDaTurma,
@@ -66,6 +65,8 @@ import {
 import { useTurmas } from "./store";
 
 type ColunaId = ColunaOrdenavel | "acoes";
+
+const colador = new Intl.Collator("pt-BR");
 
 const colunas: {
   id: ColunaId;
@@ -195,6 +196,19 @@ const situacoes = Object.keys(rotuloSituacao) as Situacao[];
 export function ClassesPanel() {
   const router = useRouter();
   const turmas = useTurmas();
+  // Os filtros saem da lista viva: curso e turno importados não existem no seed, e um filtro que só
+  // conhece o seed esconde justamente o que foi importado agora.
+  const cursosFiltraveis = useMemo(
+    () => [...new Set(turmas.map((t) => t.curso))].sort((a, b) => colador.compare(a, b)),
+    [turmas],
+  );
+  const turnosFiltraveis = useMemo(() => {
+    const vistos = new Set(turmas.map((t) => t.turno));
+    return [
+      ...turnos.filter((t) => vistos.has(t)),
+      ...[...vistos].filter((t) => !turnos.includes(t)).sort((a, b) => colador.compare(a, b)),
+    ];
+  }, [turmas]);
   const [termo, setTermo] = useState("");
   const [curso, setCurso] = useState<string>(TODAS);
   const [turno, setTurno] = useState<string>(TODAS);
@@ -270,7 +284,7 @@ export function ClassesPanel() {
               rotulo="Filtrar por turno"
               legenda="Todos os turnos"
               valor={turno}
-              opcoes={turnos}
+              opcoes={turnosFiltraveis}
               onChange={(v) => {
                 setTurno(v);
                 setPagina(1);
@@ -280,7 +294,7 @@ export function ClassesPanel() {
               rotulo="Filtrar por curso"
               legenda="Todos os cursos"
               valor={curso}
-              opcoes={cursos}
+              opcoes={cursosFiltraveis}
               onChange={(v) => {
                 setCurso(v);
                 setPagina(1);
