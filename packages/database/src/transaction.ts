@@ -28,7 +28,11 @@ import { sala } from "./schema"
 import { conferirData, type Data, type Executor, type Transacao } from "./types"
 
 export interface OpcoesDoAutor {
-  /** Texto livre que vai para `registro_historico.detalhe`, como "Importação da versão 3 do horário". */
+  /**
+   * Texto livre que vai para `registro_historico.detalhe`, como "Importação da
+   * versão 3 do horário". Numa transação aninhada sem detalhe, vale o da
+   * transação de fora: as gravações de uma importação levam o detalhe dela.
+   */
   detalhe?: string
 }
 
@@ -48,7 +52,10 @@ export async function comAutor<T>(
   }
   return db.transaction(async (tx) => {
     await tx.execute(sql`select set_config('app.usuario_id', ${String(usuarioId)}, true)`)
-    await tx.execute(sql`select set_config('app.detalhe', ${opcoes.detalhe ?? ""}, true)`)
+    // Sem detalhe, o da transação de fora; fora de qualquer uma, o valor local já voltou a vazio.
+    await tx.execute(
+      sql`select set_config('app.detalhe', coalesce(${opcoes.detalhe ?? null}::text, current_setting('app.detalhe', true), ''), true)`,
+    )
     return gravar(tx)
   })
 }

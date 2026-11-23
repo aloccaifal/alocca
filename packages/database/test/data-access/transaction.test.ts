@@ -48,6 +48,19 @@ describe("comAutor", () => {
     expect(rows[0].detalhe).toBe("Importação da planilha de blocos")
   })
 
+  it("a transação aninhada sem detalhe grava o da transação de fora, e o detalhe não passa para a seguinte", async () => {
+    await comAutor(
+      banco.db,
+      1,
+      (tx) => comAutor(tx, 1, (dentro) => dentro.insert(bloco).values({ sigla: "BIA", nome: "Bloco Importado A" })),
+      { detalhe: "Importação por planilha: blocos e salas" },
+    )
+    await comAutor(banco.db, 1, (tx) => tx.insert(bloco).values({ sigla: "BIB", nome: "Bloco Importado B" }))
+
+    expect((await historicoDoBloco("BIA")).rows[0].detalhe).toBe("Importação por planilha: blocos e salas")
+    expect((await historicoDoBloco("BIB")).rows[0].detalhe).toBeNull()
+  })
+
   it("o autor vale só dentro da transação", async () => {
     await comAutor(banco.db, 1, async () => {})
     await recusa(banco.db.insert(bloco).values({ sigla: "BC", nome: "Bloco C" }), "sem usuário")
