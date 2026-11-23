@@ -1,11 +1,9 @@
 import { TODAS, type FiltroNeutro } from "../shared/filter-neutral"
-import {
-  cadeirasDaTurma,
-  ordemTurno,
-  situacaoDaTurma,
-  type Situacao,
-  type Turma,
-} from "./classes-data"
+import type { alocacao } from "@aloca/contracts"
+
+import { ordemTurno } from "./classes-data"
+
+type Turma = alocacao.TurmaDaLista
 
 export type ColunaOrdenavel =
   | "codigo"
@@ -23,7 +21,7 @@ export type FiltroTurmas = {
   termo: string
   curso: string | FiltroNeutro
   turno: string | FiltroNeutro
-  situacao: Situacao | FiltroNeutro
+  situacao: alocacao.SituacaoDaTurma | FiltroNeutro
 }
 
 const colador = new Intl.Collator("pt-BR")
@@ -36,33 +34,41 @@ function normaliza(texto: string): string {
     .trim()
 }
 
+/** O nome da turma traz o turno no fim ("211C Manhã"); a tela mostra só o código. */
+export function codigoDaTurma(nome: string): string {
+  return nome.replace(/\s+(Manhã|Tarde|Noite)$/u, "")
+}
+
 export function combinaComBusca(turma: Turma, termo: string): boolean {
   const alvo = normaliza(termo)
   if (!alvo) return true
-  return [turma.codigo, turma.curso, turma.sala ?? ""].some((campo) =>
+  return [codigoDaTurma(turma.nome), turma.curso.nome, turma.salaReferencia?.codigo ?? ""].some((campo) =>
     normaliza(campo).includes(alvo),
   )
 }
 
-export function filtrarTurmas(
-  turmas: Turma[],
-  filtro: FiltroTurmas,
-): Turma[] {
+export function filtrarTurmas(turmas: Turma[], filtro: FiltroTurmas): Turma[] {
   return turmas.filter(
     (t) =>
       combinaComBusca(t, filtro.termo) &&
-      (filtro.curso === TODAS || t.curso === filtro.curso) &&
-      (filtro.turno === TODAS || t.turno === filtro.turno) &&
-      (filtro.situacao === TODAS || situacaoDaTurma(t) === filtro.situacao),
+      (filtro.curso === TODAS || t.curso.nome === filtro.curso) &&
+      (filtro.turno === TODAS || t.turno.nome === filtro.turno) &&
+      (filtro.situacao === TODAS || t.situacao === filtro.situacao),
   )
 }
 
-const ordemSituacao: Record<Situacao, number> = {
-  "sem-sala": 0,
-  "sem-estimativa": 1,
-  "acima-capacidade": 2,
-  "sobra-cadeiras": 3,
+const ordemSituacao: Record<alocacao.SituacaoDaTurma, number> = {
+  sem_sala: 0,
+  sem_estimativa: 1,
+  acima_da_capacidade: 2,
+  sobra_de_cadeiras: 3,
   alocada: 4,
+}
+
+/** Turno fora da ordem do dia (um cadastrado depois) vai para o fim. */
+function posicaoDoTurno(nome: string): number {
+  const i = ordemTurno.findIndex((t) => t === nome)
+  return i === -1 ? ordemTurno.length : i
 }
 
 export function emOrdem(turmas: Turma[], ordem: Ordem | null): Turma[] {
@@ -72,38 +78,28 @@ export function emOrdem(turmas: Turma[], ordem: Ordem | null): Turma[] {
 
   if (ordem.coluna === "turno") {
     return [...turmas].sort(
-      (a, b) =>
-        (ordemTurno.indexOf(a.turno) - ordemTurno.indexOf(b.turno)) * sinal,
+      (a, b) => (posicaoDoTurno(a.turno.nome) - posicaoDoTurno(b.turno.nome)) * sinal,
     )
   }
 
   if (ordem.coluna === "situacao") {
-    return [...turmas].sort(
-      (a, b) =>
-        (ordemSituacao[situacaoDaTurma(a)] -
-          ordemSituacao[situacaoDaTurma(b)]) *
-        sinal,
-    )
+    return [...turmas].sort((a, b) => (ordemSituacao[a.situacao] - ordemSituacao[b.situacao]) * sinal)
   }
 
   const numerica = ordem.coluna === "alunos" || ordem.coluna === "cadeiras"
 
-  const chave = (
-    t: Turma,
-    coluna: ColunaOrdenavel,
-  ): string | number | null => {
+  const chave = (t: Turma, coluna: ColunaOrdenavel): string | number | null => {
     switch (coluna) {
       case "codigo":
-        return t.codigo
+        return codigoDaTurma(t.nome)
       case "curso":
-        return t.curso
+        return t.curso.nome
       case "sala":
-        return t.sala ?? null
+        return t.salaReferencia?.codigo ?? null
       case "alunos":
-        return t.alunos ?? null
+        return t.quantidadeConsiderada
       case "cadeiras":
-        return cadeirasDaTurma(t)
-
+        return t.salaReferencia?.capacidade ?? null
       default:
         return null
     }

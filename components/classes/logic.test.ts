@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest"
 
 import { TODAS } from "../shared/filter-neutral"
-import { situacaoDaTurma, turmas, turmasTotal } from "./classes-data"
+import { turmaDaLista, turmasDeExemplo, turnoDe } from "./fixture-turmas"
 import {
+  codigoDaTurma,
   combinaComBusca,
   emOrdem,
   filtrarTurmas,
@@ -18,155 +19,132 @@ const semFiltro: FiltroTurmas = {
   situacao: TODAS,
 }
 
-const codigos = (lista: typeof turmas) => lista.map((t) => t.codigo)
+const turmas = turmasDeExemplo()
+const codigos = (lista: typeof turmas) => lista.map((t) => codigoDaTurma(t.nome))
 
-describe("fixture", () => {
-  it("has the 21 turmas the screen announces", () => {
-    expect(turmasTotal).toBe(21)
+describe("codigoDaTurma", () => {
+  it("tira o turno do fim do nome", () => {
+    expect(codigoDaTurma("211C Manhã")).toBe("211C")
+    expect(codigoDaTurma("1º P de Gestão de Turismo Noite")).toBe("1º P de Gestão de Turismo")
+    expect(codigoDaTurma("721C Tarde")).toBe("721C")
   })
 
-  it("keeps the prototype order on the first page", () => {
-    expect(codigos(turmas.slice(0, 10))).toEqual([
-      "911C",
-      "912C",
-      "211C",
-      "411C",
-      "711C",
-      "913C",
-      "921C",
-      "221C",
-      "421C",
-      "721C",
-    ])
-  })
-
-  it("agrees with the pendências count of turmas without a room", () => {
-    const semSala = turmas
-      .filter((t) => situacaoDaTurma(t) === "sem-sala")
-      .map((t) => t.codigo)
-    expect(semSala).toEqual(["911C", "913C", "1º P de Gestão de Turismo"])
+  it("deixa o nome que não termina em turno", () => {
+    expect(codigoDaTurma("914C")).toBe("914C")
   })
 })
 
 describe("combinaComBusca", () => {
-  it("matches the class code ignoring case", () => {
-    const achadas = turmas.filter((t) => combinaComBusca(t, "911c"))
-    expect(codigos(achadas)).toEqual(["911C"])
+  it("acha pelo código, sem diferenciar maiúsculas", () => {
+    expect(codigos(turmas.filter((t) => combinaComBusca(t, "911c")))).toEqual(["911C"])
   })
 
-  it("matches the course ignoring accents", () => {
-    const achadas = turmas.filter((t) => combinaComBusca(t, "quimica"))
-    expect(codigos(achadas).sort()).toEqual(["711C", "712C", "721C", "722C"])
+  it("acha pelo curso, sem acento", () => {
+    expect(turmas.filter((t) => combinaComBusca(t, "quimica"))).toHaveLength(9)
   })
 
-  it("matches the reference room", () => {
-    expect(codigos(turmas.filter((t) => combinaComBusca(t, "bpri-1-04")))).toEqual(
-      ["211C", "221C"],
-    )
+  it("acha pela sala de referência", () => {
+    expect(codigos(turmas.filter((t) => combinaComBusca(t, "bpri-1-04")))).toEqual(["211C"])
   })
 
-  it("treats blank text as no search", () => {
+  it("texto em branco não busca", () => {
     expect(turmas.every((t) => combinaComBusca(t, "   "))).toBe(true)
   })
 })
 
 describe("filtrarTurmas", () => {
-  it("keeps everything with no filter", () => {
-    expect(filtrarTurmas(turmas, semFiltro)).toHaveLength(21)
+  it("sem filtro mantém tudo", () => {
+    expect(filtrarTurmas(turmas, semFiltro)).toHaveLength(turmas.length)
   })
 
-  it("filters by course", () => {
-    const filtradas = filtrarTurmas(turmas, { ...semFiltro, curso: "Edificações" })
-    expect(filtradas.every((t) => t.curso === "Edificações")).toBe(true)
-    expect(filtradas.length).toBeGreaterThan(0)
+  it("filtra pelo curso", () => {
+    const filtradas = filtrarTurmas(turmas, { ...semFiltro, curso: "Química" })
+    expect(filtradas).toHaveLength(9)
+    expect(filtradas.every((t) => t.curso.nome === "Química")).toBe(true)
   })
 
-  it("filters by shift", () => {
+  it("filtra pelo turno", () => {
     const filtradas = filtrarTurmas(turmas, { ...semFiltro, turno: "Noite" })
-    expect(filtradas.every((t) => t.turno === "Noite")).toBe(true)
+    expect(codigos(filtradas)).toEqual(["1º P de Gestão de Turismo"])
   })
 
-  it("filters by situation", () => {
-    expect(
-      codigos(filtrarTurmas(turmas, { ...semFiltro, situacao: "sem-sala" })),
-    ).toEqual(["911C", "913C", "1º P de Gestão de Turismo"])
+  it("filtra pela situação do contrato", () => {
+    expect(codigos(filtrarTurmas(turmas, { ...semFiltro, situacao: "sem_sala" }))).toEqual([
+      "911C",
+      "1º P de Gestão de Turismo",
+    ])
   })
 
-  it("combines search with the other filters", () => {
+  it("combina a busca com os outros filtros", () => {
     const filtradas = filtrarTurmas(turmas, {
       termo: "química",
       curso: TODAS,
       turno: "Tarde",
       situacao: "alocada",
     })
-    expect(codigos(filtradas)).toEqual(["721C", "722C"])
-    expect(filtradas.every((t) => t.turno === "Tarde" && t.sala)).toBe(true)
-  })
-
-  it("searches only what the field promises: turma, curso e sala", () => {
-    // "Técnico" é nível do curso, e o campo não promete buscar por ele.
-    expect(filtrarTurmas(turmas, { ...semFiltro, termo: "técnico" })).toEqual([])
+    expect(filtradas).toHaveLength(9)
+    expect(filtrarTurmas(turmas, { termo: "química", curso: TODAS, turno: "Manhã", situacao: TODAS })).toEqual([])
   })
 })
 
 describe("emOrdem", () => {
-  it("keeps the fixture order with no sort", () => {
+  it("sem ordem devolve a mesma lista", () => {
     expect(emOrdem(turmas, null)).toBe(turmas)
   })
 
-  it("sorts students numerically and keeps unknown counts last", () => {
+  it("ordena a quantidade em número e deixa a desconhecida por último", () => {
     const asc = emOrdem(turmas, { coluna: "alunos", direcao: "asc" })
-    expect(asc[asc.length - 1].codigo).toBe("1º P de Gestão de Turismo")
-    expect(asc[0].alunos).toBe(22)
-  })
-
-  it("keeps unknown counts last when sorting descending too", () => {
+    expect(asc[0].quantidadeConsiderada).toBe(20)
+    expect(asc[asc.length - 1].quantidadeConsiderada).toBeNull()
     const desc = emOrdem(turmas, { coluna: "alunos", direcao: "desc" })
-    expect(desc[desc.length - 1].codigo).toBe("1º P de Gestão de Turismo")
-    expect(desc[0].alunos).toBe(45)
+    expect(desc[0].quantidadeConsiderada).toBe(45)
+    expect(desc[desc.length - 1].quantidadeConsiderada).toBeNull()
   })
 
-  it("orders shifts by the school day, not alphabetically", () => {
+  it("ordena os turnos pelo dia letivo, não pelo alfabeto", () => {
     const asc = emOrdem(turmas, { coluna: "turno", direcao: "asc" })
-    expect(asc.slice(0, 2).every((t) => t.turno === "Manhã")).toBe(true)
-    expect(asc[asc.length - 1].turno).toBe("Noite")
+    expect(asc[0].turno.nome).toBe("Manhã")
+    expect(asc[asc.length - 1].turno.nome).toBe("Noite")
   })
 
-  it("puts classes without a room first when sorting by situation", () => {
+  it("põe as sem sala primeiro na situação", () => {
     const asc = emOrdem(turmas, { coluna: "situacao", direcao: "asc" })
-    expect(situacaoDaTurma(asc[0])).toBe("sem-sala")
+    expect(asc[0].situacao).toBe("sem_sala")
   })
 
-  it("sorts the code with pt-BR collation, strings not numbers", () => {
-    const asc = emOrdem(turmas, { coluna: "codigo", direcao: "asc" })
-    expect(codigos(asc.slice(0, 3))).toEqual([
+  it("ordena o código em pt-BR e as cadeiras pela capacidade da sala", () => {
+    expect(codigos(emOrdem(turmas, { coluna: "codigo", direcao: "asc" }).slice(0, 2))).toEqual([
       "1º P de Gestão de Turismo",
       "211C",
-      "221C",
     ])
+    const cadeiras = emOrdem(turmas, { coluna: "cadeiras", direcao: "desc" })
+    expect(cadeiras[0].salaReferencia?.capacidade).toBe(40)
+    expect(cadeiras[cadeiras.length - 1].salaReferencia).toBeNull()
+  })
+
+  it("turno que não está na ordem do dia vai para o fim", () => {
+    const extra = turmaDaLista({ id: 99, nome: "X Integral", turno: { id: 9, nome: "Integral" } })
+    const asc = emOrdem([extra, turmaDaLista({ id: 98, nome: "Y Noite", turno: turnoDe("Noite") })], { coluna: "turno", direcao: "asc" })
+    expect(asc[1].turno.nome).toBe("Integral")
   })
 })
 
 describe("proximaOrdem", () => {
-  it("cycles ascending, descending, back to natural order", () => {
+  it("cicla crescente, decrescente e volta à ordem natural", () => {
     const um = proximaOrdem(null, "curso")
     const dois = proximaOrdem(um, "curso")
-    const tres = proximaOrdem(dois, "curso")
     expect(um).toEqual({ coluna: "curso", direcao: "asc" })
     expect(dois).toEqual({ coluna: "curso", direcao: "desc" })
-    expect(tres).toBeNull()
+    expect(proximaOrdem(dois, "curso")).toBeNull()
   })
 
-  it("starts over when another column is picked", () => {
-    expect(proximaOrdem({ coluna: "alunos", direcao: "desc" }, "sala")).toEqual({
-      coluna: "sala",
-      direcao: "asc",
-    })
+  it("recomeça ao trocar de coluna", () => {
+    expect(proximaOrdem({ coluna: "alunos", direcao: "desc" }, "sala")).toEqual({ coluna: "sala", direcao: "asc" })
   })
 })
 
 describe("rotuloTotalTurmas", () => {
-  it("agrees with the count in Portuguese", () => {
+  it("concorda em português", () => {
     expect(rotuloTotalTurmas(1)).toBe("1 turma")
     expect(rotuloTotalTurmas(21)).toBe("21 turmas")
     expect(rotuloTotalTurmas(0)).toBe("0 turmas")

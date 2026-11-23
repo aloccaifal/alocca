@@ -1,7 +1,7 @@
 import "server-only"
 
 import type { alocacao, cadastros } from "@aloca/contracts"
-import { detalharTurma, listarTurmas, listarTurnos, NaoEncontrado } from "@aloca/services"
+import { detalharTurma, listarCursos, listarTurmas, listarTurnos, NaoEncontrado } from "@aloca/services"
 
 import { contextoDoUsuario, semestreDeTrabalhoId } from "@/lib/server/contexto"
 
@@ -34,4 +34,19 @@ export async function lerFaixasDoTurno(turnoId: number): Promise<cadastros.Faixa
   const semestreId = await semestreDeTrabalhoId(ctx)
   const { itens } = await listarTurnos(ctx, { semestreId })
   return itens.find((t) => t.id === turnoId)?.faixas ?? []
+}
+
+/** Os cursos ativos, para escolher o da turma nova. */
+export async function lerCursos(): Promise<{ id: number; sigla: string; nome: string }[]> {
+  const ctx = await contextoDoUsuario()
+  const { itens } = await listarCursos(ctx, undefined)
+  return itens.filter((c) => c.ativo).map(({ id, sigla, nome }) => ({ id, sigla, nome }))
+}
+
+/** Os turnos do semestre de trabalho (o id vem do banco, não do nome). */
+export async function lerTurnos(): Promise<{ id: number; nome: string }[]> {
+  const ctx = await contextoDoUsuario()
+  const semestreId = await semestreDeTrabalhoId(ctx)
+  const { itens } = await listarTurnos(ctx, { semestreId })
+  return itens.map(({ id, nome }) => ({ id, nome }))
 }

@@ -1,11 +1,13 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
+import { turmaDaLista, turmasDeExemplo } from "./fixture-turmas"
 import { ClassesPanel } from "./panel"
 
 afterEach(cleanup)
 
-const renderPainel = () => render(<ClassesPanel />)
+const renderPainel = (turmas = turmasDeExemplo(), erroDeLeitura?: string) =>
+  render(<ClassesPanel turmas={turmas} erroDeLeitura={erroDeLeitura} />)
 
 const linhas = () =>
   [...document.querySelectorAll('[data-slot="table-body"] tr')].filter(
@@ -43,19 +45,19 @@ const escolher = (gatilho: string, opcao: string) => {
 }
 
 describe("PainelTurmas", () => {
-  it("opens on the first ten of the 21 classes", () => {
+  it("abre nas dez primeiras das 13 turmas", () => {
     renderPainel()
     expect(linhas()).toHaveLength(10)
-    expect(screen.getByText("21 turmas")).toBeTruthy()
-    expect(screen.getByText("1–10 de 21")).toBeTruthy()
-    expect(screen.getByText("Página 1 de 3")).toBeTruthy()
+    expect(screen.getByText("13 turmas")).toBeTruthy()
+    expect(screen.getByText("1–10 de 13")).toBeTruthy()
+    expect(screen.getByText("Página 1 de 2")).toBeTruthy()
   })
 
-  it("shows the prototype order and the first row as drawn", () => {
+  it("mostra o que o serviço calculou, na ordem recebida", () => {
     renderPainel()
     expect(celulas(linhas()[0])).toEqual([
       "911Cingresso",
-      "Desenvolvimento de SistemasTécnico",
+      "Desenvolvimento de Sistemas",
       "Manhã",
       "40",
       "sem sala",
@@ -63,9 +65,19 @@ describe("PainelTurmas", () => {
       "Sem sala",
       "Alocar",
     ])
+    expect(celulas(linhas()[1])).toEqual([
+      "211C",
+      "Desenvolvimento de Sistemas",
+      "Manhã",
+      "30",
+      "BPRI-1-04",
+      "35",
+      "Alocada",
+      "Trocar sala",
+    ])
   })
 
-  it("marks a class without an estimate with a dash, not a zero", () => {
+  it("marca turma sem estimativa com traço, não com zero", () => {
     renderPainel()
     buscar("gestão de turismo")
     expect(celulas(linhas()[0])).toEqual([
@@ -80,29 +92,27 @@ describe("PainelTurmas", () => {
     ])
   })
 
-  it("narrows rows with free text", () => {
+  it("estreita as linhas com texto livre", () => {
     renderPainel()
     buscar("química")
-    expect(linhas()).toHaveLength(4)
-    expect(screen.getByText("4 turmas")).toBeTruthy()
+    expect(screen.getByText("9 turmas")).toBeTruthy()
   })
 
-  it("filters by situation", () => {
+  it("filtra por situação Sem sala", () => {
     renderPainel()
     escolher("Filtrar por situação", "Sem sala")
-    expect(linhas()).toHaveLength(3)
+    expect(linhas()).toHaveLength(2)
     expect(cabecalhos().length).toBeGreaterThan(0)
   })
 
-  it("sorts by students, then reverses, then returns to the prototype order", () => {
+  it("ordena por alunos, inverte e volta à ordem recebida", () => {
     renderPainel()
     const cabecalho = screen.getByRole("button", {
       name: /Quantidade de alunos considerada/,
     })
 
     fireEvent.click(cabecalho)
-    expect(celulas(linhas()[0])[3]).toBe("22")
-    expect(cabecalho.getAttribute("aria-hidden")).toBeNull()
+    expect(celulas(linhas()[0])[3]).toBe("20")
 
     fireEvent.click(cabecalho)
     expect(celulas(linhas()[0])[3]).toBe("45")
@@ -111,7 +121,7 @@ describe("PainelTurmas", () => {
     expect(celulas(linhas()[0])[0]).toBe("911Cingresso")
   })
 
-  it("hides a column when it is unchecked in the chooser", () => {
+  it("esconde uma coluna desmarcada no seletor", () => {
     renderPainel()
     expect(cabecalhos()).toContain("Cadeiras")
 
@@ -121,55 +131,59 @@ describe("PainelTurmas", () => {
 
     expect(cabecalhos()).not.toContain("Cadeiras")
     expect(cabecalhos()).toContain("Turma")
-    // sete colunas visíveis: a linha perdeu uma célula
     expect(celulas(linhas()[0])).toHaveLength(7)
   })
 
-  it("keeps the Turma column out of the chooser", () => {
+  it("mantém a coluna Turma fora do seletor", () => {
     renderPainel()
     fireEvent.click(screen.getByRole("button", { name: "Colunas" }))
     expect(screen.queryByRole("checkbox", { name: "Turma" })).toBeNull()
     expect(screen.getByRole("checkbox", { name: "Curso" })).toBeTruthy()
   })
 
-  it("walks to the second page and back", () => {
+  it("vai à segunda página e volta", () => {
     renderPainel()
     fireEvent.click(screen.getByRole("button", { name: "Próxima página" }))
-    expect(screen.getByText("11–20 de 21")).toBeTruthy()
-    expect(screen.getByText("Página 2 de 3")).toBeTruthy()
-    expect(linhas()).toHaveLength(10)
+    expect(screen.getByText("11–13 de 13")).toBeTruthy()
+    expect(linhas()).toHaveLength(3)
 
     fireEvent.click(screen.getByRole("button", { name: "Página anterior" }))
-    expect(screen.getByText("1–10 de 21")).toBeTruthy()
+    expect(screen.getByText("1–10 de 13")).toBeTruthy()
   })
 
-  it("clamps to the last page when a filter shrinks the list", () => {
+  it("volta à última página quando o filtro encolhe a lista", () => {
     renderPainel()
     fireEvent.click(screen.getByRole("button", { name: "Última página" }))
-    expect(screen.getByText("Página 3 de 3")).toBeTruthy()
-    buscar("edificações")
-    // cinco turmas de Edificações cabem numa página: a 3 deixa de existir
+    expect(screen.getByText("Página 2 de 2")).toBeTruthy()
+    buscar("211c")
     expect(screen.getByText("Página 1 de 1")).toBeTruthy()
   })
 
-  it("points the code and the row action at that class detail screen", () => {
-    renderPainel()
-    expect(screen.getByRole("link", { name: "911C" }).getAttribute("href")).toBe(
-      "/alocacao/turmas/911c-manha",
+  it("liga cada turma pela URL do id do banco, e a ação leva à alocação", () => {
+    renderPainel([
+      turmaDaLista({ id: 12, nome: "211C Manhã", situacao: "alocada" }),
+      turmaDaLista({ id: 13, nome: "212C Manhã" }),
+    ])
+    expect(screen.getByRole("link", { name: /211C/ }).getAttribute("href")).toBe("/alocacao/turmas/12-211c-manha")
+    expect(screen.getByRole("link", { name: "Trocar sala" }).getAttribute("href")).toBe(
+      "/alocacao/turmas/12-211c-manha/alocar",
     )
-    expect(
-      screen.getAllByRole("link", { name: "Alocar" })[0].getAttribute("href"),
-    ).toBe("/alocacao/turmas/911c-manha")
-    expect(
-      screen.getAllByRole("link", { name: "Trocar sala" })[0].getAttribute("href"),
-    ).toBe("/alocacao/turmas/912c-manha")
+    expect(screen.getByRole("link", { name: "Alocar" }).getAttribute("href")).toBe(
+      "/alocacao/turmas/13-212c-manha/alocar",
+    )
   })
 
-  it("offers to clear filters when nothing matches", () => {
+  it("oferece limpar os filtros quando nada combina", () => {
     renderPainel()
     buscar("zzzz")
     expect(screen.getByText("Nenhuma turma com estes filtros.")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }))
     expect(linhas()).toHaveLength(10)
+  })
+
+  it("sem permissão, mostra a mensagem do serviço no lugar da tabela", () => {
+    renderPainel([], "Você não tem permissão para ver as turmas.")
+    expect(screen.getByText("Você não tem permissão para ver as turmas.")).toBeTruthy()
+    expect(document.querySelector('[data-slot="table"]')).toBeNull()
   })
 })

@@ -14,6 +14,10 @@ import {
 } from "lucide-react";
 import { cn } from "cn";
 
+import type { alocacao } from "@aloca/contracts";
+
+import { hrefDaTurma } from "@/lib/turmas/url";
+import { Notice } from "@/components/shared/notice";
 import { SectionCard } from "@/components/shared/section-card";
 import { FilterSelect } from "@/components/shared/filter-select";
 import { Pagination } from "@/components/shared/pagination";
@@ -45,6 +49,7 @@ import {
 import { TODAS } from "../shared/filter-neutral";
 import { faixaPaginacao, paginaDe } from "../shared/pagination-logic";
 import {
+  codigoDaTurma,
   type ColunaOrdenavel,
   emOrdem,
   filtrarTurmas,
@@ -53,16 +58,23 @@ import {
   rotuloTotalTurmas,
 } from "./logic";
 import {
-  cadeirasDaTurma,
   explicacaoQuantidade,
+  ordemTurno,
   rotuloSituacao,
-  situacaoDaTurma,
   tomSituacao,
   type Situacao,
-  type Turma,
-  turnos,
 } from "./classes-data";
-import { useTurmas } from "./store";
+
+type Turma = alocacao.TurmaDaLista;
+
+/** O contrato fala em snake_case; a tela e os rótulos já existentes, em kebab-case. */
+const situacaoDaTela: Record<alocacao.SituacaoDaTurma, Situacao> = {
+  sem_sala: "sem-sala",
+  sem_estimativa: "sem-estimativa",
+  acima_da_capacidade: "acima-capacidade",
+  sobra_de_cadeiras: "sobra-cadeiras",
+  alocada: "alocada",
+};
 
 type ColunaId = ColunaOrdenavel | "acoes";
 
@@ -86,13 +98,13 @@ const colunas: {
       <>
 
         <Link
-          href={rotaDetalhe(t)}
+          href={hrefDaTurma(t)}
           className="block font-bold text-foreground underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none"
         >
-          {t.codigo}
+          {codigoDaTurma(t.nome)}
         </Link>
-        {t.ingresso ? <StatusChip tom="info">ingresso</StatusChip> : null}
-        {t.manual ? <StatusChip tom="neutro">incluída manualmente</StatusChip> : null}
+        {t.deIngresso ? <StatusChip tom="info">ingresso</StatusChip> : null}
+        {t.origemCadastro === "manual" ? <StatusChip tom="neutro">incluída manualmente</StatusChip> : null}
       </>
     ),
   },
@@ -104,12 +116,7 @@ const colunas: {
     classe: "w-[11%]",
     celula: (t) => (
       <>
-        {t.curso}
-        {t.nivel ? (
-          <span className="block text-[13px] text-muted-foreground">
-            {t.nivel}
-          </span>
-        ) : null}
+        {t.curso.nome}
       </>
     ),
   },
@@ -119,7 +126,7 @@ const colunas: {
     ordenavel: "turno",
     opcional: true,
     classe: "w-[8%]",
-    celula: (t) => t.turno,
+    celula: (t) => t.turno.nome,
   },
   {
     id: "alunos",
@@ -127,7 +134,7 @@ const colunas: {
     ordenavel: "alunos",
     opcional: true,
     classe: "w-[26.5%]",
-    celula: (t) => t.alunos ?? <span className="text-muted-foreground">—</span>,
+    celula: (t) => t.quantidadeConsiderada ?? <span className="text-muted-foreground">—</span>,
   },
   {
     id: "sala",
@@ -136,8 +143,8 @@ const colunas: {
     opcional: true,
     classe: "w-[15%]",
     celula: (t) =>
-      t.sala ? (
-        <span className="font-mono text-[13px]">{t.sala}</span>
+      t.salaReferencia ? (
+        <span className="font-mono text-[13px]">{t.salaReferencia.codigo}</span>
       ) : (
         <span className="text-muted-foreground">sem sala</span>
       ),
@@ -149,7 +156,7 @@ const colunas: {
     opcional: true,
     classe: "w-[9.5%]",
     celula: (t) =>
-      cadeirasDaTurma(t) ?? <span className="text-muted-foreground">—</span>,
+      t.salaReferencia?.capacidade ?? <span className="text-muted-foreground">—</span>,
   },
   {
     id: "situacao",
@@ -158,7 +165,7 @@ const colunas: {
     opcional: true,
     classe: "w-[8.5%]",
     celula: (t) => {
-      const situacao = situacaoDaTurma(t);
+      const situacao = situacaoDaTela[t.situacao];
       return (
         <StatusChip tom={tomSituacao[situacao]}>{rotuloSituacao[situacao]}</StatusChip>
       );
@@ -173,40 +180,42 @@ const colunas: {
     celula: (t) => (
 
       <Link
-        href={rotaDetalhe(t)}
+        href={hrefDaTurma(t, "alocar")}
         className={buttonVariants({
-          variant: situacaoDaTurma(t) === "sem-sala" ? "default" : "outline",
+          variant: t.situacao === "sem_sala" ? "default" : "outline",
           size: "sm",
         })}
       >
-        {situacaoDaTurma(t) === "sem-sala" ? "Alocar" : "Trocar sala"}
+        {t.situacao === "sem_sala" ? "Alocar" : "Trocar sala"}
       </Link>
     ),
   },
 ];
 
-export function rotaDetalhe(turma: Turma) {
-  return `/alocacao/turmas/${turma.id}`;
-}
-
 const tamanhosPagina = [10, 25, 50];
 
-const situacoes = Object.keys(rotuloSituacao) as Situacao[];
+const situacoes = Object.keys(situacaoDaTela) as alocacao.SituacaoDaTurma[];
 
-export function ClassesPanel() {
+export function ClassesPanel({
+  turmas,
+  erroDeLeitura,
+}: {
+  turmas: alocacao.TurmaDaLista[];
+  /** Por que as turmas não vieram do banco; a tela mostra só isto. */
+  erroDeLeitura?: string;
+}) {
   const router = useRouter();
-  const turmas = useTurmas();
   // Os filtros saem da lista viva: curso e turno importados não existem no seed, e um filtro que só
   // conhece o seed esconde justamente o que foi importado agora.
   const cursosFiltraveis = useMemo(
-    () => [...new Set(turmas.map((t) => t.curso))].sort((a, b) => colador.compare(a, b)),
+    () => [...new Set(turmas.map((t) => t.curso.nome))].sort((a, b) => colador.compare(a, b)),
     [turmas],
   );
   const turnosFiltraveis = useMemo(() => {
-    const vistos = new Set(turmas.map((t) => t.turno));
+    const vistos = new Set(turmas.map((t) => t.turno.nome));
     return [
-      ...turnos.filter((t) => vistos.has(t)),
-      ...[...vistos].filter((t) => !turnos.includes(t)).sort((a, b) => colador.compare(a, b)),
+      ...ordemTurno.filter((t) => vistos.has(t)),
+      ...[...vistos].filter((t) => !(ordemTurno as string[]).includes(t)).sort((a, b) => colador.compare(a, b)),
     ];
   }, [turmas]);
   const [termo, setTermo] = useState("");
@@ -224,7 +233,7 @@ export function ClassesPanel() {
         termo,
         curso: curso as typeof TODAS,
         turno: turno as typeof TODAS,
-        situacao: situacao as typeof TODAS,
+        situacao: situacao as typeof TODAS | alocacao.SituacaoDaTurma,
       }),
     [turmas, termo, curso, turno, situacao],
   );
@@ -255,6 +264,14 @@ export function ClassesPanel() {
       return novo;
     });
   };
+
+  if (erroDeLeitura) {
+    return (
+      <Notice tom="critico" titulo="Não deu para ler as turmas.">
+        {erroDeLeitura}
+      </Notice>
+    );
+  }
 
   return (
 
@@ -305,7 +322,7 @@ export function ClassesPanel() {
               legenda="Todas as situações"
               valor={situacao}
               opcoes={situacoes}
-              rotuloDe={(v) => rotuloSituacao[v as Situacao]}
+              rotuloDe={(v) => rotuloSituacao[situacaoDaTela[v as alocacao.SituacaoDaTurma]]}
               onChange={(v) => {
                 setSituacao(v);
                 setPagina(1);
@@ -390,7 +407,7 @@ export function ClassesPanel() {
 
               <TableRow
                 key={t.id}
-                onClick={() => router.push(rotaDetalhe(t))}
+                onClick={() => router.push(hrefDaTurma(t))}
                 className="cursor-pointer hover:bg-secondary/60"
               >
                 {visiveis.map((coluna) => (
