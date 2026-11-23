@@ -1,9 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import type { disponibilidade } from "@aloca/contracts";
 import { Armchair, ArrowDown, ArrowUp, Clock, Download, Users } from "lucide-react";
 
+import { Notice } from "@/components/shared/notice";
 import { SectionCard } from "@/components/shared/section-card";
 import { SectionTitle } from "@/components/shared/section-title";
 import { MetricCard } from "@/components/shared/metric-card";
@@ -24,24 +27,19 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { hrefDaTurma } from "@/lib/turmas/url";
 import { cn } from "cn";
 
-import { useBlocos, useSalas } from "../registry/registry-store";
-import { useTurmas } from "../classes/store";
-import { quantidadeDaTurma } from "../classes/detail-logic";
-import { useOcupacaoViva } from "../calendar/occupancy-sources";
+import { codigoDaTurma } from "../classes/logic";
+import { TODAS } from "../shared/filter-neutral";
 import { faixaPaginacao, paginaDe } from "../shared/pagination-logic";
-import { explicacoesUso, rotuloTipoSala, tiposSala, type TipoSala } from "./usage-data";
-import {
-  LIMITE_SOBRA,
-  SEMANA_DE_REFERENCIA,
-  aproveitamentoMedio,
-  cadeirasDaTurma,
-  indicadoresDaSala,
-  turmasAcimaDaCapacidade,
-  turmasComSobra,
-  usoMedio,
-} from "./usage-logic";
+import { explicacoesUso } from "./usage-data";
+import { buscaDosFiltros, type FiltrosDoUso, type TipoDeSalaNoUso } from "./usage-filters";
+
+const TIPOS: { valor: TipoDeSalaNoUso; rotulo: string }[] = [
+  { valor: "convencional", rotulo: "Salas convencionais" },
+  { valor: "laboratorio", rotulo: "Laboratórios" },
+];
 
 const tamanhosPagina = [10, 25, 50];
 
@@ -77,62 +75,76 @@ function BarraUso({ valor }: { valor: number }) {
   );
 }
 
-export function UsagePanel() {
-  const salas = useSalas();
-  const blocos = useBlocos();
-  const turmas = useTurmas();
-
-  useOcupacaoViva();
-  const [tipo, setTipo] = useState<TipoSala>("Sala convencional");
-  const [bloco, setBloco] = useState("");
-  const [ordem, setOrdem] = useState<Ordem | null>({ coluna: "uso", direcao: "desc" });
+export function UsagePanel({
+  uso,
+  filtros,
+  opcoes,
+  erroDeLeitura,
+}: {
+  /** O uso do semestre como o serviço o calcula; nulo quando a leitura falhou. */
+  uso: disponibilidade.UsoDasSalas | null;
+  filtros: FiltrosDoUso;
+  opcoes: { blocos: { id: number; sigla: string; nome: string }[] };
+  erroDeLeitura?: string;
+}) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [atualizando, startTransition] = useTransition();
+  const [ordem, setOrdem] = useState<Ordem | null>(null);
   const [porPagina, setPorPagina] = useState(tamanhosPagina[0]);
   const [pagina, setPagina] = useState(1);
 
-  const linhas = salas
-    .filter(
-      (s) => s.situacao === "Ativa" && s.tipo === tipo && (!bloco || s.bloco === bloco),
-    )
-    .map((sala) => ({ sala, ind: indicadoresDaSala(sala, SEMANA_DE_REFERENCIA, turmas) }));
+  // Os filtros já pedidos, mesmo que a URL ainda não os tenha: as props só mudam ao terminar a navegação.
+  const pedidos = useRef(filtros);
+  useEffect(() => {
+    pedidos.current = filtros;
+  }, [filtros]);
 
+  function ir(novos: FiltrosDoUso) {
+    pedidos.current = novos;
+    setPagina(1);
+    const busca = buscaDosFiltros(novos);
+    startTransition(() => router.replace(busca ? `${pathname}?${busca}` : pathname, { scroll: false }));
+  }
+
+  // Sem ler o banco, números zerados diriam que as salas não têm uso: só o motivo aparece.
+  const salas = useMemo(() => uso?.salas ?? [], [uso]);
   const ordenadas = useMemo(() => {
-    if (!ordem) return linhas;
+    // Sem ordem escolhida, a do serviço: da maior para a menor taxa de uso.
+    if (!ordem) return salas;
     const sinal = ordem.direcao === "asc" ? 1 : -1;
-    const valor = (l: (typeof linhas)[number]) =>
+    const valor = (l: (typeof salas)[number]) =>
       ordem.coluna === "sala"
         ? l.sala.codigo
         : ordem.coluna === "cadeiras"
-          ? (l.sala.cadeiras ?? -1)
+          ? (l.sala.capacidade ?? -1)
           : ordem.coluna === "uso"
-            ? l.ind.uso
+            ? l.indicadores.taxaDeUso
             : ordem.coluna === "faixas"
-              ? l.ind.comUso
-              : (l.ind.aproveitamento ?? -1);
-    return [...linhas].sort((a, b) => {
-      const x = valor(a)
-      const y = valor(b)
-      if (typeof x === "string" || typeof y === "string")
-        return String(x).localeCompare(String(y), "pt-BR") * sinal
-      return (x - y) * sinal
-    })
-  }, [linhas, ordem]);
+              ? l.indicadores.faixasComUso
+              : (l.indicadores.aproveitamento ?? -1);
+    return [...salas].sort((a, b) => {
+      const x = valor(a);
+      const y = valor(b);
+      if (typeof x === "string" || typeof y === "string") return String(x).localeCompare(String(y), "pt-BR") * sinal;
+      return (x - y) * sinal;
+    });
+  }, [salas, ordem]);
 
   const paginacao = paginaDe(ordenadas, pagina, porPagina);
-  const uso = usoMedio(tipo, bloco, SEMANA_DE_REFERENCIA, turmas);
-  const aproveitamento = aproveitamentoMedio(tipo, bloco, SEMANA_DE_REFERENCIA, turmas);
-  const acima = turmasAcimaDaCapacidade(turmas);
-  const sobra = turmasComSobra(turmas);
+
+  if (erroDeLeitura || !uso) {
+    return (
+      <Notice tom="critico" titulo="Não deu para ler o uso das salas.">
+        {erroDeLeitura ?? "Tente de novo em instantes."}
+      </Notice>
+    );
+  }
 
   const cabecalho = (coluna: Coluna, rotulo: string, classe?: string) => (
     <TableHead
       className={classe}
-      aria-sort={
-        ordem?.coluna === coluna
-          ? ordem.direcao === "asc"
-            ? "ascending"
-            : "descending"
-          : undefined
-      }
+      aria-sort={ordem?.coluna === coluna ? (ordem.direcao === "asc" ? "ascending" : "descending") : undefined}
     >
       <button
         type="button"
@@ -141,41 +153,39 @@ export function UsagePanel() {
       >
         {rotulo}
         {ordem?.coluna === coluna ? (
-          ordem.direcao === "asc" ? (
-            <ArrowUp className="size-3.5" aria-hidden />
-          ) : (
-            <ArrowDown className="size-3.5" aria-hidden />
-          )
+          ordem.direcao === "asc" ? <ArrowUp className="size-3.5" aria-hidden /> : <ArrowDown className="size-3.5" aria-hidden />
         ) : null}
       </button>
     </TableHead>
   );
+
+  const sobra = uso.turmasComSobra;
 
   return (
     <TooltipProvider delayDuration={200}>
       <div className="flex flex-col gap-4">
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <MetricCard
-            valor={uso.salas ? porcentagem(uso.uso) : "—"}
+            valor={uso.taxaDeUsoMedia === null ? "—" : porcentagem(uso.taxaDeUsoMedia)}
             rotulo="taxa de uso média"
             assunto="taxa de uso"
             explicacao={explicacoesUso.taxaUso}
             icone={Clock}
           />
           <MetricCard
-            valor={aproveitamento == null ? "—" : porcentagem(aproveitamento)}
+            valor={uso.aproveitamento === null ? "—" : porcentagem(uso.aproveitamento)}
             rotulo="aproveitamento da capacidade"
             assunto="aproveitamento da capacidade"
             explicacao={explicacoesUso.aproveitamento}
             icone={Armchair}
           />
           <MetricCard
-            valor={acima.length}
+            valor={uso.turmasAcimaDaCapacidade}
             rotulo="turmas acima da capacidade"
             assunto="turmas acima da capacidade"
             explicacao={explicacoesUso.acima}
             icone={Users}
-            tom={acima.length ? "alerta" : "neutro"}
+            tom={uso.turmasAcimaDaCapacidade ? "alerta" : "neutro"}
             href="/alocacao/turmas"
           />
           <MetricCard
@@ -192,42 +202,40 @@ export function UsagePanel() {
           <SectionCard>
             <SectionTitle
               titulo="Por sala"
-              descricao={`Semana típica da sala, de segunda a sexta, nos três turnos. ${uso.salas} ${uso.salas === 1 ? "sala" : "salas"} no recorte.`}
+              descricao={`Semana típica da sala, de segunda a sexta, nos três turnos. ${salas.length} ${salas.length === 1 ? "sala" : "salas"} no recorte.`}
               acao={
                 <div className="flex flex-wrap items-center gap-2">
-                  <div
-                    className="flex rounded-lg border border-border bg-secondary p-0.5"
-                    role="group"
-                    aria-label="Tipo de sala"
-                  >
-                    {tiposSala.map((opcao) => (
+                  <div className="flex rounded-lg border border-border bg-secondary p-0.5" role="group" aria-label="Tipo de sala">
+                    {TIPOS.map((opcao) => (
                       <button
-                        key={opcao}
+                        key={opcao.valor}
                         type="button"
-                        aria-pressed={tipo === opcao}
-                        onClick={() => {
-                          setTipo(opcao);
-                          setPagina(1);
-                        }}
+                        aria-pressed={filtros.tipo === opcao.valor}
+                        onClick={() => ir({ ...pedidos.current, tipo: opcao.valor })}
                         className={cn(
                           "rounded-md px-3 py-1 text-[12.5px] transition-colors",
-                          tipo === opcao
+                          filtros.tipo === opcao.valor
                             ? "bg-primary text-primary-foreground"
                             : "text-secondary-foreground hover:bg-secondary",
                         )}
                       >
-                        {rotuloTipoSala[opcao]}
+                        {opcao.rotulo}
                       </button>
                     ))}
                   </div>
                   <FilterSelect
                     rotulo="Bloco"
                     legenda="Todos os blocos"
-                    valor={bloco}
-                    opcoes={Object.keys(blocos)}
-                    rotuloDe={(sigla) => blocos[sigla]}
-                    onChange={setBloco}
+                    valor={filtros.blocoId === undefined ? TODAS : String(filtros.blocoId)}
+                    opcoes={opcoes.blocos.map((b) => String(b.id))}
+                    rotuloDe={(v) => opcoes.blocos.find((b) => String(b.id) === v)?.nome ?? v}
+                    onChange={(v) => ir({ ...pedidos.current, blocoId: v === TODAS ? undefined : Number(v) })}
                   />
+                  {atualizando ? (
+                    <span role="status" className="text-[13px] text-muted-foreground">
+                      Atualizando…
+                    </span>
+                  ) : null}
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Button type="button" variant="outline" aria-disabled>
@@ -257,25 +265,23 @@ export function UsagePanel() {
                 </TableHeader>
                 <TableBody>
                   {paginacao.itens.length ? (
-                    paginacao.itens.map(({ sala, ind }) => (
-                      <TableRow key={sala.codigo}>
+                    paginacao.itens.map(({ sala, indicadores }) => (
+                      <TableRow key={sala.id}>
                         <TableCell>
                           <b className="font-mono">{sala.codigo}</b>
                         </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {sala.cadeiras ?? "?"}
-                        </TableCell>
+                        <TableCell className="text-right tabular-nums">{sala.capacidade ?? "?"}</TableCell>
                         <TableCell>
-                          <BarraUso valor={ind.uso} />
+                          <BarraUso valor={indicadores.taxaDeUso} />
                         </TableCell>
                         <TableCell className="text-right tabular-nums">
-                          {ind.comUso} de {ind.total}
+                          {indicadores.faixasComUso} de {indicadores.faixasDaSemana}
                         </TableCell>
                         <TableCell className="text-right tabular-nums">
-                          {ind.aproveitamento == null ? (
+                          {indicadores.aproveitamento === null ? (
                             <span className="text-muted-foreground">—</span>
                           ) : (
-                            porcentagem(ind.aproveitamento)
+                            porcentagem(indicadores.aproveitamento)
                           )}
                         </TableCell>
                       </TableRow>
@@ -285,9 +291,7 @@ export function UsagePanel() {
                       <TableCell colSpan={5} className="py-10 text-center">
                         <div className="grid gap-1">
                           <b>Nenhuma sala</b>
-                          <span className="text-sm text-muted-foreground">
-                            Mude o tipo de sala ou o bloco.
-                          </span>
+                          <span className="text-sm text-muted-foreground">Mude o tipo de sala ou o bloco.</span>
                         </div>
                       </TableCell>
                     </TableRow>
@@ -313,22 +317,21 @@ export function UsagePanel() {
           <SectionCard>
             <SectionTitle
               titulo="Turmas com sobra de cadeiras"
-              descricao={`Quantidade de alunos considerada abaixo de ${porcentagem(LIMITE_SOBRA)} da capacidade.`}
+              descricao={`Quantidade de alunos considerada abaixo de ${porcentagem(uso.limiteSobraCadeiras)} da capacidade.`}
               info={{ assunto: "sobra de cadeiras", texto: explicacoesUso.sobra }}
             />
             {sobra.length ? (
               <ul className="divide-y">
                 {sobra.map((t) => (
-                  <li key={t.id} className="flex items-center justify-between gap-3 px-5 py-3.5">
+                  <li key={t.turma.id} className="flex items-center justify-between gap-3 px-5 py-3.5">
                     <span className="grid">
-                      <b>{t.codigo}</b>
+                      <b>{codigoDaTurma(t.turma.nome)}</b>
                       <span className="text-[12px] text-muted-foreground">
-                        {quantidadeDaTurma(t)} alunos na {t.sala} (
-                        {cadeirasDaTurma(t)} cadeiras)
+                        {t.quantidade} alunos na {t.sala.codigo} ({t.sala.capacidade} cadeiras)
                       </span>
                     </span>
                     <Button size="xs" variant="outline" asChild>
-                      <Link href={`/alocacao/turmas/${t.id}/alocar`}>Ver salas menores</Link>
+                      <Link href={hrefDaTurma(t.turma, "alocar")}>Ver salas menores</Link>
                     </Button>
                   </li>
                 ))}
