@@ -64,3 +64,12 @@ describe("blocosDaTela", () => {
     expect(blocosDaTela([{ id: 1, sigla: "BPRI", nome: "Bloco Principal", salas: 3 }])).toEqual({ BPRI: "Bloco Principal" })
   })
 })
+
+describe("salaDaTela: o que a lista já sabe da vistoria", () => {
+  it("os defeitos da última vistoria vêm como itens com defeito, para a sala não parecer sem nenhum", () => {
+    expect(salaDaTela({ ...base, defeitos: ["Projetor", "Ar-condicionado"] }).itens).toEqual({
+      Projetor: false,
+      "Ar-condicionado": false,
+    })
+  })
+})

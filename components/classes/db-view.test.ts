@@ -1,7 +1,7 @@
 import type { alocacao, cadastros } from "@aloca/contracts"
 import { describe, expect, it } from "vitest"
 
-import { aulasNoContraturnoDoBanco, aulasSemSalaDoBanco, dadosDoBanco, disciplinasDoBanco, gradeDoBanco } from "./db-view"
+import { aulasDeSabadoDoBanco, aulasNoContraturnoDoBanco, aulasSemSalaDoBanco, dadosDoBanco, disciplinasDoBanco, gradeDoBanco } from "./db-view"
 
 const faixas: cadastros.FaixaDoTurno[] = [
   { id: 1, ordem: 1, inicio: "07:00", fim: "07:50" },
@@ -125,5 +125,39 @@ describe("dadosDoBanco e disciplinasDoBanco", () => {
     const d = disciplinasDoBanco(turma(sala))
     expect(d[2]).toMatchObject({ disciplina: "Educação Física", sala: null, foraDaSala: true })
     expect(d[3]).toMatchObject({ disciplina: "Química", sala: null, foraDaSala: false })
+  })
+})
+
+describe("versões da aula na mesma faixa", () => {
+  it("a grade mostra a versão que já vale, não a que só começa depois", () => {
+    const t = turma(sala)
+    // Física hoje; Programação passa a ocupar a mesma faixa só a partir de setembro.
+    t.disciplinas[0].aulas = [aula(100, 1, [1, 2], { vigenteDesde: "2026-02-01", vigenteAte: "2026-08-31" })]
+    t.disciplinas[1].aulas = [aula(101, 1, [1, 2], { vigenteDesde: "2026-09-01" })]
+    const celula = gradeDoBanco(t, faixas).find((c) => c.dia === "Segunda" && c.periodo === 1)!
+    expect(celula).toMatchObject({ aulaId: 100, disciplina: "Biologia" })
+  })
+
+  it("com uma versão só, nada muda", () => {
+    expect(gradeDoBanco(turma(sala), faixas).find((c) => c.dia === "Segunda" && c.periodo === 1)).toMatchObject({ aulaId: 100 })
+  })
+})
+
+describe("aulas de sábado", () => {
+  const comSabado = () => {
+    const t = turma(sala)
+    t.disciplinas[0].aulas.push(aula(110, 6, [1], { sala: { id: 1, codigo: "B-101", origem: "sala_referencia" } }))
+    return t
+  }
+
+  it("ficam fora da grade de segunda a sexta, mas numa lista para alterar ou excluir, com sala ou sem", () => {
+    expect(gradeDoBanco(comSabado(), faixas).some((c) => c.aulaId === 110)).toBe(false)
+    expect(aulasDeSabadoDoBanco(comSabado())).toEqual([
+      expect.objectContaining({ aulaId: 110, disciplinaTurmaId: 10, disciplina: "Biologia", dia: "Sábado", periodo: 1, sala: "B-101" }),
+    ])
+  })
+
+  it("sem aula de sábado, a lista fica vazia", () => {
+    expect(aulasDeSabadoDoBanco(turma(sala))).toEqual([])
   })
 })

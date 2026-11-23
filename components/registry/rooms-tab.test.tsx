@@ -101,6 +101,18 @@ describe("RoomsTab", () => {
     expect(screen.getByRole("button", { name: "Desativar" }).hasAttribute("disabled")).toBe(false)
   })
 
+  it("o detalhe mostra os defeitos da vistoria que a lista já traz", () => {
+    desenhar([sala("BXYZ-1-01", { id: 11, defeitos: ["Projetor"], ultimaVistoria: "2026-03-10" })])
+    fireEvent.click(screen.getByRole("row", { name: /BXYZ-1-01/ }))
+    expect(screen.getByText("Projetor (com defeito)")).toBeTruthy()
+  })
+
+  it("sem os itens carregados, não diz que a sala não tem nenhum", () => {
+    desenhar([sala("BXYZ-1-01", { id: 11, ultimaVistoria: "2026-03-10" })])
+    fireEvent.click(screen.getByRole("row", { name: /BXYZ-1-01/ }))
+    expect(screen.getByText("a lista completa fica na vistoria")).toBeTruthy()
+  })
+
   it("Reativar chama reativarSala com o id", async () => {
     const acoes = desenhar([sala("BXYZ-1-01", { id: 11, situacao: "desativada" })])
     fireEvent.click(screen.getByRole("row", { name: /BXYZ-1-01/ }))

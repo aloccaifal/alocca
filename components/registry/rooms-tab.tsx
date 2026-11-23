@@ -602,7 +602,7 @@ function RoomDetailDialog({
                         funciona ? nome : `${nome} (com defeito)`,
                       )
                       .join(", ")
-                  : "nenhum"
+                  : "a lista completa fica na vistoria"
               }
             />
             {sala.lab ? (

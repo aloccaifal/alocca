@@ -1,7 +1,13 @@
 import { Conflito, EntradaInvalida, NaoEncontrado, RegraRecusada } from "@aloca/services"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { paraResultado } from "./resultado"
+import { redirect } from "next/navigation"
+
+const contexto = vi.hoisted(() => ({ contextoDoUsuario: vi.fn() }))
+vi.mock("./contexto", () => contexto)
+vi.mock("next/cache", () => ({ refresh: vi.fn() }))
+
+import { executarAcao, paraResultado } from "./resultado"
 
 describe("paraResultado", () => {
   afterEach(() => vi.restoreAllMocks())
@@ -42,5 +48,20 @@ describe("paraResultado", () => {
     const erro = new Error("column x does not exist")
     expect(paraResultado(erro)).toEqual({ ok: false, motivo: "Falha ao gravar no banco." })
     expect(log).toHaveBeenCalledWith(erro)
+  })
+})
+
+describe("executarAcao: o contexto do usuário", () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it("falha ao carregar o contexto (banco fora) vira resultado, não exceção", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    contexto.contextoDoUsuario.mockRejectedValueOnce(new Error("conexão recusada"))
+    expect(await executarAcao(async () => 1)).toEqual({ ok: false, motivo: "Falha ao gravar no banco." })
+  })
+
+  it("sem sessão, o redirecionamento ao login passa adiante", async () => {
+    contexto.contextoDoUsuario.mockImplementationOnce(async () => redirect("/login"))
+    await expect(executarAcao(async () => 1)).rejects.toMatchObject({ digest: expect.stringContaining("NEXT_REDIRECT") })
   })
 })

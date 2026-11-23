@@ -1,7 +1,7 @@
 import type { alocacao, cadastros } from "@aloca/contracts"
 
 import type { Situacao } from "./classes-data"
-import { dias } from "./detail-data"
+import { dias, type Dia } from "./detail-data"
 import type { AulaGrade, AulaSemSala, DadosTurma, DisciplinaDaTurma, TipoAula } from "./detail-logic"
 
 const situacoes: Record<alocacao.SituacaoDaTurma, Situacao> = {
@@ -35,8 +35,8 @@ function deContraturno(t: alocacao.TurmaDetalhada, aula: alocacao.AulaDaTurma): 
 
 /**
  * Uma célula por (dia, faixa do turno). A grade tem os cinco dias de segunda a sexta,
- * como a tela hoje; aulas de sábado (diaSemana 6) não cabem nela e só aparecem na lista
- * de aulas sem sala, quando não têm sala. A aula do contraturno também fica fora: a
+ * como a tela hoje; as aulas de sábado (diaSemana 6) não cabem nela e vão para a lista própria
+ * (`aulasDeSabadoDoBanco`). A aula do contraturno também fica fora: a
  * faixa de mesma ordem do turno da turma é outro horário (ver `aulasNoContraturnoDoBanco`).
  */
 export function gradeDoBanco(t: alocacao.TurmaDetalhada, faixas: cadastros.FaixaDoTurno[]): AulaGrade[] {
@@ -44,7 +44,13 @@ export function gradeDoBanco(t: alocacao.TurmaDetalhada, faixas: cadastros.Faixa
   for (const disciplina of t.disciplinas) {
     for (const aula of disciplina.aulas) {
       if (deContraturno(t, aula)) continue
-      for (const faixa of aula.faixas) porCelula.set(`${aula.diaSemana}-${faixa.ordem}`, { aula, disciplina })
+      for (const faixa of aula.faixas) {
+        const chave = `${aula.diaSemana}-${faixa.ordem}`
+        // O serviço traz também a versão que só começa depois (a aula trocada para setembro, por
+        // exemplo): na faixa vale a que começou antes, que é a de hoje.
+        const atual = porCelula.get(chave)
+        if (!atual || aula.vigenteDesde < atual.aula.vigenteDesde) porCelula.set(chave, { aula, disciplina })
+      }
     }
   }
 
@@ -72,6 +78,34 @@ export function gradeDoBanco(t: alocacao.TurmaDetalhada, faixas: cadastros.Faixa
     }
   })
   return celulas
+}
+
+const SABADO = "Sábado" as Dia
+
+/**
+ * As aulas de sábado, com sala ou sem: a grade é de segunda a sexta, e sem esta lista a aula de
+ * sábado não teria onde ser alterada nem excluída.
+ */
+export function aulasDeSabadoDoBanco(t: alocacao.TurmaDetalhada): (AulaGrade & { aulaId: number; disciplinaTurmaId: number })[] {
+  return t.disciplinas.flatMap((disciplina) =>
+    disciplina.aulas
+      .filter((aula) => aula.diaSemana === 6)
+      .map((aula) => {
+        const [primeira] = [...aula.faixas].sort((a, b) => a.ordem - b.ordem)
+        return {
+          chave: `sabado-${aula.id}`,
+          dia: SABADO,
+          periodo: primeira?.ordem ?? 1,
+          horario: primeira ? rotuloDoHorario(primeira.inicio) : "",
+          disciplina: disciplina.disciplina.nome,
+          sala: aula.sala?.codigo ?? null,
+          tipo: tipoDaAula(aula),
+          docente: docentesDaDisciplina(disciplina),
+          aulaId: aula.id,
+          disciplinaTurmaId: disciplina.id,
+        }
+      }),
+  )
 }
 
 /** As aulas da turma em outro turno, uma por aula, para a lista fora da grade. */

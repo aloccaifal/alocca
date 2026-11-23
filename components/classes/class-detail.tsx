@@ -47,6 +47,7 @@ import { avisoSemEstimativa, type SalaParaEscolha } from "./class-data-dialogs";
 import { DialogosDaTurma, type DialogoDaTurma } from "./class-detail-dialogs";
 import type { AulaGrade } from "./detail-logic";
 import {
+  aulasDeSabadoDoBanco,
   aulasNoContraturnoDoBanco,
   aulasSemSalaDoBanco,
   dadosDoBanco,
@@ -223,6 +224,7 @@ export function ClassDetail({
   const disciplinas = disciplinasDoBanco(turma);
   const semSala = aulasSemSalaDoBanco(turma);
   const contraturno = aulasNoContraturnoDoBanco(turma);
+  const sabado = aulasDeSabadoDoBanco(turma);
   const codigo = codigoDaTurma(turma.nome);
   const tinta = tintaReferencia[turma.turno.nome as Turno] ?? tintaReferencia["Manhã"];
   const abrir = (proximo: DialogoDaTurma) => {
@@ -438,6 +440,33 @@ export function ClassDetail({
             </div>
           )}
         </SectionCard>
+
+        {sabado.length ? (
+          <SectionCard>
+            <SectionTitle
+              titulo="Aulas de sábado"
+              descricao="A grade vai de segunda a sexta. As aulas de sábado se alteram e se excluem aqui."
+            />
+            <ul className="flex flex-col gap-2 p-5">
+              {sabado.map((aula) => (
+                <li key={aula.chave}>
+                  <button
+                    type="button"
+                    onClick={() => abrirAula(aula)}
+                    title="Alterar ou excluir a aula"
+                    className="flex w-full flex-wrap items-center justify-between gap-2 rounded-[7px] border border-border px-3 py-2 text-left text-[13px] hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    <span className="font-bold">{aula.disciplina}</span>
+                    <span className="text-muted-foreground">
+                      {aula.dia}, {aula.horario}
+                    </span>
+                    <span className="text-muted-foreground">{aula.sala ?? "sem sala"}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </SectionCard>
+        ) : null}
 
         {contraturno.length ? (
           <SectionCard>

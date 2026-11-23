@@ -133,14 +133,21 @@ export function RoomDialog({
     const pedido: PedidoDePrevia = aPartirDe
       ? { turmaId: turma.id, salaId: sala.id, aPartirDe }
       : { turmaId: turma.id, salaId: sala.id };
-    return acoes.previa(pedido).then((r) => {
-      if (n !== ultimoPedido.current) return;
-      setPrevia(r);
-      if (r.ok && !aPartirDe) {
-        setData(r.dados.desde);
-        setMinimo(r.dados.desde);
-      }
-    });
+    return acoes
+      .previa(pedido)
+      .catch((erro: unknown): Resultado<alocacao.PreviaDaSala> => {
+        // Sem resposta (rede, servidor): a prévia vira falha, e o diálogo não fica calculando.
+        console.error(erro);
+        return { ok: false, motivo: "Não deu para calcular o que muda. Troque a data ou feche e abra de novo." };
+      })
+      .then((r) => {
+        if (n !== ultimoPedido.current) return;
+        setPrevia(r);
+        if (r.ok && !aPartirDe) {
+          setData(r.dados.desde);
+          setMinimo(r.dados.desde);
+        }
+      });
   }
 
   useEffect(() => {

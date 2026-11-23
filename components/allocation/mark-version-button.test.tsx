@@ -32,6 +32,13 @@ describe("MarcarVersaoButton", () => {
     expect(screen.getByText("Ainda há 1 pendência.")).toBeTruthy()
   })
 
+  it("sem a contagem do servidor (chegando ou com falha), não diz que está tudo certo", () => {
+    render(<MarcarVersaoButton />)
+    abrir()
+    expect(screen.getByText(/Não deu para contar as pendências/)).toBeTruthy()
+    expect(screen.queryByText(/Ainda há/)).toBeNull()
+  })
+
   it("sem pendências, não avisa", () => {
     render(<MarcarVersaoButton totalDePendencias={0} />)
     abrir()

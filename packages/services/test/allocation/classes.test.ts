@@ -14,7 +14,7 @@ import {
 } from "../../src/allocation/classes"
 import { destinarSala, listarDestinacoes, listarUsosFixos, registrarUsoFixo, removerDestinacao, removerUsoFixo } from "../../src/allocation/fixed-uses"
 import { alterarAula, excluirAula, incluirAula, trocarDisciplinaDaAula } from "../../src/allocation/lessons"
-import { alterarDisciplina, excluirDisciplina, incluirDisciplina } from "../../src/allocation/subjects"
+import { alterarDisciplina, excluirDisciplina, excluirDisciplinaVazia, incluirDisciplina } from "../../src/allocation/subjects"
 import { recusa, usarBancoDeDemonstracao } from "../support"
 
 const { emTransacao, contextoDe } = usarBancoDeDemonstracao()
@@ -210,6 +210,31 @@ describe("disciplinas da turma (RF035, RF041)", () => {
       expect(alterada.disciplinas.map((d) => d.disciplina.nome)).toContain("Matemática Aplicada")
       const sem = await excluirDisciplina(ctx, { id: dt })
       expect(sem.disciplinas.map((d) => d.disciplina.nome)).toEqual(["Física"])
+    })
+  })
+})
+
+describe("excluirDisciplinaVazia", () => {
+  it("tira a disciplina que não tem aula", async () => {
+    await emTransacao(async (db) => {
+      const { ctx, turma } = await turmaNova(db, "931C")
+      const com = await incluirDisciplina(ctx, { turmaId: turma.id, nome: "Robótica" })
+      const nova = com.disciplinas.find((d) => d.disciplina.nome === "Robótica")!
+      const sem = await excluirDisciplinaVazia(ctx, { id: nova.id })
+      expect(sem.disciplinas.map((d) => d.disciplina.nome)).not.toContain("Robótica")
+    })
+  })
+
+  it("recusa a disciplina que já tem aula, sem levar a aula junto", async () => {
+    await emTransacao(async (db) => {
+      const { ctx, turma } = await turmaNova(db, "931C")
+      const com = await incluirDisciplina(ctx, { turmaId: turma.id, nome: "Robótica" })
+      const nova = com.disciplinas.find((d) => d.disciplina.nome === "Robótica")!
+      // Outra pessoa gravou uma aula nela depois de criada.
+      const { aula } = await incluirAula(ctx, { disciplinaTurmaId: nova.id, diaSemana: 2, faixaIds: await faixas(db, "2026.2", 2, [3]) })
+      await recusa(excluirDisciplinaVazia(ctx, { id: nova.id }), "regra")
+      const [ainda] = await db.select().from(schema.aula).where(eq(schema.aula.id, aula.id))
+      expect(ainda).toBeDefined()
     })
   })
 })

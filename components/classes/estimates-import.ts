@@ -76,6 +76,8 @@ export function configEstimativas(
       if (l.alunos === null) return { problema: "Estimativa de alunos não informada" };
       if (!Number.isFinite(l.alunos) || l.alunos <= 0)
         return { problema: "A estimativa de alunos deve ser um número maior que zero." };
+      // O serviço só aceita inteiro: a prévia diz já, e não a recusa depois de confirmar.
+      if (!Number.isInteger(l.alunos)) return { problema: "A estimativa de alunos deve ser um número inteiro." };
 
       const repetida = repetidaAntes(todas, indice, (x) => String(x.turmaId ?? x.turmaTxt));
       if (repetida) return { problema: `Turma repetida na planilha (linha ${repetida})` };

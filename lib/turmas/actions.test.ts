@@ -6,6 +6,7 @@ const servicos = vi.hoisted(() => ({
   detalharTurma: vi.fn(),
   incluirDisciplina: vi.fn(),
   excluirDisciplina: vi.fn(),
+  excluirDisciplinaVazia: vi.fn(),
   alterarDisciplina: vi.fn(),
   incluirAula: vi.fn(),
   alterarAula: vi.fn(),
@@ -63,6 +64,7 @@ beforeEach(() => {
   servicos.excluirAula.mockResolvedValue(undefined)
   servicos.trocarDisciplinaDaAula.mockResolvedValue(gravada(null))
   servicos.excluirDisciplina.mockResolvedValue(turma())
+  servicos.excluirDisciplinaVazia.mockResolvedValue(turma())
   servicos.incluirDisciplina.mockResolvedValue(turma([biologia, robotica]))
 })
 
@@ -88,8 +90,9 @@ describe("salvarAulaAction", () => {
     servicos.incluirAula.mockRejectedValue(new RegraRecusada("A turma já tem aula de Física na terça-feira nessa faixa."))
     const r = await salvarAulaAction({ ...proposta, disciplina: "Robótica" })
     expect(r).toEqual({ ok: false, motivo: "A turma já tem aula de Física na terça-feira nessa faixa." })
-    expect(servicos.excluirDisciplina).toHaveBeenCalledWith({}, { id: 20 })
-    expect(ordem()).toEqual(["incluirDisciplina", "incluirAula", "excluirDisciplina"])
+    expect(servicos.excluirDisciplinaVazia).toHaveBeenCalledWith({}, { id: 20 })
+    expect(servicos.excluirDisciplina).not.toHaveBeenCalled()
+    expect(ordem()).toEqual(["incluirDisciplina", "incluirAula", "excluirDisciplinaVazia"])
   })
 
   it("mesma disciplina: altera a aula", async () => {
@@ -128,8 +131,8 @@ describe("salvarAulaAction", () => {
     servicos.trocarDisciplinaDaAula.mockRejectedValue(new RegraRecusada("Recusada."))
     const r = await salvarAulaAction({ ...proposta, aulaId: 100, disciplina: "Robótica" })
     expect(r).toEqual({ ok: false, motivo: "Recusada." })
-    expect(ordem()).toEqual(["incluirDisciplina", "trocarDisciplinaDaAula", "excluirDisciplina"])
-    expect(servicos.excluirDisciplina).toHaveBeenCalledWith({}, { id: 20 })
+    expect(ordem()).toEqual(["incluirDisciplina", "trocarDisciplinaDaAula", "excluirDisciplinaVazia"])
+    expect(servicos.excluirDisciplinaVazia).toHaveBeenCalledWith({}, { id: 20 })
   })
 
   it("aula que já não está na turma é recusada sem gravar", async () => {

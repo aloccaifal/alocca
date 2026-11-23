@@ -98,6 +98,10 @@ describe("RegistryPanel", () => {
     aba("Blocos")
     abrirAcoes(screen.getAllByRole("button", { name: /^Ações do bloco/ })[0])
     fireEvent.click(screen.getByRole("menuitem", { name: "Excluir bloco" }))
+    // Apaga do banco: o primeiro passo só pergunta.
+    expect(acoes.excluirBloco).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain("Isso apaga o bloco BXYZ")
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar exclusão" }))
 
     await waitFor(() => expect(document.body.textContent).toContain("O bloco não pode ser excluído"))
     expect(document.body.textContent).toContain("Desative as salas")

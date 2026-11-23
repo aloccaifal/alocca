@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Notice } from "@/components/shared/notice";
 import { Button } from "@/components/ui/button";
@@ -59,6 +59,14 @@ export function EntityDialog({
   )
   const [erro, setErro] = useState<string | null>(null)
   const [gravando, setGravando] = useState(false)
+  // Se o editor saiu (o pai trocou de modo) enquanto gravava, a resposta não fecha o que abriu depois.
+  const montado = useRef(true)
+  useEffect(() => {
+    montado.current = true
+    return () => {
+      montado.current = false
+    }
+  }, [])
 
   async function salvar() {
     const falta = campos.find((c) => !c.opcional && !c.bloqueado && !valores[c.id]?.trim())
@@ -75,11 +83,12 @@ export function EntityDialog({
       } catch {
         motivo = "Não foi possível gravar agora. Tente de novo."
       } finally {
-        setGravando(false)
+        if (montado.current) setGravando(false)
       }
     } else {
       motivo = retorno
     }
+    if (!montado.current) return
     if (motivo) setErro(motivo)
     else onFechar()
   }

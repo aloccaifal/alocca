@@ -30,7 +30,8 @@ const tipoDaTela: Record<alocacao.TipoDePendencia, TipoPendenciaId> = {
 
 export function pendenciaDaTela(p: alocacao.Pendencia): Pendencia {
   return {
-    id: `${p.tipo}-${p.turma.id}-${p.aulaId ?? 0}`,
+    // A eventualidade entra no id: duas da mesma turma são duas linhas, e o id é a chave da linha.
+    id: `${p.tipo}-${p.turma.id}-${p.aulaId ?? 0}${p.eventualidade ? `-${p.eventualidade.id}` : ""}`,
     tipo: tipoDaTela[p.tipo],
     turma: codigoDaTurma(p.turma.nome),
     detalhe: p.detalhe,

@@ -45,3 +45,19 @@ describe("casarTurmas", () => {
   })
 })
 
+describe("casarTurmas: a linha não traz o resultado do casamento", () => {
+  it("o turmaId que veio de fora não sobrevive quando a turma não casa", () => {
+    // Os argumentos da Server Action vêm do navegador: não se confia no turmaId deles.
+    const deFora = { turma: "999Z", alunos: 30, turmaId: 1 }
+    const [r] = casarTurmas([deFora], turmas)
+    expect(r.turmaId).toBeUndefined()
+    expect(r.motivo).toBe("Turma não encontrada no semestre.")
+  })
+
+  it("o motivo que veio de fora não sobrevive quando a turma casa", () => {
+    const deFora = { turma: "912C", alunos: 30, motivo: "qualquer" }
+    const [r] = casarTurmas([deFora], turmas)
+    expect(r.turmaId).toBe(2)
+    expect(r.motivo).toBeUndefined()
+  })
+})

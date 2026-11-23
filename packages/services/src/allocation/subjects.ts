@@ -10,7 +10,7 @@ import { and, eq, inArray, ne, sql } from "drizzle-orm"
 import { NaoEncontrado, RegraRecusada } from "../errors"
 import { alteracao } from "../operation"
 import { lerTurmaDetalhada } from "./classes-read"
-import { lerTurma } from "./classes"
+import { lerTurma, travarTurma } from "./classes"
 import { inicioDasMudancas, lerSemestre, vespera } from "./periods"
 
 /**
@@ -138,6 +138,26 @@ export const excluirDisciplina = alteracao({
       await encerrarAulas(tx, aulas.map((a) => a.id), inicio)
     })
     return lerTurmaDetalhada(ctx.db, turma.id)
+  },
+})
+
+/**
+ * Tira a disciplina só se ela não tem aula nenhuma, conferido na mesma transação que apaga.
+ * É o desfazer de uma disciplina recém-criada: se outra pessoa gravou aula nela entretanto,
+ * `excluirDisciplina` levaria a aula junto (a exclusão da disciplina apaga as aulas), e esta recusa.
+ */
+export const excluirDisciplinaVazia = alteracao({
+  area: "alocacao",
+  entrada: c.daDisciplina,
+  async executar(ctx, { id }): Promise<c.TurmaDetalhada> {
+    const atual = await lerDisciplinaDaTurma(ctx.db, id)
+    await comAutor(ctx.db, ctx.usuario.id, async (tx) => {
+      await travarTurma(tx, atual.turmaId)
+      const [aula] = await tx.select({ id: schema.aula.id }).from(schema.aula).where(eq(schema.aula.disciplinaTurmaId, id)).limit(1)
+      if (aula) throw new RegraRecusada("A disciplina já tem aula. Atualize a tela e tente de novo.")
+      await tx.delete(schema.disciplinaTurma).where(eq(schema.disciplinaTurma.id, id))
+    })
+    return lerTurmaDetalhada(ctx.db, atual.turmaId)
   },
 })
 

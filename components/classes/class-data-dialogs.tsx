@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Trash2 } from "lucide-react";
 
@@ -67,22 +67,34 @@ export function Recusa({ children }: { children: ReactNode }) {
 export function useGravacao() {
   const [gravando, setGravando] = useState(false);
   const [recusa, setRecusa] = useState<Extract<Resultado<unknown>, { ok: false }> | null>(null);
+  // O diálogo pode fechar com a gravação no ar (Cancelar, ou outro diálogo abrindo). A resposta
+  // que volta depois não é dele: sem isto, ela fecharia o diálogo que abriu em seguida.
+  const montado = useRef(true);
+  useEffect(() => {
+    montado.current = true;
+    return () => {
+      montado.current = false;
+    };
+  }, []);
 
   async function gravar<T>(fazer: () => Promise<Resultado<T>>): Promise<Resultado<T>> {
     setGravando(true);
     setRecusa(null);
     try {
       const resultado = await fazer();
+      // A gravação valeu (a página já atualizou); só que este diálogo saiu, e quem chamou não
+      // deve fechar nem navegar por ele: para ele, é como se nada tivesse voltado.
+      if (!montado.current) return { ok: false, motivo: "" };
       if (!resultado.ok) setRecusa(resultado);
       return resultado;
     } catch (erro) {
       // A ação não respondeu (servidor fora, sessão perdida): sem isto o diálogo ficava mudo.
       console.error(erro);
       const falha = { ok: false as const, motivo: FALHA_AO_GRAVAR };
-      setRecusa(falha);
+      if (montado.current) setRecusa(falha);
       return falha;
     } finally {
-      setGravando(false);
+      if (montado.current) setGravando(false);
     }
   }
 
@@ -193,10 +205,9 @@ export function EstimateDialog({
 }
 
 /** A sala que a disciplina tem por ajuste, se tiver (a de alguma aula com origem de ajuste). */
-function salaDoAjuste(disciplina: alocacao.DisciplinaDaTurma): number | null {
-  return (
-    disciplina.aulas.find((a) => a.sala?.origem === "ajuste_disciplina")?.sala?.id ?? null
-  );
+function salaDoAjuste(disciplina: alocacao.DisciplinaDaTurma): { id: number; codigo: string } | null {
+  const sala = disciplina.aulas.find((a) => a.sala?.origem === "ajuste_disciplina")?.sala;
+  return sala ? { id: sala.id, codigo: sala.codigo } : null;
 }
 
 /**
@@ -219,8 +230,12 @@ export function RoomAdjustDialog({
   onFechar: (aviso?: string) => void;
 }) {
   const atual = salaDoAjuste(disciplina);
-  const [sala, setSala] = useState(atual === null ? "referencia" : String(atual));
-  const { gravando, recusa, gravar, limpar } = useGravacao();
+  const [sala, setSala] = useState(atual === null ? "referencia" : String(atual.id));
+  // A sala para a qual a recusa veio: a resposta pode chegar depois de a pessoa trocar de sala, e a
+  // confirmação (ou o aviso) de uma sala não vale para outra.
+  const [salaDaRecusa, setSalaDaRecusa] = useState<string | null>(null);
+  const { gravando, recusa: recusaDoServico, gravar, limpar } = useGravacao();
+  const recusa = recusaDoServico && salaDaRecusa === sala ? recusaDoServico : null;
   const nome = disciplina.disciplina.nome;
   const referencia = turma.salaReferencia;
 
@@ -228,20 +243,28 @@ export function RoomAdjustDialog({
     (s) => s.tipo === "convencional" && s.id !== referencia?.id,
   );
   const escolhida = sala === "referencia" ? null : opcoes.find((s) => String(s.id) === sala);
+  // A sala do ajuste que saiu do cadastro ativo (desativada): sem opção no seletor, ele ficaria
+  // vazio e só a recusa do serviço diria o motivo. Aparece como indisponível e exige trocar.
+  const ajusteDesativado =
+    atual !== null && sala === String(atual.id) && !opcoes.some((s) => s.id === atual.id) && atual.id !== referencia?.id;
   const quantidade = disciplina.quantidadeAlunos ?? turma.quantidadeConsiderada;
   const acima =
     escolhida?.capacidade != null && quantidade != null && quantidade > escolhida.capacidade;
   const pedeConfirmacao = recusa?.regra === "RN25";
 
   async function salvar(confirmarCapacidade: boolean) {
+    const enviada = sala;
     const resultado = await gravar(() =>
       ajustar({
         disciplinaTurmaId: disciplina.id,
-        salaId: sala === "referencia" ? null : Number(sala),
+        salaId: enviada === "referencia" ? null : Number(enviada),
         confirmarCapacidade,
       }),
     );
-    if (!resultado.ok) return;
+    if (!resultado.ok) {
+      setSalaDaRecusa(enviada);
+      return;
+    }
     const { semSala } = resultado.dados;
     onFechar(
       semSala.length
@@ -284,6 +307,11 @@ export function RoomAdjustDialog({
                   {s.codigo} · {s.capacidade ?? "?"} cadeiras
                 </SelectItem>
               ))}
+              {ajusteDesativado && atual ? (
+                <SelectItem value={String(atual.id)} disabled>
+                  {atual.codigo} · desativada
+                </SelectItem>
+              ) : null}
             </SelectContent>
           </Select>
           <span className="text-xs text-muted-foreground">
@@ -291,6 +319,12 @@ export function RoomAdjustDialog({
           </span>
         </div>
 
+        {ajusteDesativado && atual ? (
+          <Aviso>
+            A sala {atual.codigo} está desativada. Escolha outra sala, ou a sala de referência, antes de
+            salvar.
+          </Aviso>
+        ) : null}
         {acima && !pedeConfirmacao ? (
           <Aviso>
             {quantidade} alunos para {escolhida?.capacidade} cadeiras. Ao salvar, a
@@ -310,7 +344,7 @@ export function RoomAdjustDialog({
               Confirmar e salvar
             </Button>
           ) : (
-            <Button type="button" disabled={gravando} onClick={() => salvar(false)}>
+            <Button type="button" disabled={gravando || ajusteDesativado} onClick={() => salvar(false)}>
               Salvar
             </Button>
           )}

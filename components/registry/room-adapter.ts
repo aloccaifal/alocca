@@ -17,7 +17,9 @@ export function salaDaTela(s: cadastros.SalaDaLista): Sala & { id: number } {
     tipo: s.tipo === "laboratorio" ? "Laboratório" : "Sala convencional",
     cadeiras: s.capacidade,
     situacao: s.situacao === "desativada" ? "Desativada" : "Ativa",
-    itens: {},
+    // A lista só traz os defeitos da última vistoria: entram como itens com defeito. Os itens que
+    // funcionam não vêm aqui (ver `Itens registrados` no detalhe).
+    itens: Object.fromEntries(s.defeitos.map((item) => [item, false])),
     vistoria: s.ultimaVistoria,
     indisponivel: s.indisponibilidade
       ? { de: s.indisponibilidade.de, ate: s.indisponibilidade.ate, motivo: s.indisponibilidade.motivo }

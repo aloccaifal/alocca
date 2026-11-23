@@ -41,10 +41,17 @@ describe("pendenciaDaTela", () => {
     const p = pendenciaDaTela(doServico({ tipo: "eventualidade_sem_ocorrencia", eventualidade: { id: 5, data: "2026-09-10" }, detalhe: "Aula de reposição sem sala" }))
     expect(p).toMatchObject({
       tipo: "eventualidade-sem-ocorrencia",
-      id: "eventualidade_sem_ocorrencia-7-0",
+      id: "eventualidade_sem_ocorrencia-7-0-5",
       turma: "211C",
       href: "/salas/agenda",
     })
+  })
+
+  it("duas eventualidades da mesma turma têm ids diferentes", () => {
+    const a = pendenciaDaTela(doServico({ tipo: "eventualidade_sem_ocorrencia", eventualidade: { id: 5, data: "2026-09-10" } }))
+    const b = pendenciaDaTela(doServico({ tipo: "eventualidade_sem_ocorrencia", eventualidade: { id: 6, data: "2026-09-11" } }))
+    expect(a.id).not.toBe(b.id)
+    expect(a.id).toBe("eventualidade_sem_ocorrencia-7-0-5")
   })
 
   it("sem estimativa", () => {

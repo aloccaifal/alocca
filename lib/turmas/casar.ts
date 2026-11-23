@@ -28,7 +28,12 @@ export function casarTurmas<L extends { turma: string }>(linhas: L[], turmas: Tu
   return linhas.map((linha) => {
     const chave = chaveDoNome(linha.turma);
     const achadas = porNome.get(chave)?.length === 1 ? porNome.get(chave)! : (porCodigo.get(chave) ?? []);
-    if (achadas.length === 1) return { ...linha, turmaId: achadas[0] };
-    return { ...linha, motivo: achadas.length > 1 ? MOTIVO_AMBIGUA : MOTIVO_NAO_ENCONTRADA };
+    // O casamento é daqui: o turmaId e o motivo que a linha traz não valem (a Server Action
+    // recebe a linha do navegador, e um turmaId de fora gravaria a estimativa em outra turma).
+    const resto = { ...linha } as L & { turmaId?: number; motivo?: string };
+    delete resto.turmaId;
+    delete resto.motivo;
+    if (achadas.length === 1) return { ...resto, turmaId: achadas[0], motivo: undefined };
+    return { ...resto, turmaId: undefined, motivo: achadas.length > 1 ? MOTIVO_AMBIGUA : MOTIVO_NAO_ENCONTRADA };
   });
 }

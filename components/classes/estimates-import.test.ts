@@ -46,6 +46,11 @@ describe("import config for estimativas de alunos", () => {
     expect(r.problema).toBe("A estimativa de alunos deve ser um número maior que zero.");
   });
 
+  it("recusa na prévia o número com fração, que o serviço recusaria depois de confirmar", () => {
+    const [r] = confere([{ turma: "912C", alunos: "37,5" }]);
+    expect(r.problema).toBe("A estimativa de alunos deve ser um número inteiro.");
+  });
+
   it("aponta a turma repetida na planilha", () => {
     const [outra, repetida] = confere([
       { turma: "912C", alunos: "40" },

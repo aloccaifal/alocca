@@ -34,6 +34,8 @@ import type { AulaGrade } from "./detail-logic";
 import { propostaDoBanco, type PropostaAula } from "./lesson-editor";
 import { codigoDaTurma } from "./logic";
 
+const SABADO = "Sábado" as Dia;
+
 /**
  * A aula da célula, com todas as faixas dela e o turno delas (o contraturno, se for o
  * caso); a vaga traz só o dia e a faixa clicada, no turno da turma.
@@ -181,7 +183,7 @@ export function LessonDialog({
           <DialogDescription>
             {aula
               ? `${codigo} · ${aula.dia.toLowerCase()}-feira, ${aula.periodo}ª aula da ${proposta.turno.toLowerCase()}`
-              : "A aula entra na grade da turma e recebe a sala de referência, exceto em laboratório ou fora da sala."}
+              : "A aula entra na grade da turma e recebe a sala de referência, exceto em laboratório."}
           </DialogDescription>
         </DialogHeader>
 
@@ -239,7 +241,11 @@ export function LessonDialog({
           <FieldSelect
             rotulo="Dia"
             valor={proposta.dia}
-            opcoes={dias.map((d) => ({ valor: d, rotulo: `${d}-feira` }))}
+            // O sábado só aparece na aula que já é de sábado: a grade nova é de segunda a sexta.
+            opcoes={(original.dia === SABADO ? [...dias, SABADO] : [...dias]).map((d) => ({
+              valor: d,
+              rotulo: d === SABADO ? d : `${d}-feira`,
+            }))}
             onChange={(d) => mudar("dia", d as Dia)}
           />
 

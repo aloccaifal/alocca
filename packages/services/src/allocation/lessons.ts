@@ -119,13 +119,15 @@ export const incluirAula = alteracao({
     const inicio = inicioDasMudancas(semestre, aPartirDe)
     await conferirFaixas(ctx.db, semestre.id, faixaIds)
 
-    const { id, motivo } = await comAutor(ctx.db, ctx.usuario.id, async (tx) => {
+    // A resposta sai de dentro da transação: se ler a aula gravada falhar, a aula não fica gravada
+    // enquanto quem chamou acha que a gravação falhou (e desfaz o que criou em volta).
+    return comAutor(ctx.db, ctx.usuario.id, async (tx) => {
       // Com a turma travada, outra aula gravada nela ao mesmo tempo espera e vê esta no choque.
       const atual = await travarTurma(tx, turma.id)
       await conferirChoqueNaTurma(tx, turma.id, { diaSemana, faixaIds, de: inicio, ate: semestre.fim })
-      return gravarAula(tx, { disciplinaTurmaId, diaSemana, faixaIds, laboratorioNoHorario, vigenteDesde: inicio }, atual, semestre, ctx.usuario.id)
+      const { id, motivo } = await gravarAula(tx, { disciplinaTurmaId, diaSemana, faixaIds, laboratorioNoHorario, vigenteDesde: inicio }, atual, semestre, ctx.usuario.id)
+      return aulaGravada(tx, id, semestre, motivo)
     })
-    return aulaGravada(ctx.db, id, semestre, motivo)
   },
 })
 
@@ -211,22 +213,23 @@ export const trocarDisciplinaDaAula = alteracao({
     const inicio = inicioDasMudancas(semestre)
     await conferirFaixas(ctx.db, semestre.id, faixaIds)
 
-    const resultado = await comAutor(ctx.db, ctx.usuario.id, async (tx) => {
+    return comAutor(ctx.db, ctx.usuario.id, async (tx) => {
       const turmaAtual = await travarTurma(tx, turma.id)
       const atual = await lerAula(tx, id)
       if (atual.vigenteAte !== null && atual.vigenteAte < inicio) throw new RegraRecusada("Essa aula já terminou.")
       const desde = atual.vigenteDesde > inicio ? atual.vigenteDesde : inicio
       await conferirChoqueNaTurma(tx, turma.id, { diaSemana, faixaIds, de: desde, ate: semestre.fim, exceto: id })
       await encerrarAulas(tx, [id], desde)
-      return gravarAula(
+      const gravada = await gravarAula(
         tx,
         { disciplinaTurmaId, diaSemana, faixaIds, laboratorioNoHorario: atual.laboratorioNoHorario, vigenteDesde: desde, versaoHorarioId: null },
         turmaAtual,
         semestre,
         ctx.usuario.id,
       )
+      // Dentro da transação: se ler falhar, a troca inteira desfaz, e a aula antiga não fica encerrada.
+      return aulaGravada(tx, gravada.id, semestre, gravada.motivo)
     })
-    return aulaGravada(ctx.db, resultado.id, semestre, resultado.motivo)
   },
 })
 

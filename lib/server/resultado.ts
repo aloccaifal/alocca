@@ -2,6 +2,7 @@ import "server-only"
 
 import { type Contexto, ErroDoServico, EntradaInvalida } from "@aloca/services"
 import { refresh } from "next/cache"
+import { unstable_rethrow } from "next/navigation"
 
 import { contextoDoUsuario } from "./contexto"
 
@@ -30,12 +31,14 @@ export function paraResultado(erro: unknown): Falha {
 
 /** Roda a alteração com o contexto de quem entrou; só com sucesso atualiza a tela (`refresh`, ou `revalidar`). */
 export async function executarAcao<T>(fazer: (ctx: Contexto) => Promise<T>, revalidar: () => void = refresh): Promise<Resultado<T>> {
-  // Fora do `try`: sem sessão, `usuarioAtual` redireciona ao login lançando, e isso não é falha da ação.
-  const ctx = await contextoDoUsuario()
   let dados: T
   try {
+    const ctx = await contextoDoUsuario()
     dados = await fazer(ctx)
   } catch (erro) {
+    // Sem sessão, `usuarioAtual` redireciona ao login lançando: isso não é falha da ação e passa
+    // adiante. O resto, inclusive o banco fora ao carregar as permissões, vira resultado.
+    unstable_rethrow(erro)
     return paraResultado(erro)
   }
   revalidar()

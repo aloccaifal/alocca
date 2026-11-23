@@ -88,6 +88,12 @@ export function MarcarVersaoButton({
                 registra a versão, para as próximas listarem o que mudou.
               </Notice>
 
+              {totalDePendencias === undefined ? (
+                <Notice tom="atencao" titulo="Não deu para contar as pendências do servidor agora.">
+                  A contagem ainda está chegando ou falhou. Confira a tela de Pendências antes de marcar.
+                </Notice>
+              ) : null}
+
               {pendenciasTotal > 0 ? (
                 <Notice
                   tom="atencao"

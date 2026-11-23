@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AlertTriangle, Check } from "lucide-react";
@@ -146,8 +146,15 @@ function FiltrosDasSalas({ filtros, opcoes }: { filtros: Filtros; opcoes: Opcoes
   const pathname = usePathname();
   const [atualizando, startTransition] = useTransition();
   const [capacidade, setCapacidade] = useState(filtros.capacidadeMinima ? String(filtros.capacidadeMinima) : "");
+  // Os filtros já pedidos, mesmo que a URL ainda não os tenha: as props só mudam quando a navegação
+  // termina, e uma segunda mudança antes disso partiria dos filtros velhos e apagaria a primeira.
+  const pedidos = useRef(filtros);
+  useEffect(() => {
+    pedidos.current = filtros;
+  }, [filtros]);
 
   function aplicar(novos: Filtros) {
+    pedidos.current = novos;
     const busca = buscaDosFiltros(novos);
     startTransition(() => router.replace(busca ? `${pathname}?${busca}` : pathname, { scroll: false }));
   }
@@ -155,8 +162,8 @@ function FiltrosDasSalas({ filtros, opcoes }: { filtros: Filtros; opcoes: Opcoes
   function mudarCapacidade(valor: string) {
     setCapacidade(valor);
     const n = Number(valor);
-    if (valor === "") aplicar({ ...filtros, capacidadeMinima: undefined });
-    else if (Number.isInteger(n) && n > 0) aplicar({ ...filtros, capacidadeMinima: n });
+    if (valor === "") aplicar({ ...pedidos.current, capacidadeMinima: undefined });
+    else if (Number.isInteger(n) && n > 0) aplicar({ ...pedidos.current, capacidadeMinima: n });
   }
 
   return (
@@ -167,7 +174,7 @@ function FiltrosDasSalas({ filtros, opcoes }: { filtros: Filtros; opcoes: Opcoes
         valor={filtros.blocoId === undefined ? TODAS : String(filtros.blocoId)}
         opcoes={opcoes.blocos.map((b) => String(b.id))}
         rotuloDe={(v) => opcoes.blocos.find((b) => String(b.id) === v)?.nome ?? v}
-        onChange={(v) => aplicar({ ...filtros, blocoId: v === TODAS ? undefined : Number(v) })}
+        onChange={(v) => aplicar({ ...pedidos.current, blocoId: v === TODAS ? undefined : Number(v) })}
       />
       <label className="flex items-center gap-2 text-[13px] font-semibold text-muted-foreground">
         Cadeiras mínimas
@@ -185,7 +192,7 @@ function FiltrosDasSalas({ filtros, opcoes }: { filtros: Filtros; opcoes: Opcoes
           rotulo="Itens de vistoria em funcionamento"
           itens={opcoes.itens}
           valores={filtros.itens}
-          onChange={(novos) => aplicar({ ...filtros, itens: novos })}
+          onChange={(novos) => aplicar({ ...pedidos.current, itens: novos })}
         />
       ) : null}
       {temFiltro(filtros) || capacidade !== "" ? (

@@ -46,8 +46,11 @@ export function BlocksTab({
   const cursos = useCursos();
   const [edicao, setEdicao] = useState<string | null | "novo">(null);
   const [recusa, setRecusa] = useState<string | null>(null);
+  // Excluir apaga do banco, e "Descartar as mudanças desta sessão" não volta: pergunta antes.
+  const [aExcluir, setAExcluir] = useState<{ id: number; sigla: string } | null>(null);
 
   async function excluir(id: number) {
+    setAExcluir(null);
     const resultado = await acoes.excluirBloco(id);
     if (!resultado.ok) setRecusa(resultado.motivo);
   }
@@ -112,7 +115,7 @@ export function BlocksTab({
                             Alterar
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
-                          <DropdownMenuItem variant="destructive" onSelect={() => excluir(id)}>
+                          <DropdownMenuItem variant="destructive" onSelect={() => setAExcluir({ id, sigla })}>
                             <Trash2 aria-hidden />
                             Excluir bloco
                           </DropdownMenuItem>
@@ -126,6 +129,27 @@ export function BlocksTab({
           </TableBody>
         </Table>
       </SectionCard>
+
+      {aExcluir ? (
+        <Dialog open onOpenChange={(aberto) => !aberto && setAExcluir(null)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Excluir o bloco {aExcluir.sigla}?</DialogTitle>
+              <DialogDescription>
+                Isso apaga o bloco {aExcluir.sigla} do cadastro e não tem volta. Bloco com sala não se exclui.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setAExcluir(null)}>
+                Cancelar
+              </Button>
+              <Button type="button" variant="destructive" onClick={() => excluir(aExcluir.id)}>
+                Confirmar exclusão
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      ) : null}
 
       {edicao !== null ? (
         <BlockDialog

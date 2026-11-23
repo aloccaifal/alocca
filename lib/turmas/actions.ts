@@ -10,6 +10,7 @@ import {
   detalharTurma,
   excluirAula,
   excluirDisciplina,
+  excluirDisciplinaVazia,
   incluirAula,
   incluirDisciplina,
   incluirTurma,
@@ -125,7 +126,8 @@ export async function salvarAulaAction(p: PropostaDoBanco): Promise<Resultado<Gr
     try {
       return await gravarAula(ctx, p, disciplinaTurmaId)
     } catch (erro) {
-      await tentar(() => excluirDisciplina(ctx, { id: disciplinaTurmaId }))
+      // Só se continua sem aula: outra pessoa pode ter gravado uma nela, e apagar levaria a dela junto.
+      await tentar(() => excluirDisciplinaVazia(ctx, { id: disciplinaTurmaId }))
       throw erro
     }
   })

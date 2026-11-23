@@ -166,6 +166,16 @@ describe("AllocationPanel", () => {
     expect(within(fora).getByRole("button", { name: "Escolher" })).toBeTruthy()
   })
 
+  it("prévia que falha por conexão mostra a falha, em vez de ficar calculando", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    const acoes = acoesFalsas()
+    acoes.previa = vi.fn(async () => Promise.reject(new Error("sem rede")))
+    renderPainel({ acoes })
+    const dialogo = await escolherSala("BINF-T-02")
+    expect(await within(dialogo).findByText(/Não deu para calcular o que muda/)).toBeTruthy()
+    expect(within(dialogo).queryByText("Calculando o que muda…")).toBeNull()
+  })
+
   it("antes de gravar mostra a prévia: quem recebe, quem fica sem sala, o que se mantém e a turma do outro semestre", async () => {
     const acoes = renderPainel({
       acoes: acoesFalsas({
@@ -280,6 +290,15 @@ describe("AllocationPanel", () => {
     fireEvent.click(screen.getByRole("combobox", { name: "Bloco" }))
     fireEvent.click(screen.getByRole("option", { name: "Bloco de Informática" }))
     expect(replace).toHaveBeenCalledWith("/alocacao/turmas/12-911c-manha/alocar?bloco=2", { scroll: false })
+  })
+
+  it("o bloco escolhido e a capacidade digitada antes de a URL mudar valem os dois", () => {
+    // A navegação do bloco ainda não terminou (as props não mudaram): a capacidade não pode apagá-lo.
+    renderPainel()
+    fireEvent.click(screen.getByRole("combobox", { name: "Bloco" }))
+    fireEvent.click(screen.getByRole("option", { name: "Bloco de Informática" }))
+    fireEvent.change(screen.getByLabelText("Cadeiras mínimas"), { target: { value: "40" } })
+    expect(replace).toHaveBeenLastCalledWith("/alocacao/turmas/12-911c-manha/alocar?bloco=2&capacidade=40", { scroll: false })
   })
 
   it("a capacidade mínima vai para a URL, e limpar tira os filtros", () => {

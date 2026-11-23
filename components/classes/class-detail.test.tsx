@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
 import type { AcoesDaTurma } from "./acoes"
@@ -248,6 +248,23 @@ describe("DetalheTurma grava pelas ações", () => {
     await waitFor(() => expect(acoes.registrarEstimativa).toHaveBeenCalledWith({ modo: "direta", turmaId: 3, alunos: 38 }))
   })
 
+  it("a estimativa que termina de gravar depois de o diálogo fechar não fecha a aula aberta em seguida", async () => {
+    let terminar: (r: Awaited<ReturnType<AcoesDaTurma["registrarEstimativa"]>>) => void = () => {}
+    const registrar = vi.fn<AcoesDaTurma["registrarEstimativa"]>(() => new Promise((resolve) => (terminar = resolve)))
+    renderDetalhe(turmaDetalhada(), acoesFalsas({ registrarEstimativa: registrar }))
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }))
+    fireEvent.change(within(dialogo()).getByLabelText("Estimativa de alunos"), { target: { value: "32" } })
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
+    // Cancela enquanto grava e abre uma aula.
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Cancelar" }))
+    fireEvent.click(celula("Quinta-6"))
+    expect(within(dialogo()).getByRole("heading", { name: /Incluir aula/ })).toBeTruthy()
+    await act(async () => {
+      terminar(ok(turmaDetalhada()))
+    })
+    expect(within(dialogo()).getByRole("heading", { name: /Incluir aula/ })).toBeTruthy()
+  })
+
   it("avisa que a turma sem estimativa entra nas pendências", () => {
     renderDetalhe(turmaDetalhada({ estimativaAlunos: null, quantidadeConsiderada: null, situacao: "sem_estimativa" }))
     expect(screen.getByText("Sem estimativa de alunos, a turma entra nas pendências.")).toBeTruthy()
@@ -380,6 +397,38 @@ describe("DetalheTurma grava pelas ações", () => {
     expect(ajustar).toHaveBeenLastCalledWith({ disciplinaTurmaId: 10, salaId: 7, confirmarCapacidade: true })
   })
 
+  it("a recusa de capacidade que volta depois de trocar a sala não vale para a sala nova", async () => {
+    let responder: (r: Awaited<ReturnType<AcoesDaTurma["ajustarSalaDaDisciplina"]>>) => void = () => {}
+    const ajustar = vi.fn<AcoesDaTurma["ajustarSalaDaDisciplina"]>(() => new Promise((resolve) => (responder = resolve)))
+    renderDetalhe(turmaDetalhada(), acoesFalsas({ ajustarSalaDaDisciplina: ajustar }))
+    fireEvent.click(within(linhaDe("Biologia")).getByRole("button", { name: "Ajustar sala" }))
+    fireEvent.click(within(dialogo()).getByRole("combobox", { name: "Sala" }))
+    fireEvent.click(screen.getByRole("option", { name: /BPRI-1-30/ }))
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
+    // Antes de a resposta voltar, a pessoa troca para outra sala.
+    fireEvent.click(within(dialogo()).getByRole("combobox", { name: "Sala" }))
+    fireEvent.click(screen.getByRole("option", { name: /Sala de referência/ }))
+    await act(async () => {
+      responder({ ok: false, motivo: "São 35 alunos para 30 cadeiras na BPRI-1-30.", regra: "RN25" })
+    })
+    // A confirmação era da BPRI-1-30: para a sala de agora, a primeira tentativa segue a validação normal.
+    expect(within(dialogo()).queryByRole("button", { name: "Confirmar e salvar" })).toBeNull()
+    expect(within(dialogo()).queryByText(/35 alunos para 30 cadeiras/)).toBeNull()
+    expect(within(dialogo()).getByRole("button", { name: "Salvar" })).toBeTruthy()
+  })
+
+  it("a sala do ajuste que foi desativada aparece como tal e exige escolher outra antes de salvar", () => {
+    const t = turmaDetalhada()
+    t.disciplinas[0].aulas[0].sala = { id: 99, codigo: "BPRI-9-99", origem: "ajuste_disciplina" }
+    renderDetalhe(t, acoesFalsas())
+    fireEvent.click(within(linhaDe("Biologia")).getByRole("button", { name: "Ajustar sala" }))
+    expect(within(dialogo()).getByText(/BPRI-9-99 está desativada/)).toBeTruthy()
+    expect(within(dialogo()).getByRole("button", { name: "Salvar" }).hasAttribute("disabled")).toBe(true)
+    fireEvent.click(within(dialogo()).getByRole("combobox", { name: "Sala" }))
+    fireEvent.click(screen.getByRole("option", { name: /Sala de referência/ }))
+    expect(within(dialogo()).getByRole("button", { name: "Salvar" }).hasAttribute("disabled")).toBe(false)
+  })
+
   it("volta a disciplina à sala da turma com salaId nulo", async () => {
     const acoes = acoesFalsas()
     renderDetalhe(turmaDetalhada(), acoes)
@@ -413,6 +462,21 @@ describe("DetalheTurma grava pelas ações", () => {
     fireEvent.click(within(dialogo()).getByRole("button", { name: /Confirmar exclusão/ }))
     expect(await within(dialogo()).findByText("A disciplina não está mais na turma. Atualize a tela.")).toBeTruthy()
     expect(acoes.excluirDisciplina).toHaveBeenCalledWith(13)
+  })
+
+  describe("sábado", () => {
+    it("a aula de sábado aparece numa lista própria e abre para alterar ou excluir", async () => {
+      const t = turmaDetalhada()
+      t.disciplinas[3].aulas.push(aulaDaTurma(120, 6, [1], { sala: { id: 1, codigo: "BPRI-1-24", origem: "sala_referencia" } }))
+      const acoes = acoesFalsas()
+      renderDetalhe(t, acoes)
+      const card = screen.getByRole("heading", { name: "Aulas de sábado" }).closest("[data-slot=card]") as HTMLElement
+      fireEvent.click(within(card).getByRole("button", { name: /Física/ }))
+      expect(within(dialogo()).getByRole("heading", { name: "Aula de Física" })).toBeTruthy()
+      fireEvent.click(within(dialogo()).getByRole("button", { name: /Excluir aula/ }))
+      fireEvent.click(within(dialogo()).getByRole("button", { name: /Confirmar exclusão/ }))
+      await waitFor(() => expect(acoes.excluirAula).toHaveBeenCalledWith(120))
+    })
   })
 
   describe("contraturno", () => {

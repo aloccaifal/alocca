@@ -31,6 +31,9 @@ describe("BlocksTab", () => {
     fireEvent.pointerDown(gatilho, { button: 0, ctrlKey: false })
     fireEvent.click(gatilho)
     fireEvent.click(screen.getByRole("menuitem", { name: "Excluir bloco" }))
+    // Apaga do banco: o primeiro passo só pergunta.
+    expect(a.excluirBloco).not.toHaveBeenCalled()
+    fireEvent.click(await screen.findByRole("button", { name: "Confirmar exclusão" }))
     expect(await screen.findByText("Desative as salas do bloco antes.")).toBeTruthy()
     expect(a.excluirBloco).toHaveBeenCalledWith(7)
   })
