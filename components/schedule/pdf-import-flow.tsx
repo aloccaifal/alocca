@@ -195,7 +195,7 @@ export function PdfImportFlow({ arquivo, onDiscard: onDescartar }: { arquivo: Fi
 
     // O banco manda na numeração: se ele der o número, é esse que a tela mostra, para não ter duas
     // contagens de versão convivendo. Se ele falhar, a memória segura o resto e diz a verdade.
-    const payload = classesPayload(writable, extraction.arquivo.nome, "pdf");
+    const payload = classesPayload(writable, extraction.arquivo.nome, "pdf", { escopo: auto ? "completo" : "parcial" });
     let databaseVersion: number | null = null;
     let persistenceNotice: string | null = null;
     if ("error" in payload) {

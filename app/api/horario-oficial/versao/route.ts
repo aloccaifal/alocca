@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 
 import { SEMESTRE_DE_TRABALHO } from "@/components/semesters/semester-data"
 import { saveImport, latestSchedule } from "@/lib/official-schedule/database"
-import { importPayload } from "@/lib/official-schedule/payload"
+import { horario } from "@aloca/contracts"
 import { usuarioAtual } from "@/lib/session"
 
 /**
@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ ok: false, reason: "Corpo da requisição não é JSON." }, { status: 400 })
   }
-  const payload = importPayload.safeParse(body)
+  const payload = horario.importarHorarioOficial.safeParse(body)
   if (!payload.success) {
     return NextResponse.json(
       { ok: false, reason: payload.error.issues[0]?.message ?? "Payload inválido." },
