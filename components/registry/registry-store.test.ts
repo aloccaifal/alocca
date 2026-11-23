@@ -12,12 +12,14 @@ import {
   criarCurso,
   criarItemVistoria,
   criarSala,
+  cursosAtuais,
   encerrarIndisponibilidade,
   excluirBloco,
   historicoDe,
   registrarIndisponibilidade,
   renomearItemVistoria,
   resetarCadastro,
+  restaurarCursosDoBanco,
   salasAtuais,
   salvarFaixas,
 } from "./registry-store"
@@ -125,5 +127,13 @@ describe("faixas de horário", () => {
     expect(salvarFaixas("Manhã", ["10h40", "9h50"]).ok).toBe(false)
     expect(salvarFaixas("Manhã", ["7h00", "9h50", "10h40"]).ok).toBe(true)
     expect(historicoDe("faixas:Manhã").at(-1)?.detalhe).toContain("10h40")
+  })
+})
+
+describe("cursos vindos do banco", () => {
+  it("um curso que aparece em várias turmas entra uma vez só", () => {
+    const alimentos = { sigla: "ALIMENTO", nome: "Alimentos", nivel: "Técnico integrado" as const, bloco: null, inativo: false }
+    expect(restaurarCursosDoBanco([alimentos, alimentos, alimentos])).toBe(1)
+    expect(cursosAtuais().filter((c) => c.sigla === "ALIMENTO")).toHaveLength(1)
   })
 })

@@ -787,7 +787,9 @@ export function resetarCadastro() {
  * a página foi aberta de novo. Sem isso, a turma importada existe mas o cadastro não a conhece.
  */
 export function restaurarCursosDoBanco(cursos: Curso[]): number {
-  const novos = cursos.filter((c) => !estado.cursos.some((atual) => atual.sigla === c.sigla))
+  // O banco manda um curso por turma: o mesmo curso chega repetido, e entra uma cópia só.
+  const porSigla = new Map(cursos.map((c) => [c.sigla, c] as const))
+  const novos = [...porSigla.values()].filter((c) => !estado.cursos.some((atual) => atual.sigla === c.sigla))
   if (!novos.length) return 0
   publicar({ ...estado, cursos: [...estado.cursos, ...novos] })
   return novos.length
