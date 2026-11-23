@@ -15,6 +15,21 @@ const turma = (parcial: Partial<Turma> = {}): Turma => ({
 const tiposDe = (turmas: Turma[]) => pendenciasDasTurmas(turmas).map((p) => p.tipo)
 
 describe("pendenciasDasTurmas", () => {
+  it("a aula sem sala do protótipo não entra na turma que veio do banco", () => {
+    // 911C tem "Projeto Integrador" sem sala na lista fixa; a 911C do banco não tem.
+    const doFixture = pendenciasDasTurmas([turma({ id: "911c-manha", codigo: "911C", sala: "BPRI-1-24", alunos: 30 })])
+    expect(doFixture.some((p) => p.tipo === "aula-sem-sala")).toBe(true)
+    const doBanco = pendenciasDasTurmas([turma({ id: "911c-manha", codigo: "911C", sala: "BPRI-1-24", alunos: 30, doBanco: true })])
+    expect(doBanco.some((p) => p.tipo === "aula-sem-sala")).toBe(false)
+  })
+
+  it("pendência de choque no próprio PDF diz o motivo certo", () => {
+    const [p] = pendenciasDasTurmas([], [
+      { turma: "500X Manhã", disciplina: "Desenho", dia: "Segunda", faixas: [1], motivo: "choque_no_pdf", aulaManualId: null },
+    ])
+    expect(p.detalhe).toBe("Desenho, segunda-feira, 1ª aula: não entrou, o PDF põe outra aula da turma nessa faixa")
+  })
+
   it("turma importada sem sala e sem estimativa tem as duas pendências", () => {
     const lista = pendenciasDasTurmas([turma()])
     expect(lista.map((p) => p.tipo)).toEqual(["turma-sem-sala", "sem-estimativa"])
@@ -66,7 +81,7 @@ describe("pendenciasDasTurmas", () => {
 
   it("aula do PDF que não entrou vira conflito com o horário, ligada à turma", () => {
     const lista = pendenciasDasTurmas([turma({ sala: "BPRI-1-24", alunos: 30 })], [
-      { turma: "500X Manhã", disciplina: "Desenho", dia: "Segunda", faixas: [1, 2], aulaManualId: 9 },
+      { turma: "500X Manhã", disciplina: "Desenho", dia: "Segunda", faixas: [1, 2], motivo: "aula_manual", aulaManualId: 9 },
     ])
     expect(lista).toEqual([
       expect.objectContaining({

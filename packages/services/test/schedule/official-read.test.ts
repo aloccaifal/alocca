@@ -1,3 +1,5 @@
+import { comAutor, schema } from "@aloca/database"
+import { sql } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 import { afterEach, vi } from "vitest"
 
@@ -23,6 +25,22 @@ describe("lerHorarioOficial", () => {
       const lido = await lerHorarioOficial(ctx, { semestre: "2026.2" })
       expect(lido.lessons.filter((l) => l.disciplina === "Física").map((l) => l.dia)).toEqual(["Quinta"])
       expect(lido.versao).toBe(2)
+    })
+  })
+
+  it("sem versão importada, as aulas feitas à mão aparecem, com a versão nula", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      await importarHorarioOficial(ctx, payload(horarioBase()))
+      // Todas viram à mão e a versão sai: o semestre fica com aulas e sem versão nenhuma.
+      await comAutor(db, ctx.usuario.id, async (tx) => {
+        await tx.update(schema.aula).set({ versaoHorarioId: null })
+        await tx.execute(sql`delete from versao_horario`)
+      })
+      const lido = await lerHorarioOficial(ctx, { semestre: "2026.2" })
+      expect(lido.versao).toBeNull()
+      expect(lido.arquivo).toBeNull()
+      expect(lido.lessons.length).toBeGreaterThan(0)
     })
   })
 

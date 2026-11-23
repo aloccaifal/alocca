@@ -27,8 +27,11 @@ function daTurma(turma: Turma): Pendencia[] {
     lista.push({ ...base, id: `sem-estimativa-${turma.id}`, tipo: "sem-estimativa", detalhe: "Quantidade de alunos ainda não informada" })
   }
   // Aulas sem sala do protótipo, que ainda vivem na lista fixa, e as que a tela escreveu na turma.
-  for (const p of pendenciasDoFixture) {
-    if (p.tipo === "aula-sem-sala" && p.turma === turma.codigo) lista.push({ ...p, href: base.href })
+  // A turma que veio do banco só tem o que o banco diz: a lista fixa é do protótipo.
+  if (!turma.doBanco) {
+    for (const p of pendenciasDoFixture) {
+      if (p.tipo === "aula-sem-sala" && p.turma === turma.codigo) lista.push({ ...p, href: base.href })
+    }
   }
   for (const a of turma.aulasSemSala ?? []) {
     lista.push({
@@ -42,6 +45,11 @@ function daTurma(turma: Turma): Pendencia[] {
   return lista
 }
 
+export const motivoDaPendencia: Record<PendenciaDaImportacao["motivo"], string> = {
+  aula_manual: "a turma tem aula feita à mão nesse horário ou nessa disciplina",
+  choque_no_pdf: "o PDF põe outra aula da turma nessa faixa",
+}
+
 function daImportacao(p: PendenciaDaImportacao, i: number, turmas: Turma[]): Pendencia {
   const [, codigo, turnoDoNome] = /^(.*) (Manhã|Tarde|Noite)$/.exec(p.turma) ?? [null, p.turma, null]
   const turma = turmas.find((t) => t.codigo.toLowerCase() === codigo.toLowerCase() && (!turnoDoNome || t.turno === turnoDoNome))
@@ -52,7 +60,7 @@ function daImportacao(p: PendenciaDaImportacao, i: number, turmas: Turma[]): Pen
     curso: turma?.curso ?? null,
     turno: (turma?.turno ?? turnoDoNome ?? "Manhã") as Turno,
     href: turma ? hrefDaTurma(turma) : undefined,
-    detalhe: `${p.disciplina}, ${p.dia.toLowerCase()}-feira, ${ordinais(p.faixas)} aula: não entrou, a turma tem aula feita à mão nesse horário ou nessa disciplina`,
+    detalhe: `${p.disciplina}, ${p.dia.toLowerCase()}-feira, ${ordinais(p.faixas)} aula: não entrou, ${motivoDaPendencia[p.motivo]}`,
   }
 }
 

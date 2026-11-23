@@ -122,9 +122,22 @@ describe("importarHorarioOficial", () => {
       const comQuarta = [...horarioBase(), linha({ dia: "Quarta", order: 1, disciplina: "Física", docente: "Ana Ribeiro" })]
       const r = await importarHorarioOficial(ctx, payload(comQuarta))
       expect(r.novas).toBe(0)
-      expect(r.pendencias).toEqual([{ turma: "941A Manhã", disciplina: "Física", dia: "Quarta", faixas: [1], aulaManualId: manual.id }])
+      expect(r.pendencias).toEqual([{ turma: "941A Manhã", disciplina: "Física", dia: "Quarta", faixas: [1], aulaManualId: manual.id, motivo: "aula_manual" }])
       const [aindaLa] = await db.select().from(schema.aula).where(eq(schema.aula.id, manual.id))
       expect(aindaLa.vigenteAte).toBeNull()
+    })
+  })
+
+  it("duas aulas do PDF na mesma faixa da turma: a primeira entra, a outra vira pendência", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const comChoque = [...horarioBase(), linha({ order: 1, disciplina: "Biologia", docente: "Rui Melo" })]
+      const r = await importarHorarioOficial(ctx, payload(comChoque))
+      expect(r.novas).toBe(3)
+      expect(r.pendencias).toEqual([
+        { turma: "941A Manhã", disciplina: "Biologia", dia: "Segunda", faixas: [1], aulaManualId: null, motivo: "choque_no_pdf" },
+      ])
+      expect((await aulasDaTurma(db, "941A Manhã")).map((l) => l.disciplina).sort()).toEqual(["Física", "Matemática"])
     })
   })
 

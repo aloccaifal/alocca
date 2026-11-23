@@ -41,7 +41,8 @@ export const lerHorarioOficial = consulta({
       .where(eq(schema.versaoHorario.semestreId, semestre.id))
       .orderBy(desc(schema.versaoHorario.numero))
       .limit(1)
-    if (!version) return empty
+    // Sem versão importada ainda pode haver aula feita à mão: lê as aulas assim mesmo, com a
+    // versão nula.
 
     const today = hoje()
     const day = today < semestre.inicio ? semestre.inicio : today > semestre.fim ? semestre.fim : today
@@ -113,9 +114,9 @@ export const lerHorarioOficial = consulta({
     }
     return {
       semester: code,
-      versao: version.numero,
-      arquivo: version.arquivo,
-      importedAt: iso(version.importadaEm),
+      versao: version?.numero ?? null,
+      arquivo: version?.arquivo ?? null,
+      importedAt: version ? iso(version.importadaEm) : null,
       classes: [...classes.values()],
       lessons,
     }
