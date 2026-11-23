@@ -199,8 +199,8 @@ describe("versões e divulgação do mapa (UC41, UC42; RF065; RN42)", () => {
         [2, "2026-02-20", "Marina Costa", false],
         [1, "2026-02-05", "Paulo Henrique Lima", false],
       ])
-      // A semente grava as versões sem a cópia: as mudanças delas não se calculam.
-      expect(itens.map((v) => v.mudancas)).toEqual([null, null, []])
+      // A semente grava as versões sem a cópia: as mudanças delas não se calculam, nem na versão 1.
+      expect(itens.map((v) => v.mudancas)).toEqual([null, null, null])
       const mapa = await mapaDoSemestre(ctx, { semestreId })
       expect(mapa).toMatchObject({ situacao: "versao_sem_copia", mudancasDesdeADivulgacao: null, ultimaVersao: { numero: 3 } })
     })

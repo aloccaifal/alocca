@@ -166,8 +166,9 @@ export interface VersaoDoMapa extends VersaoResumida {
   /** A mais recente: é a que a D.E e as coordenações receberam por último. */
   vigente: boolean
   /**
-   * As mudanças em relação à versão anterior (RN42). Vazia na versão 1, que é o
-   * ponto de partida; `null` quando esta versão ou a anterior não tem a cópia do mapa.
+   * As mudanças em relação à versão anterior (RN42). Vazia na versão 1 com
+   * cópia, que é o ponto de partida; `null` quando esta versão ou a anterior não
+   * tem a cópia do mapa, inclusive na versão 1.
    */
   mudancas: MudancaDoMapa[] | null
 }

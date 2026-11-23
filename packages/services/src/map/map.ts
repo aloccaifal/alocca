@@ -93,11 +93,9 @@ export const versoesDoMapa = consulta({
     const itens = versoes.map((versao, i): c.VersaoDoMapa => {
       const copia = copias.get(versao.id)!
       const anterior = i > 0 ? copias.get(versoes[i - 1].id)! : null
-      return {
-        ...versao,
-        vigente: i === versoes.length - 1,
-        mudancas: anterior === null ? [] : copia.size > 0 && anterior.size > 0 ? compararCopias(anterior, copia) : null,
-      }
+      // Sem a cópia desta versão, as mudanças não se calculam, nem na versão 1.
+      const mudancas = copia.size === 0 ? null : anterior === null ? [] : anterior.size > 0 ? compararCopias(anterior, copia) : null
+      return { ...versao, vigente: i === versoes.length - 1, mudancas }
     })
     return { itens: itens.reverse() }
   },
