@@ -1,9 +1,24 @@
 import type { Metadata } from "next"
+import { unstable_rethrow } from "next/navigation"
+import { Suspense } from "react"
 
-import { FixedUsesPanel } from "@/components/uses/uses-panel"
+import type { AcoesDeUsos } from "@/components/uses/acoes"
+import { type DadosDosUsos, FixedUsesPanel } from "@/components/uses/uses-panel"
+import { lerCadastroDeSalas } from "@/lib/salas/dados"
+import { paraResultado } from "@/lib/server/resultado"
+import { lerCursos, lerTurnos } from "@/lib/turmas/dados"
+import { destinarSalaAction, registrarUsoFixoAction, removerDestinacaoAction, removerUsoFixoAction } from "@/lib/usos/actions"
+import { lerUsosEDestinacoes } from "@/lib/usos/dados"
 
 export const metadata: Metadata = {
   title: "Usos fixos e destinações",
+}
+
+const acoes: AcoesDeUsos = {
+  registrarUso: registrarUsoFixoAction,
+  destinar: destinarSalaAction,
+  removerUso: removerUsoFixoAction,
+  removerDestinacao: removerDestinacaoAction,
 }
 
 export default function FixedUsesPage() {
@@ -21,7 +36,24 @@ export default function FixedUsesPage() {
         </div>
       </div>
 
-      <FixedUsesPanel />
+      {/* O banco só responde na requisição. */}
+      <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando os usos fixos…</p>}>
+        <Usos />
+      </Suspense>
     </div>
   )
+}
+
+async function Usos() {
+  let dados: DadosDosUsos
+  try {
+    const [{ usos, destinacoes }, { salas }, cursos, turnos] = await Promise.all([lerUsosEDestinacoes(), lerCadastroDeSalas(), lerCursos(), lerTurnos()])
+    const ativas = salas.filter((s) => s.situacao !== "desativada").map(({ id, codigo, bloco }) => ({ id, codigo, bloco }))
+    dados = { usos, destinacoes, salas: ativas, cursos, turnos }
+  } catch (erro) {
+    // Sem sessão a leitura redireciona ao login lançando; isso não é falha de leitura.
+    unstable_rethrow(erro)
+    return <FixedUsesPanel dados={{ usos: [], destinacoes: [], salas: [], cursos: [], turnos: [] }} acoes={acoes} erroDeLeitura={paraResultado(erro).motivo} />
+  }
+  return <FixedUsesPanel dados={dados} acoes={acoes} />
 }

@@ -414,7 +414,12 @@ export interface SalaGravada {
 
 // Encaixe (UC15, RF053)
 
-export const aulasSemSala = z.object({ semestreId: id })
+export const aulasSemSala = z.object({
+  semestreId: id,
+  /** Inclui as aulas que já receberam encaixe, com a sala delas, para a tela poder soltá-las. */
+  incluirEncaixadas: z.boolean().default(false),
+})
+export type PedidoDeAulasSemSala = z.input<typeof aulasSemSala>
 
 export interface AulaSemSala {
   aula: AulaResumida & { turnoId: number }
@@ -422,6 +427,8 @@ export interface AulaSemSala {
   curso: { sigla: string; nome: string }
   quantidade: number | null
   motivo: MotivoSemSala
+  /** A sala do encaixe, quando a aula já foi encaixada; nula na aula que está sem sala. */
+  encaixadaNa: { id: number; codigo: string } | null
 }
 
 export const salasParaEncaixe = z.object({ aulaId: id, aPartirDe: data.optional(), filtros: filtrosDeSala })

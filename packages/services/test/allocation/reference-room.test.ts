@@ -212,6 +212,25 @@ describe("encaixe (UC15, RF053)", () => {
     })
   })
 
+  it("lists the fitted lessons too, with their room, only when asked", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const { turmaId, semestreId } = await turmaComAulas(ctx, db, "931C")
+      const fisica = (await aulasSemSala(ctx, { semestreId })).itens.find((a) => a.turma.id === turmaId && a.aula.disciplina === "Física")!
+      expect(fisica.encaixadaNa).toBeNull()
+      const { salas } = await salasParaEncaixe(ctx, { aulaId: fisica.aula.id })
+      await encaixarAula(ctx, { aulaId: fisica.aula.id, salaId: salas[0].sala.id, confirmarCapacidade: true })
+
+      // Sem pedir, a aula encaixada já não é "sem sala".
+      expect((await aulasSemSala(ctx, { semestreId })).itens.some((a) => a.aula.id === fisica.aula.id)).toBe(false)
+      const todas = (await aulasSemSala(ctx, { semestreId, incluirEncaixadas: true })).itens
+      expect(todas.find((a) => a.aula.id === fisica.aula.id)?.encaixadaNa).toMatchObject({ id: salas[0].sala.id, codigo: salas[0].sala.codigo })
+      // A pendência do semestre continua contando só as sem sala.
+      const pendencias = (await pendenciasDoSemestre(ctx, { semestreId })).itens
+      expect(pendencias.some((p) => p.aulaId === fisica.aula.id)).toBe(false)
+    })
+  })
+
   it("refuses a room already in use in the lesson's slot (RN31)", async () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "marina.costa")

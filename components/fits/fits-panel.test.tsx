@@ -1,158 +1,196 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import type { alocacao } from "@aloca/contracts"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
-import { resetarTurmas } from "../classes/store"
-import { encaixarAula, resetarEncaixes, salasDadasAtuais } from "./fits-store"
+import type { AcoesDeEncaixe } from "./acoes"
 import { FitsPanel } from "./fits-panel"
-import { aulasSemSala } from "./fits-data"
 
-afterEach(cleanup)
-beforeEach(() => {
-  resetarTurmas()
-  resetarEncaixes()
+const replace = vi.fn()
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace, push: vi.fn(), prefetch: vi.fn(), back: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/alocacao/encaixes",
+}))
+
+beforeAll(() => {
+  HTMLElement.prototype.hasPointerCapture = vi.fn(() => false)
+  HTMLElement.prototype.releasePointerCapture = vi.fn()
+  HTMLElement.prototype.scrollIntoView = vi.fn()
 })
 
-const renderPainel = (aulaInicial?: string) =>
-  render(<FitsPanel aulaInicial={aulaInicial} />)
+afterEach(() => {
+  cleanup()
+  replace.mockClear()
+})
 
-const aulasSemSalaFixture = (id: string) => {
-  const aula = aulasSemSala.find((a) => a.id === id)
-  if (!aula) throw new Error(`aula ${id} não existe no fixture`)
-  return aula
+const aula = (id: number, extra: Partial<alocacao.AulaSemSala> = {}): alocacao.AulaSemSala => ({
+  aula: { id, disciplina: "Física", quando: "quinta-feira, 1ª e 2ª aulas da tarde", turnoId: 2 },
+  turma: { id: 12, nome: "911C Manhã" },
+  curso: { sigla: "DS", nome: "Desenvolvimento de Sistemas" },
+  quantidade: 35,
+  motivo: "contraturno",
+  encaixadaNa: null,
+  ...extra,
+})
+
+const candidata = (id: number, codigo: string, extra: Partial<alocacao.SalaCandidata> = {}): alocacao.SalaCandidata => ({
+  sala: { id, codigo, bloco: { id: 1, sigla: "BPRI" }, tipo: "convencional", capacidade: 40 },
+  livres: 2,
+  total: 2,
+  doBloco: true,
+  cabe: true,
+  sobra: false,
+  destinada: false,
+  anterior: false,
+  defeitos: [],
+  impedimentos: [],
+  motivo: ["Livre nas 2 faixas"],
+  ...extra,
+})
+
+const opcoes = {
+  blocos: [
+    { id: 1, sigla: "BPRI", nome: "Bloco Principal" },
+    { id: 2, sigla: "BINF", nome: "Bloco de Informática" },
+  ],
+  itens: ["Projetor"],
+  turnos: [
+    { id: 1, nome: "Manhã" },
+    { id: 2, nome: "Tarde" },
+  ],
 }
 
-describe("FitsPanel", () => {
-  it("lists the classes waiting for a room with their reason", () => {
-    renderPainel()
-    expect(screen.getByText("912C")).toBeTruthy()
-    expect(screen.getByText("Reoferta de Biologia")).toBeTruthy()
-    expect(screen.getAllByText("Contraturno").length).toBeGreaterThan(0)
+const ok = <T,>(dados: T) => ({ ok: true as const, dados })
+const gravada = ok({ aula: {} as alocacao.AulaDaTurma, motivoSemSala: null })
+
+const acoesFalsas = (): AcoesDeEncaixe => ({
+  encaixar: vi.fn(async () => gravada),
+  soltar: vi.fn(async () => gravada),
+})
+
+function desenhar({
+  aulas = [aula(31), aula(32, { turma: { id: 13, nome: "211C Manhã" }, motivo: "sala_ocupada", aula: { id: 32, disciplina: "Cálculo", quando: "terça-feira, 3ª aula da manhã", turnoId: 1 } })],
+  atualId = 31 as number | null,
+  salas = { quantidade: 35, salas: [candidata(7, "BPRI-1-24"), candidata(8, "BINF-1-02", { sala: { id: 8, codigo: "BINF-1-02", bloco: { id: 2, sigla: "BINF" }, tipo: "convencional", capacidade: 20 }, cabe: false })] } as alocacao.SalasParaEncaixe | null,
+  erroDasSalas = undefined as string | undefined,
+  filtros = { itens: [] } as { blocoId?: number; capacidadeMinima?: number; itens: string[] },
+  acoes = acoesFalsas(),
+} = {}) {
+  render(<FitsPanel aulas={aulas} atualId={atualId} salas={salas} erroDasSalas={erroDasSalas} filtros={filtros} opcoes={opcoes} acoes={acoes} />)
+  return acoes
+}
+
+describe("FitsPanel: do banco", () => {
+  it("lista as aulas sem sala com a turma sem o turno, a disciplina, quando e o motivo do serviço", () => {
+    desenhar()
+    expect(screen.getByText("2 pendentes")).toBeTruthy()
+    const lista = screen.getByText("Aulas sem sala").closest("[data-slot=card]") as HTMLElement
+    expect(within(lista).getByText("911C")).toBeTruthy()
+    expect(within(lista).getByText("quinta-feira, 1ª e 2ª aulas da tarde")).toBeTruthy()
+    expect(within(lista).getAllByText("Contraturno").length).toBeGreaterThan(0)
+    expect(within(lista).getAllByText("Sala de referência ocupada").length).toBeGreaterThan(0)
   })
 
-  it("counts the pending classes in the card header", () => {
-    renderPainel()
-    expect(screen.getByText("6 pendentes")).toBeTruthy()
+  it("mostra as salas livres da aula escolhida, com a posição que o serviço deu", () => {
+    desenhar()
+    expect(screen.getByText("2 salas livres nessas faixas de horário")).toBeTruthy()
+    expect(screen.getByText("BPRI-1-24")).toBeTruthy()
+    expect(screen.getByText("BINF-1-02")).toBeTruthy()
   })
 
-  it("opens the first class waiting for a room and lists rooms free in its slots", () => {
-    renderPainel()
-    expect(document.body.textContent).toMatch(/salas? livres? nessas faixas/)
-    expect(screen.getAllByText("Encaixar").length).toBeGreaterThan(0)
+  it("Encaixar manda a aula e a sala, sem confirmar a capacidade", async () => {
+    const acoes = desenhar()
+    fireEvent.click(screen.getAllByRole("button", { name: "Encaixar" })[0])
+    await waitFor(() => expect(acoes.encaixar).toHaveBeenCalledWith({ aulaId: 31, salaId: 7, confirmarCapacidade: false }))
   })
 
-  it("shows the class asked for in the link", () => {
-    renderPainel("aula-reoferta-biologia")
-    expect(
-      screen.getByText("Reoferta de Biologia · Biologia"),
-    ).toBeTruthy()
+  it("acima da capacidade o serviço recusa com RN25: pergunta e reenvia confirmado", async () => {
+    const encaixar = vi
+      .fn<AcoesDeEncaixe["encaixar"]>()
+      .mockResolvedValueOnce({ ok: false, motivo: "São 35 alunos para 20 cadeiras na BINF-1-02. Confirme para encaixar.", regra: "RN25" })
+      .mockResolvedValueOnce(gravada)
+    desenhar({ acoes: { ...acoesFalsas(), encaixar } })
+    fireEvent.click(screen.getAllByRole("button", { name: "Encaixar" })[1])
+    expect(await screen.findByText(/35 alunos para 20 cadeiras/)).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar e encaixar" }))
+    await waitFor(() => expect(encaixar).toHaveBeenLastCalledWith({ aulaId: 31, salaId: 8, confirmarCapacidade: true }))
   })
 
-  it("narrows the list with the search box", () => {
-    renderPainel()
-    fireEvent.change(screen.getByRole("searchbox", { name: /Buscar turma/ }), {
-      target: { value: "Desenho" },
-    })
-    expect(
-      screen
-        .getAllByRole("button")
-        .filter((b) => b.getAttribute("aria-current") !== null),
-    ).toHaveLength(1)
-    expect(screen.getByText("211C")).toBeTruthy()
+  it("a recusa por uso da sala (RN31) fica na tela, com o motivo", async () => {
+    const encaixar = vi.fn<AcoesDeEncaixe["encaixar"]>(async () => ({ ok: false, motivo: "A BPRI-1-24 já tem uso em 3 datas dessa aula." }))
+    desenhar({ acoes: { ...acoesFalsas(), encaixar } })
+    fireEvent.click(screen.getAllByRole("button", { name: "Encaixar" })[0])
+    expect(await screen.findByText("A BPRI-1-24 já tem uso em 3 datas dessa aula.")).toBeTruthy()
   })
 
-  it("filters by reason using the chips", () => {
-    renderPainel()
-    fireEvent.click(
-      screen.getByRole("button", { name: "Filtrar por motivo: Reoferta" }),
-    )
-    expect(screen.getByText("Reoferta de Biologia")).toBeTruthy()
-    expect(screen.queryByText("Desenho Técnico")).toBeNull()
+  it("ação que não responde mostra a falha e libera o botão", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    const encaixar = vi.fn<AcoesDeEncaixe["encaixar"]>(() => Promise.reject(new Error("sem rede")))
+    desenhar({ acoes: { ...acoesFalsas(), encaixar } })
+    fireEvent.click(screen.getAllByRole("button", { name: "Encaixar" })[0])
+    expect(await screen.findByText("Falha ao gravar no banco.")).toBeTruthy()
+    expect(screen.getAllByRole("button", { name: "Encaixar" })[0].hasAttribute("disabled")).toBe(false)
   })
 
-  it("gives a room to a class and says so", () => {
-    renderPainel("aula-912c-fisica")
-    const primeira = screen.getAllByText("Encaixar")[0]
-    fireEvent.click(primeira)
-    expect(screen.getByRole("status").textContent).toContain("encaixada na")
-    expect(salasDadasAtuais()["aula-912c-fisica"]).toBeTruthy()
-  })
-
-  it("keeps a class already given a room out of the list until asked", () => {
-    encaixarAula(aulasSemSalaFixture("aula-912c-fisica"), "BPRI-1-11")
-    renderPainel()
-    expect(screen.queryByText("912C")).toBeNull()
-    fireEvent.click(screen.getByLabelText("Mostrar já encaixadas"))
-    expect(screen.getByText("912C")).toBeTruthy()
-    expect(screen.getAllByText("BPRI-1-11").length).toBeGreaterThan(0)
-  })
-
-  it("takes the room back from the room row itself", () => {
-    encaixarAula(aulasSemSalaFixture("aula-912c-fisica"), "BPRI-1-11")
-    renderPainel("aula-912c-fisica")
+  it("a aula já encaixada mostra a sala e Remover encaixe, que solta pela aula", async () => {
+    const encaixada = aula(33, { encaixadaNa: { id: 7, codigo: "BPRI-1-24" } })
+    const acoes = desenhar({ aulas: [aula(31), encaixada], atualId: 33, salas: null })
+    expect(screen.getByText("encaixada na BPRI-1-24")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Remover encaixe" }))
-    expect(salasDadasAtuais()).toEqual({})
-    expect(screen.getByRole("status").textContent).toContain(
-      "voltou para as pendências",
-    )
+    await waitFor(() => expect(acoes.soltar).toHaveBeenCalledWith(33))
   })
 
-  it("shows the conflict warning for a class in conflict", () => {
-    renderPainel("aula-912c-fisica")
-    expect(
-      screen.getByText(
-        "A aula mudou de dia ou de faixa de horário, e a sala de referência já tem uso na nova faixa.",
-      ),
-    ).toBeTruthy()
+  it("as já encaixadas só entram na lista quando se pede", () => {
+    desenhar({ aulas: [aula(31), aula(33, { encaixadaNa: { id: 7, codigo: "BPRI-1-24" } })] })
+    const lista = screen.getByText("Aulas sem sala").closest("[data-slot=card]") as HTMLElement
+    expect(within(lista).getAllByRole("listitem")).toHaveLength(1)
+    fireEvent.click(screen.getByRole("checkbox", { name: /Mostrar já encaixadas/ }))
+    expect(within(lista).getAllByRole("listitem")).toHaveLength(2)
   })
 
-  it("keeps the conflict warning off a reoferta class", () => {
-    renderPainel("aula-reoferta-biologia")
-    expect(
-      screen.queryByText(
-        "A aula mudou de dia ou de faixa de horário, e a sala de referência já tem uso na nova faixa.",
-      ),
-    ).toBeNull()
+  it("escolher outra aula vai para a URL, com a aula e os filtros", () => {
+    desenhar({ filtros: { blocoId: 2, itens: [] } })
+    fireEvent.click(screen.getByRole("button", { name: /211C/ }))
+    expect(replace).toHaveBeenCalledWith("/alocacao/encaixes?bloco=2&aula=32", { scroll: false })
   })
 
-  it("keeps the vistoria filter folded until asked, with one group inside", () => {
-    renderPainel()
-    expect(screen.getByText("Qualquer item de vistoria")).toBeTruthy()
-    expect(screen.queryByText("Em funcionamento")).toBeNull()
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Itens de vistoria em funcionamento" }),
-    )
-    expect(screen.getByText("Em funcionamento")).toBeTruthy()
-    expect(screen.getByRole("checkbox", { name: "Projetor" })).toBeTruthy()
+  it("o filtro de bloco das salas vai para a URL pelo id, mantendo a aula", () => {
+    desenhar()
+    fireEvent.click(screen.getByRole("combobox", { name: "Bloco" }))
+    fireEvent.click(screen.getByRole("option", { name: "Bloco de Informática" }))
+    expect(replace).toHaveBeenCalledWith("/alocacao/encaixes?bloco=2&aula=31", { scroll: false })
   })
 
-  it("shows a picked item as a chip that fits back out", () => {
-    renderPainel()
-    fireEvent.click(
-      screen.getByRole("button", { name: "Itens de vistoria em funcionamento" }),
-    )
-    fireEvent.click(screen.getByRole("checkbox", { name: "Ar-condicionado" }))
-
-    expect(screen.getByRole("button", { name: "Tirar Ar-condicionado" })).toBeTruthy()
-    expect(screen.getByText("Limpar filtros")).toBeTruthy()
-
-    fireEvent.click(screen.getByRole("button", { name: "Tirar Ar-condicionado" }))
-    expect(screen.queryByRole("button", { name: "Tirar Ar-condicionado" })).toBeNull()
-    expect(screen.getByText("Qualquer item de vistoria")).toBeTruthy()
+  it("só salas que comportam a aula filtra pelo que o serviço disse", () => {
+    desenhar()
+    fireEvent.click(screen.getByRole("checkbox", { name: /Só salas que comportam a aula/ }))
+    expect(screen.queryByText("BINF-1-02")).toBeNull()
+    expect(screen.getByText("BPRI-1-24")).toBeTruthy()
   })
 
-  it("offers the filter reset only while a filter is on", () => {
-    renderPainel()
-    expect(screen.queryByText("Limpar filtros")).toBeNull()
+  it("filtra a lista por motivo e por busca", () => {
+    desenhar()
+    fireEvent.click(screen.getByRole("button", { name: "Filtrar por motivo: Sala de referência ocupada" }))
+    const lista = screen.getByText("Aulas sem sala").closest("[data-slot=card]") as HTMLElement
+    expect(within(lista).getAllByRole("listitem")).toHaveLength(1)
+    fireEvent.click(screen.getByRole("button", { name: "Filtrar por motivo: todas as aulas" }))
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar turma ou disciplina" }), { target: { value: "cálculo" } })
+    expect(within(lista).getAllByRole("listitem")).toHaveLength(1)
+  })
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Itens de vistoria em funcionamento" }),
-    )
-    fireEvent.click(screen.getByRole("checkbox", { name: "Projetor" }))
-    fireEvent.click(document.body)
-    expect(screen.getByText("Limpar filtros")).toBeTruthy()
+  it("sem sala livre nas faixas, diz isso", () => {
+    desenhar({ salas: { quantidade: 35, salas: [] } })
+    expect(screen.getByText("Nenhuma sala livre")).toBeTruthy()
+  })
 
-    fireEvent.click(screen.getByText("Limpar filtros"))
-    expect(screen.getByText("Qualquer item de vistoria")).toBeTruthy()
+  it("com erro ao ler as salas, mostra o motivo em vez de lista vazia", () => {
+    desenhar({ salas: null, erroDasSalas: "A aula não está mais na turma. Atualize a tela." })
+    expect(screen.getByText("A aula não está mais na turma. Atualize a tela.")).toBeTruthy()
+    expect(screen.queryByText("Nenhuma sala livre")).toBeNull()
+  })
+
+  it("sem nenhuma aula sem sala, diz que todas têm sala", () => {
+    desenhar({ aulas: [], atualId: null, salas: null })
+    expect(screen.getByText("Todas as aulas já têm sala.")).toBeTruthy()
+    expect(screen.getByText("Nenhuma aula selecionada")).toBeTruthy()
   })
 })

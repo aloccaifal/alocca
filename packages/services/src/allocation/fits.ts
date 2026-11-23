@@ -29,7 +29,7 @@ function diaDoSemestre(semestre: Semestre) {
 }
 
 /** As aulas que valem no semestre e não têm sala, fora as de laboratório e as fora da sala. */
-async function lerAulasSemSala(db: Executor, semestre: Semestre): Promise<c.AulaSemSala[]> {
+async function lerAulasSemSala(db: Executor, semestre: Semestre, incluirEncaixadas = false): Promise<c.AulaSemSala[]> {
   const { aula, disciplinaTurma, disciplina, turma, curso, turno } = schema
   const dia = diaDoSemestre(semestre)
   const linhas = await db
@@ -54,7 +54,7 @@ async function lerAulasSemSala(db: Executor, semestre: Semestre): Promise<c.Aula
   return linhas
     .filter((l) => {
       const lida = lidas.get(l.aula.id)!
-      return !lida.foraDaSala && !lida.sala
+      return !lida.foraDaSala && (!lida.sala || (incluirEncaixadas && lida.sala.origem === "encaixe"))
     })
     .map((l) => {
       const lida = lidas.get(l.aula.id)!
@@ -71,6 +71,7 @@ async function lerAulasSemSala(db: Executor, semestre: Semestre): Promise<c.Aula
         curso: l.curso,
         quantidade: quantidades.find((q) => q.aulaId === l.aula.id)?.quantidadeConsiderada ?? null,
         motivo,
+        encaixadaNa: lida.sala?.origem === "encaixe" ? { id: lida.sala.id, codigo: lida.sala.codigo } : null,
       }
     })
     .sort((a, b) => a.turma.nome.localeCompare(b.turma.nome) || a.aula.quando.localeCompare(b.aula.quando))
@@ -79,8 +80,8 @@ async function lerAulasSemSala(db: Executor, semestre: Semestre): Promise<c.Aula
 export const aulasSemSala = consulta({
   area: "alocacao",
   entrada: c.aulasSemSala,
-  async executar(ctx, { semestreId }): Promise<Lista<c.AulaSemSala>> {
-    return { itens: await lerAulasSemSala(ctx.db, await lerSemestre(ctx.db, semestreId)) }
+  async executar(ctx, { semestreId, incluirEncaixadas }): Promise<Lista<c.AulaSemSala>> {
+    return { itens: await lerAulasSemSala(ctx.db, await lerSemestre(ctx.db, semestreId), incluirEncaixadas) }
   },
 })
 
