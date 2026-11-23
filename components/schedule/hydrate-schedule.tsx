@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
-import { restaurarHorarioDoBanco, type AulaDoHorario } from "@/components/classes/store";
+import { marcarHorarioCarregado, restaurarHorarioDoBanco, type AulaDoHorario } from "@/components/classes/store";
 import { restaurarCursosDoBanco } from "@/components/registry/registry-store";
 import { recordDatabaseHistory } from "./schedule-store";
 
@@ -86,7 +86,7 @@ export function HydrateSchedule() {
   useEffect(() => {
     if (alreadyDone.current) return;
     alreadyDone.current = true;
-    void hydrateFromDatabase();
+    void hydrateFromDatabase().finally(marcarHorarioCarregado);
   }, []);
 
   return null;

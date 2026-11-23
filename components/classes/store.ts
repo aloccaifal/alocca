@@ -26,9 +26,12 @@ type Estado = {
   turmas: Turma[]
 
   aviso: string | null
+
+  /** Já tentou trazer o horário do banco. Antes disso, turma que falta pode só não ter chegado. */
+  carregado: boolean
 }
 
-const inicial: Estado = { turmas: turmasDoFixture, aviso: null }
+const inicial: Estado = { turmas: turmasDoFixture, aviso: null, carregado: false }
 
 let estado: Estado = inicial
 const inscritos = new Set<() => void>()
@@ -59,6 +62,14 @@ export function useAviso(): string | null {
   return useSyncExternalStore(assinar, pegar, pegarServidor).aviso
 }
 
+export function useHorarioCarregado(): boolean {
+  return useSyncExternalStore(assinar, pegar, pegarServidor).carregado
+}
+
+export function marcarHorarioCarregado() {
+  if (!estado.carregado) publicar({ ...estado, carregado: true })
+}
+
 export function avisoAtual(): string | null {
   return estado.aviso
 }
@@ -69,6 +80,7 @@ export function turmasAtuais(): Turma[] {
 
 function substituirTurma(turmaId: string, nova: Turma, aviso: string) {
   publicar({
+    ...estado,
     turmas: estado.turmas.map((t) => (t.id === turmaId ? nova : t)),
     aviso,
   })
@@ -84,6 +96,11 @@ export function resetarTurmas() {
 
 export function limparAviso() {
   if (estado.aviso !== null) publicar({ ...estado, aviso: null })
+}
+
+/** Id da turma que vem do horário oficial: só letras, números e hífen, para a URL não precisar codificar. */
+function idDaTurma(codigo: string, turno: Turno): string {
+  return slugTurma(`${codigo}-${turno}`)
 }
 
 export type NovaTurma = {
@@ -145,6 +162,7 @@ export function incluirTurma(nova: NovaTurma): ResultadoInclusao {
   }
 
   publicar({
+    ...estado,
     turmas: [...estado.turmas, turma],
     aviso: `Turma ${codigo} incluída. Agora inclua as aulas dela.`,
   })
@@ -420,7 +438,7 @@ export function aplicarHorarioOficial(aulas: AulaDoHorario[]): {
     )
     if (!alvo) {
       alvo = {
-        id: `${aula.codigo.toLowerCase()}-${aula.turno.toLowerCase()}`,
+        id: idDaTurma(aula.codigo, aula.turno),
         codigo: aula.codigo.toUpperCase(),
         ingresso: false,
         curso: aula.curso,
@@ -489,6 +507,7 @@ export function aplicarHorarioOficial(aulas: AulaDoHorario[]): {
   }
 
   publicar({
+    ...estado,
     turmas,
     aviso:
       `${aulas.length} ${aulas.length === 1 ? "aula gravada" : "aulas gravadas"} do horário oficial` +
@@ -515,7 +534,6 @@ export function restaurarHorarioDoBanco(
   let turmas = estado.turmas
   let gravadas = 0
   for (const [chave, lista] of porTurma) {
-    const [codigo, turno] = chave.split("|")
     const grade: Record<string, AulaManual> = {}
     for (const aula of lista) {
       grade[chaveFaixa(aula.dia, aula.faixa)] = {
@@ -532,8 +550,8 @@ export function restaurarHorarioDoBanco(
       turmas = [
         ...turmas,
         {
-          id: `${codigo}-${turno.toLowerCase()}`,
-          codigo: codigo.toUpperCase(),
+          id: idDaTurma(lista[0].codigo, lista[0].turno),
+          codigo: lista[0].codigo.toUpperCase(),
           ingresso: false,
           curso: lista[0].curso,
           turno: lista[0].turno,
