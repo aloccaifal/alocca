@@ -1,13 +1,12 @@
 import type { Resultado } from "@/lib/server/resultado";
+import { casarTurmas, type TurmaParaCasar } from "@/lib/turmas/casar";
 
 import {
-  normalizarTitulo,
   numeroPl,
   repetidaAntes,
   textoPl,
   type ConfigImportacao,
 } from "../import/spreadsheet";
-import { codigoDaTurma } from "./logic";
 
 export type LinhaParaImportar = { turma: string; alunos: number };
 
@@ -18,39 +17,6 @@ export type ResumoDaImportacao = {
 
 /** A que o servidor responde: o que a tela do botão recebe (a action, ou um dublê nos testes). */
 export type GravarEstimativas = (linhas: LinhaParaImportar[]) => Promise<Resultado<ResumoDaImportacao>>;
-
-export type TurmaParaCasar = { id: number; nome: string };
-
-export const MOTIVO_NAO_ENCONTRADA = "Turma não encontrada no semestre.";
-export const MOTIVO_AMBIGUA = "Turma ambígua: informe o turno (ex.: 211C Manhã).";
-
-export type LinhaCasada<L> = L &
-  ({ turmaId: number; motivo?: undefined } | { turmaId?: undefined; motivo: string });
-
-/**
- * Acha a turma do semestre de cada linha pelo texto, sem diferenciar caixa nem acento. Aceita
- * o nome com o turno ("211C Manhã") ou só o código ("211C"); o código que existe em mais de
- * um turno é ambíguo e a linha é recusada.
- */
-export function casarTurmas<L extends { turma: string }>(linhas: L[], turmas: TurmaParaCasar[]): LinhaCasada<L>[] {
-  const porNome = new Map<string, number[]>();
-  const porCodigo = new Map<string, number[]>();
-  for (const t of turmas) {
-    for (const [mapa, chave] of [
-      [porNome, normalizarTitulo(t.nome)],
-      [porCodigo, normalizarTitulo(codigoDaTurma(t.nome))],
-    ] as const) {
-      mapa.set(chave, [...(mapa.get(chave) ?? []), t.id]);
-    }
-  }
-
-  return linhas.map((linha) => {
-    const chave = normalizarTitulo(linha.turma);
-    const achadas = porNome.get(chave)?.length === 1 ? porNome.get(chave)! : (porCodigo.get(chave) ?? []);
-    if (achadas.length === 1) return { ...linha, turmaId: achadas[0] };
-    return { ...linha, motivo: achadas.length > 1 ? MOTIVO_AMBIGUA : MOTIVO_NAO_ENCONTRADA };
-  });
-}
 
 export type LinhaEstimativa = {
   turmaTxt: string;

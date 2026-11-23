@@ -1,6 +1,7 @@
 import { TODAS, type FiltroNeutro } from "../shared/filter-neutral"
 import type { alocacao } from "@aloca/contracts"
 
+import { codigoDaTurma as codigoDoNome } from "@/lib/turmas/nome"
 import { ordemTurno } from "./classes-data"
 
 type Turma = alocacao.TurmaDaLista
@@ -36,7 +37,7 @@ function normaliza(texto: string): string {
 
 /** O nome da turma traz o turno no fim ("211C Manhã"); a tela mostra só o código. */
 export function codigoDaTurma(nome: string): string {
-  return nome.replace(/\s+(Manhã|Tarde|Noite)$/u, "")
+  return codigoDoNome(nome)
 }
 
 export function combinaComBusca(turma: Turma, termo: string): boolean {

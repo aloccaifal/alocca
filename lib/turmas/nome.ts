@@ -10,3 +10,8 @@ export function docentesDoTexto(texto: string): string[] {
     .map((d) => d.trim())
     .filter(Boolean)
 }
+
+/** O nome da turma sem o turno: "211C Manhã" vira "211C". */
+export function codigoDaTurma(nome: string): string {
+  return nome.replace(/\s+(Manhã|Tarde|Noite)$/u, "")
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { casarTurmas, configEstimativas } from "./estimates-import";
+import { configEstimativas } from "./estimates-import";
 
 const turmas = [
   { id: 1, nome: "211C Manhã" },
@@ -18,42 +18,6 @@ const confere = (brutas: Record<string, string>[]) => {
   const lidas = brutas.map((b) => c.ler(b));
   return lidas.map((l, i) => c.validar(l, i, lidas));
 };
-
-describe("casarTurmas", () => {
-  it("casa o código sem turno, sem diferenciar caixa", () => {
-    const [r] = casarTurmas([{ turma: "211c", alunos: 30 }], turmas);
-    expect(r).toMatchObject({ turmaId: 1, alunos: 30 });
-  });
-
-  it("casa o nome com o turno, sem acento nem caixa", () => {
-    const [a, b] = casarTurmas(
-      [
-        { turma: "211C Manhã", alunos: 30 },
-        { turma: "311c manha", alunos: 20 },
-      ],
-      turmas,
-    );
-    expect(a.turmaId).toBe(1);
-    expect(b.turmaId).toBe(3);
-  });
-
-  it("recusa o nome que o semestre não tem", () => {
-    const [r] = casarTurmas([{ turma: "999Z", alunos: 30 }], turmas);
-    expect(r.turmaId).toBeUndefined();
-    expect(r.motivo).toBe("Turma não encontrada no semestre.");
-  });
-
-  it("recusa o código que existe em dois turnos", () => {
-    const [r] = casarTurmas([{ turma: "311C", alunos: 30 }], turmas);
-    expect(r.turmaId).toBeUndefined();
-    expect(r.motivo).toBe("Turma ambígua: informe o turno (ex.: 211C Manhã).");
-  });
-
-  it("recusa o turno que a turma não tem", () => {
-    const [r] = casarTurmas([{ turma: "211C Noite", alunos: 30 }], turmas);
-    expect(r.motivo).toBe("Turma não encontrada no semestre.");
-  });
-});
 
 describe("import config for estimativas de alunos", () => {
   it("casa a turma pelo código sem diferenciar caixa", () => {

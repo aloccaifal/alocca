@@ -24,7 +24,7 @@ import {
 import type { PedidoDePrevia } from "@/components/allocation/acoes"
 import type { PropostaDoBanco } from "@/components/classes/acoes"
 import { semestreDeTrabalhoId } from "@/lib/server/contexto"
-import { casarTurmas } from "@/components/classes/estimates-import"
+import { casarTurmas } from "./casar"
 import { executarAcao, paraResultado, type Resultado } from "@/lib/server/resultado"
 
 import { chaveDoNome } from "./nome"
