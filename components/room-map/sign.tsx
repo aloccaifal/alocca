@@ -1,28 +1,26 @@
 import { Building2 } from "lucide-react"
+import type { disponibilidade } from "@aloca/contracts"
 
-import { blocos, type Sala } from "../allocation/rooms-data"
-import { ordemTurno, type Turma } from "../classes/classes-data"
-import { dias } from "../classes/detail-data"
-import { linhasDaPlaca, rotuloDoIntervalo } from "./sign-logic"
+import { linhasDaPlaca, nomeDoDia, rotuloDoIntervalo } from "./sign-logic"
 
-function descricaoDaSala(sala: Sala): string {
-  const partes = [blocos[sala.bloco] ?? sala.bloco, sala.andar]
-  if (sala.tipo === "Laboratório") partes.push("Laboratório")
-  if (sala.cadeiras != null) partes.push(`${sala.cadeiras} cadeiras`)
-  return partes.filter(Boolean).join(" · ")
+function descricaoDaSala(grade: disponibilidade.GradeDaSala, blocoNome: string): string {
+  const { sala } = grade
+  const partes = [blocoNome, sala.andar === 0 ? "Térreo" : `${sala.andar}º andar`]
+  if (sala.tipo === "laboratorio") partes.push("Laboratório")
+  if (sala.capacidade != null) partes.push(`${sala.capacidade} cadeiras`)
+  return partes.join(" · ")
 }
 
+/** A placa de uma sala, como sai no PDF: a semana típica dela no semestre (RF068). */
 export function PlacaDaSala({
-  sala,
-  turmas,
-  encaixes,
+  grade,
+  blocoNome,
   semestre,
   versao,
   data,
 }: {
-  sala: Sala
-  turmas: Turma[]
-  encaixes: Record<string, string>
+  grade: disponibilidade.GradeDaSala
+  blocoNome: string
   semestre: string
   /** O número da última versão divulgada do mapa; `null` sem versão. */
   versao: number | null
@@ -36,8 +34,8 @@ export function PlacaDaSala({
         </span>
         <div className="placa-de-id">
           <span className="placa-de-inst">IFAL · Campus Maceió</span>
-          <h3 className="placa-de-titulo">{sala.codigo}</h3>
-          <p>{descricaoDaSala(sala)}</p>
+          <h3 className="placa-de-titulo">{grade.sala.codigo}</h3>
+          <p>{descricaoDaSala(grade, blocoNome)}</p>
         </div>
         <div className="placa-de-sem">
           <span>Semestre</span>
@@ -51,20 +49,19 @@ export function PlacaDaSala({
             <th className="placa-de-canto" colSpan={2}>
               <span className="sr-only">Horário</span>
             </th>
-            {dias.map((dia) => (
-              <th key={dia}>{dia}</th>
+            {grade.dias.map((dia) => (
+              <th key={dia}>{nomeDoDia(dia)}</th>
             ))}
           </tr>
         </thead>
         <tbody>
-          {ordemTurno.map((turno, indiceTurno) => (
+          {grade.turnos.map((turno, indice) => (
             <FragmentoDeTurno
-              key={turno}
-              turno={turno}
-              intervalo={
-                indiceTurno > 0 ? rotuloDoIntervalo(ordemTurno[indiceTurno - 1], turno) : null
-              }
-              linhas={linhasDaPlaca({ sala, turno, turmas, encaixes })}
+              key={turno.id}
+              nome={turno.nome}
+              colunas={grade.dias.length + 2}
+              intervalo={indice > 0 ? rotuloDoIntervalo(grade.turnos[indice - 1], turno) : null}
+              linhas={linhasDaPlaca(grade, turno)}
             />
           ))}
         </tbody>
@@ -84,11 +81,13 @@ export function PlacaDaSala({
 }
 
 function FragmentoDeTurno({
-  turno,
+  nome,
+  colunas,
   intervalo,
   linhas,
 }: {
-  turno: string
+  nome: string
+  colunas: number
   intervalo: string | null
   linhas: ReturnType<typeof linhasDaPlaca>
 }) {
@@ -96,20 +95,20 @@ function FragmentoDeTurno({
     <>
       {intervalo ? (
         <tr className="placa-de-intervalo">
-          <td colSpan={7}>
+          <td colSpan={colunas}>
             <span>{intervalo}</span>
           </td>
         </tr>
       ) : null}
-      {linhas.map((linha) => (
-        <tr key={`${turno}-${linha.periodo}`}>
-          {linha.periodo === 1 ? (
+      {linhas.map((linha, i) => (
+        <tr key={`${nome}-${linha.ordem}`}>
+          {i === 0 ? (
             <th className="placa-de-turno" rowSpan={linhas.length}>
-              <span>{turno}</span>
+              <span>{nome}</span>
             </th>
           ) : null}
           <th className="placa-de-hora">
-            <b>{linha.periodo}ª</b>
+            <b>{linha.ordem}ª</b>
             {linha.inicio}
             <br />
             {linha.fim}
@@ -117,15 +116,12 @@ function FragmentoDeTurno({
           {linha.celulas.map((celula, dia) => {
             if (celula === null) return null
             const span = celula.tipo === "bloco" && celula.celula.span > 1 ? celula.celula.span : undefined
-            if (celula.tipo === "livre") {
-              return <td key={dia} className="placa-de-livre" rowSpan={span} />
-            }
-            const { disciplina, docente, sub, fixo } = celula.celula
+            if (celula.tipo === "livre") return <td key={dia} className="placa-de-livre" rowSpan={span} />
+            const { disciplina, sub, fixo } = celula.celula
             return (
               <td key={dia} rowSpan={span}>
                 <div className={fixo ? "placa-de-bloco placa-de-fixo" : "placa-de-bloco"}>
                   <b>{disciplina}</b>
-                  {docente ? <span>{docente}</span> : null}
                   <small>{sub}</small>
                 </div>
               </td>

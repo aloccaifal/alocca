@@ -1,25 +1,89 @@
 import type { Metadata } from "next"
+import { unstable_rethrow } from "next/navigation"
 import { Suspense } from "react"
 
-import { PlacasRota } from "@/components/room-map/signs-route"
+import { dataEmDia } from "@/components/room-map/map-view"
+import { PlacasTela } from "@/components/room-map/signs-screen"
+import { Notice } from "@/components/shared/notice"
+import { SEMESTRE_DE_TRABALHO } from "@/components/semesters/semester-data"
 import { lerResumoDoMapa } from "@/lib/mapa/dados"
+import { gradesDasPlacasAction } from "@/lib/placas/actions"
+import { lerGradeDaSala } from "@/lib/placas/dados"
+import { lerCadastroDeSalas } from "@/lib/salas/dados"
+import { hoje } from "@/lib/server/hoje"
+import { paraResultado } from "@/lib/server/resultado"
 
 export const metadata: Metadata = {
   title: "Placas das salas",
 }
 
-export default function PlacasPage() {
+type Busca = Record<string, string | string[] | undefined>
+
+export default function PlacasPage({ searchParams }: { searchParams: Promise<Busca> }) {
   return (
     <div className="flex flex-1 flex-col gap-5 px-7 py-6">
       {/* As placas datam o dia de hoje e levam a versão do mapa: ambos são da visita, não do build. */}
       <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando as placas…</p>}>
-        <Placas />
+        <Placas searchParams={searchParams} />
       </Suspense>
     </div>
   )
 }
 
-async function Placas() {
-  const resumo = await lerResumoDoMapa()
-  return <PlacasRota versao={resumo?.versaoAtual ?? null} />
+function positivo(valor: string | string[] | undefined): number | undefined {
+  const texto = Array.isArray(valor) ? valor[0] : valor
+  return texto && /^\d+$/.test(texto) && Number(texto) > 0 ? Number(texto) : undefined
+}
+
+async function Placas({ searchParams }: { searchParams: Promise<Busca> }) {
+  const busca = await searchParams
+
+  let cadastro: Awaited<ReturnType<typeof lerCadastroDeSalas>>
+  let resumo: Awaited<ReturnType<typeof lerResumoDoMapa>>
+  try {
+    ;[cadastro, resumo] = await Promise.all([lerCadastroDeSalas(), lerResumoDoMapa()])
+  } catch (erro) {
+    // Sem sessão a leitura redireciona ao login lançando; isso não é falha de leitura.
+    unstable_rethrow(erro)
+    return (
+      <Notice tom="critico" titulo="Não deu para abrir as placas.">
+        {paraResultado(erro).motivo}
+      </Notice>
+    )
+  }
+
+  const salas = cadastro.salas
+    .filter((s) => s.situacao === "ativa")
+    .map(({ id, codigo, tipo, capacidade, bloco }) => ({ id, codigo, tipo, capacidade, bloco }))
+  const blocos = cadastro.blocos.filter((b) => salas.some((s) => s.bloco.id === b.id)).map(({ id, sigla, nome }) => ({ id, sigla, nome }))
+
+  // A sala da URL manda; senão a primeira do bloco; e o bloco da URL, ou o da sala, ou o primeiro.
+  const salaPedida = salas.find((s) => s.id === positivo(busca.sala))
+  const blocoId = blocos.find((b) => b.id === positivo(busca.bloco))?.id ?? salaPedida?.bloco.id ?? blocos[0]?.id
+  const sala = (salaPedida?.bloco.id === blocoId ? salaPedida : undefined) ?? salas.find((s) => s.bloco.id === blocoId)
+
+  let grade: Awaited<ReturnType<typeof lerGradeDaSala>> = null
+  let erro: string | undefined
+  if (sala) {
+    try {
+      grade = await lerGradeDaSala(sala.id)
+    } catch (falha) {
+      unstable_rethrow(falha)
+      erro = paraResultado(falha).motivo
+    }
+  }
+
+  return (
+    <PlacasTela
+      blocos={blocos}
+      salas={salas}
+      blocoId={blocoId}
+      grade={grade}
+      erro={erro}
+      semestre={grade?.semestre.codigo ?? SEMESTRE_DE_TRABALHO}
+      versao={resumo?.versaoAtual ?? null}
+      data={dataEmDia(hoje())}
+      gradesDasPlacas={gradesDasPlacasAction}
+    />
+  )
 }
