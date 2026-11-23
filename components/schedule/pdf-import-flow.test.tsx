@@ -257,3 +257,93 @@ describe("ImportarPdfFluxo: revisar turma por turma", () => {
     expect(screen.getByText("431C")).toBeTruthy()
   })
 })
+
+describe("ImportarPdfFluxo: gravar no banco", () => {
+  type Call = { url: string; method: string; body: Record<string, unknown> | null }
+  let calls: Call[] = []
+
+  function serve(post: { status: number; body: Record<string, unknown> }) {
+    calls = []
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET"
+      calls.push({ url, method, body: init?.body ? JSON.parse(String(init.body)) : null })
+      const answer =
+        method === "POST"
+          ? post
+          : { status: 200, body: { ok: true, versao: 7, lessons: [], classes: [], versions: [], arquivo: null, importedAt: null } }
+      return new Response(JSON.stringify(answer.body), { status: answer.status, headers: { "content-type": "application/json" } })
+    })
+  }
+
+  const ok = (extra: Record<string, unknown> = {}) => ({
+    status: 200,
+    body: { ok: true, versao: 7, turmas: 5, mantidas: 120, encerradas: 3, novas: 5, inicio: "2026-09-01", pendencias: [], ...extra },
+  })
+  const post = () => calls.find((c) => c.method === "POST")!
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    cleanup()
+    resetarCadastro()
+    resetarTurmas()
+    resetOfficialSchedule()
+    Object.assign(reading, { calls: 0, aborted: false, slow: false, failure: null })
+  })
+
+  it("manda escopo completo e a data no Importar tudo", async () => {
+    serve(ok())
+    await upToPlan()
+    fireEvent.change(screen.getByLabelText("Vale a partir de"), { target: { value: "2026-09-01" } })
+    fireEvent.click(button(/^Importar tudo/))
+    await waitFor(() => expect(screen.getByText("Versão 7 registrada.")).toBeTruthy())
+    expect(post().body).toMatchObject({ escopo: "completo", valeAPartirDe: "2026-09-01" })
+  })
+
+  it("sem data, deixa o servidor decidir", async () => {
+    serve(ok())
+    await upToPlan()
+    fireEvent.click(button(/^Importar tudo/))
+    await waitFor(() => expect(screen.getByText("Versão 7 registrada.")).toBeTruthy())
+    expect(post().body).not.toHaveProperty("valeAPartirDe")
+  })
+
+  it("gravar só as aprovadas manda escopo parcial", async () => {
+    serve(ok())
+    await upToPlan()
+    fireEvent.click(button("Revisar turma por turma"))
+    fireEvent.click(button("Aprovar turma"))
+    fireEvent.click(button("Gravar só as aprovadas"))
+    await waitFor(() => expect(screen.getByText("Versão 7 registrada.")).toBeTruthy())
+    expect(post().body).toMatchObject({ escopo: "parcial" })
+  })
+
+  it("mostra o resumo e as pendências", async () => {
+    serve(ok({ pendencias: [{ turma: "914C Manhã", disciplina: "Física", dia: "Quarta", faixas: [1, 2], aulaManualId: 9 }] }))
+    await upToPlan()
+    fireEvent.click(button(/^Importar tudo/))
+    await waitFor(() => expect(screen.getByText("Versão 7 registrada.")).toBeTruthy())
+    expect(screen.getByText("Vale a partir de 01/09/2026 · 120 mantidas · 3 encerradas · 5 novas")).toBeTruthy()
+    expect(screen.getByText("1 aula do PDF não entrou: já existe aula feita à mão nesse horário.")).toBeTruthy()
+    expect(screen.getByText("914C Manhã · Física · Quarta 1ª–2ª")).toBeTruthy()
+  })
+
+  it("recusa do servidor fica na etapa e mostra o motivo", async () => {
+    serve({ status: 422, body: { ok: false, reason: "A data fica depois do fim do semestre 2026.1." } })
+    await upToPlan()
+    const before = latestVersion()
+    fireEvent.click(button(/^Importar tudo/))
+    await waitFor(() => expect(screen.getByText("A data fica depois do fim do semestre 2026.1.")).toBeTruthy())
+    expect(screen.queryByText(/registrada/)).toBeNull()
+    expect(button(/^Importar tudo/)).toBeTruthy()
+    expect(latestVersion()).toBe(before)
+  })
+
+  it("depois de gravar, relê o banco", async () => {
+    serve(ok())
+    await upToPlan()
+    fireEvent.click(button(/^Importar tudo/))
+    await waitFor(() => expect(screen.getByText("Versão 7 registrada.")).toBeTruthy())
+    const order = calls.map((c) => c.method)
+    expect(order.indexOf("GET")).toBeGreaterThan(order.indexOf("POST"))
+  })
+})
