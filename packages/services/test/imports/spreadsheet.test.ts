@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest"
 
 import { EntradaInvalida } from "../../src/errors"
 import { importar, planilhaModelo, previaDaImportacao } from "../../src/imports/imports"
-import { lerPlanilha, normalizarTitulo, registrosDoCsv } from "../../src/imports/spreadsheet"
+import { conferirZip, lerPlanilha, normalizarTitulo, registrosDoCsv } from "../../src/imports/spreadsheet"
 import { incluirCurso } from "../../src/registry/courses"
 import { dataDaCelula } from "../../src/imports/values"
 import { recusa, usarBancoDeDemonstracao } from "../support"
@@ -150,6 +150,17 @@ describe("leitura da planilha (RNF009)", () => {
     expect(await motivo(zipCom("xl/worksheets/sheet1.xml", Buffer.from("<x/>"), 0))).toBe(
       "Não foi possível ler a planilha. Confira se ela é XLSX ou CSV em UTF-8.",
     )
+  })
+
+  it("refuses disk numbers that would make the zip reader look for another directory", () => {
+    const normal = zipCom("xl/worksheets/sheet1.xml", Buffer.from("<x/>"))
+    expect(() => conferirZip(normal)).not.toThrow()
+    // Com 0xffff num dos números de disco, o JSZip do ExcelJS leria o diretório zip64, não este.
+    for (const campo of [4, 6]) {
+      const comDisco = Buffer.from(normal)
+      comDisco.writeUInt16LE(0xffff, comDisco.length - 22 + campo)
+      expect(() => conferirZip(comDisco)).toThrow(EntradaInvalida)
+    }
   })
 
   it("normalizes long titles in linear time, as it did with the regular expression", () => {

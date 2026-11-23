@@ -102,7 +102,7 @@ const grandeDemais = () => planilhaRecusada("A planilha fica grande demais ao ab
  * o ExcelJS abre tudo na memória. Cada parte é descompactada com teto
  * (`maxOutputLength`), e a soma não passa de `DESCOMPACTADO_MAXIMO`.
  */
-function conferirZip(bytes: Uint8Array) {
+export function conferirZip(bytes: Uint8Array) {
   const dados = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   // O fim do diretório central fica nos últimos 22 bytes, mais o comentário do zip (até 64 KB).
   let fim = -1
@@ -113,6 +113,9 @@ function conferirZip(bytes: Uint8Array) {
     }
   }
   if (fim < 0) throw ilegivel()
+  // A planilha de um volume só tem zero nos dois números de disco. Com 0xffff num deles, o
+  // JSZip do ExcelJS passaria ao modo zip64 e leria outro diretório, que não este.
+  if (dados.readUInt16LE(fim + 4) !== 0 || dados.readUInt16LE(fim + 6) !== 0) throw ilegivel()
   const declaradas = dados.readUInt16LE(fim + 10)
   const tamanhoDoDiretorio = dados.readUInt32LE(fim + 12)
   const inicioDoDiretorio = dados.readUInt32LE(fim + 16)
