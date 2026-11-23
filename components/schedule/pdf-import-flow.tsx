@@ -209,7 +209,7 @@ export function PdfImportFlow({ arquivo, onDiscard: onDescartar }: { arquivo: Fi
         });
         const result = await response.json();
         if (response.ok && result.ok) databaseVersion = result.versao as number;
-        else persistenceNotice = String(result.motivo ?? "falha desconhecida no banco");
+        else persistenceNotice = String(result.reason ?? "falha desconhecida no banco");
       } catch (e) {
         persistenceNotice = e instanceof Error ? e.message : "o servidor não respondeu";
       }
@@ -454,7 +454,7 @@ export function PdfImportFlow({ arquivo, onDiscard: onDescartar }: { arquivo: Fi
                 Descartar
               </Button>
               <span className="ml-auto text-xs text-muted-foreground">
-                {classes.length} turmas · {totalLessons} aulas pagesRead
+                {classes.length} turmas · {totalLessons} aulas lidas
               </span>
             </div>
           </div>

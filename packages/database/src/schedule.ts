@@ -413,26 +413,26 @@ export async function recordOfficialImport(
     de,
     userId,
     async (tx) => {
-      const without = await ensureSemester(tx, data)
+      const semesterRow = await ensureSemester(tx, data)
       const shifts = new Map((await tx.select().from(turno)).map((t) => [t.nome, t.id]))
       const courses = await ensureCourses(tx, data)
-      const classes = await ensureClasses(tx, without.id, courses, shifts, data)
+      const classes = await ensureClasses(tx, semesterRow.id, courses, shifts, data)
       const subjects = await ensureSubjects(tx, courses, data)
       const teachers = await ensureTeachers(tx, data)
       const classSubjectLinks = await ensureLinks(tx, classes, subjects, teachers, data)
-      const timeSlots = await ensureTimeSlots(tx, without.id, shifts, data)
+      const timeSlots = await ensureTimeSlots(tx, semesterRow.id, shifts, data)
 
       const [last] = await tx
         .select({ versionNumber: versaoHorario.numero })
         .from(versaoHorario)
-        .where(eq(versaoHorario.semestreId, without.id))
+        .where(eq(versaoHorario.semestreId, semesterRow.id))
         .orderBy(sql`${versaoHorario.numero} desc`)
         .limit(1)
       const versionNumber = (last?.versionNumber ?? 0) + 1
       const [version] = await tx
         .insert(versaoHorario)
         .values({
-          semestreId: without.id,
+          semestreId: semesterRow.id,
           numero: versionNumber,
           arquivo: data.arquivo,
           formato: data.formato,
@@ -461,7 +461,7 @@ export async function recordOfficialImport(
             diaSemana: l.dia,
             laboratorioNoHorario: l.a.lab,
             versaoHorarioId: version.id,
-            vigenteDesde: without.inicio,
+            vigenteDesde: semesterRow.inicio,
           })),
         )
         .returning({ id: aula.id, classSubjectId: aula.disciplinaTurmaId, weekday: aula.diaSemana })
@@ -542,12 +542,12 @@ export async function readOfficialSchedule(de: Executor, semesterCode: string): 
     classes: [],
     lessons: [],
   }
-  const [without] = await db(de).select().from(semestre).where(eq(semestre.codigo, semesterCode)).limit(1)
-  if (!without) return empty
+  const [semesterRow] = await db(de).select().from(semestre).where(eq(semestre.codigo, semesterCode)).limit(1)
+  if (!semesterRow) return empty
   const [version] = await db(de)
     .select()
     .from(versaoHorario)
-    .where(eq(versaoHorario.semestreId, without.id))
+    .where(eq(versaoHorario.semestreId, semesterRow.id))
     .orderBy(sql`${versaoHorario.numero} desc`)
     .limit(1)
   if (!version) return empty
@@ -637,8 +637,8 @@ export type DatabaseVersion = {
  * ninguém importou, contradizendo as turmas que estavam gravadas.
  */
 export async function listScheduleVersions(de: Executor, semesterCode: string): Promise<DatabaseVersion[]> {
-  const [without] = await db(de).select().from(semestre).where(eq(semestre.codigo, semesterCode)).limit(1)
-  if (!without) return []
+  const [semesterRow] = await db(de).select().from(semestre).where(eq(semestre.codigo, semesterCode)).limit(1)
+  if (!semesterRow) return []
   const rows = await db(de)
     .select({
       versionNumber: versaoHorario.numero,
@@ -649,7 +649,7 @@ export async function listScheduleVersions(de: Executor, semesterCode: string): 
     })
     .from(versaoHorario)
     .innerJoin(usuario, eq(versaoHorario.importadaPor, usuario.id))
-    .where(eq(versaoHorario.semestreId, without.id))
+    .where(eq(versaoHorario.semestreId, semesterRow.id))
     .orderBy(sql`${versaoHorario.numero} desc`)
   return rows.map((l) => ({
     versionNumber: l.versionNumber,
