@@ -1,20 +1,28 @@
+import type { cadastros, disponibilidade } from "@aloca/contracts"
+import { SemPermissao } from "@aloca/services"
 import type { Metadata } from "next"
+import { unstable_rethrow } from "next/navigation"
 import { Suspense } from "react"
 
-import { InfoNote } from "@/components/shared/info-note"
-import { FreeRoomsPanel } from "@/components/free-rooms/free-rooms-panel"
 import { explicacoesSalas } from "@/components/calendar/calendar-data"
-import { turnos, type Turno } from "@/components/classes/classes-data"
+import { buscaDaUrl } from "@/components/free-rooms/free-filters"
+import { FreeRoomsPanel, type BuscaResolvida } from "@/components/free-rooms/free-rooms-panel"
+import { diaLetivo } from "@/components/calendar/calendar-logic"
+import { InfoNote } from "@/components/shared/info-note"
+import { Notice } from "@/components/shared/notice"
+import { faixasDoTurno, lerSalasLivres } from "@/lib/livres/dados"
+import { hoje } from "@/lib/server/hoje"
+import { paraResultado } from "@/lib/server/resultado"
+import { lerBlocosComSala, lerItensDeVistoria } from "@/lib/salas/dados"
+import { lerTurnosComFaixas } from "@/lib/turmas/dados"
 
 export const metadata: Metadata = {
   title: "Salas livres",
 }
 
-export default function FreeRoomsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ [key: string]: string | string[] | undefined }>
-}) {
+type Busca = Record<string, string | string[] | undefined>
+
+export default function FreeRoomsPage({ searchParams }: { searchParams: Promise<Busca> }) {
   return (
     <div className="flex flex-1 flex-col gap-5 px-7 py-6">
       <div className="flex flex-wrap items-start justify-between gap-5">
@@ -30,22 +38,54 @@ export default function FreeRoomsPage({
         </div>
       </div>
 
-      {/*
-       * O searchParams só chega na requisição. Até lá, a busca no dia e turno
-       * padrão segura o lugar, igual à tela aberta sem filtro, para não piscar.
-       */}
-      <Suspense fallback={<FreeRoomsPanel />}>
-        {searchParams.then(({ data, turno }) => {
-          const turnoValido = turnos.find((t) => t === turno) as Turno | undefined
-
-          return (
-            <FreeRoomsPanel
-              dataInicial={typeof data === "string" ? data : undefined}
-              turnoInicial={turnoValido}
-            />
-          )
-        })}
+      {/* O banco e o searchParams só chegam na requisição. */}
+      <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando a busca…</p>}>
+        <Livres searchParams={searchParams} />
       </Suspense>
     </div>
   )
+}
+
+async function Livres({ searchParams }: { searchParams: Promise<Busca> }) {
+  const url = buscaDaUrl(await searchParams)
+
+  let turnos: cadastros.TurnoComFaixas[]
+  let blocos: { id: number; sigla: string; nome: string }[]
+  let itens: string[]
+  try {
+    ;[turnos, blocos, itens] = await Promise.all([lerTurnosComFaixas(), lerBlocosComSala(), lerItensDeVistoria()])
+  } catch (erro) {
+    // Sem sessão a leitura redireciona ao login lançando; isso não é falha de leitura.
+    unstable_rethrow(erro)
+    const semCadastros = erro instanceof SemPermissao
+    return (
+      <Notice tom="critico" titulo={semCadastros ? "A busca precisa dos turnos e faixas de horário." : "Não deu para abrir a busca de salas livres."}>
+        {paraResultado(erro).motivo}
+      </Notice>
+    )
+  }
+  if (!turnos.length) {
+    return (
+      <Notice tom="atencao" titulo="O semestre não tem turnos com faixas de horário.">
+        Cadastre os turnos e as faixas de horário antes de procurar salas.
+      </Notice>
+    )
+  }
+
+  const { turno, ordens, faixaIds } = faixasDoTurno(turnos, url)
+  const busca: BuscaResolvida = { ...url, data: url.data ?? hoje(), turnoId: turno.id, faixas: ordens }
+
+  // Fim de semana e busca sem faixa não vão ao serviço: a tela já diz o que fazer.
+  let resultado: disponibilidade.SalasLivres | null = null
+  let erro: string | undefined
+  if (diaLetivo(busca.data) && faixaIds.length) {
+    try {
+      resultado = await lerSalasLivres({ data: busca.data, faixaIds, participantes: busca.participantes, blocoId: busca.blocoId, itens: busca.itens })
+    } catch (falha) {
+      unstable_rethrow(falha)
+      erro = paraResultado(falha).motivo
+    }
+  }
+
+  return <FreeRoomsPanel turnos={turnos} busca={busca} resultado={resultado} erro={erro} opcoes={{ blocos, itens }} />
 }
