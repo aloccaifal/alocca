@@ -440,7 +440,13 @@ export const soltarAula = z.object({ aulaId: id, aPartirDe: data.optional() })
 
 // Pendências (UC19, RF037, RF051)
 
-export const TIPOS_DE_PENDENCIA = ["turma_sem_sala", "acima_da_capacidade", "aula_sem_sala", "sem_estimativa"] as const
+export const TIPOS_DE_PENDENCIA = [
+  "turma_sem_sala",
+  "acima_da_capacidade",
+  "aula_sem_sala",
+  "sem_estimativa",
+  "eventualidade_sem_ocorrencia",
+] as const
 export type TipoDePendencia = (typeof TIPOS_DE_PENDENCIA)[number]
 
 export const ROTULO_DA_PENDENCIA: Readonly<Record<TipoDePendencia, string>> = {
@@ -448,6 +454,7 @@ export const ROTULO_DA_PENDENCIA: Readonly<Record<TipoDePendencia, string>> = {
   acima_da_capacidade: "Acima da capacidade",
   aula_sem_sala: "Aula sem sala",
   sem_estimativa: "Sem estimativa de alunos",
+  eventualidade_sem_ocorrencia: "Eventualidade sem ocorrência",
 }
 
 export const pendencias = z.object({ semestreId: id })
@@ -460,4 +467,6 @@ export interface Pendencia {
   detalhe: string
   /** A aula, nas pendências de aula sem sala. */
   aulaId: number | null
+  /** A eventualidade e a data dela, na eventualidade sem ocorrência (RN57), para abrir a agenda. */
+  eventualidade: { id: number; data: string } | null
 }

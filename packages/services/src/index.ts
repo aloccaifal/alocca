@@ -123,3 +123,27 @@ export {
 // Horário oficial
 export { importarHorarioOficial } from "./schedule/official-import"
 export { lerHorarioOficial, listarVersoesDoHorario } from "./schedule/official-read"
+
+// Disponibilidade e reservas
+export { agendaDoDia } from "./availability/agenda"
+export {
+  alterarReserva,
+  cancelarReserva,
+  cancelarSerie,
+  detalharReserva,
+  listarReservas,
+  previaDaAlteracao,
+  previaDaReserva,
+  registrarReserva,
+} from "./availability/bookings"
+export { ondeEstaATurma } from "./availability/class-whereabouts"
+export { desfazerEventualidade, eventualidadesDoPeriodo, previaDoDesfazer, registrarEventualidade } from "./availability/eventualities"
+export { salasLivres } from "./availability/free-rooms"
+export { gradeDaSala, usoDasSalas } from "./availability/grid"
+
+// Mapa de salas
+export { divulgarMapa, mapaDoSemestre, versoesDoMapa } from "./map/map"
+
+// Importação por planilha modelo (na área de cada cadastro)
+export { importar, planilhaModelo, previaDaImportacao } from "./imports/imports"
+
