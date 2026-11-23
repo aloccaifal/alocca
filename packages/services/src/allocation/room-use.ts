@@ -158,7 +158,15 @@ export async function destinoDaAula(db: Executor, aula: AulaParaAlocar, periodo:
     const [laboratorio] = await db
       .select({ id: schema.sala.id })
       .from(schema.sala)
-      .where(and(eq(schema.sala.situacao, "ativa"), sql`lower(${schema.sala.nomeNoHorario}) = lower(${aula.laboratorioNoHorario})`))
+      // O nome do laboratório no horário (o PDF) ou o código da sala (a planilha modelo, RF025).
+      .where(
+        and(
+          eq(schema.sala.situacao, "ativa"),
+          sql`(lower(${schema.sala.nomeNoHorario}) = lower(${aula.laboratorioNoHorario}) or ${schema.sala.codigo} = upper(${aula.laboratorioNoHorario}))`,
+        ),
+      )
+      .orderBy(sql`coalesce(lower(${schema.sala.nomeNoHorario}) = lower(${aula.laboratorioNoHorario}), false) desc`)
+      .limit(1)
     return { tipo: "laboratorio", salaId: laboratorio?.id ?? null }
   }
   if (await motivoForaDaSala(db, aula.id)) return { tipo: "fora_da_sala" }

@@ -8,9 +8,9 @@
  */
 import { comAutor, type Executor, quantidadeConsideradaDasAulas, schema, travarSalas } from "@aloca/database"
 import { alocacao as c, disponibilidade, type Lista } from "@aloca/contracts"
-import { and, eq, gte, isNull, lte, or } from "drizzle-orm"
+import { and, eq, gte, inArray, isNotNull, isNull, lte, or } from "drizzle-orm"
 
-import { hoje } from "../common"
+import { hoje, somarDias } from "../common"
 import { Conflito, NaoEncontrado, RegraRecusada } from "../errors"
 import { alteracao, consulta } from "../operation"
 import { emBr, faixasPorExtenso } from "../availability/common"
@@ -220,14 +220,70 @@ const ORDEM_DA_PENDENCIA: Record<c.TipoDePendencia, number> = {
   turma_sem_sala: 0,
   acima_da_capacidade: 1,
   aula_sem_sala: 2,
-  sem_estimativa: 3,
-  eventualidade_sem_ocorrencia: 4,
+  conflito_nova_versao: 3,
+  sem_estimativa: 4,
+  eventualidade_sem_ocorrencia: 5,
+}
+
+/**
+ * Das aulas sem sala, as que uma nova versão do horário alterou e que perderam a sala (RF027): a
+ * aula veio de uma versão, e a anterior da mesma disciplina da turma, de outra versão, terminou
+ * na véspera com sala. No semestre em preparação a anterior é apagada (não chegou a valer), e a
+ * aula continua como aula sem sala.
+ */
+async function alteradasPelaVersao(db: Executor, aulaIds: number[]): Promise<Set<number>> {
+  const { aula, alocacao } = schema
+  if (!aulaIds.length) return new Set()
+  const novas = await db
+    .select({ id: aula.id, disciplinaTurmaId: aula.disciplinaTurmaId, versaoHorarioId: aula.versaoHorarioId, vigenteDesde: aula.vigenteDesde })
+    .from(aula)
+    .where(and(inArray(aula.id, aulaIds), isNotNull(aula.versaoHorarioId)))
+  if (!novas.length) return new Set()
+  const anteriores = await db
+    .select({ id: aula.id, disciplinaTurmaId: aula.disciplinaTurmaId, versaoHorarioId: aula.versaoHorarioId, vigenteAte: aula.vigenteAte })
+    .from(aula)
+    .where(
+      and(
+        inArray(aula.disciplinaTurmaId, [...new Set(novas.map((n) => n.disciplinaTurmaId))]),
+        isNotNull(aula.versaoHorarioId),
+        inArray(aula.vigenteAte, [...new Set(novas.map((n) => somarDias(n.vigenteDesde, -1)))]),
+      ),
+    )
+  const comSala = new Set(
+    anteriores.length
+      ? (
+          await db
+            .select({ aulaId: alocacao.aulaId, de: alocacao.vigenteDesde, ate: alocacao.vigenteAte })
+            .from(alocacao)
+            .where(inArray(alocacao.aulaId, anteriores.map((a) => a.id)))
+        )
+          .filter((al) => {
+            const fim = anteriores.find((a) => a.id === al.aulaId)!.vigenteAte!
+            return al.de <= fim && (al.ate === null || al.ate >= fim)
+          })
+          .map((al) => al.aulaId)
+      : [],
+  )
+  return new Set(
+    novas
+      .filter((n) =>
+        anteriores.some(
+          (a) =>
+            comSala.has(a.id) &&
+            a.disciplinaTurmaId === n.disciplinaTurmaId &&
+            a.versaoHorarioId !== n.versaoHorarioId &&
+            a.vigenteAte === somarDias(n.vigenteDesde, -1),
+        ),
+      )
+      .map((n) => n.id),
+  )
 }
 
 /**
  * As pendências do semestre, calculadas a cada leitura: turma sem sala, turma
- * acima da capacidade (RF051), aula sem sala (RN24), turma sem estimativa (RN17)
- * e eventualidade de hoje em diante sem ocorrência na grade (RF122, RN57).
+ * acima da capacidade (RF051), aula sem sala (RN24), conflito com a nova versão
+ * do horário (RF027), turma sem estimativa (RN17) e eventualidade de hoje em
+ * diante sem ocorrência na grade (RF122, RN57).
  */
 export const pendenciasDoSemestre = consulta({
   area: "alocacao",
@@ -257,14 +313,19 @@ export const pendenciasDoSemestre = consulta({
       }
       if (t.quantidadeConsiderada === null) itens.push({ ...base, tipo: "sem_estimativa", detalhe: "Sem estimativa de alunos" })
     }
-    for (const a of semSala.filter((x) => x.motivo !== "turma_sem_sala")) {
+    const aulasSemSala = semSala.filter((x) => x.motivo !== "turma_sem_sala")
+    const daNovaVersao = await alteradasPelaVersao(ctx.db, aulasSemSala.map((a) => a.aula.id))
+    for (const a of aulasSemSala) {
       const turma = turmas.find((t) => t.id === a.turma.id)!
+      const conflito = daNovaVersao.has(a.aula.id)
       itens.push({
-        tipo: "aula_sem_sala",
+        tipo: conflito ? "conflito_nova_versao" : "aula_sem_sala",
         turma: a.turma,
         curso: { sigla: a.curso.sigla, nome: a.curso.nome },
         turno: turnos.find((x) => x.id === a.aula.turnoId)?.nome ?? turma.turno.nome,
-        detalhe: `${a.aula.disciplina}, ${a.aula.quando} (${c.ROTULO_DO_MOTIVO_SEM_SALA[a.motivo].toLowerCase()})`,
+        detalhe: conflito
+          ? `${a.aula.disciplina}, ${a.aula.quando} (a sala que a aula tinha não está livre na nova faixa)`
+          : `${a.aula.disciplina}, ${a.aula.quando} (${c.ROTULO_DO_MOTIVO_SEM_SALA[a.motivo].toLowerCase()})`,
         aulaId: a.aula.id,
         eventualidade: null,
       })

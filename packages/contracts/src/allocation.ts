@@ -449,12 +449,17 @@ export type EncaixarAula = z.input<typeof encaixarAula>
 
 export const soltarAula = z.object({ aulaId: id, aPartirDe: data.optional() })
 
-// Pendências (UC19, RF037, RF051)
+// Pendências (UC19, RF027, RF037, RF051)
 
+/**
+ * `conflito_nova_versao`: a aula que uma nova versão do horário alterou ficou sem sala, porque a
+ * sala que ela tinha está ocupada na nova faixa (RF027). É a aula sem sala com esse motivo.
+ */
 export const TIPOS_DE_PENDENCIA = [
   "turma_sem_sala",
   "acima_da_capacidade",
   "aula_sem_sala",
+  "conflito_nova_versao",
   "sem_estimativa",
   "eventualidade_sem_ocorrencia",
 ] as const
@@ -464,6 +469,7 @@ export const ROTULO_DA_PENDENCIA: Readonly<Record<TipoDePendencia, string>> = {
   turma_sem_sala: "Turma sem sala",
   acima_da_capacidade: "Acima da capacidade",
   aula_sem_sala: "Aula sem sala",
+  conflito_nova_versao: "Conflito com a nova versão do horário",
   sem_estimativa: "Sem estimativa de alunos",
   eventualidade_sem_ocorrencia: "Eventualidade sem ocorrência",
 }
@@ -476,8 +482,24 @@ export interface Pendencia {
   curso: { sigla: string; nome: string }
   turno: string
   detalhe: string
-  /** A aula, nas pendências de aula sem sala. */
+  /** A aula, nas pendências de aula sem sala e de conflito com a nova versão. */
   aulaId: number | null
   /** A eventualidade e a data dela, na eventualidade sem ocorrência (RN57), para abrir a agenda. */
   eventualidade: { id: number; data: string } | null
+}
+
+// Limite da sobra de cadeiras (RF052, RN26)
+
+/**
+ * A turma tem sobra de cadeiras quando a quantidade de alunos considerada fica abaixo deste
+ * percentual da capacidade da sala. Vale para todo o sistema (`configuracao`).
+ */
+export const alterarLimiteDaSobra = z.object({
+  percentual: z.number().int("Use um número inteiro.").min(10, "Use um valor de 10 a 90.").max(90, "Use um valor de 10 a 90."),
+})
+export type AlterarLimiteDaSobra = z.input<typeof alterarLimiteDaSobra>
+
+export interface LimiteDaSobra {
+  /** Percentual da capacidade, de 10 a 90. */
+  percentual: number
 }
