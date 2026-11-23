@@ -1,4 +1,5 @@
 import type { alocacao } from "@aloca/contracts"
+import type { ReactElement } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const { lerTurmaDetalhada, lerFaixasDoTurno, notFound, redirect } = vi.hoisted(() => ({
@@ -13,6 +14,25 @@ const { lerTurmaDetalhada, lerFaixasDoTurno, notFound, redirect } = vi.hoisted((
   }),
 }))
 vi.mock("@/lib/turmas/dados", () => ({ lerTurmaDetalhada, lerFaixasDoTurno }))
+const lerCadastroDeSalas = vi.hoisted(() =>
+  vi.fn(async () => ({
+    salas: [
+      { id: 1, codigo: "BPRI-1-24", capacidade: 40, tipo: "convencional", nomeNoHorario: null, situacao: "ativa" },
+      { id: 2, codigo: "BPRI-1-25", capacidade: 40, tipo: "convencional", nomeNoHorario: null, situacao: "desativada" },
+    ],
+    blocos: [],
+  })),
+)
+vi.mock("@/lib/salas/dados", () => ({ lerCadastroDeSalas }))
+// As ações gravam pelo banco: a página só as repassa.
+vi.mock("@/lib/turmas/actions", () => ({
+  registrarEstimativaAction: vi.fn(),
+  ajustarSalaDaDisciplinaAction: vi.fn(),
+  salvarAulaAction: vi.fn(),
+  excluirAulaAction: vi.fn(),
+  alterarDisciplinaAction: vi.fn(),
+  excluirDisciplinaAction: vi.fn(),
+}))
 vi.mock("next/navigation", () => ({ notFound, redirect, unstable_rethrow: vi.fn() }))
 
 import DetalheTurmaPage, * as pagina from "./page"
@@ -50,6 +70,17 @@ describe("rota de detalhe da turma", () => {
     expect(redirect).not.toHaveBeenCalled()
     expect(notFound).not.toHaveBeenCalled()
     expect(lerFaixasDoTurno).toHaveBeenCalledWith(1)
+  })
+
+  it("dá ao detalhe as salas ativas e as seis ações da turma", async () => {
+    lerTurmaDetalhada.mockResolvedValue(turma("211C Manhã"))
+    const elemento = (await DetalheTurmaPage({ params: params("12-211c-manha") })) as ReactElement<{ children: ReactElement }>
+    const props = elemento.props.children.props as { salas: { id: number }[]; acoes: Record<string, unknown> }
+    expect(props.salas).toEqual([{ id: 1, codigo: "BPRI-1-24", capacidade: 40, tipo: "convencional", nomeNoHorario: null }])
+    expect(Object.keys(props.acoes).sort()).toEqual(
+      ["ajustarSalaDaDisciplina", "alterarDisciplina", "excluirAula", "excluirDisciplina", "registrarEstimativa", "salvarAula"],
+    )
+    for (const acao of Object.values(props.acoes)) expect(typeof acao).toBe("function")
   })
 
   it("sai o generateStaticParams do fixture", () => {

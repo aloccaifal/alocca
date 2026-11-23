@@ -13,7 +13,7 @@ const situacoes: Record<alocacao.SituacaoDaTurma, Situacao> = {
 }
 
 /** "07:00" vira "7h00", o rótulo que a grade mostra. */
-function rotuloDoHorario(inicio: string): string {
+export function rotuloDoHorario(inicio: string): string {
   const [hora, minuto] = inicio.split(":")
   return `${Number(hora)}h${minuto}`
 }

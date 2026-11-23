@@ -2,3 +2,11 @@
 export function chaveDoNome(nome: string): string {
   return nome.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase()
 }
+
+/** Os docentes como a tela os escreve, separados por "/": "Ana Lima / Caio Reis". */
+export function docentesDoTexto(texto: string): string[] {
+  return texto
+    .split("/")
+    .map((d) => d.trim())
+    .filter(Boolean)
+}

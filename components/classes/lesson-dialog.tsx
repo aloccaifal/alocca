@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import { cn } from "cn";
 
+import { alocacao, type cadastros } from "@aloca/contracts";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -22,44 +23,42 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { chaveDoNome } from "@/lib/turmas/nome";
 
-import { useSalas } from "../registry/registry-store";
-import { chaveFaixa, conferirAula, type PropostaAula } from "./lesson-editor";
-import { dias, docentePorDisciplina, horariosPorTurno } from "./detail-data";
-import type { Dia } from "./detail-data";
+import type { AcoesDaTurma } from "./acoes";
+import { Recusa, useGravacao, type SalaParaEscolha } from "./class-data-dialogs";
+import type { Turno } from "./classes-data";
+import { rotuloDoHorario } from "./db-view";
+import { dias, type Dia } from "./detail-data";
 import type { AulaGrade } from "./detail-logic";
-import { excluirAula, salvarAula } from "./store";
-import { ordemTurno, type Turma, type Turno } from "./classes-data";
+import { propostaDoBanco, type PropostaAula } from "./lesson-editor";
+import { codigoDaTurma } from "./logic";
 
-function propostaDe(aula: AulaGrade | null, turma: Turma): PropostaAula {
-  if (!aula)
-    return {
-      disciplina: "",
-      docente: "",
-      alunos: null,
-      local: "referencia",
-      turno: turma.turno,
-      dia: dias[0],
-      faixas: [],
-    }
-
-  const vaga = aula.tipo === "vaga"
-  return {
-    disciplina: vaga ? "" : aula.disciplina,
-    docente: vaga
-      ? ""
-      : aula.docente ?? docentePorDisciplina[aula.disciplina] ?? "",
+/** A aula da célula, com todas as faixas dela; a vaga traz só o dia e a faixa clicada. */
+function propostaDe(aula: AulaGrade | null, turma: alocacao.TurmaDetalhada): PropostaAula {
+  const base = {
+    disciplina: "",
+    docente: "",
     alunos: null,
-    local:
-      aula.tipo === "fora"
-        ? "fora"
-        : aula.tipo === "laboratorio"
-          ? aula.sala ?? "referencia"
-          : "referencia",
-    turno: turma.turno,
-    dia: aula.dia,
-    faixas: [aula.periodo],
+    local: "referencia",
+    turno: turma.turno.nome as Turno,
+    dia: aula?.dia ?? dias[0],
+    faixas: aula ? [aula.periodo] : [],
+  };
+  if (!aula || aula.aulaId === undefined) return base;
+
+  for (const d of turma.disciplinas) {
+    const doBanco = d.aulas.find((a) => a.id === aula.aulaId);
+    if (doBanco)
+      return {
+        ...base,
+        disciplina: d.disciplina.nome,
+        docente: d.docentes.join(" / "),
+        local: doBanco.laboratorioNoHorario ?? "referencia",
+        faixas: doBanco.faixas.map((f) => f.ordem).sort((a, b) => a - b),
+      };
   }
+  return base;
 }
 
 function FieldSelect({
@@ -67,18 +66,16 @@ function FieldSelect({
   valor,
   opcoes,
   onChange,
-  desabilitado = false,
 }: {
-  rotulo: string
-  valor: string
-  opcoes: { valor: string; rotulo: string }[]
-  onChange: (valor: string) => void
-  desabilitado?: boolean
+  rotulo: string;
+  valor: string;
+  opcoes: { valor: string; rotulo: string }[];
+  onChange: (valor: string) => void;
 }) {
   return (
     <div className="grid gap-1.5">
       <Label>{rotulo}</Label>
-      <Select value={valor} onValueChange={onChange} disabled={desabilitado}>
+      <Select value={valor} onValueChange={onChange}>
         <SelectTrigger aria-label={rotulo} className="bg-background">
           <SelectValue />
         </SelectTrigger>
@@ -91,47 +88,72 @@ function FieldSelect({
         </SelectContent>
       </Select>
     </div>
-  )
+  );
 }
 
+/** O aviso da página quando a aula gravada ficou sem sala, com o motivo do serviço (RN24). */
+export function avisoSemSala(disciplina: string, motivo: alocacao.MotivoSemSala): string {
+  return `A aula de ${disciplina} ficou sem sala: ${alocacao.ROTULO_DO_MOTIVO_SEM_SALA[motivo]}. Ela recebe sala em Encaixes.`;
+}
+
+/**
+ * Inclui, altera ou exclui uma aula da turma. Quem confere choque e sala é o serviço: o
+ * diálogo só exige a disciplina e uma faixa, e mostra a recusa como veio.
+ */
 export function LessonDialog({
   turma,
-  turmas,
+  faixas,
   aula,
-  disciplinas,
+  salas,
+  salvar,
+  excluir,
   onFechar,
 }: {
-  turma: Turma
-
-  turmas: Turma[]
-
-  aula: AulaGrade | null
-
-  disciplinas: string[]
-  onFechar: () => void
+  turma: alocacao.TurmaDetalhada;
+  /** As faixas do turno da turma. */
+  faixas: cadastros.FaixaDoTurno[];
+  /** A célula clicada; `null` para incluir pelo botão. */
+  aula: AulaGrade | null;
+  /** As salas ativas do cadastro; aqui entram os laboratórios com nome no horário. */
+  salas: SalaParaEscolha[];
+  salvar: AcoesDaTurma["salvarAula"];
+  excluir: AcoesDaTurma["excluirAula"];
+  /** Com a mensagem, se a aula ficou sem sala. */
+  onFechar: (aviso?: string) => void;
 }) {
-  const laboratorios = useSalas().filter(
-    (s) => s.tipo === "Laboratório" && s.situacao === "Ativa",
-  )
-  const [proposta, setProposta] = useState<PropostaAula>(() =>
-    propostaDe(aula, turma),
-  );
+  const [proposta, setProposta] = useState<PropostaAula>(() => propostaDe(aula, turma));
+  const { gravando, recusa, gravar } = useGravacao();
 
-  const substituindo =
-    aula && aula.tipo !== "vaga" ? chaveFaixa(aula.dia, aula.periodo) : undefined;
-  const conferida = { ...proposta, substituindo };
-  const { bloqueio, aviso } = conferirAula({ turma, turmas, proposta: conferida });
+  const aulaId = aula?.aulaId;
+  const existente = aulaId !== undefined;
+  const codigo = codigoDaTurma(turma.nome);
+  const laboratorios = salas.filter((s) => s.tipo === "laboratorio" && s.nomeNoHorario);
+  const daTurma = turma.disciplinas.find(
+    (d) => chaveDoNome(d.disciplina.nome) === chaveDoNome(proposta.disciplina),
+  );
+  const pronta = proposta.disciplina.trim() !== "" && proposta.faixas.length > 0;
 
   function mudar<K extends keyof PropostaAula>(campo: K, valor: PropostaAula[K]) {
     setProposta((p) => ({ ...p, [campo]: valor }));
   }
 
-  function salvar() {
-    if (salvarAula(turma.id, conferida)) onFechar();
+  async function gravarAula() {
+    const p = propostaDoBanco(proposta, {
+      turmaId: turma.id,
+      disciplinas: turma.disciplinas.map((d) => ({ id: d.id, disciplina: d.disciplina.nome })),
+      faixas,
+      aulaId,
+    });
+    const resultado = await gravar(() => salvar(p));
+    if (!resultado.ok) return;
+    const { motivoSemSala } = resultado.dados;
+    onFechar(motivoSemSala ? avisoSemSala(daTurma?.disciplina.nome ?? p.disciplina, motivoSemSala) : undefined);
   }
 
-  function excluir() {
-    if (aula && excluirAula(turma.id, chaveFaixa(aula.dia, aula.periodo))) onFechar();
+  async function tirar() {
+    if (aulaId === undefined) return;
+    const resultado = await gravar(() => excluir(aulaId));
+    if (resultado.ok) onFechar();
   }
 
   return (
@@ -139,20 +161,18 @@ export function LessonDialog({
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
-            {aula && aula.tipo !== "vaga"
-              ? `Aula de ${aula.disciplina}`
-              : `Incluir aula na ${turma.codigo}`}
+            {existente && aula ? `Aula de ${aula.disciplina}` : `Incluir aula na ${codigo}`}
           </DialogTitle>
           <DialogDescription>
             {aula
-              ? `${turma.codigo} · ${aula.dia.toLowerCase()}-feira, ${aula.periodo}ª aula da ${turma.turno.toLowerCase()}`
+              ? `${codigo} · ${aula.dia.toLowerCase()}-feira, ${aula.periodo}ª aula da ${turma.turno.nome.toLowerCase()}`
               : "A aula entra na grade da turma e recebe a sala de referência, exceto em laboratório ou fora da sala."}
           </DialogDescription>
         </DialogHeader>
 
         <datalist id="disciplinas-da-turma">
-          {disciplinas.map((d) => (
-            <option key={d} value={d} />
+          {turma.disciplinas.map((d) => (
+            <option key={d.id} value={d.disciplina.nome} />
           ))}
         </datalist>
 
@@ -178,24 +198,17 @@ export function LessonDialog({
             </Label>
             <Input
               id="aula-docente"
-              value={proposta.docente}
+              // O docente de uma disciplina que a turma já tem muda em Disciplinas e salas.
+              value={daTurma ? daTurma.docentes.join(" / ") : proposta.docente}
+              disabled={Boolean(daTurma)}
               onChange={(e) => mudar("docente", e.target.value)}
             />
+            <span className="text-xs text-muted-foreground">
+              {daTurma
+                ? "O docente de uma disciplina da turma muda em Disciplinas e salas."
+                : "Separe os nomes com /."}
+            </span>
           </div>
-
-          <FieldSelect
-            rotulo="Turno"
-            valor={proposta.turno}
-            desabilitado={Boolean(substituindo)}
-            opcoes={ordemTurno.map((t: Turno) => ({
-              valor: t,
-              rotulo: `${t} — ${t === turma.turno ? "turno da turma" : "contraturno"}`,
-            }))}
-
-            onChange={(t) =>
-              setProposta((p) => ({ ...p, turno: t as Turno, faixas: [] }))
-            }
-          />
 
           <FieldSelect
             rotulo="Dia"
@@ -204,67 +217,48 @@ export function LessonDialog({
             onChange={(d) => mudar("dia", d as Dia)}
           />
 
-          <FieldSelect
-            rotulo="Onde ocorre"
-            valor={proposta.local}
-            opcoes={[
-              {
-                valor: "referencia",
-                rotulo: `Na sala de referência${
-                  turma.sala ? ` (${turma.sala})` : " (a turma ainda não tem)"
-                }`,
-              },
-              { valor: "fora", rotulo: "Fora da sala (ex.: Educação Física)" },
-              ...laboratorios.map((s) => ({
-                valor: s.codigo,
-                rotulo: `Laboratório ${s.codigo} · ${s.cadeiras ?? "?"} cadeiras`,
-              })),
-            ]}
-            onChange={(local) => mudar("local", local)}
-          />
-
-          <div className="grid gap-1.5">
-            <Label htmlFor="aula-alunos">
-              Quantidade de alunos da disciplina{" "}
-              <span className="font-normal text-muted-foreground">(opcional)</span>
-            </Label>
-            <Input
-              id="aula-alunos"
-              type="number"
-              min={1}
-              value={proposta.alunos ?? ""}
-              onChange={(e) =>
-                mudar(
-                  "alunos",
-                  e.target.value === "" ? null : Number(e.target.value),
-                )
-              }
+          {/* O lugar só se escolhe na aula nova: alterar a aula muda o dia e as faixas. */}
+          {existente ? null : (
+            <FieldSelect
+              rotulo="Onde ocorre"
+              valor={proposta.local}
+              opcoes={[
+                {
+                  valor: "referencia",
+                  rotulo: `Na sala de referência${
+                    turma.salaReferencia
+                      ? ` (${turma.salaReferencia.codigo})`
+                      : " (a turma ainda não tem)"
+                  }`,
+                },
+                ...laboratorios.map((s) => ({
+                  valor: s.nomeNoHorario as string,
+                  rotulo: `Laboratório ${s.codigo} · ${s.capacidade ?? "?"} cadeiras`,
+                })),
+              ]}
+              onChange={(local) => mudar("local", local)}
             />
-            <span className="text-xs text-muted-foreground">
-              Só quando difere da quantidade da turma.
-            </span>
-          </div>
+          )}
         </div>
 
         <div>
           <span className="text-[13px] font-semibold text-foreground">
-            Faixas de horário
+            Faixas de horário da {turma.turno.nome.toLowerCase()}
           </span>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
-            {horariosPorTurno[proposta.turno].map((faixa) => {
-              const marcada = proposta.faixas.includes(faixa.periodo);
+            {faixas.map((faixa) => {
+              const marcada = proposta.faixas.includes(faixa.ordem);
               return (
                 <button
-                  key={faixa.periodo}
+                  key={faixa.id}
                   type="button"
                   aria-pressed={marcada}
-                  disabled={Boolean(substituindo)}
                   onClick={() =>
                     setProposta((p) => ({
                       ...p,
                       faixas: marcada
-                        ? p.faixas.filter((f) => f !== faixa.periodo)
-                        : [...p.faixas, faixa.periodo].sort((a, b) => a - b),
+                        ? p.faixas.filter((f) => f !== faixa.ordem)
+                        : [...p.faixas, faixa.ordem].sort((a, b) => a - b),
                     }))
                   }
                   className={cn(
@@ -272,43 +266,35 @@ export function LessonDialog({
                     marcada
                       ? "border-transparent bg-primary text-primary-foreground"
                       : "border-border bg-background hover:bg-secondary",
-                    substituindo && "opacity-60",
                   )}
                 >
-                  {faixa.periodo}ª · {faixa.horario}
+                  {faixa.ordem}ª · {rotuloDoHorario(faixa.inicio)}
                 </button>
               );
             })}
           </div>
         </div>
 
-        {bloqueio ? (
-          <p className="rounded-[10px] border border-destructive-border bg-destructive-bg px-3 py-2 text-[13px] text-destructive">
-            {bloqueio}
-          </p>
-        ) : aviso ? (
-          <p className="rounded-[10px] border border-info-border bg-info-bg px-3 py-2 text-[13px] text-info">
-            {aviso}
-          </p>
-        ) : null}
+        {recusa ? <Recusa>{recusa.motivo}</Recusa> : null}
 
         <DialogFooter>
-          {aula && aula.tipo !== "vaga" ? (
+          {existente ? (
             <Button
               type="button"
               variant="outline"
               className="me-auto text-destructive"
-              onClick={excluir}
+              disabled={gravando}
+              onClick={tirar}
             >
               <Trash2 className="size-4" />
               Excluir aula
             </Button>
           ) : null}
-          <Button type="button" variant="outline" onClick={onFechar}>
+          <Button type="button" variant="outline" onClick={() => onFechar()}>
             Cancelar
           </Button>
-          <Button type="button" onClick={salvar} disabled={Boolean(bloqueio)}>
-            {aula && aula.tipo !== "vaga" ? "Salvar" : "Incluir aula"}
+          <Button type="button" onClick={gravarAula} disabled={!pronta || gravando}>
+            {existente ? "Salvar" : "Incluir aula"}
           </Button>
         </DialogFooter>
       </DialogContent>

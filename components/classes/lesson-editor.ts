@@ -3,7 +3,7 @@ import { gradeDaTurma, type AulaGrade } from "./detail-logic"
 import type { Dia } from "./detail-data"
 import type { AulaManual, Turma, Turno } from "./classes-data"
 import type { PropostaDoBanco } from "./acoes"
-import { chaveDoNome } from "@/lib/turmas/nome"
+import { chaveDoNome, docentesDoTexto } from "@/lib/turmas/nome"
 
 export type { AulaManual }
 
@@ -138,10 +138,7 @@ export function propostaDoBanco(
     ...(ctx.aulaId !== undefined ? { aulaId: ctx.aulaId } : {}),
     ...(disciplina ? { disciplinaTurmaId: disciplina.id } : {}),
     disciplina: nome,
-    docentes: proposta.docente
-      .split("/")
-      .map((d) => d.trim())
-      .filter(Boolean),
+    docentes: docentesDoTexto(proposta.docente),
     diaSemana: diasDoBanco.indexOf(proposta.dia) + 1,
     faixaIds,
     laboratorioNoHorario: proposta.local === "referencia" || proposta.local === "fora" ? null : proposta.local,

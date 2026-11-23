@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import {
@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { cn } from "cn";
 
+import { Notice } from "@/components/shared/notice";
 import { SectionCard } from "@/components/shared/section-card";
 import { SectionTitle } from "@/components/shared/section-title";
 import { InfoNote } from "@/components/shared/info-note";
@@ -42,6 +43,8 @@ import type { alocacao, cadastros } from "@aloca/contracts";
 import { hrefDaTurma } from "@/lib/turmas/url";
 
 import type { AcoesDaTurma } from "./acoes";
+import { avisoSemEstimativa, type SalaParaEscolha } from "./class-data-dialogs";
+import { DialogosDaTurma, type DialogoDaTurma } from "./class-detail-dialogs";
 import type { AulaGrade } from "./detail-logic";
 import {
   aulasSemSalaDoBanco,
@@ -68,10 +71,6 @@ const tintaReferencia: Record<Turno, string> = {
   Tarde: "bg-grade-tarde",
   Noite: "bg-grade-noite",
 };
-
-/** Enquanto as ações não chegam, o que grava fica à vista, focável e com este motivo. */
-const motivoSemAcoes =
-  "Editar a estimativa, a sala das disciplinas e as aulas chega na próxima entrega.";
 
 const tomDaCelula: Record<Exclude<AulaGrade["tipo"], "referencia">, string> = {
   laboratorio: "bg-grade-fora text-info-foreground",
@@ -148,8 +147,7 @@ function LessonCell({
 }: {
   aula: AulaGrade;
   tinta: string;
-  /** Sem ele a faixa não abre nada: as ações ainda não chegaram. */
-  onAbrir?: (aula: AulaGrade) => void;
+  onAbrir: (aula: AulaGrade) => void;
 }) {
   const cor = aula.tipo === "referencia" ? tinta : tomDaCelula[aula.tipo];
 
@@ -157,19 +155,15 @@ function LessonCell({
     <button
       type="button"
       data-aula={`${aula.dia}-${aula.periodo}`}
-      aria-disabled={onAbrir ? undefined : true}
-      onClick={onAbrir ? () => onAbrir(aula) : undefined}
+      onClick={() => onAbrir(aula)}
       title={
-        !onAbrir
-          ? motivoSemAcoes
-          : aula.tipo === "vaga"
-            ? "Incluir aula nesta faixa de horário"
-            : `${aula.dia}, ${aula.periodo}ª aula (${aula.horario}) — alterar ou excluir a aula`
+        aula.tipo === "vaga"
+          ? "Incluir aula nesta faixa de horário"
+          : `${aula.dia}, ${aula.periodo}ª aula (${aula.horario}) — alterar ou excluir a aula`
       }
       className={cn(
         "flex min-h-[46px] flex-col items-center justify-center gap-px rounded-[7px] px-1.5 py-3 text-center text-[12.5px] leading-[1.3] font-semibold text-foreground",
         "outline-offset-[-2px] hover:outline-2 hover:outline-ring focus-visible:outline-2 focus-visible:outline-ring",
-        "aria-disabled:cursor-not-allowed aria-disabled:hover:outline-0",
         cor,
       )}
     >
@@ -183,34 +177,20 @@ function LessonCell({
   );
 }
 
-/**
- * Uma ação que grava: só fica ativa com as ações da página, que é a quem os diálogos vão
- * gravar. Sem elas, continua focável, com o motivo no tooltip.
- */
+/** Uma ação que grava: abre o diálogo dela. */
 function WriteAction({
-  disponivel,
   rotulo,
-  icone,
+  icone: Icone,
   variante = "outline",
+  onClick,
 }: {
-  disponivel: boolean;
   rotulo: string;
   icone?: typeof ArrowLeft;
   variante?: "outline" | "ghost";
+  onClick: () => void;
 }) {
-  if (!disponivel)
-    return (
-      <UnavailableAction
-        rotulo={rotulo}
-        motivo={motivoSemAcoes}
-        icone={icone}
-        variante={variante}
-        tamanho="sm"
-      />
-    );
-  const Icone = icone;
   return (
-    <Button type="button" variant={variante} size="sm">
+    <Button type="button" variant={variante} size="sm" onClick={onClick}>
       {Icone ? <Icone className="size-4" /> : null}
       {rotulo}
     </Button>
@@ -220,33 +200,40 @@ function WriteAction({
 export function ClassDetail({
   turma,
   faixas,
+  salas,
   acoes,
 }: {
   turma: alocacao.TurmaDetalhada;
   /** As faixas de aula do turno da turma, na ordem: as linhas da grade. */
   faixas: cadastros.FaixaDoTurno[];
-  /** As Server Actions da página; sem elas, o que grava fica desativado. */
-  acoes?: AcoesDaTurma;
+  /** As salas ativas do cadastro, para o ajuste de sala e o laboratório da aula. */
+  salas: SalaParaEscolha[];
+  /** As Server Actions da página, que os diálogos chamam. */
+  acoes: AcoesDaTurma;
 }) {
+  const [dialogo, setDialogo] = useState<DialogoDaTurma | null>(null);
+  /** O que a última gravação deixou a avisar, como a aula que ficou sem sala. */
+  const [aviso, setAviso] = useState<string | null>(null);
   const dados = dadosDoBanco(turma);
   const grade = gradeDoBanco(turma, faixas);
   const disciplinas = disciplinasDoBanco(turma);
   const semSala = aulasSemSalaDoBanco(turma);
   const codigo = codigoDaTurma(turma.nome);
   const tinta = tintaReferencia[turma.turno.nome as Turno] ?? tintaReferencia["Manhã"];
-  const grava = acoes !== undefined;
+  const abrir = (proximo: DialogoDaTurma) => {
+    setAviso(null);
+    setDialogo(proximo);
+  };
+  const abrirAula = (aula: AulaGrade | null) => abrir({ tipo: "aula", aula });
 
   return (
     <TooltipProvider>
       <div className="flex flex-col gap-6">
-        {grava ? null : (
-          <p
-            role="note"
-            className="rounded-xl border border-info-border bg-info-bg px-4 py-3 text-sm text-info"
-          >
-            {motivoSemAcoes}
-          </p>
-        )}
+        {aviso ? (
+          <div role="status">
+            <Notice tom="atencao">{aviso}</Notice>
+          </div>
+        ) : null}
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="text-[28px] leading-tight font-semibold">
@@ -337,12 +324,17 @@ export function ClassDetail({
                   </span>
                 </>
               ) : (
-                <span className="font-normal text-muted-foreground">
-                  sem estimativa
-                </span>
+                <>
+                  <span className="font-normal text-muted-foreground">
+                    sem estimativa
+                  </span>
+                  <p className="mt-1 text-[13px] font-normal text-warning">
+                    {avisoSemEstimativa}
+                  </p>
+                </>
               )}
               <div className="mt-1.5">
-                <WriteAction disponivel={grava} rotulo="Editar" />
+                <WriteAction rotulo="Editar" onClick={() => abrir({ tipo: "estimativa" })} />
               </div>
             </DetailField>
 
@@ -397,7 +389,7 @@ export function ClassDetail({
                 </span>
               </div>
             }
-            acao={<WriteAction disponivel={grava} rotulo="Incluir aula" icone={Plus} />}
+            acao={<WriteAction rotulo="Incluir aula" icone={Plus} onClick={() => abrirAula(null)} />}
           />
           {faixas.length === 0 ? (
             <p className="p-5 text-sm text-muted-foreground">
@@ -431,6 +423,7 @@ export function ClassDetail({
                           key={`${dia}-${faixa.ordem}`}
                           aula={grade[indiceDia * faixas.length + indiceFaixa]}
                           tinta={tinta}
+                          onAbrir={abrirAula}
                         />
                       ))}
                     </Fragment>
@@ -545,9 +538,16 @@ export function ClassDetail({
                   <TableCell>
                     <div className="flex items-center gap-2">
                       {disciplina.ajustaSala ? (
-                        <WriteAction disponivel={grava} rotulo="Ajustar sala" />
+                        <WriteAction
+                          rotulo="Ajustar sala"
+                          onClick={() => abrir({ tipo: "sala", disciplinaTurmaId: disciplina.id })}
+                        />
                       ) : null}
-                      <WriteAction disponivel={grava} rotulo="Alterar" variante="ghost" />
+                      <WriteAction
+                        rotulo="Alterar"
+                        variante="ghost"
+                        onClick={() => abrir({ tipo: "disciplina", disciplinaTurmaId: disciplina.id })}
+                      />
                     </div>
                   </TableCell>
                 </TableRow>
@@ -556,7 +556,17 @@ export function ClassDetail({
           </Table>
         </SectionCard>
 
-        {/* Os diálogos de estimativa, sala da disciplina e aula entram com as ações. */}
+        <DialogosDaTurma
+          dialogo={dialogo}
+          turma={turma}
+          faixas={faixas}
+          salas={salas}
+          acoes={acoes}
+          onFechar={(mensagem) => {
+            setDialogo(null);
+            setAviso(mensagem ?? null);
+          }}
+        />
       </div>
     </TooltipProvider>
   );

@@ -2,14 +2,42 @@ import type { alocacao, cadastros } from "@aloca/contracts"
 import type { Metadata } from "next"
 import { notFound, redirect, unstable_rethrow } from "next/navigation"
 
+import type { AcoesDaTurma } from "@/components/classes/acoes"
 import { ClassDetail } from "@/components/classes/class-detail"
+import type { SalaParaEscolha } from "@/components/classes/class-data-dialogs"
 import { codigoDaTurma } from "@/components/classes/logic"
 import { Notice } from "@/components/shared/notice"
+import { lerCadastroDeSalas } from "@/lib/salas/dados"
+import {
+  ajustarSalaDaDisciplinaAction,
+  alterarDisciplinaAction,
+  excluirAulaAction,
+  excluirDisciplinaAction,
+  registrarEstimativaAction,
+  salvarAulaAction,
+} from "@/lib/turmas/actions"
 import { lerFaixasDoTurno, lerTurmaDetalhada } from "@/lib/turmas/dados"
 import { idDaRota, resolverRota } from "@/lib/turmas/url"
 import { paraResultado } from "@/lib/server/resultado"
 
 type Props = { params: Promise<{ turma: string }> }
+
+const acoes: AcoesDaTurma = {
+  registrarEstimativa: registrarEstimativaAction,
+  ajustarSalaDaDisciplina: ajustarSalaDaDisciplinaAction,
+  salvarAula: salvarAulaAction,
+  excluirAula: excluirAulaAction,
+  alterarDisciplina: alterarDisciplinaAction,
+  excluirDisciplina: excluirDisciplinaAction,
+}
+
+/** As salas ativas, só com o que os diálogos da turma usam. */
+async function lerSalasParaEscolha(): Promise<SalaParaEscolha[]> {
+  const { salas } = await lerCadastroDeSalas()
+  return salas
+    .filter((s) => s.situacao === "ativa")
+    .map(({ id, codigo, capacidade, tipo, nomeNoHorario }) => ({ id, codigo, capacidade, tipo, nomeNoHorario }))
+}
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { turma: param } = await params
@@ -35,9 +63,10 @@ export default async function DetalheTurmaPage({ params }: Props) {
 
   let turma: alocacao.TurmaDetalhada | null
   let faixas: cadastros.FaixaDoTurno[] = []
+  let salas: SalaParaEscolha[] = []
   try {
     turma = await lerTurmaDetalhada(id)
-    if (turma) faixas = await lerFaixasDoTurno(turma.turno.id)
+    if (turma) [faixas, salas] = await Promise.all([lerFaixasDoTurno(turma.turno.id), lerSalasParaEscolha()])
   } catch (erro) {
     // Sem sessão a leitura redireciona ao login lançando; isso não é falha de leitura.
     unstable_rethrow(erro)
@@ -57,7 +86,7 @@ export default async function DetalheTurmaPage({ params }: Props) {
 
   return (
     <div className="flex flex-1 flex-col px-7 py-6">
-      <ClassDetail turma={turma} faixas={faixas} />
+      <ClassDetail turma={turma} faixas={faixas} salas={salas} acoes={acoes} />
     </div>
   )
 }
