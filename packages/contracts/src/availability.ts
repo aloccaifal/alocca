@@ -648,11 +648,12 @@ export const daEventualidade = z.object({ id })
 export const desfazerEventualidade = z.object({
   id,
   /**
-   * Os usos que a prévia mostrou nas faixas que a aula volta a ocupar (RN40).
-   * Desfazer com eles à vista é a confirmação; um uso que a prévia não mostrou
-   * recusa o desfazer.
+   * Os usos que a prévia mostrou nas faixas que a aula volta a ocupar (RN40),
+   * cada um com a sala e a faixa. Desfazer com eles à vista é a confirmação; um
+   * uso que a prévia não mostrou, ou que passou para outra sala ou faixa (uma
+   * reserva alterada mantém o id), recusa o desfazer.
    */
-  conflitosVistos: z.array(z.object({ tipo: z.enum(TIPOS_DE_USO), referenciaId: id })).default([]),
+  conflitosVistos: z.array(z.object({ tipo: z.enum(TIPOS_DE_USO), referenciaId: id, salaId: id, faixaId: id })).default([]),
 })
 export type DesfazerEventualidade = z.input<typeof desfazerEventualidade>
 

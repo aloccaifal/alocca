@@ -12,10 +12,11 @@ import type { EntradaInvalida } from "../../src/errors"
 import { incluirTurma } from "../../src/allocation/classes"
 import { pendenciasDoSemestre } from "../../src/allocation/fits"
 import { alterarAula, incluirAula } from "../../src/allocation/lessons"
+import { ajustarSalaDaDisciplina } from "../../src/allocation/adjustments"
 import { alocarSalaDeReferencia } from "../../src/allocation/reference-room"
 import { incluirDisciplina } from "../../src/allocation/subjects"
 import { agendaDoDia } from "../../src/availability/agenda"
-import { registrarReserva } from "../../src/availability/bookings"
+import { alterarReserva, registrarReserva } from "../../src/availability/bookings"
 import { ondeEstaATurma } from "../../src/availability/class-whereabouts"
 import {
   desfazerEventualidade,
@@ -67,6 +68,15 @@ async function turmaNaSala(ctx: Contexto, db: Executor, nome = "931C", sala = "B
   await alocarSalaDeReferencia(ctx, { turmaId: turma.id, salaId, confirmarCapacidade: true })
   return { turmaId: turma.id, semestreId, salaId, segunda: segunda.aula, terca: terca.aula, quarta: quarta.aula }
 }
+
+/** O uso visto na prévia do desfazer, como a tela manda de volta (RN40). */
+const visto = (x: { tipo: UsoVisto["tipo"]; referenciaId: number; sala: { id: number }; faixa: { id: number } }): UsoVisto => ({
+  tipo: x.tipo,
+  referenciaId: x.referenciaId,
+  salaId: x.sala.id,
+  faixaId: x.faixa.id,
+})
+type UsoVisto = NonNullable<Parameters<typeof desfazerEventualidade>[1]["conflitosVistos"]>[number]
 
 const celulasDa = async (ctx: Contexto, data: string, salaId: number) => (await agendaDoDia(ctx, { data, salaId, turnoId: 1 })).salas[0].celulas
 
@@ -131,6 +141,38 @@ describe("exceção (UC35; RF082, RF083; RN34, RN35, RN54)", () => {
       expect(erro.message).toBe("A 931C já está fora numa data em 24/11/2026 (Visita técnica): as aulas dela não ocorrem. Desfaça a exceção antes de registrar outra (RN54).")
       const semAula = await recusa(registrarEventualidade(ctx, { tipo: "turma_fora", turmaId: t.turmaId, data: QUINTA, motivo: "x" }), "regra")
       expect(semAula.message).toBe("A 931C não tem aula na manhã de 26/11/2026.")
+    })
+  })
+
+  it("frees the room the class's lessons use in the shift, and the room filter finds it", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const t = await turmaNaSala(ctx, db)
+      // Matemática, a única aula da terça de manhã, vai para a BPRI-1-11; a sala de referência segue a BPRI-1-03.
+      const outra = await idDe(db, "sala", "BPRI-1-11")
+      const [{ disciplinaTurmaId }] = await db.select({ disciplinaTurmaId: schema.aula.disciplinaTurmaId }).from(schema.aula).where(eq(schema.aula.id, t.terca.id))
+      await ajustarSalaDaDisciplina(ctx, { disciplinaTurmaId, salaId: outra, confirmarCapacidade: true })
+      const fora = await registrarEventualidade(ctx, { tipo: "turma_fora", turmaId: t.turmaId, data: TERCA, motivo: "Visita técnica" })
+      expect(fora.salaLiberada).toMatchObject({ codigo: "BPRI-1-11" })
+      const porSala = async (salaId: number) => (await eventualidadesDoPeriodo(ctx, { de: TERCA, ate: TERCA, salaId })).eventualidades.map((e) => e.id)
+      expect(await porSala(outra)).toEqual([fora.id])
+      expect(await porSala(t.salaId)).toEqual([])
+    })
+  })
+
+  it("finds the class away by either room of a split class", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const t = await turmaNaSala(ctx, db)
+      // A turma dividida: o horário oficial põe Matemática da terça também na BPRI-1-11.
+      const segunda = await idDe(db, "sala", "BPRI-1-11")
+      await db.insert(schema.alocacao).values({ aulaId: t.terca.id, salaId: segunda, origem: "horario_oficial", vigenteDesde: TERCA, confirmadaPor: ctx.usuario.id })
+      const fora = await registrarEventualidade(ctx, { tipo: "turma_fora", turmaId: t.turmaId, data: TERCA, motivo: "Visita técnica" })
+      // A sala de referência é a que aparece; o filtro acha a eventualidade pelas duas.
+      expect(fora.salaLiberada).toMatchObject({ codigo: "BPRI-1-03" })
+      const porSala = async (salaId: number) => (await eventualidadesDoPeriodo(ctx, { de: TERCA, ate: TERCA, salaId })).eventualidades.map((e) => e.id)
+      expect(await porSala(segunda)).toEqual([fora.id])
+      expect(await porSala(t.salaId)).toEqual([fora.id])
     })
   })
 
@@ -317,11 +359,11 @@ describe("desfazer (UC38; RF084; RN40, RN55)", () => {
         "Reserva: Evento (Coordenação de Turismo), na BPRI-1-03, 3ª aula da manhã, usa as faixas de horário que a eventualidade liberou. Avise quem reservou ou troque a reserva de sala antes (RN40).",
       )
       expect((await recusa(desfazerEventualidade(ctx, { id: fora.id }), "regra")).regra).toBe("RN40")
-      const vistos = previa.conflitos.map((x) => ({ tipo: x.tipo, referenciaId: x.referenciaId }))
+      const vistos = previa.conflitos.map(visto)
       // Depois da prévia, outra reserva na 4ª aula: o que o servidor viu não basta.
       await reservar(1, "Grêmio estudantil")
       await recusa(desfazerEventualidade(ctx, { id: fora.id, conflitosVistos: vistos }), "regra")
-      const nova = (await previaDoDesfazer(ctx, { id: fora.id })).conflitos.map((x) => ({ tipo: x.tipo, referenciaId: x.referenciaId }))
+      const nova = (await previaDoDesfazer(ctx, { id: fora.id })).conflitos.map(visto)
       expect((await desfazerEventualidade(ctx, { id: fora.id, conflitosVistos: nova })).situacao).toBe("desfeita")
       // A aula e a reserva ficam na mesma faixa: a agenda mostra o conflito.
       expect((await celulasDa(ctx, TERCA, t.salaId))[2].usos.map((u) => u.tipo).sort()).toEqual(["aula", "reserva"])
@@ -351,6 +393,47 @@ describe("desfazer (UC38; RF084; RN40, RN55)", () => {
       const previa = await previaDoDesfazer(ctx, { id: rem.id })
       expect(previa).toMatchObject({ conflitos: [], precisaConfirmar: false, aviso: null })
       expect((await desfazerEventualidade(ctx, { id: rem.id })).situacao).toBe("desfeita")
+    })
+  })
+
+  it("refuses to bring a lesson back to a slot the class now uses", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const t = await turmaNaSala(ctx, db)
+      // A 1ª aula de Matemática da segunda não ocorre, e Física da quarta vem para essa faixa.
+      const cancelada = await registrarEventualidade(ctx, { tipo: "aula_nao_ocorre", aulaId: t.segunda.id, data: SEGUNDA, faixaIds: [t.segunda.faixas[0].id], motivo: "Docente em capacitação" })
+      await registrarEventualidade(ctx, {
+        tipo: "remanejamento",
+        aulaId: t.quarta.id,
+        data: QUARTA,
+        faixaIds: [t.quarta.faixas[0].id],
+        dataDestino: SEGUNDA,
+        faixaDestinoIds: [t.segunda.faixas[0].id],
+        salaId: await idDe(db, "sala", "BPRI-1-11"),
+        motivo: "Reposição",
+      })
+      const mensagem =
+        "A 931C já tem Física nesse horário em 23/11/2026, e a aula não pode voltar para ele. Desfaça antes o que levou Física para essa faixa."
+      expect((await recusa(previaDoDesfazer(ctx, { id: cancelada.id }), "regra")).message).toBe(mensagem)
+      expect((await recusa(desfazerEventualidade(ctx, { id: cancelada.id }), "regra")).message).toBe(mensagem)
+    })
+  })
+
+  it("refuses the undo when a reservation seen in the preview moved to another slot (RN40)", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const t = await turmaNaSala(ctx, db)
+      const cancelada = await registrarEventualidade(ctx, { tipo: "aula_nao_ocorre", aulaId: t.terca.id, data: TERCA, faixaIds: t.terca.faixas.map((f) => f.id), motivo: "x" })
+      const dados = { responsavelNome: "Grêmio estudantil", responsavelVinculo: "setor do campus", finalidade: "evento" as const, participantesPrevistos: 20 }
+      const { reservas } = await registrarReserva(ctx, { salaId: t.salaId, faixaIds: [t.terca.faixas[0].id], quando: { repeticao: "uma_data", data: TERCA }, ...dados })
+      const vistos = (await previaDoDesfazer(ctx, { id: cancelada.id })).conflitos.map(visto)
+      expect(vistos).toHaveLength(1)
+      // A mesma reserva (mesmo id) passa a ocupar também a 4ª aula depois da prévia.
+      await alterarReserva(ctx, { escopo: "data", id: reservas[0].id, salaId: t.salaId, data: TERCA, faixaIds: t.terca.faixas.map((f) => f.id), ...dados })
+      expect((await recusa(desfazerEventualidade(ctx, { id: cancelada.id, conflitosVistos: vistos }), "regra")).regra).toBe("RN40")
+      const todos = (await previaDoDesfazer(ctx, { id: cancelada.id })).conflitos.map(visto)
+      expect(todos).toHaveLength(2)
+      expect((await desfazerEventualidade(ctx, { id: cancelada.id, conflitosVistos: todos })).situacao).toBe("desfeita")
     })
   })
 })

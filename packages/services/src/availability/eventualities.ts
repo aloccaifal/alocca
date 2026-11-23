@@ -262,6 +262,23 @@ async function planoDoDesfazer(db: Executor, linha: Linha, turmaId: number) {
   return { voltam: grupos, conflitos }
 }
 
+/**
+ * A aula que volta ocupa de novo as faixas de origem: a turma não pode ter
+ * outra aula nelas na data, como ao registrar. As ocorrências da própria
+ * eventualidade não contam. Não é aviso do RN40: recusa.
+ */
+async function exigirTurmaLivreAoDesfazer(db: Executor, linha: Linha, turmaId: number, voltam: c.PreviaDoDesfazer["voltam"]) {
+  const faixas = new Set(voltam.flatMap((g) => g.faixas.map((f) => f.id)))
+  if (faixas.size === 0) return
+  const { itens } = await ocorrenciasDaTurma(db, turmaId, linha.data)
+  const choque = faixasOcupadas(itens).find((i) => i.eventualidade?.id !== linha.id && i.faixas.some((f) => faixas.has(f.id)))
+  if (choque) {
+    throw new RegraRecusada(
+      `A ${voltam[0].turma.nome} já tem ${choque.disciplina} nesse horário em ${emBr(linha.data)}, e a aula não pode voltar para ele. Desfaça antes o que levou ${choque.disciplina} para essa faixa.`,
+    )
+  }
+}
+
 /** "Reserva: Evento (Coordenação de Turismo), na BPRI-1-03, 3ª e 4ª aulas da manhã, usa..." (RN40). */
 function avisoDoDesfazer(conflitos: c.PreviaDoDesfazer["conflitos"]) {
   if (conflitos.length === 0) return null
@@ -366,7 +383,9 @@ export const previaDoDesfazer = consulta({
   entrada: c.daEventualidade,
   async executar(ctx, { id }): Promise<c.PreviaDoDesfazer> {
     const linha = await lerLinha(ctx.db, id)
-    const { voltam, conflitos } = await planoDoDesfazer(ctx.db, linha, await turmaDaLinha(ctx.db, linha))
+    const turmaId = await turmaDaLinha(ctx.db, linha)
+    const { voltam, conflitos } = await planoDoDesfazer(ctx.db, linha, turmaId)
+    await exigirTurmaLivreAoDesfazer(ctx.db, linha, turmaId, voltam)
     const aviso = avisoDoDesfazer(conflitos)
     return { eventualidade: await lerUma(ctx.db, id), voltam, conflitos, precisaConfirmar: aviso !== null, aviso }
   },
@@ -386,7 +405,8 @@ export const desfazerEventualidade = alteracao({
     exigirQuemMudaASala(ctx, linha.tipo)
     exigirQueSePossaDesfazer(linha)
     const turmaId = await turmaDaLinha(ctx.db, linha)
-    const vistos = new Set(conflitosVistos.map((u) => `${u.tipo}:${u.referenciaId}`))
+    const chave = (u: { tipo: string; referenciaId: number; salaId: number; faixaId: number }) => `${u.tipo}:${u.referenciaId}:${u.salaId}:${u.faixaId}`
+    const vistos = new Set(conflitosVistos.map(chave))
     await comAutor(
       ctx.db,
       ctx.usuario.id,
@@ -397,8 +417,11 @@ export const desfazerEventualidade = alteracao({
         // As salas de origem, para onde as aulas voltam, travadas antes de conferir o uso de novo.
         const { voltam } = await planoDoDesfazer(tx, travada, turmaId)
         await travarSalas(tx, voltam.flatMap((g) => (g.sala ? [g.sala.id] : [])))
+        // A espera pelas salas pode passar da meia-noite: a data é conferida de novo (RN56).
+        exigirQueSePossaDesfazer(travada)
         const { conflitos } = await planoDoDesfazer(tx, travada, turmaId)
-        if (conflitos.some((u) => !vistos.has(`${u.tipo}:${u.referenciaId}`))) {
+        await exigirTurmaLivreAoDesfazer(tx, travada, turmaId, voltam)
+        if (conflitos.some((u) => !vistos.has(chave({ tipo: u.tipo, referenciaId: u.referenciaId, salaId: u.sala.id, faixaId: u.faixa.id })))) {
           throw new RegraRecusada(`${avisoDoDesfazer(conflitos)} Confira e confirme para desfazer mesmo assim.`, { regra: "RN40" })
         }
         await tx.update(schema.eventualidade).set({ situacao: "desfeita", desfeitaEm: new Date(), desfeitaPor: ctx.usuario.id }).where(eq(schema.eventualidade.id, id))

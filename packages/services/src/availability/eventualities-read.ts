@@ -121,11 +121,19 @@ export async function lerEventualidades(db: Executor, filtros: FiltrosDaLeitura)
     let salaLiberada: { id: number; codigo: string } | null = null
     let semOcorrencia = false
     if (l.tipo === "turma_fora") {
+      // A turma fora libera as salas em que as aulas dela no turno estariam na data: a de referência,
+      // um laboratório ou um ajuste. A de referência vem primeiro quando alguma aula a usa.
+      const doTurno = naData.filter((a) => a.turmaId === l.turmaId && a.turnoId === l.turnoId)
+      const salasDoTurno = alocacoes
+        .filter((al) => doTurno.some((a) => a.aula.id === al.aulaId) && vigenteEm({ vigenteDesde: al.de, vigenteAte: al.ate }, l.data))
+        .filter((al, i, todas) => todas.findIndex((x) => x.salaId === al.salaId) === i)
+        .sort((a, b) => a.codigo.localeCompare(b.codigo))
       const referencia = referencias.find((r) => r.turmaId === l.turmaId && r.de <= l.data && (r.ate === null || r.ate >= l.data))
-      salaLiberada = referencia ? { id: referencia.salaId, codigo: referencia.codigo } : null
-      liberadasPor.set(l.id, referencia ? [referencia.salaId] : [])
+      const liberada = salasDoTurno.find((al) => al.salaId === referencia?.salaId) ?? salasDoTurno[0]
+      salaLiberada = liberada ? { id: liberada.salaId, codigo: liberada.codigo } : null
+      liberadasPor.set(l.id, salasDoTurno.map((al) => al.salaId))
       // A turma fora vale para as aulas da turma no turno; sem nenhuma, a eventualidade não tem efeito.
-      semOcorrencia = !naData.some((a) => a.turmaId === l.turmaId && a.turnoId === l.turnoId)
+      semOcorrencia = doTurno.length === 0
     } else {
       const daAula = naData.filter((a) => a.aula.disciplinaTurmaId === l.disciplinaTurmaId && daOcorrencia.some((f) => f.id === a.faixaId))
       semOcorrencia = daOcorrencia.some((f) => !daAula.some((a) => a.faixaId === f.id))
