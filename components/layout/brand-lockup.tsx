@@ -5,7 +5,7 @@ import { cn } from "cn"
 export function BrandLockup({ className }: { className?: string }) {
   return (
     <Image
-      src="/marca/logo.svg"
+      src="/brand/logo.svg"
       alt="Aloca · D.A.A · IFAL Campus Maceió"
       width={712}
       height={205}

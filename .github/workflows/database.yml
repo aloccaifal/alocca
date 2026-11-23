@@ -1,0 +1,35 @@
+name: Database
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+jobs:
+  database:
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+    - name: Install dependencies
+      run: npm install -g pnpm && pnpm install
+    # Snapshots and migration folders are consistent (catches clashes between branches).
+    - name: Check migrations (drizzle-kit check)
+      run: pnpm db:conferir
+    # Every schema change has its generated migration committed.
+    - name: Check that the schema has no pending migration
+      run: |
+        pnpm db:gerar
+        if [ -n "$(git status --porcelain packages/database/drizzle)" ]; then
+          echo "The schema changed without a migration. Run pnpm db:gerar and commit the new folder."
+          git status --porcelain packages/database/drizzle
+          exit 1
+        fi
+    # PGlite (PostgreSQL 18), including the parity check against the model SQL.
+    - name: Database tests
+      run: pnpm test:banco
+    # Contracts and services, against PGlite with the demonstration seed.
+    - name: Services tests
+      run: pnpm test:servicos

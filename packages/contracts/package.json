@@ -1,0 +1,22 @@
+{
+  "name": "@aloca/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Esquemas Zod de entrada e saída de cada operação dos serviços. Sem código de servidor: as telas também usam.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@aloca/database": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "typescript": "^5",
+    "vitest": "^5.1.0"
+  }
+}

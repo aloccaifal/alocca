@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 
-import { VersoesTela } from "@/components/room-map/versoes-tela"
+import { VersoesTela } from "@/components/room-map/versions-screen"
 
 export const metadata: Metadata = {
   title: "Versões",

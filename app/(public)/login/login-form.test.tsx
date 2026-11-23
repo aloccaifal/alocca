@@ -6,7 +6,7 @@ const { router, signIn } = vi.hoisted(() => ({
   signIn: { username: vi.fn(), email: vi.fn() },
 }))
 vi.mock("next/navigation", () => ({ useRouter: () => router }))
-vi.mock("@/lib/auth-cliente", () => ({ authCliente: { signIn } }))
+vi.mock("@/lib/auth-client", () => ({ authCliente: { signIn } }))
 
 import { destinoDepoisDeEntrar, LoginForm, mensagemDeEntrada } from "./login-form"
 

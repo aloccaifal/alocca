@@ -137,7 +137,7 @@ export const extrasPorTurma: Record<
   { turmaOrigem?: string; estimativaAlteradaEm?: string }
 > = {
   "912c-manha": {
-    turmaOrigem: "911C (ano letivo 2025.1/2025.2) · 30 aprovados + 5 retidos",
+    turmaOrigem: "911C (ano letivo 2025.1/2025.2) · 30 aprovados + 5 repetentes",
     estimativaAlteradaEm: "10/02/2026",
   },
 }

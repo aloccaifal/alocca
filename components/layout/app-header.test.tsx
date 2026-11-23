@@ -10,7 +10,7 @@ const { path, router, signOut } = vi.hoisted(() => ({
   signOut: vi.fn(async () => ({ data: { success: true } })),
 }))
 vi.mock("next/navigation", () => ({ usePathname: () => path.value, useRouter: () => router }))
-vi.mock("@/lib/auth-cliente", () => ({ authCliente: { signOut } }))
+vi.mock("@/lib/auth-client", () => ({ authCliente: { signOut } }))
 
 import { AppHeader, type UsuarioDoCabecalho } from "./app-header"
 

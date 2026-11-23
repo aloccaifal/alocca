@@ -1,10 +1,9 @@
-import { banco } from "@aloca/banco"
-import { lerHorarioOficial, listarVersoesDoHorario, registrarImportacaoOficial } from "@aloca/banco/horario"
 import { NextResponse } from "next/server"
 
 import { SEMESTRE_DE_TRABALHO } from "@/components/semesters/semester-data"
+import { gravarImportacao, horarioMaisRecente } from "@/lib/horario-oficial/banco"
 import { payloadDaImportacao } from "@/lib/horario-oficial/payload"
-import { usuarioAtual } from "@/lib/sessao"
+import { usuarioAtual } from "@/lib/session"
 
 /**
  * O horário oficial no banco. `POST` grava uma importação como versão nova; `GET` devolve a versão
@@ -27,7 +26,7 @@ export async function POST(requisicao: Request) {
     )
   }
   try {
-    const resultado = await registrarImportacaoOficial(banco(), usuario.id, payload.data)
+    const resultado = await gravarImportacao(usuario.id, payload.data)
     return NextResponse.json({ ok: true, ...resultado })
   } catch (e) {
     return NextResponse.json(
@@ -39,9 +38,6 @@ export async function POST(requisicao: Request) {
 
 export async function GET() {
   const usuario = await usuarioAtual()
-  const [horario, versoes] = await Promise.all([
-    lerHorarioOficial(banco(), SEMESTRE_DE_TRABALHO),
-    listarVersoesDoHorario(banco(), SEMESTRE_DE_TRABALHO),
-  ])
+  const { horario, versoes } = await horarioMaisRecente(SEMESTRE_DE_TRABALHO)
   return NextResponse.json({ ok: true, importadaPor: usuario.nome, versoes, ...horario })
 }

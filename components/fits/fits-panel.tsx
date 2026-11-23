@@ -9,7 +9,7 @@ import { Notice } from "@/components/shared/notice";
 import { Criterion } from "@/components/shared/criterion";
 import { StatusChip } from "@/components/shared/status-chip";
 import { FilterSelect } from "@/components/shared/filter-select";
-import { ItensSelect } from "@/components/shared/itens-select";
+import { ItensSelect } from "@/components/shared/items-select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";

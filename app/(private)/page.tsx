@@ -4,7 +4,7 @@ import { Suspense } from "react"
 import { Greeting } from "@/components/home/greeting"
 import { Home } from "@/components/home/home"
 import { Skeleton } from "@/components/ui/skeleton"
-import { usuarioAtual } from "@/lib/sessao"
+import { usuarioAtual } from "@/lib/session"
 
 export const metadata: Metadata = {
   title: "Início",

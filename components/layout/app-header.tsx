@@ -6,7 +6,7 @@ import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { ChevronDown, LogOut, UserRound } from "lucide-react"
 
-import { authCliente } from "@/lib/auth-cliente"
+import { authCliente } from "@/lib/auth-client"
 
 import {
   Breadcrumb,

@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 
-import { AlocacaoTurmaRota } from "@/components/classes/turma-rotas"
+import { AlocacaoTurmaRota } from "@/components/classes/class-routes"
 import { turmas } from "@/components/classes/classes-data"
 
 export function generateStaticParams() {

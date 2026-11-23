@@ -1,0 +1,4383 @@
+{
+  "DIAS": [
+    "Segunda",
+    "Terça",
+    "Quarta",
+    "Quinta",
+    "Sexta"
+  ],
+  "TURNOS": {
+    "manha": {
+      "nome": "Manhã",
+      "faixas": [
+        [
+          "7h00",
+          "7h50"
+        ],
+        [
+          "7h50",
+          "8h40"
+        ],
+        [
+          "8h40",
+          "9h30"
+        ],
+        [
+          "9h50",
+          "10h40"
+        ],
+        [
+          "10h40",
+          "11h30"
+        ],
+        [
+          "11h30",
+          "12h20"
+        ]
+      ]
+    },
+    "tarde": {
+      "nome": "Tarde",
+      "faixas": [
+        [
+          "13h00",
+          "13h50"
+        ],
+        [
+          "13h50",
+          "14h40"
+        ],
+        [
+          "14h40",
+          "15h30"
+        ],
+        [
+          "15h50",
+          "16h40"
+        ],
+        [
+          "16h40",
+          "17h30"
+        ],
+        [
+          "17h30",
+          "18h20"
+        ]
+      ]
+    },
+    "noite": {
+      "nome": "Noite",
+      "faixas": [
+        [
+          "18h50",
+          "19h40"
+        ],
+        [
+          "19h40",
+          "20h30"
+        ],
+        [
+          "20h40",
+          "21h30"
+        ],
+        [
+          "21h30",
+          "22h20"
+        ]
+      ]
+    }
+  },
+  "blocos": [
+    {
+      "id": "BPRI",
+      "nome": "Bloco Principal"
+    },
+    {
+      "id": "BINF",
+      "nome": "Bloco de Informática"
+    },
+    {
+      "id": "BQUI",
+      "nome": "Bloco de Química"
+    },
+    {
+      "id": "BEDI",
+      "nome": "Bloco de Edificações"
+    },
+    {
+      "id": "BELE",
+      "nome": "Bloco de Eletrotécnica"
+    }
+  ],
+  "salas": [
+    {
+      "codigo": "BPRI-1-03",
+      "bloco": "BPRI",
+      "andar": "1º andar",
+      "tipo": "Sala convencional",
+      "cadeiras": 40,
+      "situacao": "Ativa",
+      "itens": {
+        "Projetor": [
+          1,
+          true
+        ],
+        "Ar-condicionado": [
+          2,
+          true
+        ],
+        "Quadro branco": [
+          1,
+          true
+        ],
+        "Tomadas": [
+          6,
+          true
+        ]
+      },
+      "vistoria": null,
+      "indisponivel": null
+    },
+    {
+      "codigo": "BPRI-1-04",
+      "bloco": "BPRI",
+      "andar": "1º andar",
+      "tipo": "Sala convencional",
+      "cadeiras": 40,
+      "situacao": "Ativa",
+      "itens": {
+        "Projetor": [
+          1,
+          true
+        ],
+        "Ar-condicionado": [
+          2,
+          true
+        ],
+        "Quadro branco": [
+          1,
+          true
+        ],
+        "Tomadas": [
+          6,
+          true
+        ]
+      },
+      "vistoria": "02/03/2026",
+      "indisponivel": null
+    },
+    {
+      "codigo": "BPRI-1-07",
+      "bloco": "BPRI",
+      "andar": "1º andar",
+      "tipo": "Sala convencional",
+      "cadeiras": 30,
+      "situacao": "Ativa",
+      "itens": {
+        "Projetor": [
+          1,
+          true
+        ],
+        "Ar-condicionado": [
+          2,
+          false
+        ],
+        "Quadro branco": [
+          1,
+          true
+        ],
+        "Tomadas": [
+          4,
+          true
+        ]
+      },
+      "vistoria": "02/03/2026",
+      "indisponivel": null
+    },
+    {
+      "codigo": "BPRI-1-11",
+      "bloco": "BPRI",
+      "andar": "1º andar",
+      "tipo": "Sala convencional",
+      "cadeiras": 40,
+      "situacao": "Ativa",
+      "itens": {
+        "Projetor": [
+          1,
+          true
+        ],
+        "Ar-condicionado": [
+          2,
+          true
+        ],
+        "Quadro branco": [
+          1,
+          true
+        ],
+        "Tomadas": [
+          6,
+          true
+        ]
+      },
+      "vistoria": "02/03/2026",
+      "indisponivel": null
+    },
+    {
+      "codigo": "BPRI-1-17",
+      "bloco": "BPRI",
+      "andar": "1º andar",
+      "tipo": "Sala convencional",
+      "cadeiras": 40,
+      "situacao": "Ativa",
+      "itens": {
+        "Projetor": [
+          1,
+          true
+        ],
+        "Ar-condicionado": [
+          2,
+          true
+        ],
+        "Quadro branco": [
+          1,
+          true
+        ],
+        "Tomadas": [
+          6,
+          true
+        ]
+      },
+      "vistoria": "02/03/2026",
+      "indisponivel": null
+    },
+    {
+      "codigo": "BPRI-1-21",
+      "bloco": "BPRI",
+      "andar": "1º andar",
+      "tipo": "Sala convencional",
+      "cadeiras": 30,
+      "situacao": "Ativa",
+      "itens": {
+        "Projetor": [
+          1,
+          true
+        ],
+        "Ar-condicionado": [
+          2,
+          true
+        ],
+        "Quadro branco": [
+          1,
+          true
+        ],
+        "Tomadas": [
+          6,
+          true
+        ]
+      },
+      "vistoria": "03/03/2026",
+      "indisponivel": null
+    },
+    {
+      "codigo": "BPRI-1-24",
+      "bloco": "BPRI",
+      "andar": "1º andar",
+      "tipo": "Sala convencional",
+      "cadeiras": 40,
+      "situacao": "Ativa",
+      "itens": {
+        "Projetor": [
+          1,
+          true
+        ],
+        "Ar-condicionado": [
+          2,
+          true
+        ],
+        "Quadro branco": [
+          1,
+          true
+        ],
+        "Tomadas": [
+          6,
+          true
+        ]
+      },
+      "vistoria": "02/03/2026",
+      "indisponivel": null
+    },
+    {
+      "codigo": "BPRI-2-05",
+      "bloco": "BPRI",
+      "andar": "2º andar",
+      "tipo": "Sala convencional",
+      "cadeiras": 45,
+      "situacao": "Ativa",
+      "itens": {
+        "Projetor": [
+          1,
+          true
+        ],
+        "Ar-condicionado": [
+          2,
+          true
+        ],
+        "Quadro branco": [
+          1,
+          true
+        ],
+        "Tomadas": [
+          6,
+          true
+        ]
+      },
+      "vistoria": "02/03/2026",
+      "indisponivel": null
+    },
+    {
+      "codigo": "BPRI-2-11",
+      "bloco": "BPRI",
+      "andar": "2º andar",
+      "tipo": "Sala convencional",
+      "cadeiras": 40,
+      "situacao": "Ativa",
+      "itens": {
+        "Projetor": [
+          1,
+          true
+        ],
+        "Ar-condicionado": [
+          2,
+          true
+        ],
+        "Quadro branco": [
+          1,
+          true
+        ],
+        "Tomadas": [
+          6,
+          true
+        ]
+      },
+      "vistoria": "02/03/2026",
+      "indisponivel": null
+    },
+    {
+      "codigo": "BPRI-2-17",
+      "bloco": "BPRI",
+      "andar": "2º andar",
+      "tipo": "Sala convencional",
+      "cadeiras": 40,
+      "situacao": "Ativa",
+      "itens": {
+        "Projetor": [
+          1,
+          true
+        ],
+        "Ar-condicionado": [
+          2,
+          true
+        ],
+        "Quadro branco": [
+          1,
+          true
+        ],
+        "Tomadas": [
+          6,
+          true
+        ]
+      },
+      "vistoria": null,
+      "indisponivel": null
+    },
+    {
+      "codigo": "BPRI-2-20",
+      "bloco": "BPRI",
+      "andar": "2º andar",
+      "tipo": "Sala convencional",
+      "cadeiras": 42,
+      "situacao": "Ativa",
+      "itens": {
+        "Projetor": [
+          1,
+          true
+        ],
+        "Ar-condicionado": [
+          2,
+          true
+        ],
+        "Quadro branco": [
+          1,
+          true
+        ],
+        "Tomadas": [
+          6,
+          true
+        ]
+      },
+      "vistoria": "02/03/2026",
+      "indisponivel": null
+    },
+    {
+      "codigo": "BPRI-T-01",
+      "bloco": "BPRI",
+      "andar": "Térreo",
+      "tipo": "Sala convencional",
+      "cadeiras": 35,
+      "situacao": "Desativada",
+      "itens": {
+        "Projetor": [
+          1,
+          true
+        ],
+        "Ar-condicionado": [
+          2,
+          true
+        ],
+        "Quadro branco": [
+          1,
+          true
+        ],
+        "Tomadas": [
+          6,
+          true
+        ]
+      },
+      "vistoria": "02/03/2026",
+      "indisponivel": null
+    },
+    {
+      "codigo": "BPRI-T-05",
+      "bloco": "BPRI",
+      "andar": "Térreo",
+      "tipo": "Sala convencional",
+      "cadeiras": 50,
+      "situacao": "Ativa",
+      "itens": {
+        "Projetor": [
+          1,
+          true
+        ],
+        "Ar-condicionado": [
+          2,
+          true
+        ],
+        "Quadro branco": [
+          1,
+          true
+        ],
+        "Tomadas": [
+          6,
+          true
+        ]
+      },
+      "vistoria": "02/03/2026",
+      "indisponivel": null
+    },
+    {
+      "codigo": "BINF-T-02",
+      "bloco": "BINF",
+      "andar": "Térreo",
+      "tipo": "Sala convencional",
+      "cadeiras": 40,
+      "situacao": "Ativa",
+      "itens": {
+        "Projetor": [
+          1,
+          true
+        ],
+        "Ar-condicionado": [
+          2,
+          true
+        ],
+        "Quadro branco": [
+          1,
+          true
+        ],
+        "Tomadas": [
+          6,
+          true
+        ]
+      },
+      "vistoria": "02/03/2026",
+      "indisponivel": null
+    },
+    {
+      "codigo": "BINF-1-02",
+      "bloco": "BINF",
+      "andar": "1º andar",
+      "tipo": "Laboratório",
+      "cadeiras": 40,
+      "situacao": "Ativa",
+      "itens": {
+        "Projetor": [
+          1,
+          true
+        ],
+        "Ar-condicionado": [
+          2,
+          true
+        ],
+        "Quadro branco": [
+          1,
+          true
+        ],
+        "Tomadas": [
+          6,
+          true
+        ]
+      },
+      "vistoria": "02/03/2026",
+      "indisponivel": null,
+      "lab": "LAB. 1-02 (40)"
+    },
+    {
+      "codigo": "BINF-1-03",
+      "bloco": "BINF",
+      "andar": "1º andar",
+      "tipo": "Laboratório",
+      "cadeiras": 30,
+      "situacao": "Ativa",
+      "itens": {
+        "Projetor": [
+          1,
+          true
+        ],
+        "Ar-condicionado": [
+          2,
+          true
+        ],
+        "Quadro branco": [
+          1,
+          true
+        ],
+        "Tomadas": [
+          6,
+          true
+        ]
+      },
+      "vistoria": "02/03/2026",
+      "indisponivel": null,
+      "lab": "LAB 1-03 (30)"
+    },
+    {
+      "codigo": "BINF-1-04",
+      "bloco": "BINF",
+      "andar": "1º andar",
+      "tipo": "Laboratório",
+      "cadeiras": 30,
+      "situacao": "Ativa",
+      "itens": {
+        "Projetor": [
+          1,
+          true
+        ],
+        "Ar-condicionado": [
+          2,
+          true
+        ],
+        "Quadro branco": [
+          1,
+          true
+        ],
+        "Tomadas": [
+          6,
+          true
+        ]
+      },
+      "vistoria": "02/03/2026",
+      "indisponivel": null,
+      "lab": "LAB. 1-04 (30)"
+    },
+    {
+      "codigo": "BINF-1-05",
+      "bloco": "BINF",
+      "andar": "1º andar",
+      "tipo": "Sala convencional",
+      "cadeiras": 40,
+      "situacao": "Ativa",
+      "itens": {
+        "Projetor": [
+          1,
+          true
+        ],
+        "Ar-condicionado": [
+          2,
+          true
+        ],
+        "Quadro branco": [
+          1,
+          true
+        ],
+        "Tomadas": [
+          6,
+          true
+        ]
+      },
+      "vistoria": "02/03/2026",
+      "indisponivel": null
+    },
+    {
+      "codigo": "BINF-1-07",
+      "bloco": "BINF",
+      "andar": "1º andar",
+      "tipo": "Sala convencional",
+      "cadeiras": 30,
+      "situacao": "Ativa",
+      "itens": {
+        "Projetor": [
+          1,
+          true
+        ],
+        "Ar-condicionado": [
+          2,
+          true
+        ],
+        "Quadro branco": [
+          1,
+          true
+        ],
+        "Tomadas": [
+          6,
+          true
+        ]
+      },
+      "vistoria": "02/03/2026",
+      "indisponivel": null
+    },
+    {
+      "codigo": "BQUI-1-08",
+      "bloco": "BQUI",
+      "andar": "1º andar",
+      "tipo": "Sala convencional",
+      "cadeiras": null,
+      "situacao": "Ativa",
+      "itens": {
+        "Projetor": [
+          1,
+          true
+        ],
+        "Ar-condicionado": [
+          2,
+          true
+        ],
+        "Quadro branco": [
+          1,
+          true
+        ],
+        "Tomadas": [
+          6,
+          true
+        ]
+      },
+      "vistoria": null,
+      "indisponivel": null
+    },
+    {
+      "codigo": "BQUI-1-13",
+      "bloco": "BQUI",
+      "andar": "1º andar",
+      "tipo": "Sala convencional",
+      "cadeiras": 42,
+      "situacao": "Ativa",
+      "itens": {
+        "Projetor": [
+          1,
+          true
+        ],
+        "Ar-condicionado": [
+          2,
+          true
+        ],
+        "Quadro branco": [
+          1,
+          true
+        ],
+        "Tomadas": [
+          6,
+          true
+        ]
+      },
+      "vistoria": "02/03/2026",
+      "indisponivel": null
+    },
+    {
+      "codigo": "BQUI-2-04",
+      "bloco": "BQUI",
+      "andar": "2º andar",
+      "tipo": "Sala convencional",
+      "cadeiras": 36,
+      "situacao": "Ativa",
+      "itens": {
+        "Projetor": [
+          1,
+          true
+        ],
+        "Ar-condicionado": [
+          2,
+          true
+        ],
+        "Quadro branco": [
+          1,
+          true
+        ],
+        "Tomadas": [
+          6,
+          true
+        ]
+      },
+      "vistoria": "02/03/2026",
+      "indisponivel": null
+    },
+    {
+      "codigo": "BEDI-T-06",
+      "bloco": "BEDI",
+      "andar": "Térreo",
+      "tipo": "Sala convencional",
+      "cadeiras": 36,
+      "situacao": "Ativa",
+      "itens": {
+        "Projetor": [
+          1,
+          true
+        ],
+        "Ar-condicionado": [
+          2,
+          true
+        ],
+        "Quadro branco": [
+          1,
+          true
+        ],
+        "Tomadas": [
+          6,
+          true
+        ]
+      },
+      "vistoria": "02/03/2026",
+      "indisponivel": null
+    },
+    {
+      "codigo": "BEDI-1-02",
+      "bloco": "BEDI",
+      "andar": "1º andar",
+      "tipo": "Sala convencional",
+      "cadeiras": 40,
+      "situacao": "Ativa",
+      "itens": {
+        "Projetor": [
+          1,
+          false
+        ],
+        "Ar-condicionado": [
+          2,
+          true
+        ],
+        "Quadro branco": [
+          1,
+          true
+        ],
+        "Tomadas": [
+          6,
+          true
+        ]
+      },
+      "vistoria": "02/03/2026",
+      "indisponivel": null
+    },
+    {
+      "codigo": "BELE-1-02",
+      "bloco": "BELE",
+      "andar": "1º andar",
+      "tipo": "Sala convencional",
+      "cadeiras": 40,
+      "situacao": "Ativa",
+      "itens": {
+        "Projetor": [
+          1,
+          true
+        ],
+        "Ar-condicionado": [
+          2,
+          true
+        ],
+        "Quadro branco": [
+          1,
+          true
+        ],
+        "Tomadas": [
+          6,
+          true
+        ]
+      },
+      "vistoria": "02/03/2026",
+      "indisponivel": {
+        "de": "06/04/2026",
+        "ate": "17/04/2026",
+        "motivo": "Pintura"
+      }
+    },
+    {
+      "codigo": "BELE-T-04",
+      "bloco": "BELE",
+      "andar": "Térreo",
+      "tipo": "Sala convencional",
+      "cadeiras": 40,
+      "situacao": "Ativa",
+      "itens": {
+        "Projetor": [
+          1,
+          true
+        ],
+        "Ar-condicionado": [
+          2,
+          true
+        ],
+        "Quadro branco": [
+          1,
+          true
+        ],
+        "Tomadas": [
+          6,
+          true
+        ]
+      },
+      "vistoria": "02/03/2026",
+      "indisponivel": null
+    }
+  ],
+  "cursos": [
+    {
+      "id": "DS",
+      "nome": "Desenvolvimento de Sistemas",
+      "nivel": "Técnico",
+      "bloco": "BINF"
+    },
+    {
+      "id": "EDI",
+      "nome": "Edificações",
+      "nivel": "Técnico",
+      "bloco": "BEDI"
+    },
+    {
+      "id": "ELE",
+      "nome": "Eletrotécnica",
+      "nivel": "Técnico",
+      "bloco": "BELE"
+    },
+    {
+      "id": "QUI",
+      "nome": "Química",
+      "nivel": "Técnico",
+      "bloco": "BQUI"
+    },
+    {
+      "id": "SI",
+      "nome": "Sistemas de Informação",
+      "nivel": "Superior",
+      "bloco": "BINF"
+    },
+    {
+      "id": "LET",
+      "nome": "Letras",
+      "nivel": "Superior",
+      "bloco": "BPRI"
+    },
+    {
+      "id": "MAT",
+      "nome": "Matemática",
+      "nivel": "Superior",
+      "bloco": "BPRI"
+    },
+    {
+      "id": "TUR",
+      "nome": "Gestão de Turismo",
+      "nivel": "Superior",
+      "bloco": "BPRI"
+    },
+    {
+      "id": "ECV",
+      "nome": "Engenharia Civil",
+      "nivel": "Superior",
+      "bloco": null
+    }
+  ],
+  "turmas": [
+    {
+      "id": "911c",
+      "nome": "911C",
+      "curso": "DS",
+      "turno": "manha",
+      "estimativa": 40,
+      "sala": null,
+      "qtdDisciplina": {},
+      "ingresso": true,
+      "salaAnterior": null,
+      "vagas": 40,
+      "grade": [
+        [
+          {
+            "disc": "Língua Portuguesa",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "Educação Física",
+            "docente": "Rafael Soares",
+            "fora": true
+          },
+          {
+            "disc": "Educação Física",
+            "docente": "Rafael Soares",
+            "fora": true
+          },
+          {
+            "disc": "História",
+            "docente": "Beatriz Nunes"
+          },
+          {
+            "disc": "Física",
+            "docente": "Otávio Prado"
+          },
+          {
+            "disc": "Física",
+            "docente": "Otávio Prado"
+          }
+        ],
+        [
+          {
+            "disc": "Introdução à Programação",
+            "docente": "Helena Duarte e Caio Ramos",
+            "lab": "BINF-1-04",
+            "lab2": "BINF-1-03",
+            "dividida": true
+          },
+          {
+            "disc": "Introdução à Programação",
+            "docente": "Helena Duarte e Caio Ramos",
+            "lab": "BINF-1-04",
+            "lab2": "BINF-1-03",
+            "dividida": true
+          },
+          {
+            "disc": "Introdução à Programação",
+            "docente": "Helena Duarte e Caio Ramos",
+            "lab": "BINF-1-04",
+            "lab2": "BINF-1-03",
+            "dividida": true
+          },
+          {
+            "disc": "Matemática",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Matemática",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Matemática",
+            "docente": "Sílvia Moura"
+          }
+        ],
+        [
+          {
+            "disc": "Geografia",
+            "docente": "André Pacheco"
+          },
+          {
+            "disc": "Geografia",
+            "docente": "André Pacheco"
+          },
+          {
+            "disc": "Biologia",
+            "docente": "Lúcia Teles"
+          },
+          {
+            "disc": "Biologia",
+            "docente": "Lúcia Teles"
+          },
+          {
+            "disc": "Estudo das Artes",
+            "docente": "Marcos Vale",
+            "fora": true
+          },
+          {
+            "disc": "Estudo das Artes",
+            "docente": "Marcos Vale",
+            "fora": true
+          }
+        ],
+        [
+          {
+            "disc": "Filosofia",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Sociologia",
+            "docente": "Igor Fontes"
+          },
+          {
+            "disc": "Língua Portuguesa",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "Língua Portuguesa",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Paula Reis"
+          },
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Paula Reis"
+          }
+        ],
+        [
+          {
+            "disc": "Fundamentos da Informática",
+            "docente": "Diego Matos",
+            "lab": "BINF-1-02"
+          },
+          {
+            "disc": "Fundamentos da Informática",
+            "docente": "Diego Matos",
+            "lab": "BINF-1-02"
+          },
+          {
+            "disc": "Programação Web",
+            "docente": "Renata Lins",
+            "lab": "BINF-1-02"
+          },
+          {
+            "disc": "Programação Web",
+            "docente": "Renata Lins",
+            "lab": "BINF-1-02"
+          },
+          {
+            "disc": "Química",
+            "docente": "Fábio Neves"
+          },
+          {
+            "disc": "Química",
+            "docente": "Fábio Neves"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "912c",
+      "nome": "912C",
+      "curso": "DS",
+      "turno": "manha",
+      "estimativa": 35,
+      "sala": "BPRI-1-24",
+      "qtdDisciplina": {},
+      "ingresso": false,
+      "salaAnterior": "BPRI-1-24",
+      "grade": [
+        [
+          {
+            "disc": "Biologia",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Biologia",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Beatriz Nunes"
+          },
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Beatriz Nunes"
+          },
+          {
+            "disc": "Programação Web",
+            "docente": "Paula Reis",
+            "lab": "BINF-1-02"
+          },
+          {
+            "disc": "Programação Web",
+            "docente": "Paula Reis",
+            "lab": "BINF-1-02"
+          }
+        ],
+        [
+          {
+            "disc": "Sociologia",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Sociologia",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Língua Portuguesa",
+            "docente": "Otávio Prado"
+          },
+          {
+            "disc": "Língua Portuguesa",
+            "docente": "Otávio Prado"
+          },
+          {
+            "disc": "Biologia",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Biologia",
+            "docente": "Tânia Rocha"
+          }
+        ],
+        [
+          {
+            "disc": "Língua Portuguesa",
+            "docente": "Otávio Prado"
+          },
+          {
+            "disc": "Língua Portuguesa",
+            "docente": "Otávio Prado"
+          },
+          {
+            "disc": "História",
+            "docente": "Igor Fontes"
+          },
+          {
+            "disc": "História",
+            "docente": "Igor Fontes"
+          },
+          {
+            "disc": "Programação Web",
+            "docente": "Paula Reis",
+            "lab": "BINF-1-02"
+          },
+          {
+            "disc": "Programação Web",
+            "docente": "Paula Reis",
+            "lab": "BINF-1-02"
+          }
+        ],
+        [
+          {
+            "disc": "Biologia",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Biologia",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Programação Web",
+            "docente": "Paula Reis",
+            "lab": "BINF-1-02"
+          },
+          {
+            "disc": "Programação Web",
+            "docente": "Paula Reis",
+            "lab": "BINF-1-02"
+          },
+          {
+            "disc": "Biologia",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "vaga": true
+          }
+        ],
+        [
+          {
+            "disc": "Educação Física",
+            "docente": "Rafael Soares",
+            "fora": true
+          },
+          {
+            "disc": "Educação Física",
+            "docente": "Rafael Soares",
+            "fora": true
+          },
+          {
+            "disc": "Química",
+            "docente": "André Pacheco"
+          },
+          {
+            "disc": "Química",
+            "docente": "André Pacheco"
+          },
+          {
+            "disc": "Programação Web",
+            "docente": "Paula Reis",
+            "lab": "BINF-1-02"
+          },
+          {
+            "disc": "Programação Web",
+            "docente": "Paula Reis",
+            "lab": "BINF-1-02"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "211c",
+      "nome": "211C",
+      "curso": "EDI",
+      "turno": "manha",
+      "estimativa": 40,
+      "sala": "BPRI-1-04",
+      "qtdDisciplina": {},
+      "ingresso": true,
+      "salaAnterior": null,
+      "vagas": 40,
+      "grade": [
+        [
+          {
+            "disc": "Educação Física",
+            "docente": "Rafael Soares",
+            "fora": true
+          },
+          {
+            "disc": "Educação Física",
+            "docente": "Rafael Soares",
+            "fora": true
+          },
+          {
+            "disc": "Física",
+            "docente": "André Pacheco"
+          },
+          {
+            "disc": "Física",
+            "docente": "André Pacheco"
+          },
+          {
+            "disc": "Topografia",
+            "docente": "Lúcia Teles"
+          },
+          {
+            "disc": "Topografia",
+            "docente": "Lúcia Teles"
+          }
+        ],
+        [
+          {
+            "disc": "Desenho Técnico",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Desenho Técnico",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Geografia",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Geografia",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Física",
+            "docente": "André Pacheco"
+          },
+          {
+            "disc": "Física",
+            "docente": "André Pacheco"
+          }
+        ],
+        [
+          {
+            "disc": "Geografia",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Geografia",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Desenho Técnico",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Desenho Técnico",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Marcos Vale"
+          },
+          {
+            "vaga": true
+          }
+        ],
+        [
+          {
+            "disc": "Física",
+            "docente": "André Pacheco"
+          },
+          {
+            "disc": "Física",
+            "docente": "André Pacheco"
+          },
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Marcos Vale"
+          },
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Marcos Vale"
+          },
+          {
+            "disc": "Topografia",
+            "docente": "Lúcia Teles"
+          },
+          {
+            "disc": "Topografia",
+            "docente": "Lúcia Teles"
+          }
+        ],
+        [
+          {
+            "disc": "História",
+            "docente": "Beatriz Nunes"
+          },
+          {
+            "disc": "História",
+            "docente": "Beatriz Nunes"
+          },
+          {
+            "disc": "Materiais de Construção",
+            "docente": "Igor Fontes"
+          },
+          {
+            "disc": "Materiais de Construção",
+            "docente": "Igor Fontes"
+          },
+          {
+            "disc": "Física",
+            "docente": "André Pacheco"
+          },
+          {
+            "disc": "Física",
+            "docente": "André Pacheco"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "411c",
+      "nome": "411C",
+      "curso": "ELE",
+      "turno": "manha",
+      "estimativa": 38,
+      "sala": "BPRI-2-11",
+      "qtdDisciplina": {},
+      "ingresso": true,
+      "salaAnterior": null,
+      "vagas": 40,
+      "grade": [
+        [
+          {
+            "disc": "Física",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Física",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Desenho Técnico",
+            "docente": "Beatriz Nunes"
+          },
+          {
+            "disc": "Desenho Técnico",
+            "docente": "Beatriz Nunes"
+          },
+          {
+            "disc": "Língua Portuguesa",
+            "docente": "Fábio Neves"
+          },
+          {
+            "disc": "Língua Portuguesa",
+            "docente": "Fábio Neves"
+          }
+        ],
+        [
+          {
+            "disc": "Educação Física",
+            "docente": "Rafael Soares",
+            "fora": true
+          },
+          {
+            "disc": "Educação Física",
+            "docente": "Rafael Soares",
+            "fora": true
+          },
+          {
+            "disc": "Física",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Física",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "História",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "vaga": true
+          }
+        ],
+        [
+          {
+            "disc": "Física",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Física",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Química",
+            "docente": "Marcos Vale"
+          },
+          {
+            "disc": "Química",
+            "docente": "Marcos Vale"
+          },
+          {
+            "disc": "Circuitos Elétricos",
+            "docente": "Lúcia Teles"
+          },
+          {
+            "disc": "Circuitos Elétricos",
+            "docente": "Lúcia Teles"
+          }
+        ],
+        [
+          {
+            "disc": "História",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "História",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Circuitos Elétricos",
+            "docente": "Lúcia Teles"
+          },
+          {
+            "disc": "Circuitos Elétricos",
+            "docente": "Lúcia Teles"
+          },
+          {
+            "disc": "Física",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Física",
+            "docente": "Tânia Rocha"
+          }
+        ],
+        [
+          {
+            "disc": "Física",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Física",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Matemática",
+            "docente": "André Pacheco"
+          },
+          {
+            "disc": "Matemática",
+            "docente": "André Pacheco"
+          },
+          {
+            "disc": "Língua Portuguesa",
+            "docente": "Fábio Neves"
+          },
+          {
+            "disc": "Língua Portuguesa",
+            "docente": "Fábio Neves"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "711c",
+      "nome": "711C",
+      "curso": "QUI",
+      "turno": "manha",
+      "estimativa": 36,
+      "sala": "BQUI-2-04",
+      "qtdDisciplina": {},
+      "ingresso": true,
+      "salaAnterior": null,
+      "vagas": 40,
+      "grade": [
+        [
+          {
+            "disc": "Matemática",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Matemática",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Física",
+            "docente": "Beatriz Nunes"
+          },
+          {
+            "disc": "Física",
+            "docente": "Beatriz Nunes"
+          },
+          {
+            "disc": "Geografia",
+            "docente": "Paula Reis"
+          },
+          {
+            "vaga": true
+          }
+        ],
+        [
+          {
+            "disc": "Biologia",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Biologia",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Matemática",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Matemática",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Biologia",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Biologia",
+            "docente": "Sílvia Moura"
+          }
+        ],
+        [
+          {
+            "disc": "Educação Física",
+            "docente": "Rafael Soares",
+            "fora": true
+          },
+          {
+            "disc": "Educação Física",
+            "docente": "Rafael Soares",
+            "fora": true
+          },
+          {
+            "disc": "História",
+            "docente": "Marcos Vale"
+          },
+          {
+            "disc": "História",
+            "docente": "Marcos Vale"
+          },
+          {
+            "disc": "Química Orgânica",
+            "docente": "Lúcia Teles"
+          },
+          {
+            "disc": "Química Orgânica",
+            "docente": "Lúcia Teles"
+          }
+        ],
+        [
+          {
+            "disc": "Biologia",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Biologia",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Química Orgânica",
+            "docente": "Lúcia Teles"
+          },
+          {
+            "disc": "Química Orgânica",
+            "docente": "Lúcia Teles"
+          },
+          {
+            "disc": "Matemática",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Matemática",
+            "docente": "Tânia Rocha"
+          }
+        ],
+        [
+          {
+            "disc": "Matemática",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Matemática",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Língua Portuguesa",
+            "docente": "André Pacheco"
+          },
+          {
+            "disc": "Língua Portuguesa",
+            "docente": "André Pacheco"
+          },
+          {
+            "disc": "Geografia",
+            "docente": "Paula Reis"
+          },
+          {
+            "disc": "Geografia",
+            "docente": "Paula Reis"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "913c",
+      "nome": "913C",
+      "curso": "DS",
+      "turno": "manha",
+      "estimativa": 33,
+      "sala": null,
+      "qtdDisciplina": {},
+      "ingresso": false,
+      "salaAnterior": "BINF-T-02",
+      "grade": [
+        [
+          {
+            "disc": "Sociologia",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Sociologia",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Banco de Dados",
+            "docente": "Helena Duarte",
+            "lab": "BINF-1-04"
+          },
+          {
+            "disc": "Banco de Dados",
+            "docente": "Helena Duarte",
+            "lab": "BINF-1-04"
+          },
+          {
+            "disc": "Física",
+            "docente": "Lúcia Teles"
+          },
+          {
+            "disc": "Física",
+            "docente": "Lúcia Teles"
+          }
+        ],
+        [
+          {
+            "disc": "Língua Portuguesa",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Língua Portuguesa",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Biologia",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Biologia",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Sociologia",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Sociologia",
+            "docente": "Jorge Brito"
+          }
+        ],
+        [
+          {
+            "disc": "Biologia",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Biologia",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Filosofia",
+            "docente": "Marta Aguiar"
+          },
+          {
+            "disc": "Filosofia",
+            "docente": "Marta Aguiar"
+          },
+          {
+            "disc": "Física",
+            "docente": "Lúcia Teles"
+          },
+          {
+            "disc": "Física",
+            "docente": "Lúcia Teles"
+          }
+        ],
+        [
+          {
+            "disc": "Educação Física",
+            "docente": "Rafael Soares",
+            "fora": true
+          },
+          {
+            "disc": "Educação Física",
+            "docente": "Rafael Soares",
+            "fora": true
+          },
+          {
+            "disc": "Física",
+            "docente": "Lúcia Teles"
+          },
+          {
+            "disc": "Física",
+            "docente": "Lúcia Teles"
+          },
+          {
+            "disc": "Sociologia",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Sociologia",
+            "docente": "Jorge Brito"
+          }
+        ],
+        [
+          {
+            "disc": "Língua Portuguesa",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Língua Portuguesa",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Diego Matos"
+          },
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Diego Matos"
+          },
+          {
+            "disc": "Física",
+            "docente": "Lúcia Teles"
+          },
+          {
+            "disc": "Física",
+            "docente": "Lúcia Teles"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "921c",
+      "nome": "921C",
+      "curso": "DS",
+      "turno": "tarde",
+      "estimativa": 38,
+      "sala": "BPRI-1-03",
+      "qtdDisciplina": {},
+      "ingresso": true,
+      "salaAnterior": null,
+      "vagas": 40,
+      "grade": [
+        [
+          {
+            "disc": "Química",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Química",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Geografia",
+            "docente": "Diego Matos"
+          },
+          {
+            "disc": "Geografia",
+            "docente": "Diego Matos"
+          },
+          {
+            "disc": "Filosofia",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "Filosofia",
+            "docente": "Clara Menezes"
+          }
+        ],
+        [
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Banco de Dados",
+            "docente": "Caio Ramos",
+            "lab": "BINF-1-04"
+          },
+          {
+            "disc": "Banco de Dados",
+            "docente": "Caio Ramos",
+            "lab": "BINF-1-04"
+          },
+          {
+            "disc": "Química",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Química",
+            "docente": "Sílvia Moura"
+          }
+        ],
+        [
+          {
+            "disc": "Banco de Dados",
+            "docente": "Caio Ramos",
+            "lab": "BINF-1-04"
+          },
+          {
+            "disc": "Banco de Dados",
+            "docente": "Caio Ramos",
+            "lab": "BINF-1-04"
+          },
+          {
+            "disc": "Biologia",
+            "docente": "Marcos Vale"
+          },
+          {
+            "disc": "Biologia",
+            "docente": "Marcos Vale"
+          },
+          {
+            "disc": "Filosofia",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "Filosofia",
+            "docente": "Clara Menezes"
+          }
+        ],
+        [
+          {
+            "disc": "Química",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Química",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Filosofia",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "Filosofia",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "Química",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Química",
+            "docente": "Sílvia Moura"
+          }
+        ],
+        [
+          {
+            "disc": "Educação Física",
+            "docente": "Rafael Soares",
+            "fora": true
+          },
+          {
+            "disc": "Educação Física",
+            "docente": "Rafael Soares",
+            "fora": true
+          },
+          {
+            "disc": "Física",
+            "docente": "Beatriz Nunes"
+          },
+          {
+            "disc": "Física",
+            "docente": "Beatriz Nunes"
+          },
+          {
+            "disc": "Filosofia",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "Filosofia",
+            "docente": "Clara Menezes"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "221c",
+      "nome": "221C",
+      "curso": "EDI",
+      "turno": "tarde",
+      "estimativa": 40,
+      "sala": "BPRI-1-04",
+      "qtdDisciplina": {},
+      "ingresso": true,
+      "salaAnterior": null,
+      "vagas": 40,
+      "grade": [
+        [
+          {
+            "disc": "Educação Física",
+            "docente": "Rafael Soares",
+            "fora": true
+          },
+          {
+            "disc": "Educação Física",
+            "docente": "Rafael Soares",
+            "fora": true
+          },
+          {
+            "disc": "Matemática",
+            "docente": "Beatriz Nunes"
+          },
+          {
+            "disc": "Matemática",
+            "docente": "Beatriz Nunes"
+          },
+          {
+            "disc": "Materiais de Construção",
+            "docente": "Paula Reis"
+          },
+          {
+            "disc": "Materiais de Construção",
+            "docente": "Paula Reis"
+          }
+        ],
+        [
+          {
+            "disc": "Física",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Física",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "História",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "História",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Matemática",
+            "docente": "Beatriz Nunes"
+          },
+          {
+            "disc": "Matemática",
+            "docente": "Beatriz Nunes"
+          }
+        ],
+        [
+          {
+            "disc": "História",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "História",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Física",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Física",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Geografia",
+            "docente": "Marta Aguiar"
+          },
+          {
+            "disc": "Geografia",
+            "docente": "Marta Aguiar"
+          }
+        ],
+        [
+          {
+            "disc": "Matemática",
+            "docente": "Beatriz Nunes"
+          },
+          {
+            "disc": "Matemática",
+            "docente": "Beatriz Nunes"
+          },
+          {
+            "disc": "Geografia",
+            "docente": "Marta Aguiar"
+          },
+          {
+            "disc": "Geografia",
+            "docente": "Marta Aguiar"
+          },
+          {
+            "disc": "Materiais de Construção",
+            "docente": "Paula Reis"
+          },
+          {
+            "disc": "Materiais de Construção",
+            "docente": "Paula Reis"
+          }
+        ],
+        [
+          {
+            "disc": "Topografia",
+            "docente": "Diego Matos"
+          },
+          {
+            "disc": "Topografia",
+            "docente": "Diego Matos"
+          },
+          {
+            "disc": "Desenho Técnico",
+            "docente": "Marcos Vale"
+          },
+          {
+            "disc": "Desenho Técnico",
+            "docente": "Marcos Vale"
+          },
+          {
+            "disc": "Matemática",
+            "docente": "Beatriz Nunes"
+          },
+          {
+            "vaga": true
+          }
+        ]
+      ]
+    },
+    {
+      "id": "421c",
+      "nome": "421C",
+      "curso": "ELE",
+      "turno": "tarde",
+      "estimativa": 30,
+      "sala": "BPRI-1-07",
+      "qtdDisciplina": {},
+      "ingresso": true,
+      "salaAnterior": null,
+      "vagas": 30,
+      "grade": [
+        [
+          {
+            "disc": "Desenho Técnico",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Desenho Técnico",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Língua Portuguesa",
+            "docente": "Beatriz Nunes"
+          },
+          {
+            "disc": "Língua Portuguesa",
+            "docente": "Beatriz Nunes"
+          },
+          {
+            "disc": "Eletricidade Básica",
+            "docente": "Paula Reis"
+          },
+          {
+            "disc": "Eletricidade Básica",
+            "docente": "Paula Reis"
+          }
+        ],
+        [
+          {
+            "disc": "Educação Física",
+            "docente": "Rafael Soares",
+            "fora": true
+          },
+          {
+            "disc": "Educação Física",
+            "docente": "Rafael Soares",
+            "fora": true
+          },
+          {
+            "disc": "Desenho Técnico",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Desenho Técnico",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Matemática",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Matemática",
+            "docente": "Sílvia Moura"
+          }
+        ],
+        [
+          {
+            "disc": "Desenho Técnico",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Desenho Técnico",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Física",
+            "docente": "Marcos Vale"
+          },
+          {
+            "disc": "Física",
+            "docente": "Marcos Vale"
+          },
+          {
+            "disc": "Química",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "Química",
+            "docente": "Clara Menezes"
+          }
+        ],
+        [
+          {
+            "disc": "Matemática",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Matemática",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Química",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "Química",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "Desenho Técnico",
+            "docente": "Jorge Brito"
+          },
+          {
+            "vaga": true
+          }
+        ],
+        [
+          {
+            "disc": "Desenho Técnico",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Desenho Técnico",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Circuitos Elétricos",
+            "docente": "Diego Matos"
+          },
+          {
+            "disc": "Circuitos Elétricos",
+            "docente": "Diego Matos"
+          },
+          {
+            "disc": "Eletricidade Básica",
+            "docente": "Paula Reis"
+          },
+          {
+            "disc": "Eletricidade Básica",
+            "docente": "Paula Reis"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "721c",
+      "nome": "721C",
+      "curso": "QUI",
+      "turno": "tarde",
+      "estimativa": 34,
+      "sala": "BQUI-1-13",
+      "qtdDisciplina": {},
+      "ingresso": true,
+      "salaAnterior": null,
+      "vagas": 40,
+      "grade": [
+        [
+          {
+            "disc": "Física",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Física",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Geografia",
+            "docente": "Helena Duarte"
+          },
+          {
+            "disc": "Geografia",
+            "docente": "Helena Duarte"
+          },
+          {
+            "disc": "Química Geral",
+            "docente": "Paula Reis"
+          },
+          {
+            "disc": "Química Geral",
+            "docente": "Paula Reis"
+          }
+        ],
+        [
+          {
+            "disc": "Língua Portuguesa",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Língua Portuguesa",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Física",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Física",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Língua Portuguesa",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Língua Portuguesa",
+            "docente": "Sílvia Moura"
+          }
+        ],
+        [
+          {
+            "disc": "Educação Física",
+            "docente": "Rafael Soares",
+            "fora": true
+          },
+          {
+            "disc": "Educação Física",
+            "docente": "Rafael Soares",
+            "fora": true
+          },
+          {
+            "disc": "Matemática",
+            "docente": "Marcos Vale"
+          },
+          {
+            "disc": "Matemática",
+            "docente": "Marcos Vale"
+          },
+          {
+            "disc": "História",
+            "docente": "Clara Menezes"
+          },
+          {
+            "vaga": true
+          }
+        ],
+        [
+          {
+            "disc": "Língua Portuguesa",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "Língua Portuguesa",
+            "docente": "Sílvia Moura"
+          },
+          {
+            "disc": "História",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "História",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "Física",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Física",
+            "docente": "Jorge Brito"
+          }
+        ],
+        [
+          {
+            "disc": "Física",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Física",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Química Orgânica",
+            "docente": "Diego Matos"
+          },
+          {
+            "disc": "Química Orgânica",
+            "docente": "Diego Matos"
+          },
+          {
+            "disc": "Química Geral",
+            "docente": "Paula Reis"
+          },
+          {
+            "disc": "Química Geral",
+            "docente": "Paula Reis"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "922c",
+      "nome": "922C",
+      "curso": "DS",
+      "turno": "tarde",
+      "estimativa": 36,
+      "sala": "BINF-T-02",
+      "qtdDisciplina": {},
+      "ingresso": false,
+      "salaAnterior": null,
+      "grade": [
+        [
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Caio Ramos"
+          },
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Caio Ramos"
+          },
+          {
+            "disc": "Programação Web",
+            "docente": "Renata Lins",
+            "lab": "BINF-1-02"
+          },
+          {
+            "disc": "Programação Web",
+            "docente": "Renata Lins",
+            "lab": "BINF-1-02"
+          },
+          {
+            "disc": "Matemática",
+            "docente": "Paula Reis"
+          },
+          {
+            "disc": "Matemática",
+            "docente": "Paula Reis"
+          }
+        ],
+        [
+          {
+            "disc": "Banco de Dados",
+            "docente": "Fábio Neves",
+            "lab": "BINF-1-04"
+          },
+          {
+            "disc": "Banco de Dados",
+            "docente": "Fábio Neves",
+            "lab": "BINF-1-04"
+          },
+          {
+            "disc": "Química",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Química",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Caio Ramos"
+          },
+          {
+            "vaga": true
+          }
+        ],
+        [
+          {
+            "disc": "Química",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Química",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Sociologia",
+            "docente": "Rafael Soares"
+          },
+          {
+            "disc": "Sociologia",
+            "docente": "Rafael Soares"
+          },
+          {
+            "disc": "Matemática",
+            "docente": "Paula Reis"
+          },
+          {
+            "disc": "Matemática",
+            "docente": "Paula Reis"
+          }
+        ],
+        [
+          {
+            "disc": "Educação Física",
+            "docente": "Rafael Soares",
+            "fora": true
+          },
+          {
+            "disc": "Educação Física",
+            "docente": "Rafael Soares",
+            "fora": true
+          },
+          {
+            "disc": "Matemática",
+            "docente": "Paula Reis"
+          },
+          {
+            "disc": "Matemática",
+            "docente": "Paula Reis"
+          },
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Caio Ramos"
+          },
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Caio Ramos"
+          }
+        ],
+        [
+          {
+            "disc": "Banco de Dados",
+            "docente": "Fábio Neves",
+            "lab": "BINF-1-04"
+          },
+          {
+            "disc": "Banco de Dados",
+            "docente": "Fábio Neves",
+            "lab": "BINF-1-04"
+          },
+          {
+            "disc": "Geografia",
+            "docente": "Helena Duarte"
+          },
+          {
+            "disc": "Geografia",
+            "docente": "Helena Duarte"
+          },
+          {
+            "disc": "Matemática",
+            "docente": "Paula Reis"
+          },
+          {
+            "disc": "Matemática",
+            "docente": "Paula Reis"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "let1",
+      "nome": "1º P de Letras",
+      "curso": "LET",
+      "turno": "noite",
+      "estimativa": 40,
+      "sala": "BPRI-1-03",
+      "qtdDisciplina": {},
+      "ingresso": false,
+      "salaAnterior": null,
+      "grade": [
+        [
+          {
+            "disc": "Teoria Literária",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Teoria Literária",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Fonética e Fonologia",
+            "docente": "Helena Duarte"
+          },
+          {
+            "vaga": true
+          }
+        ],
+        [
+          {
+            "disc": "Literatura Brasileira",
+            "docente": "Paula Reis"
+          },
+          {
+            "disc": "Literatura Brasileira",
+            "docente": "Paula Reis"
+          },
+          {
+            "disc": "Prática de Ensino",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "Prática de Ensino",
+            "docente": "Clara Menezes"
+          }
+        ],
+        [
+          {
+            "disc": "Prática de Ensino",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "Prática de Ensino",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "Língua Latina",
+            "docente": "Marta Aguiar"
+          },
+          {
+            "disc": "Língua Latina",
+            "docente": "Marta Aguiar"
+          }
+        ],
+        [
+          {
+            "disc": "Teoria Literária",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Teoria Literária",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Teoria Literária",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Teoria Literária",
+            "docente": "Jorge Brito"
+          }
+        ],
+        [
+          {
+            "disc": "Literatura Brasileira",
+            "docente": "Paula Reis"
+          },
+          {
+            "disc": "Literatura Brasileira",
+            "docente": "Paula Reis"
+          },
+          {
+            "disc": "Linguística",
+            "docente": "Diego Matos"
+          },
+          {
+            "disc": "Linguística",
+            "docente": "Diego Matos"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "let3",
+      "nome": "3º P de Letras",
+      "curso": "LET",
+      "turno": "noite",
+      "estimativa": 30,
+      "sala": "BPRI-1-04",
+      "qtdDisciplina": {},
+      "ingresso": false,
+      "salaAnterior": null,
+      "grade": [
+        [
+          {
+            "disc": "Língua Latina",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "Língua Latina",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "Literatura Brasileira",
+            "docente": "Diego Matos"
+          },
+          {
+            "disc": "Literatura Brasileira",
+            "docente": "Diego Matos"
+          }
+        ],
+        [
+          {
+            "disc": "Linguística",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Linguística",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Fonética e Fonologia",
+            "docente": "Caio Ramos"
+          },
+          {
+            "disc": "Fonética e Fonologia",
+            "docente": "Caio Ramos"
+          }
+        ],
+        [
+          {
+            "disc": "Fonética e Fonologia",
+            "docente": "Caio Ramos"
+          },
+          {
+            "disc": "Fonética e Fonologia",
+            "docente": "Caio Ramos"
+          },
+          {
+            "disc": "Prática de Ensino",
+            "docente": "Helena Duarte"
+          },
+          {
+            "disc": "Prática de Ensino",
+            "docente": "Helena Duarte"
+          }
+        ],
+        [
+          {
+            "disc": "Língua Latina",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "Língua Latina",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "Língua Latina",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "Língua Latina",
+            "docente": "Clara Menezes"
+          }
+        ],
+        [
+          {
+            "disc": "Linguística",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Linguística",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Teoria Literária",
+            "docente": "Marta Aguiar"
+          },
+          {
+            "disc": "Teoria Literária",
+            "docente": "Marta Aguiar"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "let5",
+      "nome": "5º P de Letras",
+      "curso": "LET",
+      "turno": "noite",
+      "estimativa": 22,
+      "sala": "BPRI-1-11",
+      "qtdDisciplina": {},
+      "ingresso": false,
+      "salaAnterior": null,
+      "grade": [
+        [
+          {
+            "disc": "Prática de Ensino",
+            "docente": "Caio Ramos"
+          },
+          {
+            "disc": "Prática de Ensino",
+            "docente": "Caio Ramos"
+          },
+          {
+            "disc": "Linguística",
+            "docente": "Marta Aguiar"
+          },
+          {
+            "disc": "Linguística",
+            "docente": "Marta Aguiar"
+          }
+        ],
+        [
+          {
+            "disc": "Teoria Literária",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "Teoria Literária",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "Literatura Brasileira",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Literatura Brasileira",
+            "docente": "Jorge Brito"
+          }
+        ],
+        [
+          {
+            "disc": "Literatura Brasileira",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Literatura Brasileira",
+            "docente": "Jorge Brito"
+          },
+          {
+            "disc": "Fonética e Fonologia",
+            "docente": "Rafael Soares"
+          },
+          {
+            "disc": "Fonética e Fonologia",
+            "docente": "Rafael Soares"
+          }
+        ],
+        [
+          {
+            "disc": "Prática de Ensino",
+            "docente": "Caio Ramos"
+          },
+          {
+            "disc": "Prática de Ensino",
+            "docente": "Caio Ramos"
+          },
+          {
+            "disc": "Prática de Ensino",
+            "docente": "Caio Ramos"
+          },
+          {
+            "disc": "Prática de Ensino",
+            "docente": "Caio Ramos"
+          }
+        ],
+        [
+          {
+            "disc": "Teoria Literária",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "Teoria Literária",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "Língua Latina",
+            "docente": "Helena Duarte"
+          },
+          {
+            "disc": "Língua Latina",
+            "docente": "Helena Duarte"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "let8",
+      "nome": "8º P de Letras",
+      "curso": "LET",
+      "turno": "noite",
+      "estimativa": 12,
+      "sala": "BPRI-2-05",
+      "qtdDisciplina": {},
+      "ingresso": false,
+      "salaAnterior": null,
+      "grade": [
+        [
+          {
+            "disc": "Fonética e Fonologia",
+            "docente": "Otávio Prado"
+          },
+          {
+            "disc": "Fonética e Fonologia",
+            "docente": "Otávio Prado"
+          },
+          {
+            "disc": "Teoria Literária",
+            "docente": "Helena Duarte"
+          },
+          {
+            "disc": "Teoria Literária",
+            "docente": "Helena Duarte"
+          }
+        ],
+        [
+          {
+            "disc": "Língua Latina",
+            "docente": "Caio Ramos"
+          },
+          {
+            "disc": "Língua Latina",
+            "docente": "Caio Ramos"
+          },
+          {
+            "disc": "Linguística",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "Linguística",
+            "docente": "Clara Menezes"
+          }
+        ],
+        [
+          {
+            "disc": "Linguística",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "Linguística",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "Literatura Brasileira",
+            "docente": "Marta Aguiar"
+          },
+          {
+            "disc": "Literatura Brasileira",
+            "docente": "Marta Aguiar"
+          }
+        ],
+        [
+          {
+            "disc": "Fonética e Fonologia",
+            "docente": "Otávio Prado"
+          },
+          {
+            "disc": "Fonética e Fonologia",
+            "docente": "Otávio Prado"
+          },
+          {
+            "disc": "Fonética e Fonologia",
+            "docente": "Otávio Prado"
+          },
+          {
+            "disc": "Fonética e Fonologia",
+            "docente": "Otávio Prado"
+          }
+        ],
+        [
+          {
+            "disc": "Língua Latina",
+            "docente": "Caio Ramos"
+          },
+          {
+            "disc": "Língua Latina",
+            "docente": "Caio Ramos"
+          },
+          {
+            "disc": "Prática de Ensino",
+            "docente": "Rafael Soares"
+          },
+          {
+            "vaga": true
+          }
+        ]
+      ]
+    },
+    {
+      "id": "mat2",
+      "nome": "2º P de Matemática",
+      "curso": "MAT",
+      "turno": "noite",
+      "estimativa": 25,
+      "sala": "BPRI-1-07",
+      "qtdDisciplina": {},
+      "ingresso": false,
+      "salaAnterior": null,
+      "grade": [
+        [
+          {
+            "disc": "Geometria Analítica",
+            "docente": "Helena Duarte"
+          },
+          {
+            "disc": "Geometria Analítica",
+            "docente": "Helena Duarte"
+          },
+          {
+            "disc": "Prática de Ensino",
+            "docente": "Otávio Prado"
+          },
+          {
+            "disc": "Prática de Ensino",
+            "docente": "Otávio Prado"
+          }
+        ],
+        [
+          {
+            "disc": "Cálculo",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "Cálculo",
+            "docente": "Clara Menezes"
+          },
+          {
+            "disc": "Prática de Ensino",
+            "docente": "Otávio Prado"
+          },
+          {
+            "disc": "Prática de Ensino",
+            "docente": "Otávio Prado"
+          }
+        ],
+        [
+          {
+            "disc": "Prática de Ensino",
+            "docente": "Otávio Prado"
+          },
+          {
+            "disc": "Prática de Ensino",
+            "docente": "Otávio Prado"
+          },
+          {
+            "disc": "Prática de Ensino",
+            "docente": "Otávio Prado"
+          },
+          {
+            "disc": "Prática de Ensino",
+            "docente": "Otávio Prado"
+          }
+        ],
+        [
+          {
+            "disc": "Fundamentos de Matemática",
+            "docente": "Rafael Soares"
+          },
+          {
+            "disc": "Fundamentos de Matemática",
+            "docente": "Rafael Soares"
+          },
+          {
+            "disc": "Prática de Ensino",
+            "docente": "Otávio Prado"
+          },
+          {
+            "vaga": true
+          }
+        ],
+        [
+          {
+            "disc": "Álgebra Linear",
+            "docente": "Caio Ramos"
+          },
+          {
+            "disc": "Álgebra Linear",
+            "docente": "Caio Ramos"
+          },
+          {
+            "disc": "Prática de Ensino",
+            "docente": "Otávio Prado"
+          },
+          {
+            "disc": "Prática de Ensino",
+            "docente": "Otávio Prado"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "si1",
+      "nome": "1º P de Sistemas de Informação",
+      "curso": "SI",
+      "turno": "noite",
+      "estimativa": 40,
+      "sala": "BINF-T-02",
+      "qtdDisciplina": {},
+      "ingresso": false,
+      "salaAnterior": null,
+      "grade": [
+        [
+          {
+            "disc": "Cálculo",
+            "docente": "Caio Ramos"
+          },
+          {
+            "disc": "Cálculo",
+            "docente": "Caio Ramos"
+          },
+          {
+            "disc": "Banco de Dados",
+            "docente": "Renata Lins",
+            "lab": "BINF-1-04"
+          },
+          {
+            "disc": "Banco de Dados",
+            "docente": "Renata Lins",
+            "lab": "BINF-1-04"
+          }
+        ],
+        [
+          {
+            "disc": "Redes de Computadores",
+            "docente": "Fábio Neves",
+            "lab": "BINF-1-02"
+          },
+          {
+            "disc": "Redes de Computadores",
+            "docente": "Fábio Neves",
+            "lab": "BINF-1-02"
+          },
+          {
+            "disc": "Engenharia de Software",
+            "docente": "Otávio Prado"
+          },
+          {
+            "disc": "Engenharia de Software",
+            "docente": "Otávio Prado"
+          }
+        ],
+        [
+          {
+            "disc": "Engenharia de Software",
+            "docente": "Otávio Prado"
+          },
+          {
+            "disc": "Engenharia de Software",
+            "docente": "Otávio Prado"
+          },
+          {
+            "disc": "Lógica Matemática",
+            "docente": "Rafael Soares"
+          },
+          {
+            "vaga": true
+          }
+        ],
+        [
+          {
+            "disc": "Cálculo",
+            "docente": "Caio Ramos"
+          },
+          {
+            "disc": "Cálculo",
+            "docente": "Caio Ramos"
+          },
+          {
+            "disc": "Cálculo",
+            "docente": "Caio Ramos"
+          },
+          {
+            "disc": "Cálculo",
+            "docente": "Caio Ramos"
+          }
+        ],
+        [
+          {
+            "disc": "Redes de Computadores",
+            "docente": "Fábio Neves",
+            "lab": "BINF-1-02"
+          },
+          {
+            "disc": "Redes de Computadores",
+            "docente": "Fábio Neves",
+            "lab": "BINF-1-02"
+          },
+          {
+            "disc": "Algoritmos",
+            "docente": "Helena Duarte",
+            "lab": "BINF-1-03"
+          },
+          {
+            "disc": "Algoritmos",
+            "docente": "Helena Duarte",
+            "lab": "BINF-1-03"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "si3",
+      "nome": "3º P de Sistemas de Informação",
+      "curso": "SI",
+      "turno": "noite",
+      "estimativa": 32,
+      "sala": "BINF-1-05",
+      "qtdDisciplina": {},
+      "ingresso": false,
+      "salaAnterior": null,
+      "grade": [
+        [
+          {
+            "disc": "Lógica Matemática",
+            "docente": "Otávio Prado"
+          },
+          {
+            "disc": "Lógica Matemática",
+            "docente": "Otávio Prado"
+          },
+          {
+            "disc": "Redes de Computadores",
+            "docente": "André Pacheco",
+            "lab": "BINF-1-02"
+          },
+          {
+            "disc": "Redes de Computadores",
+            "docente": "André Pacheco",
+            "lab": "BINF-1-02"
+          }
+        ],
+        [
+          {
+            "disc": "Algoritmos",
+            "docente": "Caio Ramos",
+            "lab": "BINF-1-03"
+          },
+          {
+            "disc": "Algoritmos",
+            "docente": "Caio Ramos",
+            "lab": "BINF-1-03"
+          },
+          {
+            "disc": "Banco de Dados",
+            "docente": "Fábio Neves",
+            "lab": "BINF-1-04"
+          },
+          {
+            "vaga": true
+          }
+        ],
+        [
+          {
+            "disc": "Banco de Dados",
+            "docente": "Fábio Neves",
+            "lab": "BINF-1-04"
+          },
+          {
+            "disc": "Banco de Dados",
+            "docente": "Fábio Neves",
+            "lab": "BINF-1-04"
+          },
+          {
+            "disc": "Engenharia de Software",
+            "docente": "Renata Lins"
+          },
+          {
+            "disc": "Engenharia de Software",
+            "docente": "Renata Lins"
+          }
+        ],
+        [
+          {
+            "disc": "Lógica Matemática",
+            "docente": "Otávio Prado"
+          },
+          {
+            "disc": "Lógica Matemática",
+            "docente": "Otávio Prado"
+          },
+          {
+            "disc": "Lógica Matemática",
+            "docente": "Otávio Prado"
+          },
+          {
+            "disc": "Lógica Matemática",
+            "docente": "Otávio Prado"
+          }
+        ],
+        [
+          {
+            "disc": "Algoritmos",
+            "docente": "Caio Ramos",
+            "lab": "BINF-1-03"
+          },
+          {
+            "disc": "Algoritmos",
+            "docente": "Caio Ramos",
+            "lab": "BINF-1-03"
+          },
+          {
+            "disc": "Cálculo",
+            "docente": "Rafael Soares"
+          },
+          {
+            "disc": "Cálculo",
+            "docente": "Rafael Soares"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "ecv3",
+      "nome": "3º P de Engenharia Civil",
+      "curso": "ECV",
+      "turno": "noite",
+      "estimativa": 30,
+      "sala": "BPRI-2-17",
+      "qtdDisciplina": {
+        "Cálculo": 45
+      },
+      "ingresso": false,
+      "salaAnterior": null,
+      "grade": [
+        [
+          {
+            "disc": "Desenho Técnico",
+            "docente": "Renata Lins"
+          },
+          {
+            "disc": "Desenho Técnico",
+            "docente": "Renata Lins"
+          },
+          {
+            "disc": "Cálculo",
+            "docente": "Rafael Soares"
+          },
+          {
+            "vaga": true
+          }
+        ],
+        [
+          {
+            "disc": "Física Geral",
+            "docente": "Otávio Prado"
+          },
+          {
+            "disc": "Física Geral",
+            "docente": "Otávio Prado"
+          },
+          {
+            "disc": "Cálculo",
+            "docente": "Rafael Soares"
+          },
+          {
+            "disc": "Cálculo",
+            "docente": "Rafael Soares"
+          }
+        ],
+        [
+          {
+            "disc": "Cálculo",
+            "docente": "Rafael Soares"
+          },
+          {
+            "disc": "Cálculo",
+            "docente": "Rafael Soares"
+          },
+          {
+            "disc": "Cálculo",
+            "docente": "Rafael Soares"
+          },
+          {
+            "disc": "Cálculo",
+            "docente": "Rafael Soares"
+          }
+        ],
+        [
+          {
+            "disc": "Topografia",
+            "docente": "André Pacheco"
+          },
+          {
+            "disc": "Topografia",
+            "docente": "André Pacheco"
+          },
+          {
+            "disc": "Cálculo",
+            "docente": "Rafael Soares"
+          },
+          {
+            "disc": "Cálculo",
+            "docente": "Rafael Soares"
+          }
+        ],
+        [
+          {
+            "disc": "Mecânica dos Sólidos",
+            "docente": "Fábio Neves"
+          },
+          {
+            "disc": "Mecânica dos Sólidos",
+            "docente": "Fábio Neves"
+          },
+          {
+            "disc": "Cálculo",
+            "docente": "Rafael Soares"
+          },
+          {
+            "disc": "Cálculo",
+            "docente": "Rafael Soares"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "tur1",
+      "nome": "1º P de Gestão de Turismo",
+      "curso": "TUR",
+      "turno": "noite",
+      "estimativa": null,
+      "sala": null,
+      "qtdDisciplina": {},
+      "ingresso": false,
+      "salaAnterior": null,
+      "grade": [
+        [
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Planejamento Turístico",
+            "docente": "Fábio Neves"
+          },
+          {
+            "disc": "Planejamento Turístico",
+            "docente": "Fábio Neves"
+          }
+        ],
+        [
+          {
+            "disc": "Gestão de Eventos",
+            "docente": "André Pacheco"
+          },
+          {
+            "disc": "Gestão de Eventos",
+            "docente": "André Pacheco"
+          },
+          {
+            "disc": "Planejamento Turístico",
+            "docente": "Fábio Neves"
+          },
+          {
+            "disc": "Planejamento Turístico",
+            "docente": "Fábio Neves"
+          }
+        ],
+        [
+          {
+            "disc": "Planejamento Turístico",
+            "docente": "Fábio Neves"
+          },
+          {
+            "disc": "Planejamento Turístico",
+            "docente": "Fábio Neves"
+          },
+          {
+            "disc": "Planejamento Turístico",
+            "docente": "Fábio Neves"
+          },
+          {
+            "disc": "Planejamento Turístico",
+            "docente": "Fábio Neves"
+          }
+        ],
+        [
+          {
+            "disc": "Hospitalidade",
+            "docente": "Renata Lins"
+          },
+          {
+            "disc": "Hospitalidade",
+            "docente": "Renata Lins"
+          },
+          {
+            "disc": "Planejamento Turístico",
+            "docente": "Fábio Neves"
+          },
+          {
+            "disc": "Planejamento Turístico",
+            "docente": "Fábio Neves"
+          }
+        ],
+        [
+          {
+            "disc": "Introdução ao Turismo",
+            "docente": "Otávio Prado"
+          },
+          {
+            "disc": "Introdução ao Turismo",
+            "docente": "Otávio Prado"
+          },
+          {
+            "disc": "Planejamento Turístico",
+            "docente": "Fábio Neves"
+          },
+          {
+            "disc": "Planejamento Turístico",
+            "docente": "Fábio Neves"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "tur5",
+      "nome": "5º P de Gestão de Turismo",
+      "curso": "TUR",
+      "turno": "noite",
+      "estimativa": 18,
+      "sala": "BPRI-2-11",
+      "qtdDisciplina": {},
+      "ingresso": false,
+      "salaAnterior": null,
+      "grade": [
+        [
+          {
+            "disc": "Hospitalidade",
+            "docente": "Fábio Neves"
+          },
+          {
+            "disc": "Hospitalidade",
+            "docente": "Fábio Neves"
+          },
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Igor Fontes"
+          },
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Igor Fontes"
+          }
+        ],
+        [
+          {
+            "disc": "Introdução ao Turismo",
+            "docente": "Renata Lins"
+          },
+          {
+            "disc": "Introdução ao Turismo",
+            "docente": "Renata Lins"
+          },
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Igor Fontes"
+          },
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Igor Fontes"
+          }
+        ],
+        [
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Igor Fontes"
+          },
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Igor Fontes"
+          },
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Igor Fontes"
+          },
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Igor Fontes"
+          }
+        ],
+        [
+          {
+            "disc": "Gestão de Eventos",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Gestão de Eventos",
+            "docente": "Tânia Rocha"
+          },
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Igor Fontes"
+          },
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Igor Fontes"
+          }
+        ],
+        [
+          {
+            "disc": "Planejamento Turístico",
+            "docente": "André Pacheco"
+          },
+          {
+            "disc": "Planejamento Turístico",
+            "docente": "André Pacheco"
+          },
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Igor Fontes"
+          },
+          {
+            "disc": "Língua Inglesa",
+            "docente": "Igor Fontes"
+          }
+        ]
+      ]
+    }
+  ],
+  "aulasSemSala": [
+    {
+      "id": "a1",
+      "turma": "911c",
+      "disc": "Projeto Integrador",
+      "turno": "tarde",
+      "dia": 3,
+      "faixas": [
+        0,
+        1
+      ],
+      "motivo": "Contraturno",
+      "sala": null
+    },
+    {
+      "id": "a2",
+      "turma": "211c",
+      "disc": "Desenho Técnico",
+      "turno": "tarde",
+      "dia": 0,
+      "faixas": [
+        0,
+        1
+      ],
+      "motivo": "Contraturno",
+      "sala": null
+    },
+    {
+      "id": "a3",
+      "turma": null,
+      "nome": "Reoferta de Biologia",
+      "disc": "Biologia",
+      "turno": "tarde",
+      "dia": 2,
+      "faixas": [
+        2
+      ],
+      "motivo": "Reoferta",
+      "sala": null,
+      "qtd": 18
+    },
+    {
+      "id": "a4",
+      "turma": "912c",
+      "disc": "Física",
+      "turno": "manha",
+      "dia": 3,
+      "faixas": [
+        1
+      ],
+      "motivo": "Conflito com a nova versão do horário",
+      "sala": null
+    },
+    {
+      "id": "a5",
+      "turma": "711c",
+      "disc": "Química Orgânica (laboratório)",
+      "turno": "tarde",
+      "dia": 4,
+      "faixas": [
+        2,
+        3
+      ],
+      "motivo": "Contraturno",
+      "sala": null
+    },
+    {
+      "id": "a6",
+      "turma": null,
+      "nome": "Reoferta de Cálculo",
+      "disc": "Cálculo",
+      "turno": "noite",
+      "dia": 1,
+      "faixas": [
+        0,
+        1
+      ],
+      "motivo": "Reoferta",
+      "sala": null,
+      "qtd": 22
+    },
+    {
+      "id": "a7",
+      "turma": "921c",
+      "disc": "Projeto Integrador",
+      "turno": "manha",
+      "dia": 2,
+      "faixas": [
+        4,
+        5
+      ],
+      "motivo": "Contraturno",
+      "sala": null
+    },
+    {
+      "id": "a8",
+      "turma": "si3",
+      "disc": "Banco de Dados",
+      "turno": "noite",
+      "dia": 3,
+      "faixas": [
+        0,
+        1
+      ],
+      "motivo": "Conflito com a nova versão do horário",
+      "sala": null
+    },
+    {
+      "id": "a9",
+      "turma": "411c",
+      "disc": "Eletricidade Básica",
+      "turno": "tarde",
+      "dia": 1,
+      "faixas": [
+        0,
+        1
+      ],
+      "motivo": "Contraturno",
+      "sala": null
+    }
+  ],
+  "usosFixos": [
+    {
+      "sala": "BPRI-1-21",
+      "turno": "manha",
+      "atividade": "Sala de projetos e monitoria"
+    },
+    {
+      "sala": "BPRI-1-21",
+      "turno": "tarde",
+      "atividade": "Sala de projetos e monitoria"
+    },
+    {
+      "sala": "BPRI-T-05",
+      "turno": "noite",
+      "atividade": "Ensaios do coral do campus"
+    },
+    {
+      "sala": "BINF-1-07",
+      "turno": "tarde",
+      "atividade": "Projeto de extensão em robótica"
+    },
+    {
+      "sala": "BPRI-T-05",
+      "turno": "manha",
+      "atividade": "Núcleo de Estudos Afro-Brasileiros e Indígenas"
+    },
+    {
+      "sala": "BELE-T-04",
+      "turno": "noite",
+      "atividade": "Curso de extensão em instalações elétricas"
+    },
+    {
+      "sala": "BEDI-1-02",
+      "turno": "noite",
+      "atividade": "Pré-vestibular comunitário"
+    }
+  ],
+  "destinacoes": [
+    {
+      "sala": "BINF-T-02",
+      "turno": "noite",
+      "curso": "SI"
+    },
+    {
+      "sala": "BINF-1-05",
+      "turno": "noite",
+      "curso": "SI"
+    },
+    {
+      "sala": "BPRI-1-03",
+      "turno": "noite",
+      "curso": "LET"
+    },
+    {
+      "sala": "BQUI-1-13",
+      "turno": "tarde",
+      "curso": "QUI"
+    },
+    {
+      "sala": "BEDI-T-06",
+      "turno": "tarde",
+      "curso": "EDI"
+    },
+    {
+      "sala": "BPRI-2-20",
+      "turno": "noite",
+      "curso": "MAT"
+    },
+    {
+      "sala": "BELE-1-02",
+      "turno": "manha",
+      "curso": "ELE"
+    }
+  ],
+  "reservas": [
+    {
+      "id": "r1",
+      "data": "2026-03-25",
+      "sala": "BINF-T-02",
+      "turno": "manha",
+      "faixas": [
+        0,
+        1
+      ],
+      "responsavel": "Coordenação de Informática",
+      "finalidade": "Evento",
+      "participantes": 40,
+      "situacao": "Ativa"
+    },
+    {
+      "id": "r2",
+      "data": "2026-04-15",
+      "sala": "BPRI-1-07",
+      "turno": "manha",
+      "faixas": [
+        0,
+        1
+      ],
+      "responsavel": "Coordenação de Hotelaria",
+      "finalidade": "Evento",
+      "participantes": 40,
+      "situacao": "Ativa"
+    },
+    {
+      "id": "r3",
+      "data": "2026-04-22",
+      "sala": "BPRI-2-17",
+      "turno": "tarde",
+      "faixas": [
+        2,
+        3
+      ],
+      "responsavel": "Ana Ribeiro, docente",
+      "finalidade": "Reposição",
+      "participantes": 30,
+      "situacao": "Ativa",
+      "serie": "Toda quarta até 13/05"
+    },
+    {
+      "id": "r4",
+      "data": "2026-05-20",
+      "sala": "BPRI-1-03",
+      "turno": "manha",
+      "faixas": [
+        2,
+        3
+      ],
+      "responsavel": "Coordenação de Turismo",
+      "finalidade": "Evento",
+      "participantes": 35,
+      "situacao": "Ativa"
+    },
+    {
+      "id": "r5",
+      "data": "2026-03-10",
+      "sala": "BPRI-2-11",
+      "turno": "noite",
+      "faixas": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "responsavel": "Grêmio estudantil",
+      "finalidade": "Outra",
+      "participantes": 25,
+      "situacao": "Cancelada",
+      "motivo": "Evento adiado pela organização"
+    },
+    {
+      "id": "r6",
+      "data": "2026-03-18",
+      "sala": "BPRI-T-05",
+      "turno": "tarde",
+      "faixas": [
+        2,
+        3
+      ],
+      "responsavel": "Coordenação de Letras",
+      "finalidade": "Aula extra",
+      "participantes": 30,
+      "situacao": "Ativa"
+    },
+    {
+      "id": "r7",
+      "data": "2026-04-08",
+      "sala": "BINF-1-02",
+      "turno": "noite",
+      "faixas": [
+        0,
+        1
+      ],
+      "responsavel": "Igor Fontes, docente",
+      "finalidade": "Reposição",
+      "participantes": 30,
+      "situacao": "Ativa"
+    },
+    {
+      "id": "r8",
+      "data": "2026-04-29",
+      "sala": "BPRI-2-20",
+      "turno": "manha",
+      "faixas": [
+        0,
+        1,
+        2
+      ],
+      "responsavel": "Núcleo de Acessibilidade",
+      "finalidade": "Evento",
+      "participantes": 42,
+      "situacao": "Ativa"
+    },
+    {
+      "id": "r9",
+      "data": "2026-05-06",
+      "sala": "BEDI-T-06",
+      "turno": "manha",
+      "faixas": [
+        3,
+        4
+      ],
+      "responsavel": "Coordenação de Edificações",
+      "finalidade": "Outra",
+      "participantes": 20,
+      "situacao": "Ativa"
+    },
+    {
+      "id": "r10",
+      "data": "2026-05-13",
+      "sala": "BPRI-1-17",
+      "turno": "noite",
+      "faixas": [
+        2,
+        3
+      ],
+      "responsavel": "Grêmio estudantil",
+      "finalidade": "Outra",
+      "participantes": 35,
+      "situacao": "Ativa"
+    },
+    {
+      "id": "r11",
+      "data": "2026-06-10",
+      "sala": "BQUI-1-13",
+      "turno": "manha",
+      "faixas": [
+        0,
+        1
+      ],
+      "responsavel": "Coordenação de Química",
+      "finalidade": "Evento",
+      "participantes": 40,
+      "situacao": "Ativa"
+    },
+    {
+      "id": "r12",
+      "data": "2026-06-17",
+      "sala": "BPRI-1-11",
+      "turno": "tarde",
+      "faixas": [
+        0,
+        1
+      ],
+      "responsavel": "Clara Menezes, docente",
+      "finalidade": "Reposição",
+      "participantes": 38,
+      "situacao": "Ativa"
+    },
+    {
+      "id": "r13",
+      "data": "2026-03-04",
+      "sala": "BINF-T-02",
+      "turno": "tarde",
+      "faixas": [
+        4,
+        5
+      ],
+      "responsavel": "Coordenação de Informática",
+      "finalidade": "Outra",
+      "participantes": 15,
+      "situacao": "Cancelada",
+      "motivo": "Reunião remarcada"
+    },
+    {
+      "id": "r14",
+      "data": "2026-04-14",
+      "sala": "BPRI-1-04",
+      "turno": "manha",
+      "faixas": [
+        2,
+        3
+      ],
+      "responsavel": "Coordenação de Edificações",
+      "finalidade": "Aula extra",
+      "participantes": 25,
+      "situacao": "Ativa"
+    }
+  ],
+  "excecoes": [
+    {
+      "id": "e1",
+      "data": "2026-05-20",
+      "turma": "911c",
+      "tipo": "Turma fora numa data",
+      "faixas": "Manhã inteira",
+      "motivo": "Visita técnica"
+    },
+    {
+      "id": "e2",
+      "data": "2026-04-08",
+      "turma": "912c",
+      "tipo": "Aula que não vai ocorrer",
+      "faixas": "2ª aula da manhã",
+      "turno": "manha",
+      "faixasIdx": [
+        1
+      ],
+      "motivo": "Docente em capacitação"
+    },
+    {
+      "id": "e3",
+      "data": "2026-04-14",
+      "turma": "211c",
+      "tipo": "Turma fora numa data",
+      "faixas": "Manhã inteira",
+      "motivo": "Visita técnica a canteiro de obras"
+    },
+    {
+      "id": "e4",
+      "data": "2026-05-27",
+      "turma": "let5",
+      "tipo": "Turma fora numa data",
+      "faixas": "Noite inteira",
+      "motivo": "Participação em congresso"
+    },
+    {
+      "id": "e5",
+      "data": "2026-06-03",
+      "turma": "721c",
+      "tipo": "Aula que não vai ocorrer",
+      "faixas": "3ª e 4ª aulas da tarde",
+      "turno": "tarde",
+      "faixasIdx": [
+        2,
+        3
+      ],
+      "motivo": "Docente em banca de concurso"
+    }
+  ],
+  "diasSemAula": [
+    {
+      "data": "2026-02-16",
+      "motivo": "Carnaval"
+    },
+    {
+      "data": "2026-02-17",
+      "motivo": "Carnaval"
+    },
+    {
+      "data": "2026-04-03",
+      "motivo": "Sexta-feira Santa"
+    },
+    {
+      "data": "2026-04-21",
+      "motivo": "Tiradentes"
+    },
+    {
+      "data": "2026-05-01",
+      "motivo": "Dia do Trabalho"
+    },
+    {
+      "data": "2026-06-04",
+      "motivo": "Corpus Christi"
+    }
+  ],
+  "semestres": [
+    {
+      "codigo": "2026.2",
+      "inicio": "03/08/2026",
+      "fim": "18/12/2026",
+      "ano": null,
+      "situacao": "Em preparação"
+    },
+    {
+      "codigo": "2026.1",
+      "inicio": "09/02/2026",
+      "fim": "10/07/2026",
+      "ano": "2026.1/2026.2",
+      "situacao": "Semestre de trabalho"
+    },
+    {
+      "codigo": "2025.2",
+      "inicio": "04/08/2025",
+      "fim": "19/12/2025",
+      "ano": "2025.1/2025.2",
+      "situacao": "Encerrado"
+    },
+    {
+      "codigo": "2025.1",
+      "inicio": "10/02/2025",
+      "fim": "11/07/2025",
+      "ano": "2025.1/2025.2",
+      "situacao": "Encerrado"
+    }
+  ],
+  "usuarios": [
+    {
+      "nome": "Paulo Henrique Lima",
+      "login": "paulo.lima",
+      "ramal": "2130",
+      "papeis": [
+        "alocação",
+        "Administrador"
+      ],
+      "ativo": true
+    },
+    {
+      "nome": "Marina Costa",
+      "login": "marina.costa",
+      "ramal": "2134",
+      "papeis": [
+        "alocação"
+      ],
+      "ativo": true
+    },
+    {
+      "nome": "Joana Prado",
+      "login": "joana.prado",
+      "ramal": "2137",
+      "papeis": [
+        "mapeamento"
+      ],
+      "ativo": true
+    },
+    {
+      "nome": "Tiago Ramos",
+      "login": "tiago.ramos",
+      "ramal": "2141",
+      "papeis": [
+        "mapeamento"
+      ],
+      "ativo": true
+    },
+    {
+      "nome": "Rogério Alves",
+      "login": "rogerio.alves",
+      "ramal": "2139",
+      "papeis": [
+        "mapeamento"
+      ],
+      "ativo": false
+    }
+  ],
+  "permissoes": [
+    [
+      "Semestres",
+      "CA",
+      "C",
+      "C"
+    ],
+    [
+      "Cadastros",
+      "CA",
+      "CA",
+      "C"
+    ],
+    [
+      "Vistoria",
+      "C",
+      "CA",
+      "C"
+    ],
+    [
+      "Horário oficial",
+      "CA",
+      "C",
+      "C"
+    ],
+    [
+      "Alocação",
+      "CA",
+      "C",
+      "C"
+    ],
+    [
+      "Disponibilidade e reservas",
+      "CA",
+      "C",
+      "C"
+    ],
+    [
+      "Mapa de salas",
+      "CA",
+      "C",
+      "C"
+    ],
+    [
+      "Administração",
+      "",
+      "",
+      "CA"
+    ]
+  ],
+  "itensVistoria": [
+    {
+      "nome": "Projetor",
+      "ativo": true
+    },
+    {
+      "nome": "Ar-condicionado",
+      "ativo": true
+    },
+    {
+      "nome": "Quadro branco",
+      "ativo": true
+    },
+    {
+      "nome": "Tomadas",
+      "ativo": true
+    },
+    {
+      "nome": "Ventilador",
+      "ativo": true
+    },
+    {
+      "nome": "Computador do docente",
+      "ativo": true
+    },
+    {
+      "nome": "Retroprojetor",
+      "ativo": false
+    }
+  ],
+  "disciplinasFora": [
+    "Educação Física",
+    "Arte",
+    "Estudo das Artes"
+  ],
+  "versoesMapa": [
+    {
+      "versao": 3,
+      "data": "02/03/2026",
+      "por": "Marina Costa",
+      "mudancas": [
+        [
+          "BPRI-1-07 · manhã",
+          "411C",
+          "sem turma"
+        ],
+        [
+          "BPRI-2-11 · manhã",
+          "sem turma",
+          "411C"
+        ],
+        [
+          "BINF-1-05 · tarde",
+          "sem turma",
+          "922C"
+        ],
+        [
+          "BPRI-2-05 · noite",
+          "sem turma",
+          "8º P de Letras"
+        ]
+      ]
+    },
+    {
+      "versao": 2,
+      "data": "20/02/2026",
+      "por": "Marina Costa",
+      "mudancas": [
+        [
+          "BPRI-1-24 · manhã",
+          "sem turma",
+          "912C"
+        ],
+        [
+          "BQUI-1-13 · tarde",
+          "722C",
+          "721C"
+        ]
+      ]
+    },
+    {
+      "versao": 1,
+      "data": "05/02/2026",
+      "por": "Paulo Henrique Lima",
+      "mudancas": []
+    }
+  ],
+  "versaoHorario": {
+    "mudancas": [
+      {
+        "tipo": "Em conflito",
+        "turma": "912C",
+        "disc": "Física",
+        "antes": "qua · 2ª aula da manhã",
+        "depois": "qui · 2ª aula da manhã"
+      },
+      {
+        "tipo": "Alterada",
+        "turma": "211C",
+        "disc": "Desenho Técnico",
+        "antes": "docente Marta Aguiar",
+        "depois": "docente Jorge Brito"
+      },
+      {
+        "tipo": "Alterada",
+        "turma": "921C",
+        "disc": "Banco de Dados",
+        "antes": "LAB. 1-04 (30)",
+        "depois": "LAB. 1-02 (40)"
+      },
+      {
+        "tipo": "Incluída",
+        "turma": "1º P de Gestão de Turismo",
+        "disc": "Introdução ao Turismo",
+        "antes": "não existia",
+        "depois": "qui · 1ª e 2ª aulas da noite"
+      },
+      {
+        "tipo": "Removida",
+        "turma": "8º P de Letras",
+        "disc": "Seminário de Pesquisa",
+        "antes": "sex · 3ª e 4ª aulas da noite",
+        "depois": "removida"
+      },
+      {
+        "tipo": "Alterada",
+        "turma": "912C",
+        "disc": "Matemática",
+        "antes": "docente Sílvia Moura",
+        "depois": "docente Marcos Vale"
+      },
+      {
+        "tipo": "Alterada",
+        "turma": "913C",
+        "disc": "Língua Portuguesa",
+        "antes": "seg · 1ª e 2ª aulas da manhã",
+        "depois": "seg · 3ª e 4ª aulas da manhã"
+      },
+      {
+        "tipo": "Incluída",
+        "turma": "911C",
+        "disc": "Projeto Integrador",
+        "antes": "não existia",
+        "depois": "qui · 1ª e 2ª aulas da tarde"
+      },
+      {
+        "tipo": "Alterada",
+        "turma": "911C",
+        "disc": "Língua Inglesa",
+        "antes": "docente Paula Reis",
+        "depois": "docente Beatriz Nunes"
+      },
+      {
+        "tipo": "Removida",
+        "turma": "912C",
+        "disc": "Sociologia",
+        "antes": "qui · 2ª aula da manhã",
+        "depois": "removida"
+      },
+      {
+        "tipo": "Incluída",
+        "turma": "913C",
+        "disc": "Banco de Dados",
+        "antes": "não existia",
+        "depois": "sex · 5ª e 6ª aulas da manhã"
+      }
+    ]
+  },
+  "trocasPontuais": [],
+  "remanejamentos": [],
+  "eventualidadesOrfas": [
+    {
+      "id": "o1",
+      "turma": "912c",
+      "data": "2026-04-22",
+      "turno": "manha",
+      "faixa": 1,
+      "tipo": "Aula que não vai ocorrer",
+      "descricao": "Aula que não vai ocorrer na 2ª aula da manhã (docente em congresso). A Física saiu das quartas na nova versão do horário."
+    }
+  ],
+  "papeis": [
+    {
+      "nome": "alocação",
+      "descricao": "Aloca turmas, encaixes, reservas e divulga o mapa."
+    },
+    {
+      "nome": "mapeamento",
+      "descricao": "Mantém cadastros de salas e faz a vistoria."
+    },
+    {
+      "nome": "Administrador",
+      "descricao": "Gerencia usuários, papéis e permissões."
+    }
+  ],
+  "limiteSobra": 0.5,
+  "mapaDivulgado": 3,
+  "mudancasDesdeDivulgacao": 4,
+  "horarioVersao": 2
+}

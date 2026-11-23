@@ -2,9 +2,9 @@ import type { Metadata } from "next"
 import { Suspense } from "react"
 
 import { Skeleton } from "@/components/ui/skeleton"
-import { usuarioAtual } from "@/lib/sessao"
+import { usuarioAtual } from "@/lib/session"
 
-import { TrocarSenhaForm } from "./trocar-senha-form"
+import { TrocarSenhaForm } from "./change-password-form"
 
 export const metadata: Metadata = {
   title: "Perfil",

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
-import { resetarVersoesMapa } from "@/components/allocation/versoes-store"
+import { resetarVersoesMapa } from "@/components/allocation/versions-store"
 
 import BacklogPage from "./page"
 

@@ -31,7 +31,7 @@ export default defineConfig({
           include: ['lib/**/*.test.ts', 'app/**/*.test.ts'],
         },
       },
-      // The database package runs in Node, against PGlite (packages/banco/vitest.config.ts).
+      // The database package runs in Node, against PGlite (packages/database/vitest.config.ts).
       'packages/*',
     ],
   },

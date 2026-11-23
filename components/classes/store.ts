@@ -19,7 +19,7 @@ import {
   type Turma,
   type Turno,
 } from "./classes-data"
-import { registrarMudancaMapa } from "../allocation/versoes-store"
+import { registrarMudancaMapa } from "../allocation/versions-store"
 import type { Dia } from "./detail-data"
 
 type Estado = {

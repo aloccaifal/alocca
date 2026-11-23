@@ -12,7 +12,7 @@ import { Criterion } from "@/components/shared/criterion";
 import { Notice } from "@/components/shared/notice";
 import { InfoNote } from "@/components/shared/info-note";
 import { FilterSelect } from "@/components/shared/filter-select";
-import { ItensSelect } from "@/components/shared/itens-select";
+import { ItensSelect } from "@/components/shared/items-select";
 import { StatusChip } from "@/components/shared/status-chip";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";

@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react"
 
-import { registrarMudancaMapa } from "../allocation/versoes-store"
+import { registrarMudancaMapa } from "../allocation/versions-store"
 
 import type { AulaSemSalaBase } from "./fits-data"
 

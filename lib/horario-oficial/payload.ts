@@ -3,7 +3,7 @@ import { z } from "zod"
 import { cursosAtuais } from "@/components/registry/registry-store"
 import { SEMESTRE_DE_TRABALHO } from "@/components/semesters/semester-data"
 import { semestresAtuais } from "@/components/semesters/semester-store"
-import type { AulaImportada } from "@aloca/banco/horario"
+import type { AulaImportada } from "@aloca/database/horario"
 
 import type { TurmaConvertida } from "./conversor"
 
