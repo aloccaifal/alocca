@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest"
 import {
   antesDeOntem,
   diaLetivo,
-  diaSemAulaNa,
   indiceDoDia,
   nomeDiaSemana,
   nomeDoDia,
@@ -14,6 +13,7 @@ import {
   isDataIso,
   segundaDaSemana,
   somarDias,
+  dataDeAbertura,
 } from "./calendar-logic"
 
 describe("datas do calendário", () => {
@@ -37,11 +37,6 @@ describe("datas do calendário", () => {
     expect(proximoDiaLetivo("2026-04-17", 1)).toBe("2026-04-20")
     expect(proximoDiaLetivo("2026-04-13", -1)).toBe("2026-04-10")
     expect(proximoDiaLetivo("2026-04-15", 1)).toBe("2026-04-16")
-  })
-
-  it("knows the days without class", () => {
-    expect(diaSemAulaNa("2026-04-21")?.motivo).toBe("Tiradentes")
-    expect(diaSemAulaNa("2026-04-15")).toBeNull()
   })
 
   it("writes a date the way the screens do", () => {
@@ -78,5 +73,31 @@ describe("datas do calendário", () => {
     expect(indiceDoDia(somarDias("2026-04-15", 7))).toBe(indiceDoDia("2026-04-15"))
     /* Domingo pertence à semana da segunda que passou. */
     expect(segundaDaSemana("2026-04-19")).toBe("2026-04-13")
+  })
+})
+
+describe("dataDeAbertura", () => {
+  const semestre = { codigo: "2026.1", inicio: "2026-02-09", fim: "2026-07-10" }
+
+  it("dentro do semestre, é hoje", () => {
+    expect(dataDeAbertura("2026-04-15", semestre)).toEqual({ data: "2026-04-15", aviso: null })
+  })
+
+  it("depois do fim, é o último dia letivo do semestre, com o aviso", () => {
+    expect(dataDeAbertura("2026-11-24", semestre)).toEqual({
+      data: "2026-07-10",
+      aviso: "O semestre de trabalho 2026.1 terminou em 10/07/2026: a tela mostra o último dia dele. Para seguir, torne o próximo semestre o de trabalho em Semestres.",
+    })
+  })
+
+  it("o fim num sábado volta para a sexta", () => {
+    expect(dataDeAbertura("2026-11-24", { ...semestre, fim: "2026-07-11" }).data).toBe("2026-07-10")
+  })
+
+  it("antes do início, é o primeiro dia letivo, com o aviso", () => {
+    expect(dataDeAbertura("2026-01-20", { ...semestre, inicio: "2026-02-08" })).toEqual({
+      data: "2026-02-09",
+      aviso: "O semestre de trabalho 2026.1 começa em 08/02/2026: a tela mostra o primeiro dia dele.",
+    })
   })
 })

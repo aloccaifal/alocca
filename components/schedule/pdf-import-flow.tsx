@@ -28,7 +28,7 @@ import {
 } from "./pdf-import-plan";
 import { hydrateFromDatabase } from "./hydrate-schedule";
 import { recordScheduleImport } from "./schedule-store";
-import { classesPayload, comCaixaDoBanco } from "@/lib/official-schedule/payload";
+import { classesPayload, comCaixaDoBanco, type SemestreDaImportacao } from "@/lib/official-schedule/payload";
 import { titleCase } from "@/lib/official-schedule/text-case";
 
 const STEPS = ["Arquivo", "Processando", "Importar", "Pronto"];
@@ -50,6 +50,8 @@ type Pendency = {
   motivo: keyof typeof motivoDaPendencia;
   aulaManualId: number | null;
 };
+export const SEM_SEMESTRE = "Nenhum semestre de trabalho. Em Semestres, torne um semestre o de trabalho antes de importar.";
+
 type DatabaseSummary = { inicio: string; mantidas: number; encerradas: number; novas: number; pendencias: Pendency[] };
 type RegistryEntry = {
   lessons: number;
@@ -70,7 +72,16 @@ const slotsLabel = (orders: number[]) =>
  * (o que entra, quais cursos faltam, o que fica de fora) e grava num clique. Revisar turma por
  * turma existe, mas é caminho opcional — 200 turmas por semestre não se revisam uma a uma.
  */
-export function PdfImportFlow({ arquivo, onDiscard: onDescartar }: { arquivo: File; onDiscard: () => void }) {
+export function PdfImportFlow({
+  arquivo,
+  onDiscard: onDescartar,
+  semestre,
+}: {
+  arquivo: File;
+  onDiscard: () => void;
+  /** O semestre de trabalho do banco; nulo quando não há um, e então nada grava. */
+  semestre: SemestreDaImportacao | null;
+}) {
   const [step, setStep] = useState<0 | 1 | 2 | 3 | 4>(0);
   const [progress, setProgress] = useState<{ pagesRead: number; total: number } | null>(null);
   const [extraction, setExtraction] = useState<ReadResult | null>(null);
@@ -190,6 +201,11 @@ export function PdfImportFlow({ arquivo, onDiscard: onDescartar }: { arquivo: Fi
    */
   async function write(auto: boolean) {
     if (!extraction) return;
+    // Sem semestre de trabalho não há onde gravar: recusa antes de criar qualquer curso.
+    if (!semestre) {
+      setError(SEM_SEMESTRE);
+      return;
+    }
     const created: string[] = [];
     const refusals: string[] = [];
     if (auto) {
@@ -231,6 +247,7 @@ export function PdfImportFlow({ arquivo, onDiscard: onDescartar }: { arquivo: Fi
     const payload = classesPayload(writable, extraction.arquivo.nome, "pdf", {
       escopo: auto && !leftOut ? "completo" : "parcial",
       ...(validFrom ? { valeAPartirDe: validFrom } : {}),
+      semestre,
     });
     let summary: DatabaseSummary | null = null;
     let databaseVersion: number | null = null;

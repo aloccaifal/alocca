@@ -6,10 +6,10 @@ import { Suspense } from "react"
 
 import { descricaoAgenda } from "@/components/agenda/agenda-data"
 import { diasDaSemana, filtrosDaUrl, segundaDaSemana } from "@/components/agenda/agenda-filters"
+import { dataDeAbertura } from "@/components/calendar/calendar-logic"
 import { SchedulePanel } from "@/components/agenda/agenda-panel"
 import { explicacoesSalas } from "@/components/calendar/calendar-data"
 import { dataEmDia } from "@/components/room-map/map-view"
-import { SEMESTRE_DE_TRABALHO } from "@/components/semesters/semester-data"
 import { InfoNote } from "@/components/shared/info-note"
 import { Notice } from "@/components/shared/notice"
 import {
@@ -22,6 +22,7 @@ import { lerAgendaDoDia, lerEventualidades, lerSemanaDaSala } from "@/lib/agenda
 import { lerResumoDoMapa } from "@/lib/mapa/dados"
 import { gradesDasPlacasAction } from "@/lib/placas/actions"
 import { lerSalasParaReservar } from "@/lib/reservas/dados"
+import { lerSemestreDeTrabalho } from "@/lib/server/contexto"
 import { hoje } from "@/lib/server/hoje"
 import { paraResultado } from "@/lib/server/resultado"
 import { lerBlocosComSala } from "@/lib/salas/dados"
@@ -79,8 +80,15 @@ async function Agenda({ searchParams }: { searchParams: Promise<Busca> }) {
   let blocos: Awaited<ReturnType<typeof lerBlocosComSala>>
   let turmas: Awaited<ReturnType<typeof lerTurmasParaFiltrar>>
   let salas: Awaited<ReturnType<typeof lerSalasParaReservar>>
+  let semestre: Awaited<ReturnType<typeof lerSemestreDeTrabalho>>
   try {
-    ;[turnos, blocos, turmas, salas] = await Promise.all([lerTurnosComFaixas(), lerBlocosComSala(), lerTurmasParaFiltrar(), lerSalasParaReservar()])
+    ;[turnos, blocos, turmas, salas, semestre] = await Promise.all([
+      lerTurnosComFaixas(),
+      lerBlocosComSala(),
+      lerTurmasParaFiltrar(),
+      lerSalasParaReservar(),
+      lerSemestreDeTrabalho(),
+    ])
   } catch (falha) {
     // Sem sessão a leitura redireciona ao login lançando; isso não é falha de leitura.
     unstable_rethrow(falha)
@@ -98,7 +106,9 @@ async function Agenda({ searchParams }: { searchParams: Promise<Busca> }) {
     )
   }
 
-  const data = url.data ?? dataDeHoje
+  // Fora do semestre de trabalho, a agenda abre no dia letivo mais perto dele, e diz por quê.
+  const abertura = dataDeAbertura(dataDeHoje, semestre)
+  const data = url.data ?? abertura.data
   const turno = turnos.find((t) => t.id === url.turnoId) ?? turnos[0]
   const salaId = url.salaId ?? salas?.[0]?.id
   const filtros = { ...url, data, turnoId: turno.id, ...(salaId === undefined ? {} : { salaId }) }
@@ -127,7 +137,7 @@ async function Agenda({ searchParams }: { searchParams: Promise<Busca> }) {
   const exportarGrade =
     url.modo === "dia"
       ? undefined
-      : { semestre: SEMESTRE_DE_TRABALHO, versao: (await lerResumoDoMapa())?.versaoAtual ?? null, data: dataEmDia(dataDeHoje), gradesDasPlacas: gradesDasPlacasAction }
+      : { semestre: semestre.codigo, versao: (await lerResumoDoMapa())?.versaoAtual ?? null, data: dataEmDia(dataDeHoje), gradesDasPlacas: gradesDasPlacasAction }
 
   return (
     <SchedulePanel
@@ -143,6 +153,7 @@ async function Agenda({ searchParams }: { searchParams: Promise<Busca> }) {
       hoje={dataDeHoje}
       acoes={acoes}
       exportarGrade={exportarGrade}
+      aviso={url.data ? undefined : (abertura.aviso ?? undefined)}
     />
   )
 }

@@ -3,8 +3,9 @@ import { horario } from "@aloca/contracts"
 import { dias } from "@/components/classes/detail-data"
 import { cursosAtuais } from "@/components/registry/registry-store"
 import type { LinhaHorario } from "@/components/schedule/schedule-logic"
-import { SEMESTRE_DE_TRABALHO } from "@/components/semesters/semester-data"
-import { semestresAtuais } from "@/components/semesters/semester-store"
+
+/** O semestre de trabalho, como o banco o tem: a página o lê e o passa para a tela. */
+export type SemestreDaImportacao = { codigo: string; inicio: string; fim: string }
 
 import { normalizarTitulo } from "@/components/import/spreadsheet"
 import type { ConvertedClass, ConvertedLesson } from "../official-schedule/converter"
@@ -58,7 +59,7 @@ export function classesPayload(
   classes: ConvertedClass[],
   file: string,
   format: "pdf" | "planilha",
-  options: { escopo: "completo" | "parcial"; valeAPartirDe?: string },
+  options: { escopo: "completo" | "parcial"; valeAPartirDe?: string; semestre: SemestreDaImportacao },
 ): horario.ImportacaoDoHorario | { error: string } {
   const lessons: horario.AulaImportada[] = []
   for (const schoolClass of classes) {
@@ -95,10 +96,9 @@ function montar(
   lessons: horario.AulaImportada[],
   file: string,
   format: "pdf" | "planilha",
-  options: { escopo: "completo" | "parcial"; valeAPartirDe?: string },
+  options: { escopo: "completo" | "parcial"; valeAPartirDe?: string; semestre: SemestreDaImportacao },
 ): horario.ImportacaoDoHorario | { error: string } {
-  const semester = semestresAtuais().find((s) => s.codigo === SEMESTRE_DE_TRABALHO)
-  if (!semester) return { error: `Semestre ${SEMESTRE_DE_TRABALHO} não está cadastrado.` }
+  const semester = options.semestre
   if (!lessons.length) return { error: "Nenhuma aula com curso cadastrado para gravar." }
 
   const result = horario.importarHorarioOficial.safeParse({
@@ -124,6 +124,7 @@ export function planilhaPayload(
   linhas: LinhaHorario[],
   file: string,
   turnos: { nome: string; faixas: { ordem: number; inicio: string; fim: string }[] }[],
+  semestre: SemestreDaImportacao,
 ): horario.ImportacaoDoHorario | { error: string } {
   const lessons: horario.AulaImportada[] = []
   for (const l of linhas) {
@@ -148,6 +149,6 @@ export function planilhaPayload(
       lab: l.lab ? l.lab.lab || l.lab.codigo : null,
     })
   }
-  return montar(lessons, file, "planilha", { escopo: "parcial" })
+  return montar(lessons, file, "planilha", { escopo: "parcial", semestre })
 }
 

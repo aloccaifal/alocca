@@ -5,7 +5,10 @@ const servicos = vi.hoisted(() => ({ importarHorarioOficial: vi.fn(), lerHorario
 const refresh = vi.hoisted(() => vi.fn())
 
 vi.mock("@aloca/services", async (original) => ({ ...(await original<typeof import("@aloca/services")>()), ...servicos }))
-vi.mock("@/lib/server/contexto", () => ({ contextoDoUsuario: vi.fn(async () => ({ usuario: 1 })) }))
+vi.mock("@/lib/server/contexto", () => ({
+  contextoDoUsuario: vi.fn(async () => ({ usuario: 1 })),
+  semestreDeTrabalho: vi.fn(async () => ({ id: 2, codigo: "2026.2", inicio: "2026-08-03", fim: "2026-12-18" })),
+}))
 vi.mock("next/cache", () => ({ refresh }))
 
 import { importarHorarioAction, lerHorarioDoBancoAction } from "./actions"
@@ -49,7 +52,7 @@ describe("lerHorarioDoBancoAction", () => {
     servicos.listarVersoesDoHorario.mockResolvedValue([{ versionNumber: 3 }])
     const r = await lerHorarioDoBancoAction()
     expect(r).toEqual({ ok: true, dados: { horario: { versao: 3, lessons: [] }, versoes: [{ versionNumber: 3 }] } })
-    expect(servicos.lerHorarioOficial).toHaveBeenCalledWith({ usuario: 1 }, { semestre: "2026.1" })
+    expect(servicos.lerHorarioOficial).toHaveBeenCalledWith({ usuario: 1 }, { semestre: "2026.2" })
     expect(refresh).not.toHaveBeenCalled()
   })
 })

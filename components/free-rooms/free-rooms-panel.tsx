@@ -58,7 +58,10 @@ function PainelDaBusca({
   resultado,
   erro,
   opcoes,
+  aviso,
 }: {
+  /** Quando hoje cai fora do semestre de trabalho, a página abre noutro dia e diz por quê. */
+  aviso?: string;
   turnos: cadastros.TurnoComFaixas[];
   busca: BuscaResolvida;
   /** As salas livres; nulo quando a busca não vale (fim de semana, sem faixa) ou foi recusada. */
@@ -98,6 +101,11 @@ function PainelDaBusca({
   return (
     <TooltipProvider delayDuration={200}>
       <div className="flex flex-col gap-4">
+        {aviso ? (
+          <Notice tom="atencao" titulo="Fora do semestre de trabalho">
+            {aviso}
+          </Notice>
+        ) : null}
         <SectionCard>
           <SectionTitle
             titulo="Procure a sala"

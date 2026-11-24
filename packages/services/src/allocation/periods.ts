@@ -35,7 +35,15 @@ export function inicioDasMudancas(semestre: Semestre, pedido?: string): string {
       { regra: "RN56" },
     )
   }
-  if (inicio > semestre.fim) throw new RegraRecusada(`A data fica depois do fim do semestre ${semestre.codigo}.`)
+  if (inicio > semestre.fim) {
+    // O semestre de trabalho terminou e o próximo ainda não o substituiu: não há mais dia em que a mudança valha.
+    if (semestre.situacao === "de_trabalho" && hoje() > semestre.fim) {
+      throw new RegraRecusada(
+        `O semestre de trabalho ${semestre.codigo} terminou em ${semestre.fim.split("-").reverse().join("/")}, e as mudanças valem de hoje em diante. Em Semestres, torne o próximo semestre o de trabalho.`,
+      )
+    }
+    throw new RegraRecusada(`A data fica depois do fim do semestre ${semestre.codigo}.`)
+  }
   return inicio
 }
 

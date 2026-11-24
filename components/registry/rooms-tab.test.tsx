@@ -46,10 +46,12 @@ const acoesFalsas = (): AcoesDeSalas => ({
   vistoriasDaSala: vi.fn(async () => ({ ok: true as const, dados: { itens: [], total: 0, pagina: 1, porPagina: 100 } })),
 })
 
-const desenhar = (salas: cadastros.SalaDaLista[], acoes = acoesFalsas()) => {
+const periodo = { inicio: "2026-02-09", fim: "2026-07-10", hoje: "2026-05-04" }
+
+const desenhar = (salas: cadastros.SalaDaLista[], acoes = acoesFalsas(), semestre = periodo) => {
   render(
     <TooltipProvider>
-      <RoomsTab salas={salas} blocos={[bloco()]} acoes={acoes} />
+      <RoomsTab salas={salas} blocos={[bloco()]} acoes={acoes} periodo={semestre} />
     </TooltipProvider>,
   )
   return acoes
@@ -196,6 +198,23 @@ describe("RoomsTab", () => {
     fireEvent.click(screen.getByRole("row", { name: /BXYZ-1-01/ }))
     fireEvent.click(screen.getByRole("button", { name: "Registrar indisponibilidade" }))
     expect(await screen.findByText("TADS-01 · Banco de Dados")).toBeTruthy()
-    expect(acoes.previaDaIndisponibilidade).toHaveBeenCalledWith({ salaId: 11, de: "2026-05-04", ate: "2026-05-15" })
+    expect(acoes.previaDaIndisponibilidade).toHaveBeenCalledWith({ salaId: 11, de: "2026-05-04", ate: "2026-05-04" })
+  })
+
+  it("a janela começa hoje e fica presa ao semestre de trabalho do banco", () => {
+    desenhar([sala("BXYZ-1-01", { id: 11 })], acoesFalsas(), { inicio: "2026-08-03", fim: "2026-12-18", hoje: "2026-11-24" })
+    fireEvent.click(screen.getByRole("row", { name: /BXYZ-1-01/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Registrar indisponibilidade" }))
+    const de = screen.getByLabelText("De") as HTMLInputElement
+    expect(de.value).toBe("2026-11-24")
+    expect([de.min, de.max]).toEqual(["2026-08-03", "2026-12-18"])
+    expect((screen.getByLabelText("Até") as HTMLInputElement).value).toBe("2026-11-24")
+  })
+
+  it("antes do semestre começar, a janela começa no primeiro dia dele", () => {
+    desenhar([sala("BXYZ-1-01", { id: 11 })], acoesFalsas(), { inicio: "2027-02-08", fim: "2027-07-09", hoje: "2026-11-24" })
+    fireEvent.click(screen.getByRole("row", { name: /BXYZ-1-01/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Registrar indisponibilidade" }))
+    expect((screen.getByLabelText("De") as HTMLInputElement).value).toBe("2027-02-08")
   })
 })

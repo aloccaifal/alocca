@@ -115,6 +115,11 @@ describe("FreeRoomsPanel: do banco", () => {
     expect(screen.getByText(/Feriado/)).toBeTruthy()
   })
 
+  it("mostra o aviso da página quando hoje cai fora do semestre", () => {
+    render(<FreeRoomsPanel turnos={turnos} busca={busca} resultado={null} opcoes={opcoes} aviso="O semestre de trabalho 2026.1 terminou em 10/07/2026: a tela mostra o último dia dele." />)
+    expect(screen.getByText(/terminou em 10\/07\/2026/)).toBeTruthy()
+  })
+
   it("fim de semana avisa e não mostra resultado", () => {
     desenhar({ b: { ...busca, data: "2026-04-18" }, r: null })
     expect(screen.getByText("Fim de semana.")).toBeTruthy()

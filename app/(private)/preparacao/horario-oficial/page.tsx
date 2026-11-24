@@ -1,4 +1,4 @@
-import { SemPermissao } from "@aloca/services"
+import { NaoEncontrado, SemPermissao } from "@aloca/services"
 import type { Metadata } from "next"
 import { unstable_rethrow } from "next/navigation"
 import { Suspense } from "react"
@@ -6,6 +6,7 @@ import { Suspense } from "react"
 import { InfoNote } from "@/components/shared/info-note"
 import { SchedulePanel } from "@/components/schedule/schedule-panel"
 import { explicacoesHorario } from "@/components/schedule/schedule-data"
+import { lerSemestreDeTrabalho } from "@/lib/server/contexto"
 import { paraResultado } from "@/lib/server/resultado"
 import { lerTurnosComFaixas } from "@/lib/turmas/dados"
 
@@ -59,7 +60,19 @@ async function lerFaixasParaPlanilha() {
   }
 }
 
+/** Sem semestre de trabalho a tela abre, e a importação diz que não tem onde gravar. */
+async function lerSemestreParaImportar() {
+  try {
+    const { codigo, inicio, fim } = await lerSemestreDeTrabalho()
+    return { codigo, inicio, fim }
+  } catch (erro) {
+    unstable_rethrow(erro)
+    if (!(erro instanceof NaoEncontrado)) paraResultado(erro)
+    return null
+  }
+}
+
 async function Horario({ searchParams }: { searchParams: Promise<{ aba?: string }> }) {
-  const [{ aba }, turnos] = await Promise.all([searchParams, lerFaixasParaPlanilha()])
-  return <SchedulePanel initialTab={aba ?? "importacao"} turnos={turnos} />
+  const [{ aba }, turnos, semestre] = await Promise.all([searchParams, lerFaixasParaPlanilha(), lerSemestreParaImportar()])
+  return <SchedulePanel initialTab={aba ?? "importacao"} turnos={turnos} semestre={semestre} />
 }

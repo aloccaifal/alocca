@@ -1,6 +1,5 @@
 import type { Turno } from "../classes/classes-data"
 import { dias, type Dia } from "../classes/detail-data"
-import { diasSemAulaAtuais } from "../semesters/semester-store"
 
 const DIAS_LONGOS = [
   "segunda-feira",
@@ -63,10 +62,6 @@ export function nomeDoDia(iso: string): Dia | null {
   return i <= 4 ? dias[i] : null
 }
 
-export function diaSemAulaNa(iso: string) {
-  return diasSemAulaAtuais().find((d) => d.data === iso) ?? null
-}
-
 export function segundaDaSemana(iso: string): string {
   const d = paraData(iso)
   d.setDate(d.getDate() - indiceDoDia(iso))
@@ -113,4 +108,28 @@ export function rotuloFaixas(turno: Turno, faixas: number[]): string {
   if (!faixas.length) return "nenhuma faixa"
   const lista = [...faixas].sort((a, b) => a - b).map(ordinal).join(", ")
   return `${lista} aula${faixas.length > 1 ? "s" : ""} da ${turno.toLowerCase()}`
+}
+
+/**
+ * A data em que uma tela abre: hoje, se cai no semestre de trabalho; senão, o dia letivo mais perto dele,
+ * com o aviso. Os semestres são criados um por vez, e entre o fim de um e o início do próximo, hoje fica
+ * fora: abrir em hoje mostraria uma tela vazia sem dizer por quê.
+ */
+export function dataDeAbertura(
+  hoje: string,
+  semestre: { codigo: string; inicio: string; fim: string },
+): { data: string; aviso: string | null } {
+  if (hoje > semestre.fim) {
+    return {
+      data: diaLetivo(semestre.fim) ? semestre.fim : proximoDiaLetivo(semestre.fim, -1),
+      aviso: `O semestre de trabalho ${semestre.codigo} terminou em ${rotuloData(semestre.fim)}: a tela mostra o último dia dele. Para seguir, torne o próximo semestre o de trabalho em Semestres.`,
+    }
+  }
+  if (hoje < semestre.inicio) {
+    return {
+      data: diaLetivo(semestre.inicio) ? semestre.inicio : proximoDiaLetivo(semestre.inicio, 1),
+      aviso: `O semestre de trabalho ${semestre.codigo} começa em ${rotuloData(semestre.inicio)}: a tela mostra o primeiro dia dele.`,
+    }
+  }
+  return { data: hoje, aviso: null }
 }

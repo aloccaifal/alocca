@@ -20,6 +20,8 @@ import {
   renomearBlocoAction,
 } from "@/lib/salas/actions"
 import { lerCadastroDeSalas } from "@/lib/salas/dados"
+import { lerSemestreDeTrabalho } from "@/lib/server/contexto"
+import { hoje } from "@/lib/server/hoje"
 import { paraResultado } from "@/lib/server/resultado"
 
 const acoes: AcoesDeSalas = {
@@ -71,6 +73,7 @@ async function PainelDeCadastros({ searchParams }: { searchParams: Promise<{ aba
   const { aba } = await searchParams
   let dados: Awaited<ReturnType<typeof lerCadastroDeSalas>> = { salas: [], blocos: [] }
   let erroDeLeitura: string | undefined
+  let periodo: { inicio: string; fim: string; hoje: string } | null = null
   try {
     dados = await lerCadastroDeSalas()
   } catch (erro) {
@@ -78,5 +81,12 @@ async function PainelDeCadastros({ searchParams }: { searchParams: Promise<{ aba
     unstable_rethrow(erro)
     erroDeLeitura = paraResultado(erro).motivo
   }
-  return <RegistryPanel abaInicial={aba} salas={dados.salas} blocos={dados.blocos} acoes={acoes} erroDeLeitura={erroDeLeitura} />
+  try {
+    // Sem semestre de trabalho, os cadastros abrem do mesmo jeito; só a janela da indisponibilidade fica sem limite.
+    const { inicio, fim } = await lerSemestreDeTrabalho()
+    periodo = { inicio, fim, hoje: hoje() }
+  } catch (erro) {
+    unstable_rethrow(erro)
+  }
+  return <RegistryPanel abaInicial={aba} salas={dados.salas} blocos={dados.blocos} acoes={acoes} erroDeLeitura={erroDeLeitura} periodo={periodo} />
 }

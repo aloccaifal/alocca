@@ -21,6 +21,7 @@ vi.mock("@/lib/official-schedule/actions", () => ({
 import { resetOfficialSchedule } from "./schedule-store";
 import { importarHorarioAction, lerHorarioDoBancoAction } from "@/lib/official-schedule/actions";
 
+const semestre = { codigo: "2026.2", inicio: "2026-08-03", fim: "2026-12-18" };
 const faixa = (ordem: number, inicio: string, fim: string) => ({ id: ordem, ordem, inicio, fim });
 const turnos = [
   {
@@ -85,7 +86,7 @@ describe("SchedulePanel", () => {
       dados: { versao: 3, inicio: "2026-04-20", mantidas: 0, encerradas: 0, novas: 3, turmas: 1, pendencias: [] },
     } as never);
     vi.mocked(lerHorarioDoBancoAction).mockResolvedValue({ ok: false, motivo: "x" });
-    renderPanel({ turnos });
+    renderPanel({ turnos, semestre });
     fireEvent.click(
       screen.getByRole("button", { name: "Usar planilha de exemplo" }),
     );
@@ -121,7 +122,7 @@ describe("SchedulePanel", () => {
 
   it("a recusa do serviço fica na tela e não muda nada", async () => {
     vi.mocked(importarHorarioAction).mockResolvedValue({ ok: false, motivo: "A data fica depois do fim do semestre 2026.1." });
-    renderPanel({ turnos });
+    renderPanel({ turnos, semestre });
     fireEvent.click(screen.getByRole("button", { name: "Usar planilha de exemplo" }));
     fireEvent.click(screen.getByRole("button", { name: "Importar" }));
     fireEvent.click(screen.getByRole("button", { name: /Gravar \d+ linhas válidas/ }));
@@ -130,8 +131,26 @@ describe("SchedulePanel", () => {
     expect(screen.getByRole("button", { name: /Gravar \d+ linhas válidas/ })).toBeTruthy();
   });
 
+  it("sem semestre de trabalho, a planilha não grava e diz onde marcar um", () => {
+    renderPanel({ turnos, semestre: null });
+    fireEvent.click(screen.getByRole("button", { name: "Usar planilha de exemplo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Importar" }));
+    expect((screen.getByRole("button", { name: /Gravar \d+ linhas válidas/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/Nenhum semestre de trabalho/)).toBeTruthy();
+  });
+
+  it("a planilha grava no semestre de trabalho do banco", async () => {
+    vi.mocked(importarHorarioAction).mockResolvedValue({ ok: false, motivo: "recusada" });
+    renderPanel({ turnos, semestre });
+    fireEvent.click(screen.getByRole("button", { name: "Usar planilha de exemplo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Importar" }));
+    fireEvent.click(screen.getByRole("button", { name: /Gravar \d+ linhas válidas/ }));
+    await screen.findByText("recusada");
+    expect(vi.mocked(importarHorarioAction).mock.calls[0][0]).toMatchObject({ semesterCode: "2026.2", semesterStart: "2026-08-03" });
+  });
+
   it("sem as faixas de horário do banco, a planilha não grava e diz por quê", () => {
-    renderPanel({ turnos: null });
+    renderPanel({ turnos: null, semestre });
     fireEvent.click(screen.getByRole("button", { name: "Usar planilha de exemplo" }));
     fireEvent.click(screen.getByRole("button", { name: "Importar" }));
     expect((screen.getByRole("button", { name: /Gravar \d+ linhas válidas/ }) as HTMLButtonElement).disabled).toBe(true);

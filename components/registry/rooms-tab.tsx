@@ -42,10 +42,6 @@ import {
 
 import { defeitosDaSala } from "../allocation/logic";
 import type { Sala } from "../allocation/rooms-data";
-import {
-  PRIMEIRO_DIA_LETIVO,
-  ULTIMO_DIA_LETIVO,
-} from "../calendar/calendar-data";
 import { rotuloData, rotuloDataCurta } from "../calendar/calendar-logic";
 import { TODAS } from "../shared/filter-neutral";
 import { faixaPaginacao, paginaDe } from "../shared/pagination-logic";
@@ -104,14 +100,20 @@ async function semTravar<R>(fazer: () => Promise<R>): Promise<R | { ok: false; m
   }
 }
 
+/** O semestre de trabalho do banco e o dia de hoje: a janela da indisponibilidade fica dentro dele. */
+export type PeriodoDaIndisponibilidade = { inicio: string; fim: string; hoje: string };
+
 export function RoomsTab({
   salas: salasDoBanco,
   blocos: blocosDoBanco,
   acoes,
+  periodo,
 }: {
   salas: cadastros.SalaDaLista[];
   blocos: cadastros.BlocoDaLista[];
   acoes: AcoesDeSalas;
+  /** Nulo quando o semestre de trabalho não pôde ser lido: a janela fica sem limite. */
+  periodo: PeriodoDaIndisponibilidade | null;
 }) {
   const salas = useMemo(() => salasDoBanco.map(salaDaTela), [salasDoBanco]);
   const blocos = useMemo(() => blocosDaTela(blocosDoBanco), [blocosDoBanco]);
@@ -413,6 +415,7 @@ export function RoomsTab({
             salasDoBanco.find((s) => s.codigo === aberta)?.indisponibilidade?.id ?? null
           }
           blocoNome={blocos[aberta.split("-")[0]] ?? aberta.split("-")[0]}
+          periodo={periodo}
           onFechar={() => setAberta(null)}
         />
       ) : null}
@@ -499,8 +502,10 @@ function RoomDetailDialog({
   acoes,
   indisponibilidadeId,
   blocoNome,
+  periodo,
   onFechar,
 }: {
+  periodo: PeriodoDaIndisponibilidade | null;
   sala: Sala & { id: number };
   acoes: AcoesDeSalas;
   /** O id da indisponibilidade de hoje ou da próxima, no banco. */
@@ -559,7 +564,7 @@ function RoomDetailDialog({
 
   if (modo === "indisponibilidade") {
     return (
-      <IndisponibilidadeDialog sala={sala} acoes={acoes} onFechar={() => setModo("ver")} />
+      <IndisponibilidadeDialog sala={sala} acoes={acoes} periodo={periodo} onFechar={() => setModo("ver")} />
     );
   }
 
@@ -715,17 +720,25 @@ function Dado({ rotulo, valor }: { rotulo: string; valor: React.ReactNode }) {
   );
 }
 
+/** O primeiro dia que a janela pode pegar: hoje, mas nunca antes do início do semestre. */
+function primeiroDia(periodo: PeriodoDaIndisponibilidade | null): string {
+  if (!periodo) return "";
+  return periodo.hoje < periodo.inicio ? periodo.inicio : periodo.hoje;
+}
+
 function IndisponibilidadeDialog({
   sala,
   acoes,
+  periodo,
   onFechar,
 }: {
   sala: Sala & { id: number };
   acoes: AcoesDeSalas;
+  periodo: PeriodoDaIndisponibilidade | null;
   onFechar: () => void;
 }) {
-  const [de, setDe] = useState("2026-05-04");
-  const [ate, setAte] = useState("2026-05-15");
+  const [de, setDe] = useState(() => primeiroDia(periodo));
+  const [ate, setAte] = useState(() => primeiroDia(periodo));
   const [motivo, setMotivo] = useState("");
   const [erro, setErro] = useState<string | null>(null);
 
@@ -789,8 +802,8 @@ function IndisponibilidadeDialog({
             <Input
               id="ind-de"
               type="date"
-              min={PRIMEIRO_DIA_LETIVO}
-              max={ULTIMO_DIA_LETIVO}
+              min={periodo?.inicio}
+              max={periodo?.fim}
               value={de}
               onChange={(e) => setDe(e.target.value)}
             />
@@ -800,8 +813,8 @@ function IndisponibilidadeDialog({
             <Input
               id="ind-ate"
               type="date"
-              min={PRIMEIRO_DIA_LETIVO}
-              max={ULTIMO_DIA_LETIVO}
+              min={periodo?.inicio}
+              max={periodo?.fim}
               value={ate}
               onChange={(e) => setAte(e.target.value)}
             />

@@ -21,9 +21,9 @@ import {
 } from "@/components/ui/select";
 
 import { useBlocos, useCatalogo, useSalas } from "../registry/registry-store";
-import { SEMESTRE_DE_TRABALHO } from "../semesters/semester-data";
 
-export function PrintFormButton() {
+/** `semestre` é o código do semestre de trabalho, que a página lê do banco. */
+export function PrintFormButton({ semestre }: { semestre: string }) {
   const [aberto, setAberto] = useState(false);
 
   return (
@@ -32,12 +32,12 @@ export function PrintFormButton() {
         <Printer />
         Formulário para impressão
       </Button>
-      {aberto ? <PrintFormDialog onFechar={() => setAberto(false)} /> : null}
+      {aberto ? <PrintFormDialog semestre={semestre} onFechar={() => setAberto(false)} /> : null}
     </>
   );
 }
 
-function PrintFormDialog({ onFechar }: { onFechar: () => void }) {
+function PrintFormDialog({ semestre, onFechar }: { semestre: string; onFechar: () => void }) {
   const salas = useSalas();
   const blocos = useBlocos();
   const catalogo = useCatalogo();
@@ -93,7 +93,7 @@ function PrintFormDialog({ onFechar }: { onFechar: () => void }) {
                 Formulário de vistoria · {blocos[bloco] ?? bloco}
               </b>
               <p className="text-muted-foreground">
-                Semestre {SEMESTRE_DE_TRABALHO} · IFAL Campus Maceió · D.A.A
+                Semestre {semestre} · IFAL Campus Maceió · D.A.A
               </p>
             </div>
             <span className="text-muted-foreground">

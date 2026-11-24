@@ -98,12 +98,14 @@ vi.mock("@/lib/official-schedule/reading", () => ({
 
 const pdf = new File(["x"], "HORARIO_2026.pdf", { type: "application/pdf" })
 
-function openFlow() {
-  render(<PdfImportFlow arquivo={pdf} onDiscard={vi.fn()} />)
+const semestre2026_2 = { codigo: "2026.2", inicio: "2026-08-03", fim: "2026-12-18" }
+
+function openFlow(semestre: typeof semestre2026_2 | null = semestre2026_2) {
+  render(<PdfImportFlow arquivo={pdf} onDiscard={vi.fn()} semestre={semestre} />)
 }
 
-async function upToPlan() {
-  openFlow()
+async function upToPlan(semestre: typeof semestre2026_2 | null = semestre2026_2) {
+  openFlow(semestre)
   fireEvent.click(screen.getByRole("button", { name: "Processar PDF" }))
   await waitFor(() => expect(screen.getByRole("button", { name: /^Importar tudo/ })).toBeTruthy())
 }
@@ -381,6 +383,22 @@ describe("ImportarPdfFluxo: gravar no banco", () => {
     fireEvent.click(button(/^Importar tudo/))
     await waitFor(() => expect(screen.getByText(/Não gravou no banco \(Falha ao gravar no banco\.\)/)).toBeTruthy())
     expect(calls.some((c) => c.method === "GET")).toBe(false)
+  })
+
+  it("manda o semestre de trabalho que a página leu do banco", async () => {
+    serve(ok())
+    await upToPlan()
+    fireEvent.click(button(/^Importar tudo/))
+    await waitFor(() => expect(screen.getByText("Versão 7 registrada.")).toBeTruthy())
+    expect(post().body).toMatchObject({ semesterCode: "2026.2", semesterStart: "2026-08-03", semesterEnd: "2026-12-18" })
+  })
+
+  it("sem semestre de trabalho, não grava e diz onde marcar um", async () => {
+    serve(ok())
+    await upToPlan(null)
+    fireEvent.click(button(/^Importar tudo/))
+    expect(await screen.findByText(/Nenhum semestre de trabalho/)).toBeTruthy()
+    expect(calls).toEqual([])
   })
 
   it("gravou mas não releu o banco: avisa e oferece reler", async () => {

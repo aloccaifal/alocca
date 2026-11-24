@@ -11,7 +11,7 @@ import { BlocksTab } from "./blocks-tab";
 import { CatalogTab } from "./catalog-tab";
 import { CoursesTab } from "./courses-tab";
 import { OutOfClassTab } from "./out-of-class-tab";
-import { RoomsTab } from "./rooms-tab";
+import { type PeriodoDaIndisponibilidade, RoomsTab } from "./rooms-tab";
 import { SlotsTab } from "./slots-tab";
 import { configCatalogo, configCursos, configForaDaSala } from "./import-configs";
 import type { AcoesDeSalas } from "./acoes-de-salas";
@@ -35,7 +35,10 @@ export function RegistryPanel({
   blocos,
   acoes,
   erroDeLeitura,
+  periodo = null,
 }: {
+  /** O semestre de trabalho e hoje, para a janela da indisponibilidade. */
+  periodo?: PeriodoDaIndisponibilidade | null;
   abaInicial?: string;
   salas: cadastros.SalaDaLista[];
   blocos: cadastros.BlocoDaLista[];
@@ -73,7 +76,7 @@ export function RegistryPanel({
           {erroDeLeitura ? (
             <ErroDeLeitura mensagem={erroDeLeitura} />
           ) : (
-            <RoomsTab salas={salas} blocos={blocos} acoes={acoes} />
+            <RoomsTab salas={salas} blocos={blocos} acoes={acoes} periodo={periodo} />
           )}
         </TabsContent>
         <TabsContent value="blocos">

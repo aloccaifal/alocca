@@ -4,7 +4,7 @@ import { Fragment } from "react"
 import { useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { ChevronDown, LogOut, UserRound } from "lucide-react"
+import { LogOut, UserRound } from "lucide-react"
 
 import { authCliente } from "@/lib/auth-client"
 
@@ -24,15 +24,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-} from "@/components/ui/select"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 
-import { semestre } from "./header-data"
 import { crumbsFor } from "./nav-model"
 
 /** Quem entrou, como o cabeçalho mostra. */
@@ -43,10 +36,19 @@ export interface UsuarioDoCabecalho {
 }
 
 /** `usuario` nulo: a sessão ainda está sendo lida, e o menu da conta espera. */
-export function AppHeader({ usuario }: { usuario: UsuarioDoCabecalho | null }) {
+/** O semestre de trabalho no banco, com o ano letivo do técnico quando ele forma um. */
+export type SemestreDoCabecalho = { codigo: string; anoLetivo: string | null }
+
+export function AppHeader({
+  usuario,
+  semestre,
+}: {
+  usuario: UsuarioDoCabecalho | null
+  /** `null`: o banco não tem semestre de trabalho. Ausente: ainda carregando. */
+  semestre?: SemestreDoCabecalho | null
+}) {
   const crumbs = crumbsFor(usePathname())
   const router = useRouter()
-  const [semestreAtual, setSemestreAtual] = useState(semestre.atual)
   const [erroAoSair, setErroAoSair] = useState(false)
 
   /**
@@ -98,34 +100,28 @@ export function AppHeader({ usuario }: { usuario: UsuarioDoCabecalho | null }) {
       </Breadcrumb>
 
       <div className="ml-auto flex shrink-0 items-center gap-3">
-        <Select value={semestreAtual} onValueChange={setSemestreAtual}>
-          <SelectTrigger
-
-            className="w-auto gap-2 rounded-lg border-input bg-card px-3 text-sm [&>svg]:hidden"
-            aria-label="Semestre de trabalho"
+        {/* O semestre de trabalho é o que o banco marca; trocar é em Semestres. `undefined`: ainda carregando. */}
+        {semestre === undefined ? null : (
+          <Link
+            href="/preparacao/semestres"
+            className="flex items-center gap-2 rounded-lg border border-input bg-card px-3 py-1.5 text-sm hover:bg-muted"
           >
-            <span className="hidden text-[13px] text-muted-foreground md:inline">
-              Semestre de trabalho
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="text-[13px] font-bold text-foreground">
-                {semestreAtual}
-              </span>
-              <ChevronDown className="size-4 shrink-0 opacity-50" />
-            </span>
-            <span className="hidden text-[11px] text-muted-foreground lg:inline">
-              ano letivo do técnico: {semestre.anoLetivoTecnico}
-            </span>
-          </SelectTrigger>
-
-          <SelectContent position="popper" align="end">
-            {semestre.opcoes.map((opcao) => (
-              <SelectItem key={opcao} value={opcao}>
-                {opcao}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+            {semestre ? (
+              <>
+                <span className="hidden text-[13px] text-muted-foreground md:inline">Semestre de trabalho</span>
+                <span className="sr-only md:hidden">Semestre de trabalho</span>
+                <span className="text-[13px] font-bold text-foreground">{semestre.codigo}</span>
+                {semestre.anoLetivo ? (
+                  <span className="hidden text-[11px] text-muted-foreground lg:inline">
+                    ano letivo do técnico: {semestre.anoLetivo}
+                  </span>
+                ) : null}
+              </>
+            ) : (
+              <span className="text-[13px] font-semibold text-warning">Sem semestre de trabalho</span>
+            )}
+          </Link>
+        )}
 
         {erroAoSair ? (
           <p role="alert" className="text-xs text-destructive">

@@ -43,9 +43,8 @@ import { explicacoesVistoria } from "./inspection-data";
 const numero = (v: string): number | null =>
   v === "" ? null : Math.max(0, Number(v) || 0);
 
-const SEMESTRE = "2026.1";
-
-export function RoomInspection({ slug }: { slug: string }) {
+/** `semestre`: o código do semestre de trabalho, lido do banco pela página; nulo enquanto carrega ou sem um. */
+export function RoomInspection({ slug, semestre = null }: { slug: string; semestre?: string | null }) {
   const salas = useSalas();
   const blocos = useBlocos();
   const sala = salas.find((s) => s.codigo === slug.toUpperCase());
@@ -74,7 +73,7 @@ export function RoomInspection({ slug }: { slug: string }) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col">
           <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.24px] text-foreground">
-            Vistoria da {sala.codigo} · {SEMESTRE}
+            Vistoria da {sala.codigo}{semestre ? ` · ${semestre}` : ""}
           </h1>
           <p className="pt-1 text-sm text-muted-foreground">
             {blocos[sala.bloco] ?? sala.bloco} · {sala.andar} ·{" "}
