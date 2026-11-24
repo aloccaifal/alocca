@@ -1,7 +1,8 @@
 import { NaoEncontrado } from "@aloca/services"
 import { unstable_rethrow } from "next/navigation"
 
-import { lerSemestreDeTrabalho } from "@/lib/server/contexto"
+import { lerSemestreDaTela, lerSemestresParaEscolher } from "@/lib/server/contexto"
+import { escolherSemestreAction } from "@/lib/semestres/actions"
 import { paraResultado } from "@/lib/server/resultado"
 import { usuarioAtual } from "@/lib/session"
 
@@ -17,6 +18,7 @@ export async function SessionHeader() {
   return (
     <AppHeader
       semestre={semestre}
+      escolher={escolherSemestreAction}
       usuario={{
         nome: usuario.nome,
         iniciais: usuario.iniciais,
@@ -27,11 +29,14 @@ export async function SessionHeader() {
   )
 }
 
-/** O semestre de trabalho do banco. Sem ele, o cabeçalho diz isso; uma falha de leitura não derruba a página. */
+/**
+ * O semestre que as telas mostram e os do banco para escolher. Sem semestre, o cabeçalho diz isso; uma
+ * falha de leitura não derruba a página.
+ */
 async function lerSemestreDoCabecalho() {
   try {
-    const { codigo, anoLetivo } = await lerSemestreDeTrabalho()
-    return { codigo, anoLetivo }
+    const [{ id, codigo, anoLetivo, situacao }, opcoes] = await Promise.all([lerSemestreDaTela(), lerSemestresParaEscolher()])
+    return { atual: { id, codigo, anoLetivo, situacao }, opcoes }
   } catch (erro) {
     unstable_rethrow(erro)
     if (!(erro instanceof NaoEncontrado)) paraResultado(erro)

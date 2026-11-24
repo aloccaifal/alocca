@@ -20,7 +20,7 @@ import {
   renomearBlocoAction,
 } from "@/lib/salas/actions"
 import { lerCadastroDeSalas } from "@/lib/salas/dados"
-import { lerSemestreDeTrabalho } from "@/lib/server/contexto"
+import { lerSemestreDaTela } from "@/lib/server/contexto"
 import { hoje } from "@/lib/server/hoje"
 import { paraResultado } from "@/lib/server/resultado"
 
@@ -83,7 +83,7 @@ async function PainelDeCadastros({ searchParams }: { searchParams: Promise<{ aba
   }
   try {
     // Sem semestre de trabalho, os cadastros abrem do mesmo jeito; só a janela da indisponibilidade fica sem limite.
-    const { inicio, fim } = await lerSemestreDeTrabalho()
+    const { inicio, fim } = await lerSemestreDaTela()
     periodo = { inicio, fim, hoje: hoje() }
   } catch (erro) {
     unstable_rethrow(erro)

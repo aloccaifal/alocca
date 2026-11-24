@@ -9,7 +9,7 @@ import { lerResumoDoMapa } from "@/lib/mapa/dados"
 import { gradesDasPlacasAction } from "@/lib/placas/actions"
 import { lerGradeDaSala } from "@/lib/placas/dados"
 import { lerCadastroDeSalas } from "@/lib/salas/dados"
-import { lerSemestreDeTrabalho } from "@/lib/server/contexto"
+import { lerSemestreDaTela } from "@/lib/server/contexto"
 import { hoje } from "@/lib/server/hoje"
 import { paraResultado } from "@/lib/server/resultado"
 
@@ -42,7 +42,7 @@ async function Placas({ searchParams }: { searchParams: Promise<Busca> }) {
   let resumo: Awaited<ReturnType<typeof lerResumoDoMapa>>
   let semestreDeTrabalho: string
   try {
-    ;[cadastro, resumo, { codigo: semestreDeTrabalho }] = await Promise.all([lerCadastroDeSalas(), lerResumoDoMapa(), lerSemestreDeTrabalho()])
+    ;[cadastro, resumo, { codigo: semestreDeTrabalho }] = await Promise.all([lerCadastroDeSalas(), lerResumoDoMapa(), lerSemestreDaTela()])
   } catch (erro) {
     // Sem sessão a leitura redireciona ao login lançando; isso não é falha de leitura.
     unstable_rethrow(erro)

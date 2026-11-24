@@ -7,7 +7,7 @@ import { InspectionPanel } from "@/components/inspection/inspection-panel"
 import { PrintFormButton } from "@/components/inspection/print-form-dialog"
 import { explicacoesVistoria } from "@/components/inspection/inspection-data"
 import { Notice } from "@/components/shared/notice"
-import { lerSemestreDeTrabalho } from "@/lib/server/contexto"
+import { lerSemestreDaTela } from "@/lib/server/contexto"
 import { paraResultado } from "@/lib/server/resultado"
 
 export const metadata: Metadata = {
@@ -31,7 +31,7 @@ async function CabecalhoDoBanco() {
   let semestre: string | null = null
   let erro: string | undefined
   try {
-    semestre = (await lerSemestreDeTrabalho()).codigo
+    semestre = (await lerSemestreDaTela()).codigo
   } catch (falha) {
     // Sem sessão a leitura redireciona ao login lançando; isso não é falha de leitura.
     unstable_rethrow(falha)

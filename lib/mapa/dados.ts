@@ -6,20 +6,20 @@ import { unstable_rethrow } from "next/navigation"
 import { cache } from "react"
 
 import { type ResumoDoMapa, resumoDoMapa } from "@/components/room-map/map-view"
-import { contextoDoUsuario, semestreDeTrabalhoId } from "@/lib/server/contexto"
+import { contextoDoUsuario, semestreDaTelaId } from "@/lib/server/contexto"
 import { paraResultado } from "@/lib/server/resultado"
 
 /** O mapa do semestre de trabalho, filtrado por bloco, curso e turno (ids do banco), como na exportação. */
 export async function lerMapa(filtros: Omit<mapa.FiltrosDoMapa, "semestreId"> = {}): Promise<mapa.MapaDoSemestre> {
   const ctx = await contextoDoUsuario()
-  const semestreId = await semestreDeTrabalhoId(ctx)
+  const semestreId = await semestreDaTelaId(ctx)
   return mapaDoSemestre(ctx, { semestreId, ...filtros })
 }
 
 /** As versões divulgadas, da mais recente à primeira, cada uma com o que mudou em relação à anterior. */
 export async function lerVersoesDoMapa(): Promise<mapa.VersaoDoMapa[]> {
   const ctx = await contextoDoUsuario()
-  const semestreId = await semestreDeTrabalhoId(ctx)
+  const semestreId = await semestreDaTelaId(ctx)
   return (await versoesDoMapa(ctx, { semestreId })).itens
 }
 

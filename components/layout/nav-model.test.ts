@@ -41,6 +41,14 @@ describe("isActiveNav", () => {
 })
 
 describe("crumbsFor", () => {
+  it("a preparação do semestre diz qual semestre, e volta a Semestres", () => {
+    expect(crumbsFor("/preparacao/semestres/2026.2/preparar")).toEqual([
+      { label: "Preparação" },
+      { label: "Semestres", href: "/preparacao/semestres" },
+      { label: "Preparar 2026.2" },
+    ])
+  })
+
   it("is a single crumb on the root", () => {
     expect(crumbsFor("/")).toEqual([{ label: "Início" }])
   })

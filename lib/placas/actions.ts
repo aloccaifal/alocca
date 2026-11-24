@@ -3,7 +3,7 @@
 import type { disponibilidade } from "@aloca/contracts"
 import { gradeDaSala, RegraRecusada } from "@aloca/services"
 
-import { semestreDeTrabalhoId } from "@/lib/server/contexto"
+import { semestreDaTelaId } from "@/lib/server/contexto"
 import { executarAcao, type Resultado } from "@/lib/server/resultado"
 
 /** Quantas placas se pedem de uma vez: mais que as salas do campus, para não travar o servidor com pedido absurdo. */
@@ -20,7 +20,7 @@ export async function gradesDasPlacasAction(salaIds: number[]): Promise<Resultad
     if (ids.length > MAXIMO_DE_PLACAS) {
       throw new RegraRecusada(`São placas demais de uma vez (${ids.length}): o limite é de ${MAXIMO_DE_PLACAS} salas por impressão. Escolha um bloco.`)
     }
-    const semestreId = await semestreDeTrabalhoId(ctx)
+    const semestreId = await semestreDaTelaId(ctx)
     // De poucas em poucas: cada grade lê o banco, e todas ao mesmo tempo esgotariam as conexões.
     const grades: disponibilidade.GradeDaSala[] = []
     for (let i = 0; i < ids.length; i += 8) {

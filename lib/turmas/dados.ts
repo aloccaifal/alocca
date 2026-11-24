@@ -3,7 +3,7 @@ import "server-only"
 import type { alocacao, cadastros } from "@aloca/contracts"
 import { detalharTurma, listarCursos, listarTurmas, listarTurnos, NaoEncontrado, sugestoesDeSala } from "@aloca/services"
 
-import { contextoDoUsuario, semestreDeTrabalhoId } from "@/lib/server/contexto"
+import { contextoDoUsuario, semestreDaTelaId } from "@/lib/server/contexto"
 
 /** O maior valor que cabe na coluna inteira de 32 bits do id da turma. */
 const ID_MAXIMO = 2147483647
@@ -11,7 +11,7 @@ const ID_MAXIMO = 2147483647
 /** As turmas do semestre de trabalho, para a lista. */
 export async function lerTurmasDoSemestre(): Promise<alocacao.TurmaDaLista[]> {
   const ctx = await contextoDoUsuario()
-  const semestreId = await semestreDeTrabalhoId(ctx)
+  const semestreId = await semestreDaTelaId(ctx)
   const { itens } = await listarTurmas(ctx, { semestreId })
   return itens
 }
@@ -44,7 +44,7 @@ export async function lerSugestoes(
 /** Os turnos do semestre de trabalho com as faixas de aula, na ordem: o da turma e os de contraturno. */
 export async function lerTurnosComFaixas(): Promise<cadastros.TurnoComFaixas[]> {
   const ctx = await contextoDoUsuario()
-  const semestreId = await semestreDeTrabalhoId(ctx)
+  const semestreId = await semestreDaTelaId(ctx)
   const { itens } = await listarTurnos(ctx, { semestreId })
   return itens.map(({ id, nome, faixas }) => ({ id, nome, faixas }))
 }
@@ -59,7 +59,7 @@ export async function lerCursos(): Promise<{ id: number; sigla: string; nome: st
 /** Os turnos do semestre de trabalho (o id vem do banco, não do nome). */
 export async function lerTurnos(): Promise<{ id: number; nome: string }[]> {
   const ctx = await contextoDoUsuario()
-  const semestreId = await semestreDeTrabalhoId(ctx)
+  const semestreId = await semestreDaTelaId(ctx)
   const { itens } = await listarTurnos(ctx, { semestreId })
   return itens.map(({ id, nome }) => ({ id, nome }))
 }

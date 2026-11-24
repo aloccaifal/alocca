@@ -77,7 +77,7 @@ describe("datas do calendário", () => {
 })
 
 describe("dataDeAbertura", () => {
-  const semestre = { codigo: "2026.1", inicio: "2026-02-09", fim: "2026-07-10" }
+  const semestre = { codigo: "2026.1", inicio: "2026-02-09", fim: "2026-07-10", situacao: "de_trabalho" as const }
 
   it("dentro do semestre, é hoje", () => {
     expect(dataDeAbertura("2026-04-15", semestre)).toEqual({ data: "2026-04-15", aviso: null })
@@ -98,6 +98,20 @@ describe("dataDeAbertura", () => {
     expect(dataDeAbertura("2026-01-20", { ...semestre, inicio: "2026-02-08" })).toEqual({
       data: "2026-02-09",
       aviso: "O semestre de trabalho 2026.1 começa em 08/02/2026: a tela mostra o primeiro dia dele.",
+    })
+  })
+
+  it("o semestre escolhido no cabeçalho, já encerrado, abre no último dia sem mandar trocar o de trabalho", () => {
+    expect(dataDeAbertura("2026-11-24", { ...semestre, codigo: "2025.2", fim: "2025-12-19", situacao: "encerrado" })).toEqual({
+      data: "2025-12-19",
+      aviso: "O semestre 2025.2 terminou em 19/12/2025: a tela mostra o último dia dele.",
+    })
+  })
+
+  it("o semestre em preparação abre no primeiro dia dele", () => {
+    expect(dataDeAbertura("2026-11-24", { ...semestre, codigo: "2027.1", inicio: "2027-02-08", fim: "2027-07-09", situacao: "em_preparacao" })).toEqual({
+      data: "2027-02-08",
+      aviso: "O semestre 2027.1 começa em 08/02/2027: a tela mostra o primeiro dia dele.",
     })
   })
 })

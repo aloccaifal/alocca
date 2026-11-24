@@ -5,7 +5,7 @@ const servicos = vi.hoisted(() => ({ eventualidadesDoPeriodo: vi.fn() }))
 vi.mock("@aloca/services", async (original) => ({ ...(await original<typeof import("@aloca/services")>()), ...servicos }))
 vi.mock("@/lib/server/contexto", () => ({
   contextoDoUsuario: vi.fn(async () => ({ eu: 1 })),
-  semestreDeTrabalho: vi.fn(async () => ({ id: 4, codigo: "2026.1", inicio: "2026-02-09", fim: "2026-07-10" })),
+  semestreDaTela: vi.fn(async () => ({ id: 4, codigo: "2026.1", inicio: "2026-02-09", fim: "2026-07-10" })),
 }))
 
 import { lerExcecoes } from "./excecoes"

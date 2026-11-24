@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 const servicos = vi.hoisted(() => ({ pendenciasDoSemestre: vi.fn(), listarTurmas: vi.fn() }))
 
 vi.mock("@aloca/services", async (original) => ({ ...(await original<typeof import("@aloca/services")>()), ...servicos }))
-vi.mock("@/lib/server/contexto", () => ({ contextoDoUsuario: vi.fn(async () => ({})), semestreDeTrabalhoId: vi.fn(async () => 4) }))
+vi.mock("@/lib/server/contexto", () => ({ contextoDoUsuario: vi.fn(async () => ({})), semestreDaTelaId: vi.fn(async () => 4) }))
 
 import { lerPendencias, lerPendenciasDaTela, lerTotalDePendencias } from "./dados"
 

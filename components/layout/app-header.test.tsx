@@ -64,18 +64,53 @@ describe("AppHeader", () => {
     expect(screen.getByText("912C").getAttribute("aria-current")).toBe("page")
   })
 
-  it("mostra o semestre de trabalho que o banco marca, e leva a Semestres", () => {
+  const semestres = {
+    atual: { id: 2, codigo: "2026.2", anoLetivo: "2026.1/2026.2", situacao: "de_trabalho" as const },
+    opcoes: [
+      { id: 3, codigo: "2027.1", situacao: "em_preparacao" as const },
+      { id: 2, codigo: "2026.2", situacao: "de_trabalho" as const },
+      { id: 1, codigo: "2026.1", situacao: "encerrado" as const },
+    ],
+  }
+
+  it("mostra o semestre que as telas usam, com o ano letivo", () => {
     path.value = "/"
-    renderHeader(<AppHeader usuario={PAULO} semestre={{ codigo: "2026.2", anoLetivo: "2026.1/2026.2" }} />)
-    const link = screen.getByRole("link", { name: /Semestre de trabalho/ })
-    expect(link.getAttribute("href")).toBe("/preparacao/semestres")
-    expect(link.textContent).toContain("2026.2")
-    expect(link.textContent).toContain("ano letivo do técnico: 2026.1/2026.2")
+    renderHeader(<AppHeader usuario={PAULO} semestre={semestres} escolher={vi.fn()} />)
+    const seletor = screen.getByLabelText("Semestre das telas") as HTMLSelectElement
+    expect(seletor.value).toBe("2")
+    expect([...seletor.options].map((o) => o.textContent)).toEqual(["2027.1 · em preparação", "2026.2 · de trabalho", "2026.1 · encerrado"])
+    expect(screen.getByText("ano letivo do técnico: 2026.1/2026.2")).toBeDefined()
   })
 
-  it("sem semestre de trabalho no banco, diz isso e leva a Semestres", () => {
+  it("escolher outro semestre grava a escolha e recarrega as telas", async () => {
     path.value = "/"
-    renderHeader(<AppHeader usuario={PAULO} semestre={null} />)
+    const escolher = vi.fn(async () => ({ ok: true as const, dados: { id: 3, codigo: "2027.1" } }))
+    renderHeader(<AppHeader usuario={PAULO} semestre={semestres} escolher={escolher} />)
+    fireEvent.change(screen.getByLabelText("Semestre das telas"), { target: { value: "3" } })
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled())
+    expect(escolher).toHaveBeenCalledWith(3)
+  })
+
+  it("a recusa da escolha aparece e o seletor volta", async () => {
+    path.value = "/"
+    const escolher = vi.fn(async () => ({ ok: false as const, motivo: "Semestre não encontrado. Atualize a tela e tente de novo." }))
+    renderHeader(<AppHeader usuario={PAULO} semestre={semestres} escolher={escolher} />)
+    fireEvent.change(screen.getByLabelText("Semestre das telas"), { target: { value: "3" } })
+    expect(await screen.findByText("Semestre não encontrado. Atualize a tela e tente de novo.")).toBeDefined()
+    expect((screen.getByLabelText("Semestre das telas") as HTMLSelectElement).value).toBe("2")
+  })
+
+  it("vendo um semestre que não é o de trabalho, o cabeçalho avisa", () => {
+    path.value = "/"
+    renderHeader(
+      <AppHeader usuario={PAULO} semestre={{ ...semestres, atual: { id: 1, codigo: "2026.1", anoLetivo: null, situacao: "encerrado" } }} escolher={vi.fn()} />,
+    )
+    expect(screen.getByText("encerrado: só consulta")).toBeDefined()
+  })
+
+  it("sem semestre no banco, diz isso e leva a Semestres", () => {
+    path.value = "/"
+    renderHeader(<AppHeader usuario={PAULO} semestre={null} escolher={vi.fn()} />)
     const link = screen.getByRole("link", { name: /Sem semestre de trabalho/ })
     expect(link.getAttribute("href")).toBe("/preparacao/semestres")
   })

@@ -14,6 +14,7 @@ import {
   formarAnoLetivo,
   incluirSemestre,
   listarSemestres,
+  reabrirSemestre,
   tornarSemestreDeTrabalho,
 } from "../../src/semesters/semesters"
 import { recusa, usarBancoDeDemonstracao } from "../support"
@@ -193,6 +194,42 @@ describe("tornarSemestreDeTrabalho (decisão 19)", () => {
     await emTransacao(async (db) =>
       recusa(tornarSemestreDeTrabalho(await contextoDe(db, "marina.costa"), { id: await semestreId(db, "2025.2") }), "regra"),
     )
+  })
+})
+
+describe("reabrirSemestre: desfazer o encerramento", () => {
+  const situacoes = async (ctx: Awaited<ReturnType<typeof contextoDe>>) =>
+    Object.fromEntries((await listarSemestres(ctx, undefined)).itens.map((s) => [s.codigo, s.situacao]))
+
+  it("undoes 'tornar de trabalho' by mistake: the closed one is the working one again, and the newer goes back to preparation", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      await tornarSemestreDeTrabalho(ctx, { id: await semestreId(db, "2026.2") })
+      expect((await reabrirSemestre(ctx, { id: await semestreId(db, "2026.1") })).situacao).toBe("de_trabalho")
+      expect(await situacoes(ctx)).toEqual({ "2026.2": "em_preparacao", "2026.1": "de_trabalho", "2025.2": "encerrado", "2025.1": "encerrado" })
+      const registros = await db
+        .select({ detalhe: schema.registroHistorico.detalhe })
+        .from(schema.registroHistorico)
+        .where(and(eq(schema.registroHistorico.entidade, "semestre"), eq(schema.registroHistorico.registroId, String(await semestreId(db, "2026.1"))), eq(schema.registroHistorico.acao, "alteracao")))
+      expect(registros.map((r) => r.detalhe)).toContain("Semestre 2026.1 reaberto")
+    })
+  })
+
+  it("reopening an older one sends the current working one, which is newer, back to preparation", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      await reabrirSemestre(ctx, { id: await semestreId(db, "2025.2") })
+      expect(await situacoes(ctx)).toEqual({ "2026.2": "em_preparacao", "2026.1": "em_preparacao", "2025.2": "de_trabalho", "2025.1": "encerrado" })
+    })
+  })
+
+  it("refuses a semester that is not closed, and who only consults", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const erro = await recusa(reabrirSemestre(ctx, { id: await semestreId(db, "2026.2") }), "regra")
+      expect(erro.message).toBe("Só o semestre encerrado se reabre; o 2026.2 está em preparação.")
+      await recusa(reabrirSemestre(await contextoDe(db, "joana.prado"), { id: await semestreId(db, "2025.2") }), "sem_permissao")
+    })
   })
 })
 

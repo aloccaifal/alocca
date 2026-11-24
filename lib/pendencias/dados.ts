@@ -6,7 +6,7 @@ import { unstable_rethrow } from "next/navigation"
 import { cache } from "react"
 
 import { pendenciaDaTela, type PendenciasDaTela } from "@/components/backlog/server-adapter"
-import { contextoDoUsuario, semestreDeTrabalhoId } from "@/lib/server/contexto"
+import { contextoDoUsuario, semestreDaTelaId } from "@/lib/server/contexto"
 import { paraResultado } from "@/lib/server/resultado"
 
 /**
@@ -15,7 +15,7 @@ import { paraResultado } from "@/lib/server/resultado"
  */
 export const lerPendencias = cache(async (): Promise<alocacao.Pendencia[]> => {
   const ctx = await contextoDoUsuario()
-  const semestreId = await semestreDeTrabalhoId(ctx)
+  const semestreId = await semestreDaTelaId(ctx)
   const { itens } = await pendenciasDoSemestre(ctx, { semestreId })
   return itens
 })
@@ -23,7 +23,7 @@ export const lerPendencias = cache(async (): Promise<alocacao.Pendencia[]> => {
 /** As turmas do semestre só com id e nome: ligam as aulas do PDF que a importação não gravou. */
 async function lerTurmasDoVinculo() {
   const ctx = await contextoDoUsuario()
-  const semestreId = await semestreDeTrabalhoId(ctx)
+  const semestreId = await semestreDaTelaId(ctx)
   const { itens } = await listarTurmas(ctx, { semestreId })
   return itens.map(({ id, nome }) => ({ id, nome }))
 }

@@ -3,7 +3,7 @@ import "server-only"
 import type { disponibilidade } from "@aloca/contracts"
 import { gradeDaSala, NaoEncontrado } from "@aloca/services"
 
-import { contextoDoUsuario, semestreDeTrabalhoId } from "@/lib/server/contexto"
+import { contextoDoUsuario, semestreDaTelaId } from "@/lib/server/contexto"
 
 const ID_MAXIMO = 2_147_483_647
 
@@ -12,7 +12,7 @@ export async function lerGradeDaSala(salaId: number): Promise<disponibilidade.Gr
   if (!Number.isInteger(salaId) || salaId < 1 || salaId > ID_MAXIMO) return null
   const ctx = await contextoDoUsuario()
   try {
-    return await gradeDaSala(ctx, { salaId, semestreId: await semestreDeTrabalhoId(ctx) })
+    return await gradeDaSala(ctx, { salaId, semestreId: await semestreDaTelaId(ctx) })
   } catch (erro) {
     if (erro instanceof NaoEncontrado) return null
     throw erro

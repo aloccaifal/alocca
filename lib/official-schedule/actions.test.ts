@@ -7,7 +7,7 @@ const refresh = vi.hoisted(() => vi.fn())
 vi.mock("@aloca/services", async (original) => ({ ...(await original<typeof import("@aloca/services")>()), ...servicos }))
 vi.mock("@/lib/server/contexto", () => ({
   contextoDoUsuario: vi.fn(async () => ({ usuario: 1 })),
-  semestreDeTrabalho: vi.fn(async () => ({ id: 2, codigo: "2026.2", inicio: "2026-08-03", fim: "2026-12-18" })),
+  semestreDaTela: vi.fn(async () => ({ id: 2, codigo: "2026.2", inicio: "2026-08-03", fim: "2026-12-18" })),
 }))
 vi.mock("next/cache", () => ({ refresh }))
 

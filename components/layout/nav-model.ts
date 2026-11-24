@@ -149,6 +149,8 @@ export function crumbsFor(pathname: string, rotulos: Record<string, string> = {}
   }
 
   const ultimo = parts[parts.length - 1]
+  // O semestre não tem página própria: a preparação é um passo dele, como no protótipo.
+  if (ultimo === "preparar") return [{ label: group.label }, itemComVolta, { label: `Preparar ${parts[2]}` }]
   return [
     { label: group.label },
     itemComVolta,

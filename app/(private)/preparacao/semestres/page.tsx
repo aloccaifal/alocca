@@ -15,6 +15,7 @@ import {
   incluirSemestreAction,
   marcarDiaSemAulaAction,
   previaDaHerancaAction,
+  reabrirSemestreAction,
   tornarSemestreDeTrabalhoAction,
 } from "@/lib/semestres/actions"
 import { lerSemestres } from "@/lib/semestres/dados"
@@ -34,6 +35,7 @@ const acoes = {
   formarAnoLetivo: formarAnoLetivoAction,
   desfazerAnoLetivo: desfazerAnoLetivoAction,
   tornarDeTrabalho: tornarSemestreDeTrabalhoAction,
+  reabrir: reabrirSemestreAction,
   marcarDia: marcarDiaSemAulaAction,
   desmarcarDia: desmarcarDiaSemAulaAction,
   previaDaHeranca: previaDaHerancaAction,

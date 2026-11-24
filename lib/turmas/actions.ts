@@ -24,7 +24,7 @@ import {
 } from "@aloca/services"
 import type { PedidoDePrevia } from "@/components/allocation/acoes"
 import type { PropostaDoBanco } from "@/components/classes/acoes"
-import { semestreDeTrabalhoId } from "@/lib/server/contexto"
+import { semestreDaTelaId } from "@/lib/server/contexto"
 import { casarTurmas } from "./casar"
 import { executarAcao, paraResultado, type Resultado } from "@/lib/server/resultado"
 
@@ -36,7 +36,7 @@ export async function incluirTurmaAction(
   entrada: Omit<alocacao.IncluirTurma, "semestreId">,
 ): Promise<Resultado<{ href: string }>> {
   return executarAcao(async (ctx) => {
-    const semestreId = await semestreDeTrabalhoId(ctx)
+    const semestreId = await semestreDaTelaId(ctx)
     const turma = await incluirTurma(ctx, { ...entrada, semestreId })
     return { href: hrefDaTurma(turma) }
   })
@@ -55,7 +55,7 @@ export async function importarEstimativasAction(
   linhas: { turma: string; alunos: number }[],
 ): Promise<Resultado<{ gravadas: number; recusadas: { turma: string; motivo: string }[] }>> {
   return executarAcao(async (ctx) => {
-    const semestreId = await semestreDeTrabalhoId(ctx)
+    const semestreId = await semestreDaTelaId(ctx)
     const { itens } = await listarTurmas(ctx, { semestreId })
     const recusadas: { turma: string; motivo: string }[] = []
     let gravadas = 0

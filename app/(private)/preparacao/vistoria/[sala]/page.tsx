@@ -4,7 +4,7 @@ import { Suspense } from "react"
 
 import { salas } from "@/components/allocation/rooms-data"
 import { RoomInspection } from "@/components/inspection/inspection-form"
-import { lerSemestreDeTrabalho } from "@/lib/server/contexto"
+import { lerSemestreDaTela } from "@/lib/server/contexto"
 
 export const metadata: Metadata = {
   title: "Vistoria da sala",
@@ -39,7 +39,7 @@ export default async function RoomInspectionPage({
 async function ComSemestre({ slug }: { slug: string }) {
   let semestre: string | null = null
   try {
-    semestre = (await lerSemestreDeTrabalho()).codigo
+    semestre = (await lerSemestreDaTela()).codigo
   } catch (erro) {
     // Sem sessão a leitura redireciona ao login lançando. Sem semestre, o título só não diz qual.
     unstable_rethrow(erro)
