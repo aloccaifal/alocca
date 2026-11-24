@@ -8,6 +8,7 @@ import type { horario } from "@aloca/contracts"
 import { and, eq, inArray, sql } from "drizzle-orm"
 
 import type { Semestre } from "../allocation/periods"
+import { RegraRecusada } from "../errors"
 
 export type ImportData = {
   semesterCode: string
@@ -51,7 +52,12 @@ export async function resolveClassShifts(tx: Transacao, semesterId: number, data
     const byShift = counts.get(a.schoolClass) ?? new Map<string, number>()
     byShift.set(a.turno, (byShift.get(a.turno) ?? 0) + 1)
     counts.set(a.schoolClass, byShift)
-    if (!courseOf.has(a.schoolClass)) courseOf.set(a.schoolClass, a.courseAcronym)
+    const course = courseOf.get(a.schoolClass)
+    // O nome da turma é único no semestre (RN07): o mesmo código em dois cursos não vira uma turma só.
+    if (course && course !== a.courseAcronym) {
+      throw new RegraRecusada(`A turma ${a.schoolClass} aparece em dois cursos no horário (${course} e ${a.courseAcronym}). Confira o curso de cada página.`)
+    }
+    courseOf.set(a.schoolClass, a.courseAcronym)
   }
   const codes = [...counts.keys()]
   if (!codes.length) return new Map()
@@ -192,9 +198,19 @@ export async function ensureClasses(
     .from(turma)
     .where(and(eq(turma.semestreId, semesterId), inArray(sql`lower(${turma.nome})`, [...names, ...codes])))
   const byName = new Map<string, number>()
+  const acronymOf = new Map([...courses].map(([sigla, id]) => [id, sigla]))
   for (const [n, t] of unique) {
+    const sameName = existing.find((e) => e.nome.toLowerCase() === n)
+    // A turma com esse nome já é de outro curso: o nome é único no semestre (RN07), então não dá para
+    // criar outra, e reaproveitá-la ligaria as disciplinas do curso errado a ela.
+    if (sameName && sameName.cursoId !== t.courseId) {
+      const [ofCourse] = await tx.select({ sigla: schema.curso.sigla }).from(schema.curso).where(eq(schema.curso.id, sameName.cursoId))
+      throw new RegraRecusada(
+        `A turma ${sameName.nome} já é do curso ${ofCourse?.sigla ?? "de outro curso"}, e o horário a traz no curso ${acronymOf.get(t.courseId) ?? ""}. Confira o curso da página ou o da turma.`,
+      )
+    }
     const found =
-      existing.find((e) => e.nome.toLowerCase() === n) ??
+      sameName ??
       // Só pelo código: no mesmo turno e do mesmo curso. A de outro curso é outra turma.
       existing.find((e) => e.nome.toLowerCase() === classCode(n) && e.turnoId === t.shiftId && e.cursoId === t.courseId)
     if (found) byName.set(n, found.id)

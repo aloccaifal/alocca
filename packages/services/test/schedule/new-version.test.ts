@@ -172,6 +172,35 @@ describe("aula alterada por nova versão (RF027, RN20)", () => {
     })
   })
 
+  it("no contraturno, é conflito só se a aula herdou a sala ajustada e ela está ocupada", async () => {
+    relogio("2026-09-10")
+    for (const ajustada of [true, false]) {
+      await emTransacao(async (db) => {
+        const ctx = await contextoDe(db, "marina.costa")
+        await turmaComSala(db, ctx, "941A Manhã", "BPRI-1-03")
+        // A 951A, da tarde, ocupa a BPRI-1-04 na quinta, 2ª aula da tarde.
+        const tarde = await incluirTurma(ctx, { semestreId: await idDe(db, "semestre", "2026.2"), cursoId: await idDe(db, "curso", "DS"), turnoId: 2, nome: "951A Tarde" })
+        const sala04 = await idDe(db, "sala", "BPRI-1-04")
+        await comAutor(db, ctx.usuario.id, async (tx) => {
+          await tx.update(schema.turma).set({ salaReferenciaId: sala04 }).where(eq(schema.turma.id, tarde.id))
+          await tx.insert(schema.turmaSalaReferencia).values({ turmaId: tarde.id, salaId: sala04, vigenteDesde: "2026-08-03" })
+        })
+        const quintaTarde = { turno: "Tarde" as const, dia: "Quinta" as const, order: 2, inicio: "13:50", fim: "14:40" }
+        const da951 = { ...horarioBase()[3], schoolClass: "951A", ...quintaTarde, disciplina: "Química" }
+        await importarHorarioOficial(ctx, payload([...horarioBase(), da951]))
+        if (ajustada) await ajustarFisica(db, ctx.usuario.id, "BPRI-1-04")
+
+        // A Física de terça vai para a quinta à tarde: contraturno da 941A.
+        const nova = horarioBase().map((l) => (l.disciplina === "Física" ? { ...l, ...quintaTarde } : l))
+        const r = await importarHorarioOficial(ctx, payload([...nova, da951], { valeAPartirDe: "2026-09-01" }))
+        const fisica = await aulaAberta(db, "941A Manhã", "Física")
+        expect(r.mudancas.find((m) => m.disciplina === "Física")?.tipo).toBe(ajustada ? "em_conflito" : "alterada")
+        const { itens } = await pendenciasDoSemestre(ctx, { semestreId: await idDe(db, "semestre", "2026.2") })
+        expect(itens.filter((p) => p.aulaId === fisica.aula.id).map((p) => p.tipo)).toEqual([ajustada ? "conflito_nova_versao" : "aula_sem_sala"])
+      })
+    }
+  })
+
   it("aula sem sala que não veio de uma versão continua como aula sem sala", async () => {
     relogio("2026-09-10")
     await emTransacao(async (db) => {

@@ -12,7 +12,7 @@ import { laboratoriosDaAula } from "../../src/allocation/room-use"
 import { importarHorarioOficial } from "../../src/schedule/official-import"
 import { lerHorarioOficial } from "../../src/schedule/official-read"
 import { lerPlanilhaDoHorario } from "../../src/schedule/spreadsheet-import"
-import { usarBancoDeDemonstracao } from "../support"
+import { recusa, usarBancoDeDemonstracao } from "../support"
 import { horarioBase, linha, payload } from "./helpers"
 
 const { emTransacao, contextoDe } = usarBancoDeDemonstracao()
@@ -187,6 +187,23 @@ describe("turma cadastrada só com o código", () => {
         { nome: "941B", curso: "EDI" },
         { nome: "941B Manhã", curso: "DS" },
       ])
+    })
+  })
+
+  it("recusa o mesmo código em dois cursos, e a turma de mesmo nome que já é de outro curso", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const doisCursos = await recusa(
+        importarHorarioOficial(ctx, payload([...horarioBase(), linha({ courseAcronym: "EDI", courseName: "Edificações", dia: "Sexta", disciplina: "Desenho" })])),
+        "regra",
+      )
+      expect(doisCursos.message).toBe("A turma 941A aparece em dois cursos no horário (DS e EDI). Confira o curso de cada página.")
+
+      await incluirTurma(ctx, { semestreId: await idDe(db, "semestre", "2026.2"), cursoId: await idDe(db, "curso", "EDI"), turnoId: 1, nome: "941A Manhã" })
+      const outroCurso = await recusa(importarHorarioOficial(ctx, payload(horarioBase())), "regra")
+      expect(outroCurso.message).toBe(
+        "A turma 941A Manhã já é do curso EDI, e o horário a traz no curso DS. Confira o curso da página ou o da turma.",
+      )
     })
   })
 
