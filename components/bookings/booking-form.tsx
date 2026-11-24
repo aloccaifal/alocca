@@ -314,7 +314,7 @@ export function BookingForm({
                     variant="outline"
                     onClick={() => {
                       if (!novaAvulsa) return;
-                      setAvulsas((a) => [...new Set([...a, novaAvulsa])].sort());
+                      setAvulsas((a) => [...new Set([...a, novaAvulsa])].sort((x, y) => x.localeCompare(y)));
                       setNovaAvulsa("");
                     }}
                   >

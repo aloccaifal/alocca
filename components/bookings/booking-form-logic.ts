@@ -49,7 +49,7 @@ export function retiradasEOutrasSalas(decisoes: Record<string, DecisaoDaData>): 
     if (decisao === "retirar") retirar.push(data)
     else outraSala.push({ data, salaId: decisao })
   }
-  return { retirar: retirar.sort(), outraSala: outraSala.sort((a, b) => a.data.localeCompare(b.data)) }
+  return { retirar: retirar.sort((a, b) => a.localeCompare(b)), outraSala: outraSala.sort((a, b) => a.data.localeCompare(b.data)) }
 }
 
 /** Dá para gravar: há data na sala (ou em outra, escolhida) e, se pede, a capacidade foi confirmada (RN39). */
