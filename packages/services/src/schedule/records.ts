@@ -14,6 +14,58 @@ export type ImportData = {
   semesterStart: string
   semesterEnd: string
   lessons: horario.AulaImportada[]
+  /** O turno de cada turma pelo código (`resolveClassShifts`). Sem ele, vale o turno da aula. */
+  classShifts?: Map<string, string>
+}
+
+/** A chave da turma da aula: o código e o turno da turma, que na aula de contraturno não é o da faixa. */
+export function classKey(data: Pick<ImportData, "classShifts">, a: { schoolClass: string; turno: string }): string {
+  return `${a.schoolClass}|${data.classShifts?.get(a.schoolClass) ?? a.turno}`
+}
+
+/** Os docentes da aula: o PDF junta os de uma mesma célula com "/" ("Ana Lima / Caio Reis"). */
+export function teacherNames(docente: string | null | undefined): string[] {
+  return (docente ?? "")
+    .split("/")
+    .map((d) => d.trim())
+    .filter(Boolean)
+}
+
+const SHIFT_ORDER = ["Manhã", "Tarde", "Noite"]
+
+/**
+ * O turno de cada turma do horário. A página de uma turma pode ter aulas em dois turnos: as do turno
+ * com menos aulas são contraturno da mesma turma (RN24), e não outra turma. A turma que já existe no
+ * semestre com esse código fica com o turno dela; a nova, com o turno da maioria das aulas (no
+ * empate, o mais cedo).
+ */
+export async function resolveClassShifts(tx: Transacao, semesterId: number, data: ImportData): Promise<Map<string, string>> {
+  const counts = new Map<string, Map<string, number>>()
+  for (const a of data.lessons) {
+    const byShift = counts.get(a.schoolClass) ?? new Map<string, number>()
+    byShift.set(a.turno, (byShift.get(a.turno) ?? 0) + 1)
+    counts.set(a.schoolClass, byShift)
+  }
+  const codes = [...counts.keys()]
+  if (!codes.length) return new Map()
+  const names = codes.flatMap((c) => [c, ...SHIFT_ORDER.map((s) => className(c, s))].map((n) => n.toLowerCase()))
+  const existing = await tx
+    .select({ nome: schema.turma.nome, turno: schema.turno.nome })
+    .from(schema.turma)
+    .innerJoin(schema.turno, eq(schema.turno.id, schema.turma.turnoId))
+    .where(and(eq(schema.turma.semestreId, semesterId), inArray(sql`lower(${schema.turma.nome})`, names)))
+
+  const output = new Map<string, string>()
+  for (const [code, byShift] of counts) {
+    const saved = new Set(existing.filter((e) => classCode(e.nome).toLowerCase() === code.toLowerCase()).map((e) => e.turno))
+    if (saved.size === 1) {
+      output.set(code, [...saved][0])
+      continue
+    }
+    const [shift] = [...byShift].sort(([a, na], [b, nb]) => nb - na || SHIFT_ORDER.indexOf(a) - SHIFT_ORDER.indexOf(b))[0]
+    output.set(code, shift)
+  }
+  return output
 }
 
 const REGISTRY_LEVEL: Record<string, "tecnico_integrado" | "subsequente" | "proeja" | "superior"> = {
@@ -112,9 +164,11 @@ export async function ensureClasses(
   const requested = new Map<string, { nome: string; courseId: number; shiftId: number }>()
   for (const a of data.lessons) {
     const courseId = courses.get(a.courseAcronym)
-    const shiftId = shifts.get(a.turno)
+    // O turno da turma, não o da aula: a aula de contraturno é da mesma turma.
+    const classShift = data.classShifts?.get(a.schoolClass) ?? a.turno
+    const shiftId = shifts.get(classShift)
     if (courseId === undefined || shiftId === undefined) continue
-    requested.set(`${a.schoolClass}|${a.turno}`, { nome: className(a.schoolClass, a.turno), courseId, shiftId })
+    requested.set(classKey(data, a), { nome: className(a.schoolClass, classShift), courseId, shiftId })
   }
   if (!requested.size) return new Map()
 
@@ -215,7 +269,7 @@ export async function ensureSubjects(tx: Transacao, courses: Map<string, number>
 /** Nome do docente como veio no PDF → `docente.id`. */
 export async function ensureTeachers(tx: Transacao, data: ImportData): Promise<Map<string, number>> {
   const { docente } = schema
-  const names = [...new Set(data.lessons.map((a) => a.docente).filter((n): n is string => !!n))]
+  const names = [...new Set(data.lessons.flatMap((a) => teacherNames(a.docente)))]
   if (!names.length) return new Map()
   const byName = async (list: string[]) =>
     runQuery<{ id: number; nome: string }>(
@@ -249,7 +303,7 @@ export async function ensureClassSubjects(
   const { disciplinaTurma } = schema
   const pairs = new Map<string, { classId: number; subjectId: number }>()
   for (const a of data.lessons) {
-    const classId = classes.get(`${a.schoolClass}|${a.turno}`)
+    const classId = classes.get(classKey(data, a))
     const subjectId = subjects.get(`${a.courseAcronym}|${a.disciplina}`)
     if (classId === undefined || subjectId === undefined) continue
     pairs.set(`${classId}|${subjectId}`, { classId, subjectId })
@@ -294,14 +348,16 @@ export async function syncTeachers(
   const { disciplinaTurmaDocente } = schema
   const wanted = new Map<number, Set<number>>()
   for (const a of data.lessons) {
-    const classId = classes.get(`${a.schoolClass}|${a.turno}`)
+    const classId = classes.get(classKey(data, a))
     const subjectId = subjects.get(`${a.courseAcronym}|${a.disciplina}`)
     if (classId === undefined || subjectId === undefined) continue
     const classSubjectId = classSubjects.get(`${classId}|${subjectId}`)
     if (classSubjectId === undefined) continue
     const set = wanted.get(classSubjectId) ?? new Set<number>()
-    const teacherId = a.docente ? teachers.get(a.docente) : undefined
-    if (teacherId !== undefined) set.add(teacherId)
+    for (const name of teacherNames(a.docente)) {
+      const teacherId = teachers.get(name)
+      if (teacherId !== undefined) set.add(teacherId)
+    }
     wanted.set(classSubjectId, set)
   }
   if (!wanted.size) return

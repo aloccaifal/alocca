@@ -30,6 +30,7 @@ import { simular } from "../imports/engine"
 import { alteracao } from "../operation"
 import { groupLessons } from "./grouping"
 import {
+  classKey,
   className,
   ensureClassSubjects,
   ensureClasses,
@@ -39,6 +40,7 @@ import {
   ensureTeachers,
   ensureTimeSlots,
   type ImportData,
+  resolveClassShifts,
   syncTeachers,
 } from "./records"
 
@@ -166,13 +168,15 @@ async function aplicarVersao(
   const semOcorrenciaAntes = new Set((await eventualidadesSemOcorrencia(tx, semestre.id)).map((e) => e.id))
 
   const shifts = new Map((await tx.select().from(schema.turno)).map((t) => [t.nome, t.id]))
-  const courses = await ensureCourses(tx, data)
-  const classes = await ensureClasses(tx, semestre.id, courses, shifts, data)
-  const subjects = await ensureSubjects(tx, courses, data)
-  const teachers = await ensureTeachers(tx, data)
-  const classSubjects = await ensureClassSubjects(tx, classes, subjects, data)
-  await syncTeachers(tx, classSubjects, classes, subjects, teachers, data)
-  const timeSlots = await ensureTimeSlots(tx, semestre.id, shifts, data)
+  // O turno de cada turma: a aula no outro turno é contraturno da mesma turma (RN24).
+  const dados = { ...data, classShifts: await resolveClassShifts(tx, semestre.id, data) }
+  const courses = await ensureCourses(tx, dados)
+  const classes = await ensureClasses(tx, semestre.id, courses, shifts, dados)
+  const subjects = await ensureSubjects(tx, courses, dados)
+  const teachers = await ensureTeachers(tx, dados)
+  const classSubjects = await ensureClassSubjects(tx, classes, subjects, dados)
+  await syncTeachers(tx, classSubjects, classes, subjects, teachers, dados)
+  const timeSlots = await ensureTimeSlots(tx, semestre.id, shifts, dados)
   // O nome de cada turma no banco: a turma que já existia pode ter só o código ("911C").
   const classIds = [...new Set(classes.values())]
   const classNames = new Map(
@@ -259,7 +263,7 @@ async function aplicarVersao(
   let kept = 0
   const toCreate: AulaQueEntra[] = []
   for (const group of groupLessons(data.lessons)) {
-    const classId = classes.get(`${group.schoolClass}|${group.turno}`)
+    const classId = classes.get(classKey(dados, group))
     const subjectId = subjects.get(`${group.courseAcronym}|${group.disciplina}`)
     const classSubjectId = classId !== undefined && subjectId !== undefined ? classSubjects.get(`${classId}|${subjectId}`) : undefined
     const weekday = DAY_TO_NUMBER[group.dia]
@@ -288,7 +292,7 @@ async function aplicarVersao(
         m.turmaId === c.classId &&
         (m.classSubjectId === c.classSubjectId || (m.weekday === c.weekday && c.slotIds.some((s) => m.slots.has(s)))),
     )
-    const pending = { turma: classNames.get(c.classId) ?? className(c.group.schoolClass, c.group.turno), disciplina: c.group.disciplina, dia: c.group.dia, faixas: c.group.orders }
+    const pending = { turma: classNames.get(c.classId) ?? className(c.group.schoolClass, dados.classShifts.get(c.group.schoolClass) ?? c.group.turno), disciplina: c.group.disciplina, dia: c.group.dia, faixas: c.group.orders }
     if (clash) {
       pendencias.push({ ...pending, motivo: "aula_manual", aulaManualId: clash.id })
       continue
@@ -374,7 +378,7 @@ async function aplicarVersao(
 
   return {
     versao: version.numero,
-    turmas: new Set(data.lessons.map((l) => `${l.schoolClass}|${l.turno}`)).size,
+    turmas: new Set(data.lessons.map((l) => classKey(dados, l))).size,
     mantidas: kept,
     encerradas: toClose.length,
     novas: entram.length,

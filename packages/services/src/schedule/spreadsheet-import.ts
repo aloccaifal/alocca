@@ -15,7 +15,7 @@ import { lerSemestre } from "../allocation/periods"
 import { chaveDoNome } from "../common"
 import { bytesDoArquivo, gerarModelo, lerPlanilha, textoDaCelula } from "../imports/spreadsheet"
 import { alteracao, consulta } from "../operation"
-import { className, classCode } from "./records"
+import { classCode } from "./records"
 
 const DIAS: Readonly<Record<string, c.AulaImportada["dia"]>> = {
   segunda: "Segunda",
@@ -81,8 +81,8 @@ export const planilhaModeloDoHorario = consulta({
 interface Cadastrados {
   cursos: { sigla: string; nome: string; nivel: cadastros.NivelDeEnsino; chaves: string[] }[]
   faixas: Map<string, Map<number, { inicio: string; fim: string }>>
-  /** Turma do semestre pelo nome sem caixa ("914c manhã", ou só "914c" no turno dela), com a sigla do curso. */
-  turmas: Map<string, { nome: string; curso: string }>
+  /** Turma do semestre pelo código sem caixa ("914c"), em qualquer turno: a aula no outro turno é contraturno dela. */
+  turmas: Map<string, { nome: string; curso: string; turno: string }[]>
   /** Sala pelo código e pelo nome no horário, sem caixa: o texto que a aula guarda. */
   laboratorios: Map<string, string>
 }
@@ -112,8 +112,8 @@ async function lerCadastrados(db: Executor, semestreId: number): Promise<Cadastr
   return {
     cursos: cursos.map((x) => ({ ...x, chaves: [chaveDoNome(x.sigla), chaveDoNome(x.nome)] })),
     faixas,
-    // Como a importação acha a turma: pelo nome com o turno, ou só pelo código no mesmo turno.
-    turmas: new Map(turmas.map((t) => [className(classCode(t.nome), t.turno).toLowerCase(), t])),
+    // Como a importação acha a turma: pelo código, com o turno que ela já tem.
+    turmas: turmas.reduce((m, t) => m.set(classCode(t.nome).toLowerCase(), [...(m.get(classCode(t.nome).toLowerCase()) ?? []), t]), new Map<string, { nome: string; curso: string; turno: string }[]>()),
     laboratorios,
   }
 }
@@ -145,7 +145,8 @@ function lerLinha(v: Record<string, string>, ctx: Cadastrados): c.AulaImportada 
     lab = ctx.laboratorios.get(chaveDoNome(v.laboratorio)) ?? null
     if (!lab) problema(`Laboratório ${v.laboratorio} não associado a uma sala: associe na importação do PDF ou use o código da sala`)
   }
-  const existente = ctx.turmas.get(className(codigo, turno).toLowerCase())
+  const doCodigo = ctx.turmas.get(codigo.toLowerCase()) ?? []
+  const existente = doCodigo.find((x) => x.turno === turno) ?? (doCodigo.length === 1 ? doCodigo[0] : undefined)
   if (existente && existente.curso !== curso!.sigla) problema(`A turma ${existente.nome} é do curso ${existente.curso}`)
   return {
     // A turma que já existe fica com a grafia do cadastro (RN07: o nome não diferencia caixa).
@@ -185,10 +186,11 @@ export const lerPlanilhaDoHorario = alteracao({
       const v = Object.fromEntries(Object.entries(valores).map(([chave, valor]) => [chave, textoDaCelula(valor)]))
       try {
         const aula = lerLinha(v, contexto)
-        const turma = className(aula.schoolClass, aula.turno).toLowerCase()
+        // A turma é o código: a linha no outro turno é aula de contraturno da mesma turma (RN24).
+        const turma = aula.schoolClass.toLowerCase()
         const outra = primeira.get(turma)
         if (outra && outra.curso !== aula.courseAcronym) problema(`A turma ${outra.codigo} aparece com outro curso na linha ${outra.linha}`)
-        const chave = `${turma}|${aula.dia}|${aula.order}`
+        const chave = `${turma}|${aula.turno}|${aula.dia}|${aula.order}`
         const naFaixa = vistas.get(chave) ?? []
         // A turma dividida (RF021) tem duas linhas na faixa: a mesma disciplina, cada uma num laboratório.
         const dividida =

@@ -131,8 +131,8 @@ describe("turma cadastrada só com o código", () => {
       const semestreId = await idDe(db, "semestre", "2026.2")
       const cursoId = await idDe(db, "curso", "DS")
       const a = await incluirTurma(ctx, { semestreId, cursoId, turnoId: 1, nome: "941A" })
-      // A 941B só com o código é da tarde: a 941B da manhã é outra turma.
-      await incluirTurma(ctx, { semestreId, cursoId, turnoId: 2, nome: "941B" })
+      // A 941B só com o código é da tarde: as aulas da manhã dela são contraturno, não outra turma.
+      const b = await incluirTurma(ctx, { semestreId, cursoId, turnoId: 2, nome: "941B" })
 
       // A Biologia choca com a Matemática da 941A: a pendência traz o nome da turma no banco.
       const r = await importarHorarioOficial(ctx, payload([...horarioBase(), linha({ order: 1, disciplina: "Biologia", docente: "Rui Melo" })]))
@@ -143,13 +143,15 @@ describe("turma cadastrada só com o código", () => {
         .from(schema.turma)
         .where(and(eq(schema.turma.semestreId, semestreId), inArray(sql`lower(${schema.turma.nome})`, ["941a", "941a manhã", "941b", "941b manhã"])))
         .orderBy(schema.turma.nome)
-      expect(turmas.map((t) => t.nome)).toEqual(["941A", "941B", "941B Manhã"])
+      expect(turmas.map((t) => t.nome)).toEqual(["941A", "941B"])
       const daA = await db
         .select({ id: schema.disciplinaTurma.id })
         .from(schema.disciplinaTurma)
         .where(eq(schema.disciplinaTurma.turmaId, a.id))
       // Matemática, Física e Biologia: a disciplina da turma existe mesmo quando a aula não entra.
       expect(daA).toHaveLength(3)
+      const daB = await db.select({ id: schema.disciplinaTurma.id }).from(schema.disciplinaTurma).where(eq(schema.disciplinaTurma.turmaId, b.id))
+      expect(daB).toHaveLength(1)
     })
   })
 
