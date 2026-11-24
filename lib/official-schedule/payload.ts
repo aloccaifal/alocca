@@ -4,7 +4,8 @@ import { cursosAtuais } from "@/components/registry/registry-store"
 import { SEMESTRE_DE_TRABALHO } from "@/components/semesters/semester-data"
 import { semestresAtuais } from "@/components/semesters/semester-store"
 
-import type { ConvertedClass } from "../official-schedule/converter"
+import { normalizarTitulo } from "@/components/import/spreadsheet"
+import type { ConvertedClass, ConvertedLesson } from "../official-schedule/converter"
 import { titleCase } from "./text-case"
 
 /**
@@ -23,6 +24,32 @@ export function comCaixaDoBanco<T extends { disciplina: string; docente: string 
   return { ...aula, disciplina: titleCase(aula.disciplina), docente: titleCase(aula.docente.trim()) }
 }
 
+/**
+ * As aulas que a faixa vira na importação. Grupos da mesma disciplina são uma aula, com os docentes e
+ * os laboratórios juntos (turma dividida em dois laboratórios, RF021). Grupos de disciplinas
+ * diferentes são aulas diferentes na mesma faixa (turma dividida em grupos), cada uma com os seus.
+ */
+export function partsOf(a: ConvertedLesson): { disciplina: string; docente: string; lab: string | null }[] {
+  const byDiscipline = new Map<string, { disciplina: string; docente: string; lab: string | null }>()
+  for (const g of a.groups ?? []) {
+    const key = normalizarTitulo(g.disciplina)
+    const seen = byDiscipline.get(key)
+    if (!seen) byDiscipline.set(key, { ...g })
+    else {
+      seen.docente = joinNames(seen.docente, g.docente)
+      seen.lab = joinNames(seen.lab ?? "", g.lab ?? "") || null
+    }
+  }
+  if (byDiscipline.size < 2) return [{ disciplina: a.lesson.disciplina, docente: a.lesson.docente, lab: a.lab }]
+  return [...byDiscipline.values()]
+}
+
+function joinNames(current: string, fresh: string): string {
+  const parts = current.split(" / ").map((p) => p.trim()).filter(Boolean)
+  for (const part of fresh.split(" / ").map((p) => p.trim()).filter(Boolean)) if (!parts.includes(part)) parts.push(part)
+  return parts.join(" / ")
+}
+
 export function classesPayload(
   classes: ConvertedClass[],
   file: string,
@@ -38,23 +65,25 @@ export function classesPayload(
     const course = cursosAtuais().find((c) => c.sigla === schoolClass.courseAcronym)
     if (!course) continue
     for (const a of schoolClass.lessons) {
-      lessons.push({
-        schoolClass: schoolClass.codigo,
-        turno: schoolClass.turno ?? a.lesson.turno,
-        courseAcronym: course.sigla,
-        courseName: course.nome,
-        nivel: course.nivel,
-        dia: a.lesson.dia,
-        order: a.lesson.faixa,
-        inicio: a.schedule.inicio,
-        fim: a.schedule.fim,
-        // O PDF escreve tudo em maiúsculas; o banco guarda "Física Geral III", "Rita de Cassia".
-        disciplina: comCaixaDoBanco(a.lesson).disciplina,
-        // "Sem laboratório" chega como string vazia em 45 aulas do PDF real e como null em 1131:
-        // as duas viram null. Guardar "" no banco é um estado que significa a mesma coisa duas vezes.
-        docente: comCaixaDoBanco(a.lesson).docente || null,
-        lab: a.lab?.trim() || null,
-      })
+      for (const part of partsOf(a)) {
+        lessons.push({
+          schoolClass: schoolClass.codigo,
+          turno: schoolClass.turno ?? a.lesson.turno,
+          courseAcronym: course.sigla,
+          courseName: course.nome,
+          nivel: course.nivel,
+          dia: a.lesson.dia,
+          order: a.lesson.faixa,
+          inicio: a.schedule.inicio,
+          fim: a.schedule.fim,
+          // O PDF escreve tudo em maiúsculas; o banco guarda "Física Geral III", "Rita de Cassia".
+          disciplina: comCaixaDoBanco(part).disciplina,
+          // "Sem laboratório" chega como string vazia em 45 aulas do PDF real e como null em 1131:
+          // as duas viram null. Guardar "" no banco é um estado que significa a mesma coisa duas vezes.
+          docente: comCaixaDoBanco(part).docente || null,
+          lab: part.lab?.trim() || null,
+        })
+      }
     }
   }
   if (!lessons.length) return { error: "Nenhuma aula com curso cadastrado para gravar." }

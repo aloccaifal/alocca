@@ -32,15 +32,20 @@ async function conferirFaixas(db: Executor, semestreId: number, faixaIds: number
   if (new Set(faixas.map((f) => f.turnoId)).size > 1) throw new RegraRecusada("As faixas de uma aula são de um turno só.")
 }
 
-/** A turma não tem duas aulas na mesma faixa do mesmo dia, no mesmo período. */
-async function conferirChoqueNaTurma(
-  db: Executor,
-  turmaId: number,
-  pedido: { diaSemana: number; faixaIds: number[]; de: string; ate: string; exceto?: number },
-) {
+interface PedidoDeFaixa {
+  diaSemana: number
+  faixaIds: number[]
+  de: string
+  ate: string
+  /** A aula que está sendo mudada: não conta como choque com ela mesma. */
+  exceto?: number
+}
+
+/** As aulas da turma nas faixas do dia, no período. */
+async function aulasNasFaixas(db: Executor, turmaId: number, pedido: PedidoDeFaixa) {
   const { aula, aulaFaixa, disciplinaTurma, disciplina } = schema
-  const [choque] = await db
-    .select({ disciplina: disciplina.nome })
+  return db
+    .selectDistinct({ id: aula.id, disciplinaTurmaId: aula.disciplinaTurmaId, disciplina: disciplina.nome })
     .from(aula)
     .innerJoin(disciplinaTurma, eq(disciplinaTurma.id, aula.disciplinaTurmaId))
     .innerJoin(disciplina, eq(disciplina.id, disciplinaTurma.disciplinaId))
@@ -55,9 +60,35 @@ async function conferirChoqueNaTurma(
         pedido.exceto ? ne(aula.id, pedido.exceto) : undefined,
       ),
     )
-  if (choque) {
-    throw new RegraRecusada(`A turma já tem aula de ${choque.disciplina} na ${ROTULO_DO_DIA[pedido.diaSemana]} nessa faixa.`)
+}
+
+/**
+ * A turma não tem a mesma disciplina duas vezes na faixa. Outra disciplina na mesma faixa só com a
+ * turma dividida em grupos: pede a confirmação, a não ser que a aula mudada já dividisse a faixa com
+ * ela (`jaDividida`, as aulas que já estavam nas faixas dela).
+ */
+async function conferirChoqueNaTurma(
+  db: Executor,
+  turmaId: number,
+  pedido: PedidoDeFaixa & { disciplinaTurmaId: number; confirmarTurmaDividida: boolean; jaDividida?: ReadonlySet<number> },
+) {
+  const dia = ROTULO_DO_DIA[pedido.diaSemana]
+  const choques = await aulasNasFaixas(db, turmaId, pedido)
+  const mesma = choques.find((x) => x.disciplinaTurmaId === pedido.disciplinaTurmaId)
+  if (mesma) throw new RegraRecusada(`A turma já tem aula de ${mesma.disciplina} na ${dia} nessa faixa.`)
+  const outra = choques.find((x) => !pedido.confirmarTurmaDividida && !pedido.jaDividida?.has(x.id))
+  if (outra) {
+    throw new RegraRecusada(
+      `A turma já tem aula de ${outra.disciplina} na ${dia} nessa faixa. Se a turma é dividida em grupos, uma disciplina em cada, confirme a turma dividida.`,
+    )
   }
+}
+
+/** As outras aulas que já dividem a faixa com a aula: a mudança dela não pede de novo a confirmação. */
+async function jaDivididaCom(db: Executor, turmaId: number, atual: { id: number; diaSemana: number }, periodo: { de: string; ate: string }) {
+  const faixaIds = (await db.select({ id: schema.aulaFaixa.faixaHorarioId }).from(schema.aulaFaixa).where(eq(schema.aulaFaixa.aulaId, atual.id))).map((f) => f.id)
+  if (!faixaIds.length) return new Set<number>()
+  return new Set((await aulasNasFaixas(db, turmaId, { diaSemana: atual.diaSemana, faixaIds, ...periodo, exceto: atual.id })).map((x) => x.id))
 }
 
 async function lerAula(db: Executor, id: number) {
@@ -112,7 +143,7 @@ export async function gravarAula(
 export const incluirAula = alteracao({
   area: "alocacao",
   entrada: c.incluirAula,
-  async executar(ctx, { disciplinaTurmaId, diaSemana, faixaIds, laboratorioNoHorario, aPartirDe }): Promise<c.AulaGravada> {
+  async executar(ctx, { disciplinaTurmaId, diaSemana, faixaIds, laboratorioNoHorario, aPartirDe, confirmarTurmaDividida }): Promise<c.AulaGravada> {
     const dt = await lerDisciplinaDaTurma(ctx.db, disciplinaTurmaId)
     const turma = await lerTurma(ctx.db, dt.turmaId)
     const semestre = await lerSemestre(ctx.db, turma.semestreId)
@@ -124,7 +155,7 @@ export const incluirAula = alteracao({
     return comAutor(ctx.db, ctx.usuario.id, async (tx) => {
       // Com a turma travada, outra aula gravada nela ao mesmo tempo espera e vê esta no choque.
       const atual = await travarTurma(tx, turma.id)
-      await conferirChoqueNaTurma(tx, turma.id, { diaSemana, faixaIds, de: inicio, ate: semestre.fim })
+      await conferirChoqueNaTurma(tx, turma.id, { diaSemana, faixaIds, de: inicio, ate: semestre.fim, disciplinaTurmaId, confirmarTurmaDividida })
       const { id, motivo } = await gravarAula(tx, { disciplinaTurmaId, diaSemana, faixaIds, laboratorioNoHorario, vigenteDesde: inicio }, atual, semestre, ctx.usuario.id)
       return aulaGravada(tx, id, semestre, motivo)
     })
@@ -139,7 +170,7 @@ export const incluirAula = alteracao({
 export const alterarAula = alteracao({
   area: "alocacao",
   entrada: c.alterarAula,
-  async executar(ctx, { id, diaSemana, faixaIds }): Promise<c.AulaGravada> {
+  async executar(ctx, { id, diaSemana, faixaIds, confirmarTurmaDividida }): Promise<c.AulaGravada> {
     const lida = await lerAula(ctx.db, id)
     const dt = await lerDisciplinaDaTurma(ctx.db, lida.disciplinaTurmaId)
     const turma = await lerTurma(ctx.db, dt.turmaId)
@@ -153,7 +184,17 @@ export const alterarAula = alteracao({
       const atual = await lerAula(tx, id)
       if (atual.vigenteAte !== null && atual.vigenteAte < inicio) throw new RegraRecusada("Essa aula já terminou.")
       const desde = atual.vigenteDesde > inicio ? atual.vigenteDesde : inicio
-      await conferirChoqueNaTurma(tx, turma.id, { diaSemana, faixaIds, de: desde, ate: semestre.fim, exceto: id })
+      const jaDividida = await jaDivididaCom(tx, turma.id, atual, { de: desde, ate: semestre.fim })
+      await conferirChoqueNaTurma(tx, turma.id, {
+        diaSemana,
+        faixaIds,
+        de: desde,
+        ate: semestre.fim,
+        exceto: id,
+        disciplinaTurmaId: atual.disciplinaTurmaId,
+        confirmarTurmaDividida,
+        jaDividida,
+      })
 
       // Os trechos de ajuste e de encaixe da aula desde a mudança continuam na aula nova, com as
       // mesmas datas, se couberem (RN20); o que vem depois deles, como a volta à sala da turma, também.
@@ -203,7 +244,7 @@ export const alterarAula = alteracao({
 export const trocarDisciplinaDaAula = alteracao({
   area: "alocacao",
   entrada: c.trocarDisciplinaDaAula,
-  async executar(ctx, { id, disciplinaTurmaId, diaSemana, faixaIds }): Promise<c.AulaGravada> {
+  async executar(ctx, { id, disciplinaTurmaId, diaSemana, faixaIds, confirmarTurmaDividida }): Promise<c.AulaGravada> {
     const lida = await lerAula(ctx.db, id)
     const origem = await lerDisciplinaDaTurma(ctx.db, lida.disciplinaTurmaId)
     const destino = await lerDisciplinaDaTurma(ctx.db, disciplinaTurmaId)
@@ -218,7 +259,17 @@ export const trocarDisciplinaDaAula = alteracao({
       const atual = await lerAula(tx, id)
       if (atual.vigenteAte !== null && atual.vigenteAte < inicio) throw new RegraRecusada("Essa aula já terminou.")
       const desde = atual.vigenteDesde > inicio ? atual.vigenteDesde : inicio
-      await conferirChoqueNaTurma(tx, turma.id, { diaSemana, faixaIds, de: desde, ate: semestre.fim, exceto: id })
+      const jaDividida = await jaDivididaCom(tx, turma.id, atual, { de: desde, ate: semestre.fim })
+      await conferirChoqueNaTurma(tx, turma.id, {
+        diaSemana,
+        faixaIds,
+        de: desde,
+        ate: semestre.fim,
+        exceto: id,
+        disciplinaTurmaId,
+        confirmarTurmaDividida,
+        jaDividida,
+      })
       await encerrarAulas(tx, [id], desde)
       const gravada = await gravarAula(
         tx,

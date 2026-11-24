@@ -53,8 +53,9 @@ export type ImportacaoDoHorario = z.input<typeof importarHorarioOficial>
 
 /**
  * Aula do PDF que não entrou: a turma tem aula feita à mão naquele horário ou disciplina
- * (`aula_manual`), ou o próprio PDF põe duas aulas na mesma faixa da turma (`choque_no_pdf`,
- * entra a primeira).
+ * (`aula_manual`), ou o próprio PDF põe a mesma disciplina duas vezes na mesma faixa da turma
+ * (`choque_no_pdf`, entra a primeira). Disciplinas diferentes na mesma faixa são a turma dividida em
+ * grupos, e entram.
  */
 export type PendenciaDaImportacao = {
   /** Nome da turma no banco ("211C Manhã"). */

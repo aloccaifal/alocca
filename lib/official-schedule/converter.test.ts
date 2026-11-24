@@ -184,7 +184,9 @@ describe("converterPaginas", () => {
     // ficam indistinguíveis e a tela oferece cadastro para quem não tem nada para importar.
     expect(r.classes[0]).toMatchObject({ courseAcronym: null, situacao: "problema" })
     expect(r.classes[0].lessons).toHaveLength(1)
-    expect(r.classes[0].lessons[0].lesson.curso).toBe("ELETROTÉNICA")
+    // O nome leva o nível que o título escreve por palavra: é outro curso que a Eletrotécnica técnica.
+    expect(r.classes[0].lessons[0].lesson.curso).toBe("SUBSEQUENTE EM ELETROTÉNICA")
+    expect(r.classes[0].courseInPdf).toBe("SUBSEQUENTE EM ELETROTÉNICA")
   })
 
   it("capa de curso e ignorada com motivo, nao problema", () => {
@@ -307,6 +309,11 @@ describe("converterPaginas", () => {
     expect(r.lessons[0].lesson.disciplina).toBe("DESENHO ASSISTIDO POR COMPUTADOR / INFORMÁTICA BÁSICA")
     expect(r.lessons[0].lesson.docente).toBe("LOURIVAL LOPES / WALDINIS")
     expect(r.lessons[0].status).toBe("revisar")
+    // Cada grupo guarda a disciplina, os docentes e o laboratório dele: a importação manda uma aula por disciplina.
+    expect(r.lessons[0].groups).toEqual([
+      { disciplina: "DESENHO ASSISTIDO POR COMPUTADOR", docente: "LOURIVAL LOPES", lab: null },
+      { disciplina: "INFORMÁTICA BÁSICA", docente: "WALDINIS", lab: "LAB T-03" },
+    ])
   })
 
   it("slots diferentes nao se juntam e a contagem bate com o que a store guarda", () => {
@@ -433,16 +440,56 @@ describe("turmas que o conversor devolve", () => {
     })
   })
 
-  it("nivel do curso vale para todas as turmas, e a palavra do titulo vence o codigo", () => {
-    // A página que abre o grupo é a que não diz nada; outra página do mesmo curso diz "SUBSEQUENTE".
+  it("titulos com nivel diferente por palavra sao cursos diferentes, cada um com o seu nivel", () => {
+    // No PDF real, "MECÂNICA - 611C" é o técnico integrado e "SUBSEQUENTE EM MECÂNICA-631C" o
+    // subsequente: cursos diferentes. Um não empresta o nível ao outro.
     const r = convertPages(
       [
         page({ pagina: 1, title: "MECÂNICA - 611C", blocks: [lesson({ dia: "Segunda" })] }),
-        page({ pagina: 2, title: "SUBSEQUENTE EM MECÂNICA-612C", blocks: [lesson({ dia: "Segunda" })] }),
+        page({ pagina: 2, title: "SUBSEQUENTE EM MECÂNICA-631C", blocks: [lesson({ dia: "Segunda" })] }),
       ],
       context,
     )
-    expect(r.classes.map((t) => t.nivel)).toEqual(["Subsequente", "Subsequente"])
+    expect(r.classes.map((t) => [t.courseInPdf, t.nivel])).toEqual([
+      ["MECÂNICA", "Técnico integrado"],
+      ["SUBSEQUENTE EM MECÂNICA", "Subsequente"],
+    ])
+  })
+
+  it("nivel do curso vale para a pagina do mesmo curso que nao diz nada", () => {
+    const r = convertPages(
+      [
+        page({ pagina: 1, title: "SISTEMAS DE INFORMAÇÃO - ELETIVAS", blocks: [lesson({ dia: "Segunda" })] }),
+        page({ pagina: 2, title: "SISTEMAS DE INFORMAÇÃO - 1º Período", blocks: [lesson({ dia: "Segunda" })] }),
+      ],
+      context,
+    )
+    expect(r.classes.map((t) => t.nivel)).toEqual(["Superior", "Superior"])
+  })
+
+  it("acha no cadastro o curso do mesmo nome e do nivel do titulo", () => {
+    const cursos = [
+      { sigla: "MEC", nome: "Mecânica", nivel: "Técnico integrado" as const, bloco: null, inativo: false },
+      { sigla: "MECSUB", nome: "Subsequente em Mecânica", nivel: "Subsequente" as const, bloco: null, inativo: false },
+      { sigla: "QUI", nome: "Química", nivel: "Técnico integrado" as const, bloco: null, inativo: false },
+      { sigla: "LQUI", nome: "Licenciatura em Química", nivel: "Superior" as const, bloco: null, inativo: false },
+      { sigla: "LMAT", nome: "Licenciatura em Matemática", nivel: "Superior" as const, bloco: null, inativo: false },
+    ]
+    const titulos = [
+      "MECÂNICA - 611C",
+      "SUBSEQUENTE EM MECÂNICA-631C",
+      "QUÍMICA - 711C",
+      "LICENCIATURA EM QUÍMICA - 1º Período",
+      "SUBSEQUENTE EM QUÍMICA-731C",
+      "MATEMÁTICA - REOFERTA",
+    ]
+    const r = convertPages(
+      titulos.map((title, i) => page({ pagina: i + 1, title, blocks: [lesson({ dia: "Segunda" })] })),
+      { ...context, courses: cursos },
+    )
+    // A Subsequente em Química não está no cadastro: o nível do título não deixa cair na Química técnica.
+    // A reoferta não diz o nível, e só há uma Matemática no cadastro.
+    expect(r.classes.map((t) => t.courseAcronym)).toEqual(["MEC", "MECSUB", "QUI", "LQUI", null, "LMAT"])
   })
 
   it("página repetida marca todos os grupos da turma, não só o primeiro criado", () => {

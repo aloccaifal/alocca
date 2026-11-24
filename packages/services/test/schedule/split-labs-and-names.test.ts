@@ -7,6 +7,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 
 import { incluirTurma } from "../../src/allocation/classes"
+import { alterarAula } from "../../src/allocation/lessons"
 import { laboratoriosDaAula } from "../../src/allocation/room-use"
 import { importarHorarioOficial } from "../../src/schedule/official-import"
 import { lerHorarioOficial } from "../../src/schedule/official-read"
@@ -134,9 +135,18 @@ describe("turma cadastrada só com o código", () => {
       // A 941B só com o código é da tarde: as aulas da manhã dela são contraturno, não outra turma.
       const b = await incluirTurma(ctx, { semestreId, cursoId, turnoId: 2, nome: "941B" })
 
-      // A Biologia choca com a Matemática da 941A: a pendência traz o nome da turma no banco.
+      await importarHorarioOficial(ctx, payload(horarioBase()))
+      // A Física da 941A mudada à mão: na reimportação, a do PDF não entra, e a pendência traz o nome da turma no banco.
+      const [fisica] = await db
+        .select({ aula: schema.aula })
+        .from(schema.aula)
+        .innerJoin(schema.disciplinaTurma, eq(schema.disciplinaTurma.id, schema.aula.disciplinaTurmaId))
+        .innerJoin(schema.disciplina, eq(schema.disciplina.id, schema.disciplinaTurma.disciplinaId))
+        .where(and(eq(schema.disciplinaTurma.turmaId, a.id), eq(schema.disciplina.nome, "Física")))
+      const [faixa] = await db.select().from(schema.aulaFaixa).where(eq(schema.aulaFaixa.aulaId, fisica.aula.id))
+      await alterarAula(ctx, { id: fisica.aula.id, diaSemana: 5, faixaIds: [faixa.faixaHorarioId] })
       const r = await importarHorarioOficial(ctx, payload([...horarioBase(), linha({ order: 1, disciplina: "Biologia", docente: "Rui Melo" })]))
-      expect(r.pendencias.map((p) => p.turma)).toEqual(["941A"])
+      expect(r.pendencias.map((p) => [p.turma, p.disciplina, p.motivo])).toEqual([["941A", "Física", "aula_manual"]])
 
       const turmas = await db
         .select({ id: schema.turma.id, nome: schema.turma.nome })

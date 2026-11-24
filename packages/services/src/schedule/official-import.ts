@@ -249,16 +249,18 @@ async function aplicarVersao(
     }
   }
 
-  // As faixas já tomadas por turma e dia, pelas aulas mantidas e pelas que entram: o PDF que põe
-  // duas aulas na mesma faixa da turma grava só a primeira, e a outra vira pendência.
+  // As faixas já tomadas por disciplina da turma e dia, pelas aulas mantidas e pelas que entram. A
+  // turma dividida em grupos tem disciplinas diferentes na mesma faixa, uma em cada grupo, e isso
+  // entra; a mesma disciplina duas vezes na faixa grava só a primeira, e a outra vira pendência.
   const occupied = new Map<string, Set<number>>()
-  const occupy = (classId: number, weekday: number, slotIds: number[]) => {
-    const key = `${classId}|${weekday}`
+  const occupy = (classSubjectId: number, weekday: number, slotIds: number[]) => {
+    const key = `${classSubjectId}|${weekday}`
     const slots = occupied.get(key) ?? new Set<number>()
     for (const s of slotIds) slots.add(s)
     occupied.set(key, slots)
   }
-  const isTaken = (classId: number, weekday: number, slotIds: number[]) => slotIds.some((s) => occupied.get(`${classId}|${weekday}`)?.has(s))
+  const isTaken = (classSubjectId: number, weekday: number, slotIds: number[]) =>
+    slotIds.some((s) => occupied.get(`${classSubjectId}|${weekday}`)?.has(s))
 
   let kept = 0
   const toCreate: AulaQueEntra[] = []
@@ -274,7 +276,7 @@ async function aplicarVersao(
     if (same?.length) {
       same.shift()
       kept++
-      occupy(classId, weekday, ids)
+      occupy(classSubjectId, weekday, ids)
     } else {
       toCreate.push({ classId, classSubjectId, weekday, slotIds: ids, lab: group.lab, group })
     }
@@ -297,11 +299,11 @@ async function aplicarVersao(
       pendencias.push({ ...pending, motivo: "aula_manual", aulaManualId: clash.id })
       continue
     }
-    if (isTaken(c.classId, c.weekday, c.slotIds)) {
+    if (isTaken(c.classSubjectId, c.weekday, c.slotIds)) {
       pendencias.push({ ...pending, motivo: "choque_no_pdf", aulaManualId: null })
       continue
     }
-    occupy(c.classId, c.weekday, c.slotIds)
+    occupy(c.classSubjectId, c.weekday, c.slotIds)
     entram.push(c)
   }
 

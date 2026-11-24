@@ -222,6 +222,13 @@ const faixaIds = z
   .min(1, "Marque ao menos uma faixa de horário.")
   .transform((ids) => [...new Set(ids)])
 
+/**
+ * A turma dividida em grupos tem, na mesma faixa, uma disciplina em cada grupo (como no PDF do
+ * horário). Pôr uma aula na faixa de outra disciplina da turma pede essa confirmação; a mesma
+ * disciplina duas vezes na faixa nunca é aceita.
+ */
+const confirmarTurmaDividida = z.boolean().default(false)
+
 export const incluirAula = z.object({
   disciplinaTurmaId: id,
   diaSemana: diaDaSemana,
@@ -229,16 +236,17 @@ export const incluirAula = z.object({
   laboratorioNoHorario: textoOpcional,
   /** Desde quando a aula vale. Sem ela, desde o início do semestre, ou de hoje no semestre de trabalho. */
   aPartirDe: data.optional(),
+  confirmarTurmaDividida,
 })
 export type IncluirAula = z.input<typeof incluirAula>
 
-export const alterarAula = z.object({ id, diaSemana: diaDaSemana, faixaIds })
+export const alterarAula = z.object({ id, diaSemana: diaDaSemana, faixaIds, confirmarTurmaDividida })
 export type AlterarAula = z.input<typeof alterarAula>
 
 export const daAula = z.object({ id })
 
 /** A aula passa a ser de outra disciplina da turma, no dia e nas faixas dados (a antiga termina). */
-export const trocarDisciplinaDaAula = z.object({ id, disciplinaTurmaId: id, diaSemana: diaDaSemana, faixaIds })
+export const trocarDisciplinaDaAula = z.object({ id, disciplinaTurmaId: id, diaSemana: diaDaSemana, faixaIds, confirmarTurmaDividida })
 export type TrocarDisciplinaDaAula = z.input<typeof trocarDisciplinaDaAula>
 
 /** Por que a aula ficou sem sala ao ser gravada (RN24). */

@@ -9,6 +9,16 @@ export type ParsedTitle = {
   identifier: string
   reoffer: boolean
   schoolClassName: string
+  /**
+   * O curso como o título escreve, com o nível quando ele vem por palavra: "SUBSEQUENTE EM MECÂNICA",
+   * "LICENCIATURA EM QUÍMICA". É o que separa cursos de mesmo nome e nível diferente.
+   */
+  fullCourse: string
+}
+
+/** O nome do curso sem o nível que vem na frente ("Subsequente em Mecânica" → "Mecânica"). */
+export function courseWithoutLevel(name: string): string {
+  return name.replace(/\s+/g, " ").trim().replace(LEVEL_PREFIX, "").trim()
 }
 
 const SECTION = /^(CURSOS?|COORDENA[ÇC][ÃA]O|DIRE[ÇC][ÃA]O|DEPARTAMENTO)\s+(DE\s+)?/i
@@ -58,6 +68,7 @@ export function parseTitle(title: string): ParsedTitle {
   const { nivel: level, byWord } = levelOf(name, tail)
   const rawCourse = head.trim().replace(LEVEL_PREFIX, "").trim()
   const course = LEVEL_ONLY.test(rawCourse) ? "" : rawCourse
+  const fullCourse = course && byWord && LEVEL_PREFIX.test(head.trim()) ? head.trim() : course
   return {
     type: identifier && !section ? "turma" : "capa",
     curso: course,
@@ -66,5 +77,6 @@ export function parseTitle(title: string): ParsedTitle {
     identifier: identifier,
     reoffer: reoffer,
     schoolClassName: name,
+    fullCourse,
   }
 }

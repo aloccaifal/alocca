@@ -23,6 +23,11 @@ export function classKey(data: Pick<ImportData, "classShifts">, a: { schoolClass
   return `${a.schoolClass}|${data.classShifts?.get(a.schoolClass) ?? a.turno}`
 }
 
+/** A página de reoferta: "ALIMENTOS - REOFERTA", "LICENCIATURA EM LETRAS/ PORTUGUÊS - Reoferta". */
+export function isReoffer(name: string): boolean {
+  return /\breoferta\b/i.test(name)
+}
+
 /** Os docentes da aula: o PDF junta os de uma mesma célula com "/" ("Ana Lima / Caio Reis"). */
 export function teacherNames(docente: string | null | undefined): string[] {
   return (docente ?? "")
@@ -187,6 +192,9 @@ export async function ensureClasses(
       existing.find((e) => e.nome.toLowerCase() === classCode(n) && e.turnoId === t.shiftId)
     if (found) byName.set(n, found.id)
   }
+  // A turma de reoferta é marcada (decisão 14): o PDF a chama "ALIMENTOS - REOFERTA".
+  const reoffers = [...byName].filter(([n]) => isReoffer(n)).map(([, id]) => id)
+  if (reoffers.length) await tx.update(turma).set({ reoferta: true }).where(and(inArray(turma.id, reoffers), eq(turma.reoferta, false)))
   const missing = names.filter((n) => !byName.has(n))
   if (missing.length) {
     const inserted = await tx
@@ -201,7 +209,7 @@ export async function ensureClasses(
             nome: t.nome,
             origemCadastro: "horario_oficial" as const,
             deIngresso: false,
-            reoferta: false,
+            reoferta: isReoffer(t.nome),
           }
         }),
       )
