@@ -19,7 +19,7 @@ import { lerTurmas } from "../allocation/classes-read"
 import { lerSemestre, type Semestre } from "../allocation/periods"
 import { dataNoSemestre, faixaResumida, lerFaixas, salaDaAgenda, type SalaComSituacao, salasDaAgenda, turnosDasFaixas } from "./common"
 
-interface Grade {
+export interface Grade {
   dias: number[]
   faixas: c.FaixaResumida[]
   celulas: Map<number, c.CelulaDaGrade[]>
@@ -28,7 +28,7 @@ interface Grade {
 }
 
 /** A semana típica das salas no semestre, na data `naData`. */
-async function gradesDasSalas(db: Executor, semestre: Semestre, naData: string, salaIds: number[]): Promise<Grade> {
+export async function gradesDasSalas(db: Executor, semestre: Semestre, naData: string, salaIds: number[]): Promise<Grade> {
   const faixas = (await lerFaixas(db, { semestreId: semestre.id })).map(faixaResumida)
   const { aula, aulaFaixa, disciplinaTurma, disciplina, turma } = schema
   const aulas = await db

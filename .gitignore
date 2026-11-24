@@ -63,3 +63,6 @@ lib/official-schedule/fixtures/*.pdf
 
 # Override local de porta do banco (5432 ocupada por outro projeto nesta máquina)
 docker-compose.override.local.yml
+
+# Arquivos enviados em desenvolvimento (ALOCA_ARQUIVOS vazia): anexos das reservas
+/arquivos/

@@ -9,11 +9,13 @@
   },
   "scripts": {
     "test": "vitest run",
-    "test:postgres": "vitest run --config vitest.postgres.config.ts"
+    "test:postgres": "vitest run --config vitest.postgres.config.ts",
+    "test:gotenberg": "vitest run --config vitest.gotenberg.config.ts"
   },
   "dependencies": {
     "@aloca/contracts": "workspace:*",
     "@aloca/database": "workspace:*",
+    "@aloca/documents": "workspace:*",
     "drizzle-orm": "1.0.0-rc.5",
     "exceljs": "4.4.0",
     "server-only": "0.0.1",

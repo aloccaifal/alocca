@@ -90,7 +90,8 @@ pnpm db:estudio
 | Comando | O que faz |
 |---|---|
 | `pnpm db:subir` | Sobe o banco (os dados ficam guardados no volume do Docker) |
-| `pnpm db:descer` | Para o banco, sem apagar os dados |
+| `pnpm db:descer` | Para o banco e o gerador de PDF, sem apagar os dados |
+| `pnpm pdf:subir` | Sobe o Gotenberg, que gera os PDFs do mapa, das placas e do formulário de vistoria (porta 3001) |
 | `pnpm db:migrar` | Aplica as migrações novas, por exemplo depois de um `git pull` |
 | `pnpm db:estudio` | Abre o Drizzle Studio |
 
@@ -161,7 +162,8 @@ pnpm db:migrar
 | `pnpm exec vitest run` | Os mesmos testes, uma vez |
 | `pnpm test:banco` | Só os testes do banco, inclusive a paridade com o modelo |
 | `pnpm test:banco:postgres` | Testes no PostgreSQL do Docker, como a disputa entre duas gravações na mesma sala. Precisa do `pnpm db:subir`; sem ele, os testes são pulados |
-| `pnpm test:servicos` | Testes dos contratos e dos serviços, no PGlite com a semente de demonstração |
+| `pnpm test:servicos` | Testes dos contratos, dos documentos e dos serviços, no PGlite com a semente de demonstração. O PDF é conferido pelo HTML que iria ao Gotenberg |
+| `pnpm test:pdf` | Os documentos em PDF de verdade, pelo Gotenberg. Precisa do `pnpm pdf:subir`; sem ele, os testes são pulados |
 | `pnpm db:conferir` | Coerência das migrações (`drizzle-kit check`) |
 | `pnpm exec playwright test` | Playwright. Por enquanto, a pasta `tests/` tem só o exemplo que vem com ele |
 
@@ -189,6 +191,8 @@ Como usar o banco no código (ler, gravar com autor, validar e traduzir as recus
 | `packages/database/` | Schema, migrações, relações e testes do banco. Detalhes em [`packages/database/README.md`](packages/database/README.md) |
 | `packages/services/` | Camada de serviços: regras de negócio por área, permissões e gravações com autor. As páginas e as ações de servidor chamam estas funções; as telas não importam o banco (a regra de lint recusa) |
 | `packages/contracts/` | Esquemas Zod de entrada e saída de cada serviço, usados também pelos formulários |
+| `packages/documents/` | HTML do mapa, das placas e do formulário de vistoria, a conversão em PDF pelo Gotenberg e as planilhas do mapa. Detalhes em [`packages/documents/README.md`](packages/documents/README.md) |
+| `arquivos/` | Anexos das reservas em desenvolvimento (`ALOCA_ARQUIVOS` vazia). Fica fora do git |
 | `tests/` | Testes do Playwright |
-| `docker-compose.yml` | Banco de desenvolvimento |
+| `docker-compose.yml` | Banco de desenvolvimento e gerador de PDF (Gotenberg) |
 | `.env.example` | Variáveis de ambiente, com explicação |

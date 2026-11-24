@@ -192,12 +192,12 @@ async function conferirGravacao(
 }
 
 /** A reserva ativa e de data que não passou é a única que muda (RN56). */
-function exigirQueSePossaMudar(reserva: LinhaDaReserva) {
+export function exigirQueSePossaMudar(reserva: LinhaDaReserva) {
   if (reserva.situacao === "cancelada") throw new RegraRecusada("A reserva já foi cancelada.", { regra: "RN41" })
   if (reserva.data < hoje()) throw new RegraRecusada(`A reserva de ${emBr(reserva.data)} já passou: datas passadas são só para consulta (RN56).`, { regra: "RN56" })
 }
 
-async function lerLinhaDaReserva(db: Executor, id: number) {
+export async function lerLinhaDaReserva(db: Executor, id: number) {
   const linha = await linhaDaReserva(db, id)
   if (!linha) throw new NaoEncontrado("Reserva não encontrada. Atualize a tela e tente de novo.")
   return linha
@@ -340,7 +340,7 @@ export const registrarReserva = alteracao({
 })
 
 /** As reservas que a alteração muda: a da data, ou as da série de hoje em diante. */
-async function alvosDaAlteracao(db: Executor, atual: LinhaDaReserva, escopo: "data" | "serie") {
+export async function alvosDaAlteracao(db: Executor, atual: LinhaDaReserva, escopo: "data" | "serie") {
   if (escopo === "data") return [atual]
   if (!atual.reservaRecorrenteId) throw new RegraRecusada("A reserva não faz parte de uma série. Altere só esta data.")
   return db

@@ -147,3 +147,10 @@ export { divulgarMapa, mapaDoSemestre, versoesDoMapa } from "./map/map"
 // Importação por planilha modelo (na área de cada cadastro)
 export { importar, planilhaModelo, previaDaImportacao } from "./imports/imports"
 
+
+// Arquivos e documentos (fase I)
+export { type Armazenamento, armazenamentoEmDisco } from "./files/storage"
+export { FalhaNoPdf } from "@aloca/documents"
+export { anexarArquivo, lerAnexo, removerAnexo } from "./availability/attachments"
+export { exportarMapa, gerarPlacas } from "./map/documents"
+export { gerarFormularioDeVistoria } from "./inspection/printed-form"
