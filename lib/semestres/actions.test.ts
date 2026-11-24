@@ -11,11 +11,14 @@ const servicos = vi.hoisted(() => ({
   desmarcarDiaSemAula: vi.fn(),
   previaDaHeranca: vi.fn(),
   herdarDoSemestreAnterior: vi.fn(),
+  listarSemestres: vi.fn(),
 }))
+const jar = vi.hoisted(() => ({ set: vi.fn(), delete: vi.fn() }))
+vi.mock("next/headers", () => ({ cookies: async () => jar }))
 const refresh = vi.hoisted(() => vi.fn())
 
 vi.mock("@aloca/services", async (original) => ({ ...(await original<typeof import("@aloca/services")>()), ...servicos }))
-vi.mock("@/lib/server/contexto", () => ({ contextoDoUsuario: vi.fn(async () => ({})) }))
+vi.mock("@/lib/server/contexto", () => ({ contextoDoUsuario: vi.fn(async () => ({})), COOKIE_DO_SEMESTRE: "aloca-semestre" }))
 vi.mock("next/cache", () => ({ refresh }))
 
 import * as acoes from "./actions"
@@ -41,6 +44,19 @@ describe("ações dos semestres", () => {
     expect(r).toEqual({ ok: true, dados: { ok: 1 } })
     expect(servicos[servico]).toHaveBeenCalledWith({}, esperado)
     expect(refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it("escolher o semestre no cabeçalho guarda a escolha num cookie e atualiza a tela", async () => {
+    servicos.listarSemestres.mockResolvedValue({ itens: [{ id: 1, codigo: "2026.1" }, { id: 2, codigo: "2026.2" }] })
+    expect(await acoes.escolherSemestreAction(2)).toEqual({ ok: true, dados: { id: 2, codigo: "2026.2" } })
+    expect(jar.set).toHaveBeenCalledWith("aloca-semestre", "2", expect.objectContaining({ httpOnly: true, sameSite: "lax", path: "/" }))
+    expect(refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it("semestre que não existe não é escolhido", async () => {
+    servicos.listarSemestres.mockResolvedValue({ itens: [{ id: 1, codigo: "2026.1" }] })
+    expect(await acoes.escolherSemestreAction(9)).toMatchObject({ ok: false, motivo: "Semestre não encontrado. Atualize a tela e tente de novo." })
+    expect(jar.set).not.toHaveBeenCalled()
   })
 
   it("a prévia da herança é consulta: não atualiza a tela", async () => {

@@ -4,7 +4,7 @@ import type { disponibilidade } from "@aloca/contracts"
 import { eventualidadesDoPeriodo } from "@aloca/services"
 
 import { type FiltrosDasExcecoes, TIPOS_DE_EXCECAO } from "@/components/bookings/exceptions-filters"
-import { contextoDoUsuario, semestreDeTrabalho } from "@/lib/server/contexto"
+import { contextoDoUsuario, semestreDaTela } from "@/lib/server/contexto"
 
 export type ExcecoesDoSemestre = {
   semestre: { codigo: string; inicio: string; fim: string }
@@ -20,7 +20,7 @@ const EXCECAO = new Set<string>(TIPOS_DE_EXCECAO)
  */
 export async function lerExcecoes(filtros: FiltrosDasExcecoes): Promise<ExcecoesDoSemestre> {
   const ctx = await contextoDoUsuario()
-  const { codigo, inicio, fim } = await semestreDeTrabalho(ctx)
+  const { codigo, inicio, fim } = await semestreDaTela(ctx)
   const semestre = { codigo, inicio, fim }
 
   const de = filtros.de && filtros.de > semestre.inicio ? filtros.de : semestre.inicio

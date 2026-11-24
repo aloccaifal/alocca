@@ -117,18 +117,20 @@ export function rotuloFaixas(turno: Turno, faixas: number[]): string {
  */
 export function dataDeAbertura(
   hoje: string,
-  semestre: { codigo: string; inicio: string; fim: string },
+  semestre: { codigo: string; inicio: string; fim: string; situacao: "de_trabalho" | "em_preparacao" | "encerrado" },
 ): { data: string; aviso: string | null } {
+  const deTrabalho = semestre.situacao === "de_trabalho";
+  const nome = deTrabalho ? `O semestre de trabalho ${semestre.codigo}` : `O semestre ${semestre.codigo}`;
   if (hoje > semestre.fim) {
     return {
       data: diaLetivo(semestre.fim) ? semestre.fim : proximoDiaLetivo(semestre.fim, -1),
-      aviso: `O semestre de trabalho ${semestre.codigo} terminou em ${rotuloData(semestre.fim)}: a tela mostra o último dia dele. Para seguir, torne o próximo semestre o de trabalho em Semestres.`,
+      aviso: `${nome} terminou em ${rotuloData(semestre.fim)}: a tela mostra o último dia dele.${deTrabalho ? " Para seguir, torne o próximo semestre o de trabalho em Semestres." : ""}`,
     }
   }
   if (hoje < semestre.inicio) {
     return {
       data: diaLetivo(semestre.inicio) ? semestre.inicio : proximoDiaLetivo(semestre.inicio, 1),
-      aviso: `O semestre de trabalho ${semestre.codigo} começa em ${rotuloData(semestre.inicio)}: a tela mostra o primeiro dia dele.`,
+      aviso: `${nome} começa em ${rotuloData(semestre.inicio)}: a tela mostra o primeiro dia dele.`,
     }
   }
   return { data: hoje, aviso: null }

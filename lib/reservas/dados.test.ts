@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const turmas = vi.hoisted(() => ({ lerTurnosComFaixas: vi.fn() }))
 vi.mock("@/lib/turmas/dados", () => turmas)
-vi.mock("@/lib/server/contexto", () => ({ contextoDoUsuario: vi.fn(async () => ({})), semestreDeTrabalhoId: vi.fn(async () => 1) }))
+vi.mock("@/lib/server/contexto", () => ({ contextoDoUsuario: vi.fn(async () => ({})), semestreDaTelaId: vi.fn(async () => 1) }))
 vi.mock("@/lib/salas/dados", () => ({ lerCadastroDeSalas: vi.fn() }))
 
 import { lerTurnosParaReservar } from "./dados"

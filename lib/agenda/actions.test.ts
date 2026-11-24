@@ -5,7 +5,7 @@ const servicos = vi.hoisted(() => ({ alterarMotivoDaEventualidade: vi.fn(), regi
 const refresh = vi.hoisted(() => vi.fn())
 
 vi.mock("@aloca/services", async (original) => ({ ...(await original<typeof import("@aloca/services")>()), ...servicos }))
-vi.mock("@/lib/server/contexto", () => ({ contextoDoUsuario: vi.fn(async () => ({})), semestreDeTrabalhoId: vi.fn(async () => 4) }))
+vi.mock("@/lib/server/contexto", () => ({ contextoDoUsuario: vi.fn(async () => ({})), semestreDaTelaId: vi.fn(async () => 4) }))
 vi.mock("next/cache", () => ({ refresh }))
 
 import { alterarMotivoDaEventualidadeAction, desfazerEventualidadeAction, previaDoDesfazerAction, registrarEventualidadeAction, salasLivresAction } from "./actions"

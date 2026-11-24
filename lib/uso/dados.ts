@@ -4,7 +4,7 @@ import type { disponibilidade } from "@aloca/contracts"
 import { usoDasSalas } from "@aloca/services"
 
 import type { FiltrosDoUso } from "@/components/usage/usage-filters"
-import { contextoDoUsuario, semestreDeTrabalhoId } from "@/lib/server/contexto"
+import { contextoDoUsuario, semestreDaTelaId } from "@/lib/server/contexto"
 
 /**
  * O uso e o aproveitamento das salas ativas na semana típica de hoje (RF073). O tipo e o bloco
@@ -12,6 +12,6 @@ import { contextoDoUsuario, semestreDeTrabalhoId } from "@/lib/server/contexto"
  */
 export async function lerUsoDasSalas({ tipo, blocoId }: FiltrosDoUso): Promise<disponibilidade.UsoDasSalas> {
   const ctx = await contextoDoUsuario()
-  const semestreId = await semestreDeTrabalhoId(ctx)
+  const semestreId = await semestreDaTelaId(ctx)
   return usoDasSalas(ctx, { semestreId, tipo, ...(blocoId === undefined ? {} : { blocoId }) })
 }

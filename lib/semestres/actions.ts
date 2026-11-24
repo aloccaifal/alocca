@@ -9,11 +9,16 @@ import {
   formarAnoLetivo,
   herdarDoSemestreAnterior,
   incluirSemestre,
+  listarSemestres,
   marcarDiaSemAula,
+  NaoEncontrado,
   previaDaHeranca,
   tornarSemestreDeTrabalho,
 } from "@aloca/services"
 
+import { cookies } from "next/headers"
+
+import { COOKIE_DO_SEMESTRE } from "@/lib/server/contexto"
 import { executarAcao, type Resultado } from "@/lib/server/resultado"
 
 /** Cria o semestre em preparação, com as faixas de horário do anterior (UC01). */
@@ -60,4 +65,18 @@ export async function previaDaHerancaAction(semestreId: number): Promise<Resulta
 /** Grava os registros escolhidos na prévia (RF060, RF061). */
 export async function herdarAction(pedido: semestres.Herdar): Promise<Resultado<semestres.ResultadoDaHeranca>> {
   return executarAcao((ctx) => herdarDoSemestreAnterior(ctx, pedido))
+}
+
+/**
+ * O semestre que as telas de quem escolheu passam a mostrar e editar. A escolha é da pessoa (um cookie):
+ * não muda o semestre de trabalho, que é de todos e se troca em Semestres.
+ */
+export async function escolherSemestreAction(id: number): Promise<Resultado<{ id: number; codigo: string }>> {
+  return executarAcao(async (ctx) => {
+    const { itens } = await listarSemestres(ctx, undefined)
+    const semestre = itens.find((s) => s.id === id)
+    if (!semestre) throw new NaoEncontrado("Semestre não encontrado. Atualize a tela e tente de novo.")
+    ;(await cookies()).set(COOKIE_DO_SEMESTRE, String(semestre.id), { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365 })
+    return { id: semestre.id, codigo: semestre.codigo }
+  })
 }

@@ -5,7 +5,7 @@ const salas = vi.hoisted(() => ({ lerBlocosComSala: vi.fn() }))
 const turmas = vi.hoisted(() => ({ lerCursos: vi.fn(), lerTurnos: vi.fn() }))
 vi.mock("@/lib/salas/dados", () => salas)
 vi.mock("@/lib/turmas/dados", () => turmas)
-vi.mock("@/lib/server/contexto", () => ({ contextoDoUsuario: vi.fn(async () => ({})), semestreDeTrabalhoId: vi.fn(async () => 1) }))
+vi.mock("@/lib/server/contexto", () => ({ contextoDoUsuario: vi.fn(async () => ({})), semestreDaTelaId: vi.fn(async () => 1) }))
 
 import { lerOpcoesDoMapa } from "./opcoes"
 

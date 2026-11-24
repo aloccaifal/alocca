@@ -22,7 +22,7 @@ import { lerAgendaDoDia, lerEventualidades, lerSemanaDaSala } from "@/lib/agenda
 import { lerResumoDoMapa } from "@/lib/mapa/dados"
 import { gradesDasPlacasAction } from "@/lib/placas/actions"
 import { lerSalasParaReservar } from "@/lib/reservas/dados"
-import { lerSemestreDeTrabalho } from "@/lib/server/contexto"
+import { lerSemestreDaTela } from "@/lib/server/contexto"
 import { hoje } from "@/lib/server/hoje"
 import { paraResultado } from "@/lib/server/resultado"
 import { lerBlocosComSala } from "@/lib/salas/dados"
@@ -80,14 +80,14 @@ async function Agenda({ searchParams }: { searchParams: Promise<Busca> }) {
   let blocos: Awaited<ReturnType<typeof lerBlocosComSala>>
   let turmas: Awaited<ReturnType<typeof lerTurmasParaFiltrar>>
   let salas: Awaited<ReturnType<typeof lerSalasParaReservar>>
-  let semestre: Awaited<ReturnType<typeof lerSemestreDeTrabalho>>
+  let semestre: Awaited<ReturnType<typeof lerSemestreDaTela>>
   try {
     ;[turnos, blocos, turmas, salas, semestre] = await Promise.all([
       lerTurnosComFaixas(),
       lerBlocosComSala(),
       lerTurmasParaFiltrar(),
       lerSalasParaReservar(),
-      lerSemestreDeTrabalho(),
+      lerSemestreDaTela(),
     ])
   } catch (falha) {
     // Sem sessão a leitura redireciona ao login lançando; isso não é falha de leitura.

@@ -6,7 +6,7 @@ import { Suspense } from "react"
 import { InfoNote } from "@/components/shared/info-note"
 import { SchedulePanel } from "@/components/schedule/schedule-panel"
 import { explicacoesHorario } from "@/components/schedule/schedule-data"
-import { lerSemestreDeTrabalho } from "@/lib/server/contexto"
+import { lerSemestreDaTela } from "@/lib/server/contexto"
 import { paraResultado } from "@/lib/server/resultado"
 import { lerTurnosComFaixas } from "@/lib/turmas/dados"
 
@@ -63,7 +63,7 @@ async function lerFaixasParaPlanilha() {
 /** Sem semestre de trabalho a tela abre, e a importação diz que não tem onde gravar. */
 async function lerSemestreParaImportar() {
   try {
-    const { codigo, inicio, fim } = await lerSemestreDeTrabalho()
+    const { codigo, inicio, fim } = await lerSemestreDaTela()
     return { codigo, inicio, fim }
   } catch (erro) {
     unstable_rethrow(erro)

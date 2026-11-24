@@ -11,7 +11,7 @@ import { dataDeAbertura, diaLetivo } from "@/components/calendar/calendar-logic"
 import { InfoNote } from "@/components/shared/info-note"
 import { Notice } from "@/components/shared/notice"
 import { faixasDoTurno, lerSalasLivres } from "@/lib/livres/dados"
-import { lerSemestreDeTrabalho } from "@/lib/server/contexto"
+import { lerSemestreDaTela } from "@/lib/server/contexto"
 import { hoje } from "@/lib/server/hoje"
 import { paraResultado } from "@/lib/server/resultado"
 import { lerBlocosComSala, lerItensDeVistoria } from "@/lib/salas/dados"
@@ -53,9 +53,9 @@ async function Livres({ searchParams }: { searchParams: Promise<Busca> }) {
   let turnos: cadastros.TurnoComFaixas[]
   let blocos: { id: number; sigla: string; nome: string }[]
   let itens: string[]
-  let semestre: Awaited<ReturnType<typeof lerSemestreDeTrabalho>>
+  let semestre: Awaited<ReturnType<typeof lerSemestreDaTela>>
   try {
-    ;[turnos, blocos, itens, semestre] = await Promise.all([lerTurnosComFaixas(), lerBlocosComSala(), lerItensDeVistoria(), lerSemestreDeTrabalho()])
+    ;[turnos, blocos, itens, semestre] = await Promise.all([lerTurnosComFaixas(), lerBlocosComSala(), lerItensDeVistoria(), lerSemestreDaTela()])
   } catch (erro) {
     // Sem sessão a leitura redireciona ao login lançando; isso não é falha de leitura.
     unstable_rethrow(erro)
