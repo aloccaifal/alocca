@@ -31,10 +31,10 @@ export async function lerReserva(id: number): Promise<disponibilidade.ReservaDet
  * As salas ativas, para escolher onde reservar. São do cadastro, que é outra permissão: quem reserva sem
  * consultar os cadastros fica sem a lista, em vez de sem a tela.
  */
-export async function lerSalasParaReservar(): Promise<{ id: number; codigo: string; capacidade: number | null }[] | null> {
+export async function lerSalasParaReservar(): Promise<{ id: number; codigo: string; capacidade: number | null; bloco: { id: number; sigla: string; nome: string } }[] | null> {
   try {
     const { salas } = await lerCadastroDeSalas()
-    return salas.filter((s: cadastros.SalaDaLista) => s.situacao === "ativa").map(({ id, codigo, capacidade }) => ({ id, codigo, capacidade }))
+    return salas.filter((s: cadastros.SalaDaLista) => s.situacao === "ativa").map(({ id, codigo, capacidade, bloco }) => ({ id, codigo, capacidade, bloco }))
   } catch (erro) {
     if (erro instanceof SemPermissao) return null
     throw erro

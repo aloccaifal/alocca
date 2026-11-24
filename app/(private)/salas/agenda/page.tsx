@@ -8,6 +8,8 @@ import { descricaoAgenda } from "@/components/agenda/agenda-data"
 import { diasDaSemana, filtrosDaUrl, segundaDaSemana } from "@/components/agenda/agenda-filters"
 import { SchedulePanel } from "@/components/agenda/agenda-panel"
 import { explicacoesSalas } from "@/components/calendar/calendar-data"
+import { dataEmDia } from "@/components/room-map/map-view"
+import { SEMESTRE_DE_TRABALHO } from "@/components/semesters/semester-data"
 import { InfoNote } from "@/components/shared/info-note"
 import { Notice } from "@/components/shared/notice"
 import {
@@ -17,6 +19,8 @@ import {
   salasLivresAction,
 } from "@/lib/agenda/actions"
 import { lerAgendaDoDia, lerEventualidades, lerSemanaDaSala } from "@/lib/agenda/dados"
+import { lerResumoDoMapa } from "@/lib/mapa/dados"
+import { gradesDasPlacasAction } from "@/lib/placas/actions"
 import { lerSalasParaReservar } from "@/lib/reservas/dados"
 import { hoje } from "@/lib/server/hoje"
 import { paraResultado } from "@/lib/server/resultado"
@@ -119,5 +123,26 @@ async function Agenda({ searchParams }: { searchParams: Promise<Busca> }) {
     erro = paraResultado(falha).motivo
   }
 
-  return <SchedulePanel filtros={filtros} dia={dia} semana={semana} eventos={eventos} erro={erro} turnos={turnos} blocos={blocos} turmas={turmas} salas={salas} hoje={dataDeHoje} acoes={acoes} />
+  // A grade exportada leva a versão do mapa no rodapé, como a placa; só a semana da sala exporta.
+  const exportarGrade =
+    url.modo === "dia"
+      ? undefined
+      : { semestre: SEMESTRE_DE_TRABALHO, versao: (await lerResumoDoMapa())?.versaoAtual ?? null, data: dataEmDia(dataDeHoje), gradesDasPlacas: gradesDasPlacasAction }
+
+  return (
+    <SchedulePanel
+      filtros={filtros}
+      dia={dia}
+      semana={semana}
+      eventos={eventos}
+      erro={erro}
+      turnos={turnos}
+      blocos={blocos}
+      turmas={turmas}
+      salas={salas}
+      hoje={dataDeHoje}
+      acoes={acoes}
+      exportarGrade={exportarGrade}
+    />
+  )
 }

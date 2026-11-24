@@ -89,8 +89,9 @@ const base = {
   turnos: [manha, tarde],
   blocos: [{ id: 1, sigla: "BPRI", nome: "Bloco Principal" }],
   turmas: [{ id: 7, nome: "912C", turnoId: 1 }],
-  salas: [{ id: 1, codigo: "BPRI-1-01" }, { id: 2, codigo: "BPRI-1-02" }] as { id: number; codigo: string }[] | null,
+  salas: [{ id: 1, codigo: "BPRI-1-01" }, { id: 2, codigo: "BPRI-1-02" }] as { id: number; codigo: string; bloco?: { id: number; sigla: string; nome: string } }[] | null,
   hoje: "2026-04-10",
+  exportarGrade: undefined as React.ComponentProps<typeof SchedulePanel>["exportarGrade"],
 }
 
 function desenhar(extra: Partial<typeof base & { a: AcoesDaAgenda }> = {}) {
@@ -162,6 +163,27 @@ describe("SchedulePanel: semana da sala", () => {
     desenhar({ filtros: { modo: "semana", data: "2026-04-15", salaId: 1 }, semana: dias, dia: null })
     expect(screen.getAllByRole("button", { name: /BPRI-1-01, 1ª aula: Livre/ })).toHaveLength(10)
     expect(screen.getByText("tar · 1ª")).toBeTruthy()
+  })
+
+  it("com a exportação disponível, a semana oferece exportar a grade da sala", () => {
+    const dias = ["2026-04-13", "2026-04-14", "2026-04-15", "2026-04-16", "2026-04-17"].map((d) =>
+      agenda({ data: d, salas: [{ sala: sala(1, "BPRI-1-01"), celulas: [{ faixaId: 11, usos: [], livrePor: [] }] }] }),
+    )
+    const bloco = { id: 1, sigla: "BPRI", nome: "Bloco Principal" }
+    desenhar({
+      filtros: { modo: "semana", data: "2026-04-15", salaId: 1 },
+      semana: dias,
+      dia: null,
+      salas: [{ id: 1, codigo: "BPRI-1-01", bloco }, { id: 2, codigo: "BPRI-1-02", bloco }],
+      exportarGrade: { semestre: "2026.1", versao: 3, data: "15/11/2026", gradesDasPlacas: vi.fn() },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Exportar grade semanal" }))
+    expect(screen.getByRole("radio", { name: "Só a BPRI-1-01" })).toBeTruthy()
+  })
+
+  it("na visão do dia, não há grade semanal para exportar", () => {
+    desenhar({ exportarGrade: { semestre: "2026.1", versao: 3, data: "15/11/2026", gradesDasPlacas: vi.fn() } })
+    expect(screen.queryByRole("button", { name: "Exportar grade semanal" })).toBeNull()
   })
 })
 
