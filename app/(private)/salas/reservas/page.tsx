@@ -5,6 +5,7 @@ import { Suspense } from "react"
 
 import { filtrosDaUrl, pedidoDaLista, prefillDaUrl } from "@/components/bookings/booking-filters"
 import { BookingsPanel } from "@/components/bookings/bookings-panel"
+import { BookingsTabs } from "@/components/bookings/bookings-tabs"
 import { explicacoesSalas } from "@/components/calendar/calendar-data"
 import { InfoNote } from "@/components/shared/info-note"
 import { Notice } from "@/components/shared/notice"
@@ -50,6 +51,8 @@ export default function BookingsPage({ searchParams }: { searchParams: Promise<B
           </p>
         </div>
       </div>
+
+      <BookingsTabs atual="/salas/reservas" />
 
       {/* O banco e o searchParams só chegam na requisição. */}
       <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando as reservas…</p>}>

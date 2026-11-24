@@ -1,6 +1,6 @@
 "use server"
 
-import type { cadastros } from "@aloca/contracts"
+import type { cadastros, ListaPaginada, vistoria } from "@aloca/contracts"
 import {
   alterarSala,
   desativarSala,
@@ -12,6 +12,7 @@ import {
   previaDaIndisponibilidade,
   reativarSala,
   renomearBloco,
+  vistoriasDaSala,
 } from "@aloca/services"
 
 import { executarAcao, type Resultado } from "@/lib/server/resultado"
@@ -59,4 +60,9 @@ export async function previaDaIndisponibilidadeAction(entrada: {
   ate: string
 }): Promise<Resultado<{ itens: cadastros.UsoAtingido[] }>> {
   return executarAcao((ctx) => previaDaIndisponibilidade(ctx, entrada), () => {})
+}
+
+/** As vistorias concluídas da sala, para a ficha. Uma sala tem poucas (uma por semestre): cabem numa página. É consulta. */
+export async function vistoriasDaSalaAction(salaId: number): Promise<Resultado<ListaPaginada<vistoria.VistoriaAnterior>>> {
+  return executarAcao((ctx) => vistoriasDaSala(ctx, { salaId, pagina: 1, porPagina: 100 }), () => {})
 }

@@ -166,26 +166,33 @@ export function configHorarioOficial(): ConfigImportacao<LinhaHorario> {
       l.docente || "—",
       l.lab ? l.lab.codigo : l.labTxt || (l.fora ? "fora da sala" : "sala de referência"),
     ],
-    gravar: (linhas, arquivo) => {
-      const aulas: AulaDoHorario[] = linhas.map((l) => ({
-        curso: l.cursoNome,
-        codigo: l.codigo,
-        turno: l.turno!,
-        dia: dias[l.dia] as Dia,
-        faixa: l.faixa!,
-        disciplina: l.disciplina,
-        docente: l.docente,
-        local: l.lab ? l.lab.codigo : l.fora ? "fora" : "",
-      }))
-      const { mudancas } = aplicarHorarioOficial(aulas)
-      recordScheduleImport({
-        arquivo,
-        paginas: null,
-        por: usuario.nome,
-        mudancas,
-      })
-    },
+    gravar: (linhas, arquivo) => gravarPlanilhaNaTela(linhas, arquivo),
   }
+}
+
+/**
+ * Leva as linhas da planilha para a tela e registra a importação. Com `versao`, o número é o que o
+ * banco deu; sem ela, a tela conta a próxima.
+ */
+export function gravarPlanilhaNaTela(linhas: LinhaHorario[], arquivo: string, versao?: number) {
+  const aulas: AulaDoHorario[] = linhas.map((l) => ({
+    curso: l.cursoNome,
+    codigo: l.codigo,
+    turno: l.turno!,
+    dia: dias[l.dia] as Dia,
+    faixa: l.faixa!,
+    disciplina: l.disciplina,
+    docente: l.docente,
+    local: l.lab ? l.lab.codigo : l.fora ? "fora" : "",
+  }))
+  const { mudancas } = aplicarHorarioOficial(aulas)
+  recordScheduleImport({
+    arquivo,
+    paginas: null,
+    por: usuario.nome,
+    mudancas,
+    ...(versao === undefined ? {} : { versao }),
+  })
 }
 
 function turmaPorCodigo(codigo: string) {

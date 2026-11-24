@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { type ComponentProps, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { disponibilidade } from "@aloca/contracts";
@@ -19,6 +19,7 @@ import { explicacoesSalas } from "../calendar/calendar-data";
 import { rotuloData, rotuloDataLonga } from "../calendar/calendar-logic";
 import { rotuloDasFaixasResumidas } from "../bookings/booking-form-logic";
 import { TODAS } from "../shared/filter-neutral";
+import { ExportarGradeSemanal } from "../room-map/export-grid-dialog";
 import type { AcoesDaAgenda } from "./acoes";
 import { diasDaSemana, diaUtilVizinho, segundaDaSemana, urlDosFiltros, type FiltrosDaAgenda } from "./agenda-filters";
 import { legendaAgenda } from "./agenda-data";
@@ -103,6 +104,7 @@ export function SchedulePanel({
   salas,
   hoje,
   acoes,
+  exportarGrade,
 }: {
   filtros: FiltrosResolvidos;
   /** A agenda do dia; nula na visão da semana ou quando a leitura foi recusada. */
@@ -116,9 +118,11 @@ export function SchedulePanel({
   blocos: { id: number; sigla: string; nome: string }[];
   turmas: { id: number; nome: string; turnoId: number }[];
   /** As salas para escolher na semana; `null` sem acesso aos cadastros. */
-  salas: { id: number; codigo: string }[] | null;
+  salas: { id: number; codigo: string; bloco?: { id: number; sigla: string; nome: string } }[] | null;
   hoje: string;
   acoes: AcoesDaAgenda;
+  /** Para exportar a grade semanal da sala (RF069); sem isto, a semana não oferece exportar. */
+  exportarGrade?: Omit<ComponentProps<typeof ExportarGradeSemanal>, "salaId" | "salas">;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -160,6 +164,15 @@ export function SchedulePanel({
           <SectionTitle
             titulo={modo === "dia" ? `${rotuloDataLonga(data)} · ${turno?.nome ?? ""}` : `Semana de ${rotuloData(segunda)} · ${codigoDaSemana}`}
             descricao="Cada faixa é o que acontece naquela sala, naquela hora."
+            acao={
+              modo === "semana" && exportarGrade && salaDaSemana && salas ? (
+                <ExportarGradeSemanal
+                  {...exportarGrade}
+                  salaId={salaDaSemana.id}
+                  salas={salas.filter((s): s is typeof s & { bloco: NonNullable<typeof s.bloco> } => Boolean(s.bloco))}
+                />
+              ) : null
+            }
             extra={
               <div className="flex flex-wrap items-center gap-1.5">
                 {legendaAgenda.map((item) => (

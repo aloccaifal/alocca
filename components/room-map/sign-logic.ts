@@ -88,3 +88,8 @@ export function nomeDoArquivoDaPlaca(codigo: string, semestre: string): string {
 export function nomeDoArquivoDasPlacas(semestre: string, bloco?: string): string {
   return `placas_${semestre}${bloco ? `_${bloco}` : ""}.pdf`
 }
+
+/** O arquivo da grade semanal: da sala, ou do bloco quando sai o bloco inteiro (RF069). */
+export function nomeDoArquivoDaGrade(semestre: string, alvo: string): string {
+  return `grade_${alvo}_${semestre}.pdf`
+}

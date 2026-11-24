@@ -645,6 +645,10 @@ export type FiltrosDasEventualidades = z.input<typeof eventualidadesDoPeriodo>
 
 export const daEventualidade = z.object({ id })
 
+/** Só o motivo muda: a data, a turma e as faixas pedem desfazer e registrar outra (UC35). */
+export const alterarMotivoDaEventualidade = z.object({ id, motivo })
+export type AlterarMotivoDaEventualidade = z.input<typeof alterarMotivoDaEventualidade>
+
 export const desfazerEventualidade = z.object({
   id,
   /**

@@ -1,14 +1,14 @@
 import { RegraRecusada } from "@aloca/services"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-const servicos = vi.hoisted(() => ({ registrarEventualidade: vi.fn(), previaDoDesfazer: vi.fn(), desfazerEventualidade: vi.fn(), salasLivres: vi.fn() }))
+const servicos = vi.hoisted(() => ({ alterarMotivoDaEventualidade: vi.fn(), registrarEventualidade: vi.fn(), previaDoDesfazer: vi.fn(), desfazerEventualidade: vi.fn(), salasLivres: vi.fn() }))
 const refresh = vi.hoisted(() => vi.fn())
 
 vi.mock("@aloca/services", async (original) => ({ ...(await original<typeof import("@aloca/services")>()), ...servicos }))
 vi.mock("@/lib/server/contexto", () => ({ contextoDoUsuario: vi.fn(async () => ({})), semestreDeTrabalhoId: vi.fn(async () => 4) }))
 vi.mock("next/cache", () => ({ refresh }))
 
-import { desfazerEventualidadeAction, previaDoDesfazerAction, registrarEventualidadeAction, salasLivresAction } from "./actions"
+import { alterarMotivoDaEventualidadeAction, desfazerEventualidadeAction, previaDoDesfazerAction, registrarEventualidadeAction, salasLivresAction } from "./actions"
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -16,6 +16,12 @@ beforeEach(() => {
 })
 
 describe("eventualidades", () => {
+  it("alterar o motivo leva o id e o motivo ao serviço e atualiza a tela", async () => {
+    expect(await alterarMotivoDaEventualidadeAction({ id: 9, motivo: "Visita técnica" })).toEqual({ ok: true, dados: { ok: 1 } })
+    expect(servicos.alterarMotivoDaEventualidade).toHaveBeenCalledWith({}, { id: 9, motivo: "Visita técnica" })
+    expect(refresh).toHaveBeenCalledTimes(1)
+  })
+
   it("registrar leva o pedido ao serviço e atualiza a tela", async () => {
     const pedido = { tipo: "aula_nao_ocorre" as const, aulaId: 5, data: "2026-04-15", faixaIds: [2], motivo: "Capacitação" }
     expect(await registrarEventualidadeAction(pedido)).toEqual({ ok: true, dados: { ok: 1 } })

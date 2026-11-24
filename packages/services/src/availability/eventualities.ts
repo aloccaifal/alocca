@@ -377,6 +377,32 @@ export const registrarEventualidade = alteracao({
   },
 })
 
+/**
+ * Troca o motivo da eventualidade ativa que não passou. A data, a turma e as
+ * faixas não mudam: para isso, desfaz-se e registra-se outra (UC35).
+ */
+export const alterarMotivoDaEventualidade = alteracao({
+  area: "disponibilidade_e_reservas",
+  entrada: c.alterarMotivoDaEventualidade,
+  async executar(ctx, { id, motivo }): Promise<c.EventualidadeDaLista> {
+    const linha = await lerLinha(ctx.db, id)
+    exigirQuemMudaASala(ctx, linha.tipo)
+    exigirQueSePossaDesfazer(linha)
+    if (linha.motivo === motivo) return lerUma(ctx.db, id)
+    await comAutor(
+      ctx.db,
+      ctx.usuario.id,
+      async (tx) => {
+        const [travada] = await tx.select().from(schema.eventualidade).where(eq(schema.eventualidade.id, id)).for("update")
+        exigirQueSePossaDesfazer(travada)
+        await tx.update(schema.eventualidade).set({ motivo }).where(eq(schema.eventualidade.id, id))
+      },
+      { detalhe: `Motivo alterado: ${linha.motivo} → ${motivo}` },
+    )
+    return lerUma(ctx.db, id)
+  },
+})
+
 /** O que desfazer faria, sem gravar: as aulas que voltam e os usos que já estão nas faixas delas (RF084, RN40). */
 export const previaDoDesfazer = consulta({
   area: "disponibilidade_e_reservas",

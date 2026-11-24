@@ -1,5 +1,5 @@
 import type { cadastros } from "@aloca/contracts"
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { TooltipProvider } from "@/components/ui/tooltip"
@@ -43,6 +43,7 @@ const acoesFalsas = (): AcoesDeSalas => ({
   marcarIndisponibilidade: vi.fn(async () => ({ ok: true as const, dados: sala("BXYZ-1-01") })),
   encerrarIndisponibilidade: vi.fn(async () => ({ ok: true as const, dados: sala("BXYZ-1-01") })),
   previaDaIndisponibilidade: vi.fn(async () => ({ ok: true as const, dados: { itens: [] } })),
+  vistoriasDaSala: vi.fn(async () => ({ ok: true as const, dados: { itens: [], total: 0, pagina: 1, porPagina: 100 } })),
 })
 
 const desenhar = (salas: cadastros.SalaDaLista[], acoes = acoesFalsas()) => {
@@ -111,6 +112,42 @@ describe("RoomsTab", () => {
     desenhar([sala("BXYZ-1-01", { id: 11, ultimaVistoria: "2026-03-10" })])
     fireEvent.click(screen.getByRole("row", { name: /BXYZ-1-01/ }))
     expect(screen.getByText("a lista completa fica na vistoria")).toBeTruthy()
+  })
+
+  it("a ficha lista as vistorias por semestre que o serviço devolve", async () => {
+    const acoes = acoesFalsas()
+    acoes.vistoriasDaSala = vi.fn(async () => ({
+      ok: true as const,
+      dados: {
+        total: 2,
+        pagina: 1,
+        porPagina: 100,
+        itens: [
+          { id: 2, semestre: "2026.1", data: "2026-03-10", cadeirasEmCondicoes: 28, itensComProblema: 2 },
+          { id: 1, semestre: "2025.2", data: null, cadeirasEmCondicoes: null, itensComProblema: 0 },
+        ],
+      },
+    }))
+    desenhar([sala("BXYZ-1-01", { id: 11 })], acoes)
+    fireEvent.click(screen.getByRole("row", { name: /BXYZ-1-01/ }))
+    const tabela = await screen.findByRole("table", { name: "Vistorias por semestre" })
+    expect(acoes.vistoriasDaSala).toHaveBeenCalledWith(11)
+    const linhas = within(tabela).getAllByRole("row").slice(1).map((l) => l.textContent)
+    expect(linhas).toEqual(["2026.110/03/2026282 itens", "2025.2—?nenhum"])
+  })
+
+  it("sem vistoria concluída, a ficha diz que não há", async () => {
+    desenhar([sala("BXYZ-1-01", { id: 11 })])
+    fireEvent.click(screen.getByRole("row", { name: /BXYZ-1-01/ }))
+    expect(await screen.findByText("Nenhuma vistoria concluída.")).toBeTruthy()
+  })
+
+  it("a falha ao ler as vistorias aparece na ficha", async () => {
+    const acoes = acoesFalsas()
+    acoes.vistoriasDaSala = vi.fn(async () => ({ ok: false as const, motivo: "Sem permissão para consultar a vistoria." }))
+    desenhar([sala("BXYZ-1-01", { id: 11 })], acoes)
+    fireEvent.click(screen.getByRole("row", { name: /BXYZ-1-01/ }))
+    expect(await screen.findByText("Sem permissão para consultar a vistoria.")).toBeTruthy()
   })
 
   it("Reativar chama reativarSala com o id", async () => {

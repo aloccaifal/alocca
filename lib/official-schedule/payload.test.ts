@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest"
 
 import type { ConvertedClass, ConvertedLesson } from "./converter"
-import { classesPayload, comCaixaDoBanco, partsOf } from "./payload"
+import type { LinhaHorario } from "@/components/schedule/schedule-logic"
+
+import { classesPayload, comCaixaDoBanco, partsOf, planilhaPayload } from "./payload"
 
 function lesson(disciplina: string, docente: string): ConvertedLesson {
   return {
@@ -99,5 +101,39 @@ describe("partsOf: os grupos da faixa na importação", () => {
 
   it("aula sem grupos (montada fora do conversor) vai como está", () => {
     expect(partsOf(lesson("FÍSICA", "ANA"))).toEqual([{ disciplina: "FÍSICA", docente: "ANA", lab: null }])
+  })
+})
+
+describe("planilhaPayload", () => {
+  const turnos = [{ nome: "Manhã", faixas: [{ ordem: 1, inicio: "07:00", fim: "07:50" }, { ordem: 2, inicio: "07:50", fim: "08:40" }] }]
+  const linha = (extra: Partial<LinhaHorario> = {}): LinhaHorario => ({
+    cursoSigla: "DS",
+    cursoNome: "Desenvolvimento de Sistemas",
+    codigo: "914C",
+    turnoTxt: "Manhã",
+    turno: "Manhã",
+    diaTxt: "Segunda",
+    dia: 0,
+    faixa: 1,
+    disciplina: "MATEMÁTICA",
+    docente: "",
+    labTxt: "",
+    lab: null,
+    fora: false,
+    ...extra,
+  })
+
+  it("monta a importação parcial da planilha, com o horário das faixas do banco", () => {
+    const p = planilhaPayload([linha(), linha({ faixa: 2, dia: 1, diaTxt: "Terça", docente: "HELENA DUARTE", labTxt: "BINF-1-02", lab: { codigo: "BINF-1-02", lab: "LAB. 1-02 (40)" } as never })], "h.csv", turnos)
+    if ("error" in p) throw new Error(p.error)
+    expect(p).toMatchObject({ formato: "planilha", escopo: "parcial", arquivo: "h.csv" })
+    expect(p.lessons).toEqual([
+      expect.objectContaining({ schoolClass: "914C", turno: "Manhã", courseAcronym: "DS", dia: "Segunda", order: 1, inicio: "07:00", fim: "07:50", disciplina: "Matemática", docente: null, lab: null }),
+      expect.objectContaining({ dia: "Terça", order: 2, inicio: "07:50", fim: "08:40", docente: "Helena Duarte", lab: "LAB. 1-02 (40)" }),
+    ])
+  })
+
+  it("faixa que o semestre não tem recusa a planilha, dizendo qual", () => {
+    expect(planilhaPayload([linha({ faixa: 6 })], "h.csv", turnos)).toEqual({ error: "A manhã do semestre não tem a 6ª aula: confira as faixas de horário antes de importar." })
   })
 })

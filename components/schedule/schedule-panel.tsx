@@ -30,6 +30,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { registrarPendenciasDaImportacao } from "@/components/backlog/store";
+import { importarHorarioAction } from "@/lib/official-schedule/actions";
+import { planilhaPayload } from "@/lib/official-schedule/payload";
 
 import {
   conferirLinhas,
@@ -44,12 +47,14 @@ import {
 import {
   configHorarioOficial,
   contarMudancas,
+  gravarPlanilhaNaTela,
   mudancasFiltradas,
   tiposMudanca,
   type LinhaHorario,
   type TipoMudanca,
 } from "./schedule-logic";
 import { explicacoesHorario, periodoDoHorario } from "./schedule-data";
+import { hydrateFromDatabase } from "./hydrate-schedule";
 import { PdfImportFlow } from "./pdf-import-flow";
 import {
   useScheduleNotice,
@@ -66,10 +71,15 @@ const TONE_BY_TYPE: Record<string, Tom> = {
 
 const STEPS = ["Selecionar arquivo", "Conferir prévia"];
 
+type TurnosDoSemestre = { nome: string; faixas: { ordem: number; inicio: string; fim: string }[] }[];
+
 export function SchedulePanel({
   initialTab: abaInicial = "importacao",
+  turnos = null,
 }: {
   initialTab?: string;
+  /** As faixas de horário do semestre no banco, para a planilha; nulas sem acesso a elas. */
+  turnos?: TurnosDoSemestre | null;
 }) {
   const notice = useScheduleNotice();
   const [tab, setTab] = useState(abaInicial);
@@ -91,7 +101,7 @@ export function SchedulePanel({
         </TabsList>
 
         <TabsContent value="importacao">
-          <ImportTab />
+          <ImportTab turnos={turnos} />
         </TabsContent>
 
         <TabsContent value="versao">
@@ -102,8 +112,10 @@ export function SchedulePanel({
   );
 }
 
-function ImportTab() {
+function ImportTab({ turnos }: { turnos: TurnosDoSemestre | null }) {
   const cfg = configHorarioOficial();
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const importRecords = useScheduleImports();
 
   const [step, setStep] = useState<0 | 1>(0);
@@ -178,6 +190,7 @@ function ImportTab() {
   }
 
   function discard() {
+    setSaveError("");
     setStep(0);
     setFile("");
     setRows(null);
@@ -187,6 +200,34 @@ function ImportTab() {
 
   const checked = step === 1 && rows ? conferirLinhas(cfg, rows) : [];
   const valid = linhasValidas(checked);
+
+  // A planilha grava no banco pela mesma importação do PDF. O banco manda: se recusa, nada muda na tela.
+  async function saveSpreadsheet() {
+    if (!turnos) return;
+    const payload = planilhaPayload(valid, file, turnos);
+    if ("error" in payload) {
+      setSaveError(payload.error);
+      return;
+    }
+    setSaving(true);
+    setSaveError("");
+    try {
+      const result = await importarHorarioAction(payload);
+      if (!result.ok) {
+        setSaveError(result.motivo);
+        return;
+      }
+      gravarPlanilhaNaTela(valid, file, result.dados.versao);
+      registrarPendenciasDaImportacao(result.dados.pendencias ?? []);
+      await hydrateFromDatabase({ history: false });
+      discard();
+    } catch (e) {
+      console.error(e);
+      setSaveError("Não gravou no banco: o servidor não respondeu. Tente de novo.");
+    } finally {
+      setSaving(false);
+    }
+  }
   const withProblem = checked.filter((c) => c.resultado.problema);
 
   return (
@@ -290,6 +331,19 @@ function ImportTab() {
             </Notice>
           ) : null}
 
+          {!turnos ? (
+            <Notice tom="atencao" titulo="A planilha precisa das faixas de horário do semestre.">
+              O horário de cada aula vem das faixas cadastradas no banco, e elas não puderam ser lidas. Peça o
+              acesso aos cadastros, ou importe pelo PDF.
+            </Notice>
+          ) : null}
+
+          {saveError ? (
+            <Notice tom="critico" titulo="A planilha não foi gravada.">
+              {saveError}
+            </Notice>
+          ) : null}
+
           <SectionCard>
             <SectionTitle
               titulo="Prévia da importação"
@@ -331,11 +385,8 @@ function ImportTab() {
               <Button
                 type="button"
                 size="sm"
-                disabled={!valid.length}
-                onClick={() => {
-                  cfg.gravar(valid, file);
-                  discard();
-                }}
+                disabled={!valid.length || !turnos || saving}
+                onClick={() => void saveSpreadsheet()}
               >
                 Gravar {valid.length}{" "}
                 {valid.length === 1 ? "linha válida" : "linhas válidas"}

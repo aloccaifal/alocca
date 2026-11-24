@@ -139,7 +139,13 @@ export {
   registrarReserva,
 } from "./availability/bookings"
 export { ondeEstaATurma } from "./availability/class-whereabouts"
-export { desfazerEventualidade, eventualidadesDoPeriodo, previaDoDesfazer, registrarEventualidade } from "./availability/eventualities"
+export {
+  alterarMotivoDaEventualidade,
+  desfazerEventualidade,
+  eventualidadesDoPeriodo,
+  previaDoDesfazer,
+  registrarEventualidade,
+} from "./availability/eventualities"
 export { salasLivres } from "./availability/free-rooms"
 export { gradeDaSala, usoDasSalas } from "./availability/grid"
 

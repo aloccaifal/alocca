@@ -25,13 +25,26 @@ beforeAll(() => {
   HTMLElement.prototype.scrollIntoView = vi.fn();
 });
 
-function painel(aba?: string) {
+function painel(aba?: string, historico?: React.ReactNode) {
   return render(
     <TooltipProvider>
-      <UsersPanel abaInicial={aba} />
+      <UsersPanel abaInicial={aba} historico={historico} />
     </TooltipProvider>,
   );
 }
+
+describe("UsersPanel: histórico de alterações", () => {
+  it("a aba do histórico abre pela URL e mostra o que a página leu do banco", () => {
+    painel("historico", <p>tabela do histórico</p>);
+    expect(screen.getByRole("tab", { name: "Histórico de alterações" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByText("tabela do histórico")).toBeTruthy();
+  });
+
+  it("na aba do histórico não há botão de incluir", () => {
+    painel("historico", <p>tabela do histórico</p>);
+    expect(screen.queryByRole("button", { name: /Novo usuário|Novo papel/ })).toBeNull();
+  });
+});
 
 const linha = (texto: string) =>
   screen.getAllByRole("row").find((r) => r.textContent?.includes(texto))!;
