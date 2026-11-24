@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { semestres as c } from "@aloca/contracts";
@@ -33,12 +34,11 @@ import type { Resultado } from "@/lib/server/resultado";
 
 import { nomeDiaSemana, rotuloData } from "../calendar/calendar-logic";
 import { Recusa, useGravacao } from "../classes/class-data-dialogs";
-import { type AcoesDaHeranca, InheritanceDialog } from "./inheritance-dialog";
 import { explicacoesSemestres } from "./semester-data";
 
 type Semestre = c.SemestreDaLista;
 
-export type AcoesDosSemestres = AcoesDaHeranca & {
+export type AcoesDosSemestres = {
   incluir: (pedido: c.IncluirSemestre) => Promise<Resultado<Semestre>>;
   alterar: (pedido: c.AlterarSemestre) => Promise<Resultado<Semestre>>;
   excluir: (id: number) => Promise<Resultado<void>>;
@@ -57,7 +57,6 @@ type Aberto =
   | { tipo: "excluir"; semestre: Semestre }
   | { tipo: "trabalho"; semestre: Semestre }
   | { tipo: "reabrir"; semestre: Semestre }
-  | { tipo: "preparar"; semestre: Semestre }
   | { tipo: "dia" };
 
 const TOM: Record<c.Situacao, "ok" | "info" | "neutro"> = { de_trabalho: "ok", em_preparacao: "info", encerrado: "neutro" };
@@ -171,8 +170,8 @@ export function SemestersScreen({
                   <div className="flex flex-wrap justify-end gap-1">
                     {s.situacao === "em_preparacao" ? (
                       <>
-                        <Button type="button" variant="outline" size="sm" onClick={() => setAberto({ tipo: "preparar", semestre: s })}>
-                          {s.herancaAplicadaEm ? "Rever preparação" : "Preparar"}
+                        <Button asChild variant="outline" size="sm">
+                          <Link href={`/preparacao/semestres/${s.codigo}/preparar`}>{s.herancaAplicadaEm ? "Rever preparação" : "Preparar"}</Link>
                         </Button>
                         <Button type="button" size="sm" onClick={() => setAberto({ tipo: "trabalho", semestre: s })}>
                           Tornar de trabalho
@@ -295,7 +294,6 @@ export function SemestersScreen({
           onFechar={fechar}
         />
       ) : null}
-      {aberto?.tipo === "preparar" ? <InheritanceDialog semestre={aberto.semestre} acoes={acoes} onFechar={fechar} /> : null}
       {aberto?.tipo === "dia" ? <DiaDialog acoes={acoes} onFechar={fechar} /> : null}
     </>
   );

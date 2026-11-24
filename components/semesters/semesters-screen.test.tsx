@@ -41,18 +41,6 @@ const acoesFalsas = () => ({
   reabrir: vi.fn(async () => ok(semestre({ id: 1, situacao: "de_trabalho" }))),
   marcarDia: vi.fn(async () => ok({ id: 9, semestreId: 1, data: "2026-04-21", motivo: "Tiradentes" })),
   desmarcarDia: vi.fn(async () => ok(undefined)),
-  previaDaHeranca: vi.fn(async () =>
-    ok({
-      origem: { id: 1, codigo: "2026.1" },
-      destino: { id: 2, codigo: "2026.2" },
-      registros: [
-        { chave: "uso_fixo:1", grupo: "usos_fixos" as const, descricao: "BPRI-1-21 · Manhã · Reunião", motivo: null, aviso: null },
-        { chave: "sala:7", grupo: "salas_de_referencia" as const, descricao: "912C · BPRI-1-03", motivo: null, aviso: "A sala tem 30 cadeiras e a turma, 35 alunos." },
-        { chave: "uso_fixo:2", grupo: "usos_fixos" as const, descricao: "BINF-1-02 · Tarde · Monitoria", motivo: "A sala foi desativada.", aviso: null },
-      ],
-    }),
-  ),
-  herdar: vi.fn(async () => ok({ gravados: { salas_de_referencia: 1, usos_fixos: 1, destinacoes: 0, vistorias: 0 }, recusas: [] })),
 })
 
 type Props = React.ComponentProps<typeof SemestersScreen>
@@ -157,26 +145,9 @@ describe("SemestersScreen", () => {
     await waitFor(() => expect(acoes.formarAnoLetivo).toHaveBeenCalledWith({ semestreId: 2, outroSemestreId: 1 }))
   })
 
-  it("Preparar mostra o que o semestre anterior deixa herdar e grava os escolhidos, com os avisos vistos", async () => {
-    const acoes = desenhar({ semestres: [semestre({}), semestre({ id: 2, codigo: "2026.2", situacao: "em_preparacao", motivoParaNaoExcluir: null })] })
-    fireEvent.click(within(linha("2026.2")).getByRole("button", { name: "Preparar" }))
-    expect(await screen.findByText("BPRI-1-21 · Manhã · Reunião")).toBeTruthy()
-    expect(acoes.previaDaHeranca).toHaveBeenCalledWith(2)
-    // O que pode entrar sem aviso já vem marcado; o com aviso pede a escolha; o recusado não se escolhe.
-    expect((screen.getByRole("checkbox", { name: "BPRI-1-21 · Manhã · Reunião" }) as HTMLInputElement).checked).toBe(true)
-    expect((screen.getByRole("checkbox", { name: "912C · BPRI-1-03" }) as HTMLInputElement).checked).toBe(false)
-    expect((screen.getByRole("checkbox", { name: "BINF-1-02 · Tarde · Monitoria" }) as HTMLInputElement).disabled).toBe(true)
-    expect(screen.getByText("A sala foi desativada.")).toBeTruthy()
-    fireEvent.click(screen.getByRole("checkbox", { name: "912C · BPRI-1-03" }))
-    fireEvent.click(screen.getByRole("button", { name: "Herdar 2 registros" }))
-    await waitFor(() =>
-      expect(acoes.herdar).toHaveBeenCalledWith({
-        semestreId: 2,
-        escolhidos: ["uso_fixo:1", "sala:7"],
-        avisosVistos: { "sala:7": "A sala tem 30 cadeiras e a turma, 35 alunos." },
-      }),
-    )
-    expect(await screen.findByText("2 registros herdados de 2026.1.")).toBeTruthy()
+  it("Preparar leva à página de preparação do semestre, como no protótipo", () => {
+    desenhar({ semestres: [semestre({}), semestre({ id: 2, codigo: "2026.2", situacao: "em_preparacao", motivoParaNaoExcluir: null })] })
+    expect(within(linha("2026.2")).getByRole("link", { name: "Preparar" }).getAttribute("href")).toBe("/preparacao/semestres/2026.2/preparar")
   })
 
   it("lista os dias sem aula do semestre mostrado, marca e desmarca", async () => {
