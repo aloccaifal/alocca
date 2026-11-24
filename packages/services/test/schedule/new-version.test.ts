@@ -7,7 +7,7 @@ import { and, eq, isNull } from "drizzle-orm"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { incluirTurma } from "../../src/allocation/classes"
-import { pendenciasDoSemestre } from "../../src/allocation/fits"
+import { pendenciasDoSemestre, soltarAula } from "../../src/allocation/fits"
 import { registrarEventualidade } from "../../src/availability/eventualities"
 import { importarHorarioOficial, previaDaNovaVersao } from "../../src/schedule/official-import"
 import { recusa, usarBancoDeDemonstracao } from "../support"
@@ -199,6 +199,35 @@ describe("aula alterada por nova versão (RF027, RN20)", () => {
         expect(itens.filter((p) => p.aulaId === fisica.aula.id).map((p) => p.tipo)).toEqual([ajustada ? "conflito_nova_versao" : "aula_sem_sala"])
       })
     }
+  })
+
+  it("a aula que recebeu sala na versão e a perdeu depois, à mão, não é conflito", async () => {
+    relogio("2026-09-10")
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      await comAutor(db, ctx.usuario.id, async (tx) => {
+        await tx.update(schema.semestre).set({ situacao: "encerrado" }).where(eq(schema.semestre.codigo, "2026.1"))
+        await tx.update(schema.semestre).set({ situacao: "de_trabalho" }).where(eq(schema.semestre.codigo, "2026.2"))
+      })
+      await turmaComSala(db, ctx, "941A Manhã", "BPRI-1-03")
+      await importarHorarioOficial(ctx, payload(horarioBase()))
+      // A Física está encaixada na BPRI-1-04.
+      const antiga = await aulaAberta(db, "941A Manhã", "Física")
+      const sala04 = await idDe(db, "sala", "BPRI-1-04")
+      await comAutor(db, ctx.usuario.id, (tx) =>
+        tx.update(schema.alocacao).set({ salaId: sala04, origem: "encaixe" }).where(eq(schema.alocacao.aulaId, antiga.aula.id)),
+      )
+
+      // A nova versão leva a Física para a quinta: ela herda o encaixe, livre, desde hoje.
+      await importarHorarioOficial(ctx, payload(fisicaNa("Quinta", 3)))
+      const nova = await aulaAberta(db, "941A Manhã", "Física")
+      expect([nova.sala, nova.origem]).toEqual(["BPRI-1-04", "encaixe"])
+      // Uma semana depois, alguém solta o encaixe: a aula fica sem sala, mas não por causa da versão.
+      await soltarAula(ctx, { aulaId: nova.aula.id, aPartirDe: "2026-09-17" })
+      relogio("2026-09-20")
+      const { itens } = await pendenciasDoSemestre(ctx, { semestreId: await idDe(db, "semestre", "2026.2") })
+      expect(itens.filter((p) => p.aulaId === nova.aula.id).map((p) => p.tipo)).toEqual(["aula_sem_sala"])
+    })
   })
 
   it("aula sem sala que não veio de uma versão continua como aula sem sala", async () => {

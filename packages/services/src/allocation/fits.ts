@@ -278,8 +278,21 @@ async function alteradasPelaVersao(db: Executor, semSala: { aulaId: number; cont
       if (al.de <= fimDaAula && (al.ate === null || al.ate >= fimDaAula)) origens.set(al.aulaId, new Set([...(origens.get(al.aulaId) ?? []), al.origem]))
     }
   }
+  // A importação deu sala à aula na data da versão: o que ela perdeu depois (um encaixe solto, uma
+  // troca) não é conflito com a nova versão. Só a que ficou sem sala na data é (em_conflito).
+  const comSalaNaVersao = new Set(
+    (
+      await db
+        .select({ aulaId: alocacao.aulaId, de: alocacao.vigenteDesde })
+        .from(alocacao)
+        .where(inArray(alocacao.aulaId, novas.map((n) => n.id)))
+    )
+      .filter((al) => al.de === novas.find((n) => n.id === al.aulaId)!.vigenteDesde)
+      .map((al) => al.aulaId),
+  )
   const resultado = new Set<number>()
   for (const n of novas) {
+    if (comSalaNaVersao.has(n.id)) continue
     const daVersao = entraram
       .filter((e) => e.disciplinaTurmaId === n.disciplinaTurmaId && e.versaoHorarioId === n.versaoHorarioId && e.vigenteDesde === n.vigenteDesde)
       .sort((a, b) => ordem(a) - ordem(b))
