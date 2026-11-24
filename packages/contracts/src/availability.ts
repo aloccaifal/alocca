@@ -4,7 +4,7 @@
  * grade da sala, agenda acadêmica, salas livres, onde está a turma, uso e
  * aproveitamento das salas, reservas e eventualidades.
  *
- * O anexo da reserva (RF081) fica para a fase dos arquivos.
+ * O anexo da reserva (RF081) está em `documents.ts`, com os outros arquivos.
  */
 import { eventualidadeSituacao, eventualidadeTipo, finalidade, reservaSituacao, serieTipo } from "@aloca/database/schema"
 import { z } from "zod"

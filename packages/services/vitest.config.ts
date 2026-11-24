@@ -12,8 +12,9 @@ export default defineConfig({
     name: "servicos",
     environment: "node",
     include: ["test/**/*.test.ts"],
-    // As disputas no PostgreSQL do Docker rodam à parte (vitest.postgres.config.ts).
-    exclude: ["test/postgres/**"],
+    // As disputas no PostgreSQL do Docker rodam à parte (vitest.postgres.config.ts),
+    // e o PDF de verdade, com o Gotenberg (vitest.gotenberg.config.ts).
+    exclude: ["test/postgres/**", "test/gotenberg/**"],
     // Cada arquivo cria o próprio PGlite e grava a semente: leva alguns segundos.
     testTimeout: 30_000,
     hookTimeout: 120_000,
