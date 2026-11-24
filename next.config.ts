@@ -9,7 +9,7 @@ const nextConfig: NextConfig = {
   experimental: {
     agentFeedback: true,
     // A importação do horário manda o semestre inteiro de uma vez; o padrão (1 MB) fica apertado.
-    serverActions: { bodySizeLimit: "4mb" },
+    serverActions: { bodySizeLimit: "5mb" },
   },
   cacheComponents: true,
   partialPrefetching: true,
