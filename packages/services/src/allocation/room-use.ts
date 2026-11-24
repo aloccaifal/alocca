@@ -212,6 +212,20 @@ export function salasDoDestino(destino: DestinoDaAula): number[] {
   return []
 }
 
+/** Se a sala está livre nas faixas da aula em todo o período. Trava a sala antes de conferir. */
+async function livreNoPeriodo(tx: Transacao, aula: AulaParaAlocar, salaId: number, periodo: { de: string; ate: string }) {
+  await travarSalas(tx, [salaId])
+  const conflitos = await conflitosNoPeriodo(tx, {
+    salaId,
+    diaSemana: aula.diaSemana,
+    faixaIds: aula.faixaIds,
+    de: periodo.de,
+    ate: periodo.ate,
+    aulaId: aula.id,
+  })
+  return conflitos.length === 0
+}
+
 /** Grava a sala da aula no período, se ela estiver livre. `fim` nulo deixa a alocação aberta. Devolve se gravou. */
 async function alocarSeLivre(
   tx: Transacao,
@@ -221,16 +235,7 @@ async function alocarSeLivre(
   usuarioId: number,
   fim: string | null,
 ) {
-  await travarSalas(tx, [sala.salaId])
-  const conflitos = await conflitosNoPeriodo(tx, {
-    salaId: sala.salaId,
-    diaSemana: aula.diaSemana,
-    faixaIds: aula.faixaIds,
-    de: periodo.de,
-    ate: periodo.ate,
-    aulaId: aula.id,
-  })
-  if (conflitos.length) return false
+  if (!(await livreNoPeriodo(tx, aula, sala.salaId, periodo))) return false
   await tx.insert(schema.alocacao).values({
     aulaId: aula.id,
     salaId: sala.salaId,
@@ -256,12 +261,16 @@ async function gravarDestino(
     case "contraturno":
       return "contraturno"
     case "laboratorio": {
-      // A turma dividida recebe os dois laboratórios: uma alocação por sala (RF021).
-      let ocupada = false
+      // A turma dividida recebe os dois laboratórios, uma alocação por sala, ou nenhum (RF021), como
+      // na prévia da volta às salas: com um deles ocupado, a aula fica sem sala e vira pendência. Com
+      // só um laboratório gravado, ela pareceria ter sala, e o que falta não apareceria em lugar nenhum.
       for (const salaId of destino.salaIds) {
-        if (!(await alocarSeLivre(tx, aula, { salaId, origem: "horario_oficial" }, pedaco, usuarioId, pedaco.fim))) ocupada = true
+        if (!(await livreNoPeriodo(tx, aula, salaId, pedaco))) return "sala_ocupada"
       }
-      return ocupada ? "sala_ocupada" : null
+      for (const salaId of destino.salaIds) {
+        await alocarSeLivre(tx, aula, { salaId, origem: "horario_oficial" }, pedaco, usuarioId, pedaco.fim)
+      }
+      return null
     }
     case "sala_referencia": {
       const trechos = destino.trechos.filter((t) => t.de <= pedaco.ate && (t.ate === null || t.ate >= pedaco.de))

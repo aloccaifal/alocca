@@ -75,6 +75,21 @@ describe("turma dividida em dois laboratórios (RF021)", () => {
     })
   })
 
+  it("com um dos laboratórios ocupado, a aula fica sem nenhum, e não só com o outro", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      // A 941B já está no LAB 1-03 na terça, 3ª aula.
+      const da941B = linha({ schoolClass: "941B", dia: "Terça", order: 3, disciplina: "Química", docente: "Carla Dias", lab: "LAB 1-03 (30)" })
+      await importarHorarioOficial(ctx, payload([...horarioBase(), da941B]))
+      const r = await importarHorarioOficial(ctx, payload([...dividida(), da941B], { valeAPartirDe: "2026-09-01" }))
+      expect(r.mudancas.filter((m) => m.disciplina === "Física").map((m) => m.tipo)).toEqual(["em_conflito"])
+
+      const [fisica] = await fisicaDa941A(db)
+      expect(laboratoriosDaAula(fisica.aula.laboratorioNoHorario)).toHaveLength(2)
+      expect(await db.select().from(schema.alocacao).where(eq(schema.alocacao.aulaId, fisica.aula.id))).toEqual([])
+    })
+  })
+
   it("é a mesma aula na reimportação, com os laboratórios em outra ordem", async () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "marina.costa")
