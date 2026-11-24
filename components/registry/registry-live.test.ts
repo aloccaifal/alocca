@@ -1,40 +1,17 @@
 import { beforeEach, describe, expect, it } from "vitest"
 
 import { cadeirasDaTurma, turmas } from "../classes/classes-data"
-import { salasLivresEm } from "../calendar/occupancy-logic"
 
-import { alternarSituacaoSala, registrarVistoriaSala, resetarCadastro } from "./registry-store"
+import { registrarVistoriaSala, resetarCadastro } from "./registry-store"
 
 beforeEach(resetarCadastro)
 
 /**
- * O cadastro não é uma ilha: o que se escreve aqui é o que as telas de Salas e
- * de Alocação passam a responder. É isto que a promessa "as outras telas seguem"
+ * O cadastro não é uma ilha: o que se escreve aqui é o que as telas de Alocação
+ * passam a responder. É isto que a promessa "as outras telas seguem"
  * quer dizer, e é isto que estes testes garantem.
  */
 describe("o cadastro alimenta as outras telas", () => {
-  it("sala desativada sai das salas livres procuradas depois", () => {
-    const antes = salasLivresEm({
-      data: "2026-04-15",
-      turno: "Manhã",
-      faixas: [1, 2],
-      turmas,
-      filtro: { cadeiras: null, bloco: "BPRI", tipo: "", itens: [] },
-    })
-    expect(antes.livres.map((s) => s.sala.codigo)).toContain("BPRI-1-11")
-
-    alternarSituacaoSala("BPRI-1-11", turmas)
-
-    const depois = salasLivresEm({
-      data: "2026-04-15",
-      turno: "Manhã",
-      faixas: [1, 2],
-      turmas,
-      filtro: { cadeiras: null, bloco: "BPRI", tipo: "", itens: [] },
-    })
-    expect(depois.livres.map((s) => s.sala.codigo)).not.toContain("BPRI-1-11")
-  })
-
   it("a vistoria concluída é a capacidade que a turma passa a ver", () => {
     const turma = turmas.find((t) => t.sala === "BPRI-1-04")!
     expect(cadeirasDaTurma(turma)).toBe(40)

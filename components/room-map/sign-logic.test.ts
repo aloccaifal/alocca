@@ -1,132 +1,75 @@
-import { beforeEach, describe, expect, it } from "vitest"
+import type { disponibilidade } from "@aloca/contracts"
+import { describe, expect, it } from "vitest"
 
-import { turmas as fixture, type Turno } from "../classes/classes-data"
-import { docentePorDisciplina } from "../classes/detail-data"
-import { aulasSemSala } from "../fits/fits-data"
-import { encaixarAula, resetarEncaixes, salasDadasAtuais } from "../fits/fits-store"
-import { salaAtual } from "../registry/registry-store"
-import { registrarUsoFixo, resetarUsos } from "../uses/uses-store"
+import { linhasDaPlaca, nomeDoArquivoDaPlaca, nomeDoArquivoDasPlacas, nomeDoDia, rotuloDoIntervalo, temUso, turnosComUso } from "./sign-logic"
 
-import {
-  fimDaFaixa,
-  horarioDe,
-  linhasDaPlaca,
-  ocorrenciasDaSala,
-  rotuloDoIntervalo,
-  turnosComAula,
-  type CelulaPlaca,
-} from "./sign-logic"
+const f = (id: number, ordem: number, inicio: string, fim: string, turnoId = 1, turno = "Manhã") => ({ id, ordem, turnoId, turno, inicio, fim })
+const manha = { id: 1, nome: "Manhã", usoFixo: null, destinacao: null, faixas: [f(11, 1, "07:00", "07:50"), f(12, 2, "07:50", "08:40"), f(13, 3, "08:40", "09:30")] }
+const tarde = { id: 2, nome: "Tarde", usoFixo: null, destinacao: null, faixas: [f(21, 1, "13:00", "13:50", 2, "Tarde")] }
 
-const sala = (codigo: string) => salaAtual(codigo)!
-const linhas = (turno: Turno, codigo: string) =>
-  linhasDaPlaca({ sala: sala(codigo), turno, turmas: fixture, encaixes: salasDadasAtuais() })
-const ocupadas = (turno: Turno, codigo: string): CelulaPlaca[] =>
-  linhas(turno, codigo).flatMap((l) =>
-    l.celulas.flatMap((c) => (c && c.tipo === "bloco" ? [c.celula] : [])),
-  )
-const cobertos = (turno: Turno, codigo: string) =>
-  ocupadas(turno, codigo).reduce((total, c) => total + c.span, 0)
+const aula = (id: number, turma: string, disciplina: string): disponibilidade.UsoNaGrade => ({ tipo: "aula", aulaId: id, turma: { id: Number(turma.replace(/\D/g, "")), nome: turma }, disciplina, origem: "turma" as never })
+const celula = (dia: number, faixaId: number, usos: disponibilidade.UsoNaGrade[] = []): disponibilidade.CelulaDaGrade => ({ dia, faixaId, usos, livrePor: [] })
 
-beforeEach(() => {
-  resetarEncaixes()
-  resetarUsos()
-})
-
-describe("horário da faixa", () => {
-  it("writes the hour the way the sheet does", () => {
-    expect(horarioDe("7h00")).toBe("7:00")
-    expect(horarioDe("11h30")).toBe("11:30")
-  })
-
-  it("ends the slot 50 minutes after it starts", () => {
-    expect(fimDaFaixa("7h00")).toBe("7:50")
-    expect(fimDaFaixa("11h30")).toBe("12:20")
-  })
-
-  it("names the break between two turns", () => {
-    expect(rotuloDoIntervalo("Manhã", "Tarde")).toBe("Intervalo entre turnos · 12:20 às 13:30")
-  })
-
-  it("keeps quiet about a break that would come out backwards", () => {
-    expect(rotuloDoIntervalo("Tarde", "Noite")).toBe("Intervalo entre turnos")
-  })
-})
+const grade = (celulas: disponibilidade.CelulaDaGrade[], turnos = [manha, tarde]): disponibilidade.GradeDaSala =>
+  ({ dias: [1, 2], turnos, celulas } as unknown as disponibilidade.GradeDaSala)
 
 describe("linhasDaPlaca", () => {
-  it("shows the class the room is the reference for", () => {
-    const celulas = ocupadas("Manhã", "BPRI-1-24")
-    expect(celulas.length).toBeGreaterThan(0)
-    expect(celulas.every((c) => c.sub === "912C")).toBe(true)
-    expect(celulas.every((c) => !c.fixo)).toBe(true)
+  it("uma linha por faixa, com horário, e uma célula por dia", () => {
+    const linhas = linhasDaPlaca(grade([]), manha)
+    expect(linhas.map((l) => [l.ordem, l.inicio, l.fim])).toEqual([[1, "07:00", "07:50"], [2, "07:50", "08:40"], [3, "08:40", "09:30"]])
+    expect(linhas.every((l) => l.celulas.length === 2 && l.celulas.every((c) => c?.tipo === "livre"))).toBe(true)
   })
 
-  it("names the subject and the teacher of each lesson", () => {
-    const [primeira] = ocupadas("Manhã", "BPRI-1-24")
-    expect(primeira.disciplina).not.toBe("")
-    expect(primeira.docente).toBe(docentePorDisciplina[primeira.disciplina])
+  it("mostra a disciplina e a turma da aula", () => {
+    const linhas = linhasDaPlaca(grade([celula(1, 11, [aula(1, "912C", "Física")])]), manha)
+    expect(linhas[0].celulas[0]).toEqual({ tipo: "bloco", celula: { disciplina: "Física", sub: "912C", fixo: false, span: 1 } })
   })
 
-  it("puts the fixed use in every slot of the turn", () => {
-    registrarUsoFixo(
-      { sala: "BPRI-2-20", turno: "Manhã", atividade: "Semana da engenharia" },
-      [],
-    )
-    expect(cobertos("Manhã", "BPRI-2-20")).toBe(30)
-    expect(ocupadas("Manhã", "BPRI-2-20").every((c) => c.fixo)).toBe(true)
-    expect(ocupadas("Manhã", "BPRI-2-20").every((c) => c.span === 6)).toBe(true)
+  it("junta faixas seguidas da mesma aula numa célula só", () => {
+    const linhas = linhasDaPlaca(grade([celula(1, 11, [aula(1, "912C", "Física")]), celula(1, 12, [aula(2, "912C", "Física")]), celula(1, 13, [aula(3, "912C", "Química")])]), manha)
+    expect(linhas[0].celulas[0]).toMatchObject({ tipo: "bloco", celula: { span: 2 } })
+    expect(linhas[1].celulas[0]).toBeNull()
+    expect(linhas[2].celulas[0]).toMatchObject({ tipo: "bloco", celula: { disciplina: "Química", span: 1 } })
   })
 
-  it("shows an encaixe in the room it was placed in", () => {
-    const aula = aulasSemSala.find((a) => a.disciplina === "Física")!
-    encaixarAula(aula, "BPRI-2-05")
-    const celulas = linhas(aula.turno, "BPRI-2-05")
-      .filter((l) => aula.faixas.includes(l.periodo))
-      .flatMap((l) => l.celulas.flatMap((c) => (c && c.tipo === "bloco" ? [c.celula] : [])))
-    expect(celulas.some((c) => c.disciplina === "Física")).toBe(true)
+  it("a mesma disciplina de outra turma, ou depois de uma faixa livre, não se junta", () => {
+    const outraTurma = linhasDaPlaca(grade([celula(1, 11, [aula(1, "912C", "Física")]), celula(1, 12, [aula(2, "913C", "Física")])]), manha)
+    expect(outraTurma[1].celulas[0]).not.toBeNull()
+    const comBuraco = linhasDaPlaca(grade([celula(1, 11, [aula(1, "912C", "Física")]), celula(1, 13, [aula(3, "912C", "Física")])]), manha)
+    expect(comBuraco[2].celulas[0]).toMatchObject({ tipo: "bloco", celula: { span: 1 } })
   })
 
-  it("joins consecutive slots of the same subject into one cell", () => {
-    const ocupados = ocorrenciasDaSala(sala("BPRI-1-24"), "Manhã", fixture, {})
-      .flat()
-      .filter(Boolean).length
-    expect(cobertos("Manhã", "BPRI-1-24")).toBe(ocupados)
-    expect(Math.max(...ocupadas("Manhã", "BPRI-1-24").map((c) => c.span))).toBeGreaterThan(1)
-  })
-
-  it("keeps a cell for every day of every slot", () => {
-    for (const linha of linhas("Manhã", "BPRI-1-24")) {
-      expect(linha.celulas.length).toBe(5)
-    }
-  })
-
-  it("writes start and end of each slot", () => {
-    expect(linhas("Manhã", "BPRI-1-24")[0]).toMatchObject({
-      periodo: 1,
-      inicio: "7:00",
-      fim: "7:50",
-    })
-  })
-
-  it("leaves a room nothing to show in a turn it is not used in", () => {
-    expect(ocupadas("Noite", "BPRI-1-11").length).toBe(0)
+  it("o uso fixo vem como uso do turno, e junta as faixas", () => {
+    const fixo: disponibilidade.UsoNaGrade = { tipo: "uso_fixo", usoFixoId: 1, atividade: "Coral" }
+    const linhas = linhasDaPlaca(grade([celula(1, 11, [fixo]), celula(1, 12, [fixo]), celula(1, 13, [fixo])]), manha)
+    expect(linhas[0].celulas[0]).toEqual({ tipo: "bloco", celula: { disciplina: "Coral", sub: "Uso fixo do turno", fixo: true, span: 3 } })
   })
 })
 
-describe("turnosComAula", () => {
-  it("lists the turns the room is used in", () => {
-    expect(turnosComAula({ sala: sala("BPRI-1-24"), turmas: fixture, encaixes: {} })).toEqual([
-      "Manhã",
-    ])
+describe("o que a sala usa", () => {
+  it("lista só os turnos em que há aula ou uso fixo", () => {
+    expect(turnosComUso(grade([celula(2, 21, [aula(1, "912C", "Física")])])).map((t) => t.nome)).toEqual(["Tarde"])
+    expect(turnosComUso(grade([])).length).toBe(0)
   })
 
-  it("counts a fixed use as using the room", () => {
-    registrarUsoFixo({ sala: "BPRI-2-20", turno: "Tarde", atividade: "Projeto transversal" }, [])
-    expect(turnosComAula({ sala: sala("BPRI-2-20"), turmas: fixture, encaixes: {} })).toContain(
-      "Tarde",
-    )
+  it("sala sem nada não tem uso", () => {
+    expect(temUso(grade([celula(1, 11)]))).toBe(false)
+    expect(temUso(grade([celula(1, 11, [aula(1, "912C", "Física")])]))).toBe(true)
+  })
+})
+
+describe("rotulos", () => {
+  it("o intervalo entre turnos mostra o horário, e se calaria se saísse ao contrário", () => {
+    const meio = { ...tarde, faixas: [f(21, 1, "13:00", "13:50", 2, "Tarde")] }
+    expect(rotuloDoIntervalo({ ...manha, faixas: [f(13, 3, "11:20", "12:10")] }, meio)).toBe("Intervalo entre turnos · 12:10 às 13:00")
+    expect(rotuloDoIntervalo({ ...manha, faixas: [f(13, 3, "13:20", "14:10")] }, meio)).toBe("Intervalo entre turnos")
   })
 
-  it("says nothing about a room nobody uses", () => {
-    expect(turnosComAula({ sala: sala("BPRI-1-11"), turmas: fixture, encaixes: {} })).toEqual([])
+  it("nomeia os dias e os arquivos", () => {
+    expect(nomeDoDia(1)).toBe("Segunda")
+    expect(nomeDoDia(6)).toBe("Sábado")
+    expect(nomeDoArquivoDaPlaca("BPRI-1-03", "2026.1")).toBe("placa_BPRI-1-03_2026.1.pdf")
+    expect(nomeDoArquivoDasPlacas("2026.1")).toBe("placas_2026.1.pdf")
+    expect(nomeDoArquivoDasPlacas("2026.1", "BPRI")).toBe("placas_2026.1_BPRI.pdf")
   })
 })

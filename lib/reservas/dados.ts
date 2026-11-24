@@ -1,0 +1,55 @@
+import "server-only"
+
+import type { cadastros, disponibilidade } from "@aloca/contracts"
+import { detalharReserva, listarReservas, NaoEncontrado, SemPermissao } from "@aloca/services"
+
+import { contextoDoUsuario } from "@/lib/server/contexto"
+import { lerTurnosComFaixas } from "@/lib/turmas/dados"
+import { lerCadastroDeSalas } from "@/lib/salas/dados"
+
+const ID_MAXIMO = 2_147_483_647
+
+/** As reservas com os filtros e a página pedidos (RF080). */
+export async function lerReservas(filtros: disponibilidade.FiltrosDasReservas): Promise<disponibilidade.ListaDeReservas> {
+  const ctx = await contextoDoUsuario()
+  return listarReservas(ctx, filtros)
+}
+
+/** A reserva com as outras datas da série; `null` se não existe (ou se o id nem caberia no banco). */
+export async function lerReserva(id: number): Promise<disponibilidade.ReservaDetalhada | null> {
+  if (!Number.isInteger(id) || id < 1 || id > ID_MAXIMO) return null
+  const ctx = await contextoDoUsuario()
+  try {
+    return await detalharReserva(ctx, { id })
+  } catch (erro) {
+    if (erro instanceof NaoEncontrado) return null
+    throw erro
+  }
+}
+
+/**
+ * As salas ativas, para escolher onde reservar. São do cadastro, que é outra permissão: quem reserva sem
+ * consultar os cadastros fica sem a lista, em vez de sem a tela.
+ */
+export async function lerSalasParaReservar(): Promise<{ id: number; codigo: string; capacidade: number | null }[] | null> {
+  try {
+    const { salas } = await lerCadastroDeSalas()
+    return salas.filter((s: cadastros.SalaDaLista) => s.situacao === "ativa").map(({ id, codigo, capacidade }) => ({ id, codigo, capacidade }))
+  } catch (erro) {
+    if (erro instanceof SemPermissao) return null
+    throw erro
+  }
+}
+
+/**
+ * Os turnos para o formulário e o filtro de turno. Eles são dos cadastros: sem acesso a eles, a lista
+ * de reservas continua e só falta o formulário de reserva nova (vazio, o botão fica desligado).
+ */
+export async function lerTurnosParaReservar(): Promise<cadastros.TurnoComFaixas[]> {
+  try {
+    return await lerTurnosComFaixas()
+  } catch (erro) {
+    if (erro instanceof SemPermissao) return []
+    throw erro
+  }
+}

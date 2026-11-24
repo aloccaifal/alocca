@@ -1,141 +1,50 @@
-import type { Sala } from "../allocation/rooms-data"
-import { ordemTurno, type Turma, type Turno } from "../classes/classes-data"
-import { gradeDaTurma } from "../classes/detail-logic"
-import { dias, docentePorDisciplina, horariosPorTurno } from "../classes/detail-data"
-import { aulasSemSala } from "../fits/fits-data"
-import { usoFixoDaSala } from "../uses/uses-store"
-
-const DURACAO_DA_AULA = 50
+/**
+ * A placa de uma sala é a semana típica dela, como o serviço a devolve (`gradeDaSala`): cada faixa de
+ * cada dia com a aula ou o uso fixo. Aqui só se monta a tabela: juntar faixas seguidas da mesma aula numa
+ * célula e nomear o que a placa mostra. Quem está na sala, e por quê, é do serviço.
+ */
+import type { disponibilidade } from "@aloca/contracts"
 
 export type CelulaPlaca = {
   disciplina: string
+  /** A turma, ou "Uso fixo do turno". */
   sub: string
-  docente: string | null
   fixo: boolean
+  /** Quantas faixas seguidas a célula ocupa. */
   span: number
 }
 
 export type CelulaDaLinha = { tipo: "livre" } | { tipo: "bloco"; celula: CelulaPlaca } | null
 
 export type LinhaPlaca = {
-  periodo: number
+  ordem: number
   inicio: string
   fim: string
+  /** Uma por dia da grade; `null` é a faixa que a célula de cima já cobre. */
   celulas: CelulaDaLinha[]
 }
 
-type Ocorrencia = {
-  chave: string
-  disciplina: string
-  sub: string
-  docente: string | null
-  fixo: boolean
+const NOMES_DOS_DIAS: Record<number, string> = { 1: "Segunda", 2: "Terça", 3: "Quarta", 4: "Quinta", 5: "Sexta", 6: "Sábado" }
+
+export const nomeDoDia = (dia: number) => NOMES_DOS_DIAS[dia] ?? `Dia ${dia}`
+
+type Ocorrencia = { chave: string; disciplina: string; sub: string; fixo: boolean }
+
+function ocorrenciaDa(celula: disponibilidade.CelulaDaGrade | undefined): Ocorrencia | null {
+  const uso = celula?.usos.find((u) => u.tipo === "aula") ?? celula?.usos[0]
+  if (!uso) return null
+  if (uso.tipo === "aula") return { chave: `a|${uso.turma.id}|${uso.disciplina}`, disciplina: uso.disciplina, sub: uso.turma.nome, fixo: false }
+  return { chave: `f|${uso.atividade}`, disciplina: uso.atividade, sub: "Uso fixo do turno", fixo: true }
 }
 
-const faixaDe = (periodo: number, total: number) =>
-  periodo >= 1 && periodo <= total ? periodo - 1 : -1
-
-export function horarioDe(horario: string): string {
-  return horario.replace("h", ":")
-}
-
-export function fimDaFaixa(horario: string): string {
-  const [hora, minuto] = horario.split("h").map(Number)
-  const total = hora * 60 + minuto + DURACAO_DA_AULA
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`
-}
-
-export function rotuloDoIntervalo(anterior: Turno, proximo: Turno): string {
-  const faixasAnteriores = horariosPorTurno[anterior]
-  const fim = fimDaFaixa(faixasAnteriores[faixasAnteriores.length - 1].horario)
-  const inicio = horarioDe(horariosPorTurno[proximo][0].horario)
-  const [fh, fm] = fim.split(":").map(Number)
-  const [ih, im] = inicio.split(":").map(Number)
-  return fh * 60 + fm < ih * 60 + im
-    ? `Intervalo entre turnos · ${fim} às ${inicio}`
-    : "Intervalo entre turnos"
-}
-
-export function ocorrenciasDaSala(
-  sala: Sala,
-  turno: Turno,
-  turmas: Turma[],
-  encaixes: Record<string, string>,
-): (Ocorrencia | null)[][] {
-  const total = horariosPorTurno[turno].length
-  const grade: (Ocorrencia | null)[][] = dias.map(() =>
-    Array.from({ length: total }, () => null),
-  )
-
-  const uso = usoFixoDaSala(sala.codigo, turno)
-  if (uso) {
-    const fixo: Ocorrencia = {
-      chave: `f|${uso.atividade}`,
-      disciplina: uso.atividade,
-      sub: "Uso fixo do turno",
-      docente: null,
-      fixo: true,
-    }
-    for (const dia of grade) {
-      for (let i = 0; i < total; i++) dia[i] = fixo
-    }
-  }
-
-  for (const turma of turmas) {
-    if (turma.turno !== turno) continue
-    for (const aula of gradeDaTurma(turma)) {
-      if (aula.sala !== sala.codigo) continue
-      const d = dias.indexOf(aula.dia)
-      const f = faixaDe(aula.periodo, total)
-      if (d < 0 || f < 0) continue
-      grade[d][f] = {
-        chave: `a|${turma.id}|${aula.disciplina}`,
-        disciplina: aula.disciplina,
-        sub: turma.codigo,
-        docente: aula.docente ?? docentePorDisciplina[aula.disciplina] ?? null,
-        fixo: false,
-      }
-    }
-  }
-
-  for (const aula of aulasSemSala) {
-    if (aula.turno !== turno || encaixes[aula.id] !== sala.codigo) continue
-    const d = dias.indexOf(aula.dia)
-    if (d < 0) continue
-    for (const faixa of aula.faixas) {
-      const f = faixaDe(faixa, total)
-      if (f < 0) continue
-      grade[d][f] = {
-        chave: `a|${aula.turma ?? aula.nome}|${aula.disciplina}`,
-        disciplina: aula.disciplina,
-        sub: aula.turma ?? aula.nome ?? "encaixe",
-        docente: null,
-        fixo: false,
-      }
-    }
-  }
-
-  return grade
-}
-
-export function linhasDaPlaca({
-  sala,
-  turno,
-  turmas,
-  encaixes,
-}: {
-  sala: Sala
-  turno: Turno
-  turmas: Turma[]
-  encaixes: Record<string, string>
-}): LinhaPlaca[] {
-  const horarios = horariosPorTurno[turno]
-  const grade = ocorrenciasDaSala(sala, turno, turmas, encaixes)
-
-  const porDia = grade.map((dia) => {
+/** As linhas da placa num turno: uma por faixa, com as faixas seguidas da mesma aula juntas por dia. */
+export function linhasDaPlaca(grade: disponibilidade.GradeDaSala, turno: disponibilidade.TurnoDaGrade): LinhaPlaca[] {
+  const faixas = [...turno.faixas].sort((a, b) => a.ordem - b.ordem)
+  const porDia = grade.dias.map((dia) => {
     const celulas: CelulaDaLinha[] = []
     let dono: { celula: CelulaPlaca; chave: string } | null = null
-    for (const ocorrencia of dia) {
+    for (const faixa of faixas) {
+      const ocorrencia = ocorrenciaDa(grade.celulas.find((c) => c.dia === dia && c.faixaId === faixa.id))
       if (!ocorrencia) {
         celulas.push({ tipo: "livre" })
         dono = null
@@ -146,39 +55,30 @@ export function linhasDaPlaca({
         celulas.push(null)
         continue
       }
-      const celula: CelulaPlaca = {
-        disciplina: ocorrencia.disciplina,
-        sub: ocorrencia.sub,
-        docente: ocorrencia.docente,
-        fixo: ocorrencia.fixo,
-        span: 1,
-      }
+      const celula: CelulaPlaca = { disciplina: ocorrencia.disciplina, sub: ocorrencia.sub, fixo: ocorrencia.fixo, span: 1 }
       celulas.push({ tipo: "bloco", celula })
       dono = { celula, chave: ocorrencia.chave }
     }
     return celulas
   })
-
-  return horarios.map((faixa, indice) => ({
-    periodo: faixa.periodo,
-    inicio: horarioDe(faixa.horario),
-    fim: fimDaFaixa(faixa.horario),
-    celulas: porDia.map((dia) => dia[indice]),
-  }))
+  return faixas.map((faixa, i) => ({ ordem: faixa.ordem, inicio: faixa.inicio, fim: faixa.fim, celulas: porDia.map((dia) => dia[i]) }))
 }
 
-export function turnosComAula({
-  sala,
-  turmas,
-  encaixes,
-}: {
-  sala: Sala
-  turmas: Turma[]
-  encaixes: Record<string, string>
-}): Turno[] {
-  return ordemTurno.filter((turno) =>
-    ocorrenciasDaSala(sala, turno, turmas, encaixes).some((dia) => dia.some(Boolean)),
-  )
+/** A sala tem aula ou uso fixo em alguma faixa da semana. */
+export function temUso(grade: disponibilidade.GradeDaSala): boolean {
+  return grade.celulas.some((c) => c.usos.length > 0)
+}
+
+/** Os turnos em que a sala tem aula ou uso fixo. */
+export function turnosComUso(grade: disponibilidade.GradeDaSala): disponibilidade.TurnoDaGrade[] {
+  return grade.turnos.filter((t) => grade.celulas.some((c) => c.usos.length > 0 && t.faixas.some((f) => f.id === c.faixaId)))
+}
+
+/** "Intervalo entre turnos · 12:30 às 13:00", ou sem o horário se ele sairia ao contrário. */
+export function rotuloDoIntervalo(anterior: disponibilidade.TurnoDaGrade, proximo: disponibilidade.TurnoDaGrade): string {
+  const fim = anterior.faixas.at(-1)?.fim
+  const inicio = proximo.faixas[0]?.inicio
+  return fim && inicio && fim < inicio ? `Intervalo entre turnos · ${fim} às ${inicio}` : "Intervalo entre turnos"
 }
 
 export function nomeDoArquivoDaPlaca(codigo: string, semestre: string): string {

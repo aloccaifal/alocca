@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { disponibilidade } from "@aloca/contracts";
 
 import { SectionCard } from "@/components/shared/section-card";
 import { SectionTitle } from "@/components/shared/section-title";
@@ -13,43 +15,23 @@ import { Input } from "@/components/ui/input";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "cn";
 
-import { useBlocos } from "../registry/registry-store";
-import { dias, horariosPorTurno } from "../classes/detail-data";
-import { turnos, type Turno } from "../classes/classes-data";
-import { useTurmas } from "../classes/store";
-import {
-  DATA_HOJE,
-  PRIMEIRO_DIA_LETIVO,
-  ULTIMO_DIA_LETIVO,
-  explicacoesSalas,
-} from "../calendar/calendar-data";
-import {
-  diaLetivo,
-  diaSemAulaNa,
-  proximoDiaLetivo,
-  rotuloData,
-  rotuloDataLonga,
-  segundaDaSemana,
-  somarDias,
-} from "../calendar/calendar-logic";
-import {
-  ocupacaoDaSala,
-  type CelulaOcupacao,
-  type TipoCelula,
-} from "../calendar/occupancy-logic";
-import {
-  desfazerExcecao,
-  desfazerRemanejamento,
-  desfazerTroca,
-} from "../calendar/eventuality-store";
-import { useOcupacaoViva } from "../calendar/occupancy-sources";
+import { explicacoesSalas } from "../calendar/calendar-data";
+import { rotuloData, rotuloDataLonga } from "../calendar/calendar-logic";
+import { rotuloDasFaixasResumidas } from "../bookings/booking-form-logic";
+import { TODAS } from "../shared/filter-neutral";
+import type { AcoesDaAgenda } from "./acoes";
+import { diasDaSemana, diaUtilVizinho, segundaDaSemana, urlDosFiltros, type FiltrosDaAgenda } from "./agenda-filters";
 import { legendaAgenda } from "./agenda-data";
-import { eventualidadesDoDia, salasDaAgenda } from "./agenda-logic";
+import { celulaVisual, type CelulaVisual, type TipoDaCelula } from "./agenda-view";
 import { OccurrenceDialog } from "./occurrence-dialog";
+import { DesfazerDialog } from "./undo-dialog";
 
-type Modo = "dia" | "semana";
+type Turno = { id: number; nome: string; faixas: { id: number; ordem: number; inicio: string; fim: string }[] };
+type FiltrosResolvidos = FiltrosDaAgenda & { data: string };
 
-const tonsCelula: Record<TipoCelula, string> = {
+const NOMES_DOS_DIAS = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta"];
+
+const tonsCelula: Record<TipoDaCelula, string> = {
   aula: "bg-primary/12 text-foreground",
   reserva: "bg-info-bg text-info",
   fixo: "bg-secondary text-secondary-foreground",
@@ -61,105 +43,127 @@ const tonsCelula: Record<TipoCelula, string> = {
   "sem-aula": "bg-secondary/50 text-muted-foreground",
 };
 
-function CelulaAgenda({
-  sala,
-  celula,
-  onAbrir,
-}: {
-  sala: string;
-  celula: CelulaOcupacao;
-  onAbrir: () => void;
-}) {
+type Aberta = {
+  sala: disponibilidade.SalaDaAgenda;
+  data: string;
+  turno: { id: number; nome: string };
+  faixa: disponibilidade.FaixaResumida;
+  visual: CelulaVisual;
+  soConsulta: boolean;
+};
+
+function CelulaAgenda({ sala, ordem, visual, onAbrir }: { sala: string; ordem: number; visual: CelulaVisual; onAbrir: () => void }) {
   return (
     <td className="p-[3px]">
       <button
         type="button"
         onClick={onAbrir}
-        aria-label={`${sala}, ${celula.periodo}ª aula: ${celula.texto}`}
+        aria-label={`${sala}, ${ordem}ª aula: ${visual.texto}${visual.detalhe ? `, ${visual.detalhe}` : ""}`}
         className={cn(
           "grid h-full min-h-[52px] w-full place-content-center gap-0.5 rounded-[7px] px-1.5 py-2 text-center align-middle transition-opacity hover:opacity-80",
-          tonsCelula[celula.tipo],
+          tonsCelula[visual.tipo],
         )}
       >
-        <span className="text-[12.5px] leading-[1.25] font-semibold">
-          {celula.texto}
-        </span>
-        {celula.detalhe ? (
-          <span className="text-[11px] leading-[1.2] font-medium opacity-80">
-            {celula.detalhe}
-          </span>
-        ) : null}
+        <span className="text-[12.5px] leading-[1.25] font-semibold">{visual.texto}</span>
+        {visual.detalhe ? <span className="text-[11px] leading-[1.2] font-medium opacity-80">{visual.detalhe}</span> : null}
+        {visual.maisUsos ? <span className="text-[11px] font-semibold">+{visual.maisUsos}</span> : null}
       </button>
     </td>
   );
 }
 
+/** As linhas da grade da semana: o conjunto de (turno, ordem) de todos os dias, na ordem em que aparecem. */
+function linhasDaGradeSemanal(semana: disponibilidade.AgendaDoDia[]): { chave: string; nomeDoTurno: string; ordem: number }[] {
+  const vistas = new Map<string, { chave: string; nomeDoTurno: string; ordem: number }>();
+  for (const agenda of semana)
+    for (const t of agenda.turnos)
+      for (const f of t.faixas) {
+        const chave = `${t.nome}|${f.ordem}`;
+        if (!vistas.has(chave)) vistas.set(chave, { chave, nomeDoTurno: t.nome, ordem: f.ordem });
+      }
+  return [...vistas.values()];
+}
+
+const fimDeSemana = (data: string) => [0, 6].includes(new Date(`${data}T00:00:00Z`).getUTCDay());
+
+/**
+ * A agenda acadêmica como o serviço a devolve (RF118): cada sala por faixa, o dia ou a semana da sala,
+ * com as eventualidades do período. Os filtros moram na URL; registrar e desfazer eventualidade vão ao
+ * serviço pelas ações.
+ */
 export function SchedulePanel({
-  dataInicial,
-  turnoInicial = "Manhã",
+  filtros,
+  dia,
+  semana,
+  eventos,
+  erro,
+  turnos,
+  blocos,
+  turmas,
+  salas,
+  hoje,
+  acoes,
 }: {
-  dataInicial?: string;
-  turnoInicial?: string;
+  filtros: FiltrosResolvidos;
+  /** A agenda do dia; nula na visão da semana ou quando a leitura foi recusada. */
+  dia: disponibilidade.AgendaDoDia | null;
+  /** Os cinco dias úteis da sala; nulo na visão do dia. */
+  semana: disponibilidade.AgendaDoDia[] | null;
+  /** As eventualidades do período; nulo quando a leitura foi recusada. */
+  eventos: disponibilidade.EventualidadesDoPeriodo | null;
+  erro?: string;
+  turnos: Turno[];
+  blocos: { id: number; sigla: string; nome: string }[];
+  turmas: { id: number; nome: string; turnoId: number }[];
+  /** As salas para escolher na semana; `null` sem acesso aos cadastros. */
+  salas: { id: number; codigo: string }[] | null;
+  hoje: string;
+  acoes: AcoesDaAgenda;
 }) {
-  const turmas = useTurmas();
-  const blocos = useBlocos();
+  const router = useRouter();
+  const pathname = usePathname();
+  const [, startTransition] = useTransition();
+  const [aberta, setAberta] = useState<Aberta | null>(null);
+  const [desfazendo, setDesfazendo] = useState<number | null>(null);
 
-  useOcupacaoViva();
-  const [modo, setModo] = useState<Modo>("dia");
-  const [data, setData] = useState(dataInicial ?? DATA_HOJE);
-  const [turno, setTurno] = useState<Turno>(turnoInicial as Turno);
-  const [bloco, setBloco] = useState("BPRI");
-  const [turmaFiltro, setTurmaFiltro] = useState("");
-  const [sala, setSala] = useState("BPRI-1-24");
-  const [aberta, setAberta] = useState<{
-    sala: string;
-    turno: Turno;
-    data: string;
-    celula: CelulaOcupacao;
-  } | null>(null);
+  const { modo, data } = filtros;
+  const turno = turnos.find((t) => t.id === filtros.turnoId) ?? turnos[0];
+  const passo = modo === "semana" ? 7 : 1;
 
-  const dia = diaLetivo(data);
-  const semAula = diaSemAulaNa(data);
-  const passado = data < DATA_HOJE;
-  const segunda = segundaDaSemana(data);
-
-  let salas = salasDaAgenda({ bloco });
-  if (modo === "dia" && turmaFiltro) {
-    salas = salas.filter((s) =>
-      ocupacaoDaSala(s.codigo, turno, data, turmas).some(
-        (c) => c.turma === turmaFiltro,
-      ),
-    );
+  function ir(proximos: Partial<FiltrosDaAgenda>) {
+    const url = urlDosFiltros({ ...filtros, ...proximos });
+    startTransition(() => router.replace(url ? `${pathname}?${url}` : pathname, { scroll: false }));
   }
 
-  const turmasDoTurno = turmas.filter((t) => t.turno === turno);
-  const salasAtivas = salasDaAgenda();
-  const eventos =
-    modo === "dia"
-      ? eventualidadesDoDia(data, turmas)
-      : dias
-          .flatMap((_, i) => eventualidadesDoDia(somarDias(segunda, i), turmas))
+  const segunda = segundaDaSemana(data);
+  const salaDaSemana = salas?.find((s) => s.id === filtros.salaId) ?? salas?.[0];
+  const diaSemAula = dia?.diaSemAula ?? null;
+  // Na semana, o aviso vale para a semana toda só quando todos os dias são passados; cada célula tem o do seu dia.
+  const soConsulta = (modo === "dia" ? dia?.soConsulta : semana?.length ? semana.every((d) => d.soConsulta) : undefined) ?? data < hoje;
+  // A grade da semana é da sala que o serviço leu, e não da primeira da lista.
+  const codigoDaSemana = semana?.find((d) => d.salas[0])?.salas[0].sala.codigo ?? salaDaSemana?.codigo ?? "";
+  const linhasDaSemana = semana ? linhasDaGradeSemanal(semana) : [];
 
-          .filter((e) => e.salas.includes(sala) || e.tipo === "Dia sem aula");
+  function abrir(agenda: disponibilidade.AgendaDoDia, linha: disponibilidade.LinhaDaAgenda, faixa: disponibilidade.FaixaResumida, turnoDaFaixa: { id: number; nome: string }) {
+    const celula = linha.celulas.find((c) => c.faixaId === faixa.id);
+    if (!celula) return;
+    setAberta({ sala: linha.sala, data: agenda.data, turno: turnoDaFaixa, faixa, visual: celulaVisual(celula, agenda.diaSemAula), soConsulta: agenda.soConsulta });
+  }
+
+  const faixasDoDia = dia?.turnos[0]?.faixas ?? [];
+  const turmasDoTurno = turmas.filter((t) => t.turnoId === turno?.id);
 
   return (
     <TooltipProvider delayDuration={200}>
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(280px,340px)]">
         <SectionCard>
           <SectionTitle
-            titulo={
-              modo === "dia"
-                ? `${rotuloDataLonga(data)} · ${turno}`
-                : `Semana de ${rotuloData(segunda)} · ${sala}`
-            }
+            titulo={modo === "dia" ? `${rotuloDataLonga(data)} · ${turno?.nome ?? ""}` : `Semana de ${rotuloData(segunda)} · ${codigoDaSemana}`}
             descricao="Cada faixa é o que acontece naquela sala, naquela hora."
             extra={
               <div className="flex flex-wrap items-center gap-1.5">
                 {legendaAgenda.map((item) => (
-                  <span
-                    key={item}
-                    className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground"
-                  >
+                  <span key={item} className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
                     <span
                       aria-hidden
                       className={cn(
@@ -185,22 +189,16 @@ export function SchedulePanel({
           />
 
           <div className="flex flex-wrap items-end gap-x-4 gap-y-3 border-b px-5 py-4">
-            <div
-              className="flex rounded-lg border border-border bg-secondary p-0.5"
-              role="group"
-              aria-label="Visão"
-            >
+            <div className="flex rounded-lg border border-border bg-secondary p-0.5" role="group" aria-label="Visão">
               {(["dia", "semana"] as const).map((m) => (
                 <button
                   key={m}
                   type="button"
                   aria-pressed={modo === m}
-                  onClick={() => setModo(m)}
+                  onClick={() => ir({ modo: m })}
                   className={cn(
                     "rounded-md px-3 py-1 text-[12.5px] transition-colors",
-                    modo === m
-                      ? "bg-primary text-primary-foreground"
-                      : "text-secondary-foreground hover:bg-secondary",
+                    modo === m ? "bg-primary text-primary-foreground" : "text-secondary-foreground hover:bg-secondary",
                   )}
                 >
                   {m === "dia" ? "Dia" : "Semana da sala"}
@@ -209,97 +207,86 @@ export function SchedulePanel({
             </div>
 
             <div className="flex items-center gap-1.5">
-              <Button
-                size="icon-sm"
-                variant="outline"
-                aria-label="Anterior"
-                onClick={() => setData((d) => proximoDiaLetivo(d, modo === "semana" ? -7 : -1))}
-              >
+              <Button size="icon-sm" variant="outline" aria-label="Anterior" onClick={() => ir({ data: diaUtilVizinho(data, -passo) })}>
                 <ChevronLeft />
               </Button>
-              <Input
-                type="date"
-                aria-label="Data"
-                value={data}
-                min={PRIMEIRO_DIA_LETIVO}
-                max={ULTIMO_DIA_LETIVO}
-                onChange={(e) => e.target.value && setData(e.target.value)}
-                className="w-[160px]"
-              />
-              <Button
-                size="icon-sm"
-                variant="outline"
-                aria-label="Próximo"
-                onClick={() => setData((d) => proximoDiaLetivo(d, modo === "semana" ? 7 : 1))}
-              >
+              <Input type="date" aria-label="Data" value={data} onChange={(e) => e.target.value && ir({ data: e.target.value })} className="w-[160px]" />
+              <Button size="icon-sm" variant="outline" aria-label="Próximo" onClick={() => ir({ data: diaUtilVizinho(data, passo) })}>
                 <ChevronRight />
               </Button>
-              <Button size="sm" variant="outline" onClick={() => setData(DATA_HOJE)}>
+              <Button size="sm" variant="outline" onClick={() => ir({ data: hoje })}>
                 Hoje
               </Button>
             </div>
 
             {modo === "dia" ? (
               <>
-                <div
-                  className="flex rounded-lg border border-border bg-secondary p-0.5"
-                  role="group"
-                  aria-label="Turno"
-                >
+                <div className="flex rounded-lg border border-border bg-secondary p-0.5" role="group" aria-label="Turno">
                   {turnos.map((t) => (
                     <button
-                      key={t}
+                      key={t.id}
                       type="button"
-                      aria-pressed={turno === t}
-                      onClick={() => setTurno(t)}
+                      aria-pressed={turno?.id === t.id}
+                      onClick={() => ir({ turnoId: t.id, turmaId: undefined })}
                       className={cn(
                         "rounded-md px-3 py-1 text-[12.5px] transition-colors",
-                        turno === t
-                          ? "bg-primary text-primary-foreground"
-                          : "text-secondary-foreground hover:bg-secondary",
+                        turno?.id === t.id ? "bg-primary text-primary-foreground" : "text-secondary-foreground hover:bg-secondary",
                       )}
                     >
-                      {t}
+                      {t.nome}
                     </button>
                   ))}
                 </div>
                 <FilterSelect
                   rotulo="Bloco"
                   legenda="Todos os blocos"
-                  valor={bloco}
-                  opcoes={Object.keys(blocos)}
-                  rotuloDe={(sigla) => blocos[sigla]}
-                  onChange={setBloco}
+                  valor={filtros.blocoId === undefined ? TODAS : String(filtros.blocoId)}
+                  opcoes={blocos.map((b) => String(b.id))}
+                  rotuloDe={(v) => blocos.find((b) => String(b.id) === v)?.nome ?? v}
+                  onChange={(v) => ir({ blocoId: v === TODAS ? undefined : Number(v) })}
                 />
                 <FilterSelect
                   rotulo="Turma"
                   legenda="Todas as turmas"
-                  valor={turmaFiltro}
-                  opcoes={turmasDoTurno.map((t) => t.codigo)}
-                  onChange={setTurmaFiltro}
+                  valor={filtros.turmaId === undefined ? TODAS : String(filtros.turmaId)}
+                  opcoes={turmasDoTurno.map((t) => String(t.id))}
+                  rotuloDe={(v) => turmas.find((t) => String(t.id) === v)?.nome ?? v}
+                  onChange={(v) => ir({ turmaId: v === TODAS ? undefined : Number(v) })}
                 />
               </>
-            ) : (
+            ) : salas ? (
               <FilterSelect
                 rotulo="Sala"
                 legenda="Escolha a sala"
-                valor={sala}
-                opcoes={salasAtivas.map((s) => s.codigo)}
-                onChange={setSala}
+                valor={salaDaSemana ? String(salaDaSemana.id) : TODAS}
+                opcoes={salas.map((s) => String(s.id))}
+                rotuloDe={(v) => salas.find((s) => String(s.id) === v)?.codigo ?? v}
+                onChange={(v) => v !== TODAS && ir({ salaId: Number(v) })}
               />
+            ) : (
+              <Notice tom="atencao" titulo="A lista de salas precisa do acesso aos cadastros.">
+                Este perfil não consulta os cadastros, então não dá para escolher a sala da semana.
+              </Notice>
             )}
           </div>
 
-          {passado ? (
+          {erro ? (
             <div className="px-5 pt-4">
-              <Notice tom="info" titulo="Data passada: só consulta.">
-                Eventualidades e mudanças do horário não alteram o que já aconteceu.
-                Hoje é {rotuloData(DATA_HOJE)}.
+              <Notice tom="critico" titulo="Não deu para ler a agenda.">
+                {erro}
               </Notice>
             </div>
           ) : null}
 
-          {modo === "dia" && !dia ? (
+          {soConsulta && !erro ? (
+            <div className="px-5 pt-4">
+              <Notice tom="info" titulo="Data passada: só consulta.">
+                Eventualidades e mudanças do horário não alteram o que já aconteceu. Hoje é {rotuloData(hoje)}.
+              </Notice>
+            </div>
+          ) : null}
+
+          {modo === "dia" && fimDeSemana(data) ? (
             <div className="px-5 py-4">
               <Notice tom="info" titulo="Fim de semana">
                 Não há aulas regulares. Escolha um dia útil.
@@ -307,135 +294,100 @@ export function SchedulePanel({
             </div>
           ) : null}
 
-          {modo === "dia" && dia && semAula ? (
+          {diaSemAula ? (
             <div className="px-5 pt-4">
               <Notice tom="info" titulo={`${rotuloData(data)} é dia sem aula.`}>
-                {semAula.motivo}. As salas ficam livres e só aceitam reservas.
+                {diaSemAula}. Não há aula regular; a grade mostra o que está ocupado por reserva ou uso fixo.
               </Notice>
             </div>
           ) : null}
 
-          {modo === "dia" && dia ? (
+          {modo === "dia" && dia && !fimDeSemana(data) ? (
             <div className="overflow-x-auto px-5 py-4">
-              {salas.length ? (
+              {dia.salas.length ? (
                 <table className="w-full min-w-[760px] border-separate border-spacing-[3px] text-center">
                   <thead>
                     <tr>
-                      <th className="w-[110px] text-left text-[12.5px] font-medium text-muted-foreground">
-                        Sala
-                      </th>
-                      {horariosPorTurno[turno].map((a) => (
-                        <th
-                          key={a.periodo}
-                          className="text-[12.5px] font-medium text-muted-foreground"
-                        >
-                          {a.periodo}ª
-                          <span className="block text-[11px] font-normal opacity-70">
-                            {a.horario}
-                          </span>
+                      <th className="w-[110px] text-left text-[12.5px] font-medium text-muted-foreground">Sala</th>
+                      {faixasDoDia.map((f) => (
+                        <th key={f.id} className="text-[12.5px] font-medium text-muted-foreground">
+                          {f.ordem}ª<span className="block text-[11px] font-normal opacity-70">{f.inicio}</span>
                         </th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
-                    {salas.map((s) => {
-                      const grade = ocupacaoDaSala(s.codigo, turno, data, turmas);
-                      return (
-                        <tr key={s.codigo}>
-                          <td className="text-left align-middle">
-                            <span className="font-mono text-[13px] font-semibold">
-                              {s.codigo}
-                            </span>
-                            <span className="block text-[11px] text-muted-foreground">
-                              {s.cadeiras ?? "?"} cad.
-                            </span>
-                          </td>
-                          {grade.map((celula) => (
+                    {dia.salas.map((linha) => (
+                      <tr key={linha.sala.id}>
+                        <td className="text-left align-middle">
+                          <span className="font-mono text-[13px] font-semibold">{linha.sala.codigo}</span>
+                          <span className="block text-[11px] text-muted-foreground">{linha.sala.capacidade ?? "?"} cad.</span>
+                        </td>
+                        {faixasDoDia.map((f) => {
+                          const celula = linha.celulas.find((c) => c.faixaId === f.id);
+                          if (!celula) return <td key={f.id} />;
+                          return (
                             <CelulaAgenda
-                              key={celula.periodo}
-                              sala={s.codigo}
-                              celula={celula}
-                              onAbrir={() =>
-                                setAberta({
-                                  sala: s.codigo,
-                                  turno,
-                                  data,
-                                  celula,
-                                })
-                              }
+                              key={f.id}
+                              sala={linha.sala.codigo}
+                              ordem={f.ordem}
+                              visual={celulaVisual(celula, dia.diaSemAula)}
+                              onAbrir={() => abrir(dia, linha, f, { id: f.turnoId, nome: f.turno })}
                             />
-                          ))}
-                        </tr>
-                      );
-                    })}
+                          );
+                        })}
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               ) : (
                 <p className="py-8 text-center text-sm text-muted-foreground">
                   Nenhuma sala com esses filtros.
-                  {turmaFiltro
-                    ? " A turma não tem aula neste turno e dia."
-                    : " Mude o bloco."}
+                  {filtros.turmaId ? " A turma não tem aula neste turno e dia." : " Mude o bloco."}
                 </p>
               )}
             </div>
           ) : null}
 
-          {modo === "semana" ? (
+          {modo === "semana" && semana ? (
             <div className="overflow-x-auto px-5 py-4">
               <table className="w-full min-w-[720px] border-separate border-spacing-[3px] text-center">
                 <thead>
                   <tr>
-                    <th className="w-[110px] text-left text-[12.5px] font-medium text-muted-foreground">
-                      Faixa
-                    </th>
-                    {dias.map((d, i) => {
-                      const diaSemana = somarDias(segunda, i);
-                      return (
-                        <th
-                          key={d}
-                          className={cn(
-                            "text-[12.5px] font-medium",
-                            diaSemana === DATA_HOJE
-                              ? "text-foreground"
-                              : "text-muted-foreground",
-                          )}
-                        >
-                          {d}
-                          <span className="block text-[11px] font-normal opacity-70">
-                            {rotuloData(diaSemana).slice(0, 5)}
-                          </span>
-                        </th>
-                      );
-                    })}
+                    <th className="w-[110px] text-left text-[12.5px] font-medium text-muted-foreground">Faixa</th>
+                    {diasDaSemana(data).map((d, i) => (
+                      <th key={d} className={cn("text-[12.5px] font-medium", d === hoje ? "text-foreground" : "text-muted-foreground")}>
+                        {NOMES_DOS_DIAS[i]}
+                        <span className="block text-[11px] font-normal opacity-70">{rotuloData(d).slice(0, 5)}</span>
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
-                  {turnos.map((t) =>
-                    horariosPorTurno[t].map((a) => (
-                      <tr key={`${t}-${a.periodo}`}>
-                        <td className="text-left align-middle text-[12px] text-muted-foreground">
-                          {t.slice(0, 3).toLowerCase()} · {a.periodo}ª
-                        </td>
-                        {dias.map((_, i) => {
-                          const diaSemana = somarDias(segunda, i);
-                          const celula = ocupacaoDaSala(sala, t, diaSemana, turmas)[
-                            a.periodo - 1
-                          ];
-                          return (
-                            <CelulaAgenda
-                              key={`${t}-${a.periodo}-${i}`}
-                              sala={sala}
-                              celula={celula}
-                              onAbrir={() =>
-                                setAberta({ sala, turno: t, data: diaSemana, celula })
-                              }
-                            />
-                          );
-                        })}
-                      </tr>
-                    )),
-                  )}
+                  {linhasDaSemana.map((linhaDaGrade) => (
+                    <tr key={linhaDaGrade.chave}>
+                      <td className="text-left align-middle text-[12px] text-muted-foreground">
+                        {linhaDaGrade.nomeDoTurno.slice(0, 3).toLowerCase()} · {linhaDaGrade.ordem}ª
+                      </td>
+                      {semana.map((agenda) => {
+                        // Cada dia tem as faixas do seu semestre: a célula é a da faixa dele com esta ordem.
+                        const turnoDoDia = agenda.turnos.find((t) => t.nome === linhaDaGrade.nomeDoTurno);
+                        const faixa = turnoDoDia?.faixas.find((x) => x.ordem === linhaDaGrade.ordem);
+                        const linha = agenda.salas[0];
+                        const celula = faixa && linha?.celulas.find((c) => c.faixaId === faixa.id);
+                        if (!turnoDoDia || !faixa || !linha || !celula) return <td key={agenda.data} />;
+                        return (
+                          <CelulaAgenda
+                            key={agenda.data}
+                            sala={linha.sala.codigo}
+                            ordem={faixa.ordem}
+                            visual={celulaVisual(celula, agenda.diaSemAula)}
+                            onAbrir={() => abrir(agenda, linha, faixa, { id: turnoDoDia.id, nome: turnoDoDia.nome })}
+                          />
+                        );
+                      })}
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -449,39 +401,53 @@ export function SchedulePanel({
             info={{ assunto: "eventualidade", texto: explicacoesSalas.eventualidade }}
           />
           <div className="flex max-h-[520px] flex-col gap-2.5 overflow-y-auto px-5 py-4">
-            {eventos.length ? (
-              eventos.map((evento) => {
-                const desfazer = evento.desfazer;
-                return (
-                  <div
-                    key={evento.id}
-                    className="flex flex-wrap items-start justify-between gap-2"
-                  >
-                    <span className="grid gap-0.5">
-                      <StatusChip tom={evento.tom}>{evento.tipo}</StatusChip>
-                      <span className="text-[12.5px]">{evento.texto}</span>
-                    </span>
-                    {desfazer ? (
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        onClick={() => {
-                          if (desfazer.tipo === "excecao") desfazerExcecao(desfazer.id);
-                          else if (desfazer.tipo === "troca") desfazerTroca(desfazer.id);
-                          else desfazerRemanejamento(desfazer.id);
-                        }}
-                      >
-                        Desfazer
-                      </Button>
-                    ) : null}
-                  </div>
-                );
-              })
-            ) : (
-              <p className="py-6 text-center text-sm text-muted-foreground">
-                Nenhuma eventualidade. A agenda segue o horário e a alocação.
-              </p>
-            )}
+            {eventos?.diasSemAula.map((d) => (
+              <div key={d.data} className="grid gap-0.5">
+                <StatusChip tom="neutro">Dia sem aula</StatusChip>
+                <span className="text-[12.5px]">
+                  {rotuloData(d.data)} · {d.motivo}
+                </span>
+              </div>
+            ))}
+            {eventos?.indisponibilidades.map((i) => (
+              <div key={i.id} className="grid gap-0.5">
+                <StatusChip tom="atencao">Sala indisponível</StatusChip>
+                <span className="text-[12.5px]">
+                  {i.sala.codigo} · {rotuloData(i.de)} a {rotuloData(i.ate)} · {i.motivo}
+                </span>
+              </div>
+            ))}
+            {eventos?.eventualidades.map((e) => (
+              <div key={e.id} className={cn("flex flex-wrap items-start justify-between gap-2", e.situacao === "desfeita" && "opacity-60")}>
+                <span className="grid gap-0.5">
+                  <StatusChip tom={e.situacao === "desfeita" ? "neutro" : e.semOcorrencia ? "atencao" : "info"}>
+                    {disponibilidade.ROTULO_DO_TIPO_DE_EVENTUALIDADE[e.tipo]}
+                    {e.situacao === "desfeita" ? " (desfeita)" : ""}
+                  </StatusChip>
+                  <span className="text-[12.5px]">
+                    {rotuloData(e.data)} · {e.turma.nome} · {e.disciplina ?? "turno todo"}
+                    {e.faixas.length ? ` · ${rotuloDasFaixasResumidas(e.faixas)}` : ""} · {e.motivo}
+                    {e.semOcorrencia ? " · a aula não está mais na grade (pendência)" : ""}
+                  </span>
+                </span>
+                {e.podeDesfazer ? (
+                  <Button size="xs" variant="outline" onClick={() => setDesfazendo(e.id)}>
+                    Desfazer
+                  </Button>
+                ) : null}
+              </div>
+            ))}
+            {eventos?.reservas.map((r) => (
+              <div key={`r${r.id}`} className="grid gap-0.5">
+                <StatusChip tom="info">Reserva</StatusChip>
+                <span className="text-[12.5px]">
+                  {rotuloData(r.data)} · {r.sala.codigo} · {r.responsavel.nome}
+                </span>
+              </div>
+            ))}
+            {eventos && !eventos.diasSemAula.length && !eventos.indisponibilidades.length && !eventos.eventualidades.length && !eventos.reservas.length ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">Nenhuma eventualidade. A agenda segue o horário e a alocação.</p>
+            ) : null}
           </div>
         </SectionCard>
       </div>
@@ -489,14 +455,22 @@ export function SchedulePanel({
       {aberta ? (
         <OccurrenceDialog
           sala={aberta.sala}
-          turno={aberta.turno}
           data={aberta.data}
-          periodo={aberta.celula.periodo}
-          celula={aberta.celula}
-          turmas={turmas}
+          turno={aberta.turno}
+          faixa={aberta.faixa}
+          visual={aberta.visual}
+          soConsulta={aberta.soConsulta}
+          turnos={turnos}
+          acoes={acoes}
           onFechar={() => setAberta(null)}
+          onDesfazer={(id) => {
+            setAberta(null);
+            setDesfazendo(id);
+          }}
         />
       ) : null}
+
+      {desfazendo !== null ? <DesfazerDialog id={desfazendo} acoes={acoes} onFechar={() => setDesfazendo(null)} /> : null}
     </TooltipProvider>
   );
 }

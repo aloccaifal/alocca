@@ -1,7 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState, useTransition, type ComponentProps } from "react";
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { disponibilidade, type cadastros } from "@aloca/contracts";
 
 import { SectionCard } from "@/components/shared/section-card";
 import { SectionTitle } from "@/components/shared/section-title";
@@ -23,94 +25,75 @@ import {
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "cn";
 
-import { useBlocos, useCatalogo } from "../registry/registry-store";
-import { defeitosDaSala } from "../allocation/logic";
-import { horariosPorTurno } from "../classes/detail-data";
-import { turnos, type Turno } from "../classes/classes-data";
-import { useTurmas } from "../classes/store";
-import {
-  ULTIMO_DIA_LETIVO,
-  PRIMEIRO_DIA_LETIVO,
-  explicacoesSalas,
-} from "../calendar/calendar-data";
-import {
-  diaLetivo,
-  diaSemAulaNa,
-  rotuloData,
-  rotuloDataLonga,
-  rotuloFaixas,
-} from "../calendar/calendar-logic";
-import { salasLivresEm, type CelulaOcupacao, type TipoCelula } from "../calendar/occupancy-logic";
-import { useOcupacaoViva } from "../calendar/occupancy-sources";
+import { explicacoesSalas } from "../calendar/calendar-data";
+import { diaLetivo, rotuloData, rotuloDataLonga } from "../calendar/calendar-logic";
+import { TODAS } from "../shared/filter-neutral";
+import { linkDeReserva, urlDaBusca, type BuscaDeSalas } from "./free-filters";
 
 const tamanhosPagina = [10, 25, 50];
 
-const rotuloMotivo: Record<TipoCelula, string> = {
-  livre: "livre",
-  aula: "aula",
-  vaga: "aula vaga",
-  fora: "turma fora da sala",
-  excecao: "exceção na data",
-  "sem-aula": "dia sem aula",
-  fixo: "uso fixo",
-  reserva: "reserva",
-  indisponivel: "sala indisponível",
+/** A busca já resolvida pela página: o turno e a data existem. */
+export type BuscaResolvida = Omit<BuscaDeSalas, "data" | "turnoId"> & { data: string; turnoId: number };
+
+export type OpcoesDaBusca = {
+  blocos: { id: number; sigla: string; nome: string }[];
+  itens: string[];
+};
+
+const motivos = disponibilidade.ROTULO_DO_MOTIVO_DA_FAIXA_LIVRE;
+
+/**
+ * A busca de salas livres numa data e em faixas de horário, como o serviço a responde. A busca mora na
+ * URL: o botão Buscar a reescreve e a página relê o serviço. O texto "livre por quê" é o do serviço.
+ */
+export function FreeRoomsPanel(props: ComponentProps<typeof PainelDaBusca>) {
+  // Outra busca na URL (voltar, avançar, link) remonta os controles com ela; a mesma busca com
+  // resultado novo os deixa como estão, com o que o usuário ainda não buscou.
+  return <PainelDaBusca key={urlDaBusca(props.busca)} {...props} />;
 }
 
-function motivosDasCelulas(celulas: CelulaOcupacao[]): string {
-  const vistos: string[] = []
-  for (const c of celulas) {
-    const rotulo = rotuloMotivo[c.tipo]
-    if (!vistos.includes(rotulo)) vistos.push(rotulo)
-  }
-  return vistos.join(", ")
-}
-
-export function FreeRoomsPanel({
-  dataInicial,
-  turnoInicial = "Manhã",
+function PainelDaBusca({
+  turnos,
+  busca,
+  resultado,
+  erro,
+  opcoes,
 }: {
-  dataInicial?: string
-  turnoInicial?: string
+  turnos: cadastros.TurnoComFaixas[];
+  busca: BuscaResolvida;
+  /** As salas livres; nulo quando a busca não vale (fim de semana, sem faixa) ou foi recusada. */
+  resultado: disponibilidade.SalasLivres | null;
+  /** A recusa do serviço, por exemplo a data fora do semestre. */
+  erro?: string;
+  opcoes: OpcoesDaBusca;
 }) {
-  const turmas = useTurmas();
-  const blocos = useBlocos();
+  const router = useRouter();
+  const pathname = usePathname();
+  const [buscando, startTransition] = useTransition();
 
-  const itensVistoria = useCatalogo().filter((i) => i.ativo).map((i) => i.nome);
-
-  useOcupacaoViva();
-  const [data, setData] = useState(dataInicial ?? "2026-04-15");
-  const [turno, setTurno] = useState<Turno>((turnoInicial as Turno) ?? "Manhã");
-  const [faixas, setFaixas] = useState<number[]>([1, 2]);
-  const [participantes, setParticipantes] = useState("30");
-  const [itens, setItens] = useState<string[]>([]);
-  const [bloco, setBloco] = useState("");
+  const [data, setData] = useState(busca.data);
+  const [turnoId, setTurnoId] = useState(busca.turnoId);
+  const [faixas, setFaixas] = useState<number[]>(busca.faixas);
+  const [participantes, setParticipantes] = useState(busca.participantes === undefined ? "" : String(busca.participantes));
+  const [itens, setItens] = useState<string[]>(busca.itens);
+  const [blocoId, setBlocoId] = useState<number | undefined>(busca.blocoId);
   const [porPagina, setPorPagina] = useState(tamanhosPagina[0]);
+  const [todas, setTodas] = useState(false);
 
-  const dia = diaLetivo(data);
-  const semAula = diaSemAulaNa(data);
-  const cadeiras = participantes ? Number(participantes) : null;
+  const turno = turnos.find((t) => t.id === turnoId) ?? turnos[0];
+  const util = diaLetivo(data);
+  const quantos = participantes && /^\d+$/.test(participantes) && Number(participantes) > 0 ? Number(participantes) : undefined;
+  // O que a lista mostra é o resultado da busca da URL, e não o do formulário em edição.
+  const turnoBuscado = turnos.find((t) => t.id === busca.turnoId) ?? turnos[0];
 
-  const resultado = salasLivresEm({
-    data,
-    turno,
-    faixas,
-    turmas,
-    filtro: { cadeiras, bloco, tipo: "", itens },
-  });
+  function buscar() {
+    const url = urlDaBusca({ data, turnoId: turno.id, faixas, participantes: quantos, blocoId, itens, enviada: true });
+    startTransition(() => router.replace(url ? `${pathname}?${url}` : pathname, { scroll: false }));
+  }
 
-  const ordenadas = useMemo(
-    () =>
-      [...resultado.livres].sort((a, b) => {
-        const sobraA = a.sala.cadeiras === null ? 999 : a.sala.cadeiras;
-        const sobraB = b.sala.cadeiras === null ? 999 : b.sala.cadeiras;
-        return sobraA - sobraB;
-      }),
-    [resultado.livres],
-  );
-
-  const exibidas = ordenadas.slice(0, porPagina);
-  const horarios = horariosPorTurno[turno];
+  const salas = resultado?.salas ?? [];
+  const exibidas = todas ? salas : salas.slice(0, porPagina);
+  const diaSemAula = resultado?.diasSemAula[0];
 
   return (
     <TooltipProvider delayDuration={200}>
@@ -130,8 +113,6 @@ export function FreeRoomsPanel({
                 id="livre-data"
                 type="date"
                 value={data}
-                min={PRIMEIRO_DIA_LETIVO}
-                max={ULTIMO_DIA_LETIVO}
                 onChange={(e) => e.target.value && setData(e.target.value)}
                 className="w-[168px]"
               />
@@ -140,31 +121,32 @@ export function FreeRoomsPanel({
             <FilterSelect
               rotulo="Turno"
               legenda="Turno"
-              valor={turno}
-              opcoes={turnos}
+              valor={String(turno.id)}
+              opcoes={turnos.map((t) => String(t.id))}
+              rotuloDe={(v) => turnos.find((t) => String(t.id) === v)?.nome ?? v}
               onChange={(novo) => {
-                setTurno(novo as Turno);
+                // A opção neutra do seletor não é um turno: a busca sempre tem um.
+                if (novo === TODAS) return;
+                setTurnoId(Number(novo));
                 setFaixas([1]);
               }}
             />
 
             <div className="grid gap-1.5">
-              <span className="text-[12.5px] text-muted-foreground">
-                Faixas de horário
-              </span>
+              <span className="text-[12.5px] text-muted-foreground">Faixas de horário</span>
               <div className="flex flex-wrap gap-1.5">
-                {horarios.map((a) => {
-                  const marcada = faixas.includes(a.periodo);
+                {turno.faixas.map((f) => {
+                  const marcada = faixas.includes(f.ordem);
                   return (
                     <button
-                      key={a.periodo}
+                      key={f.id}
                       type="button"
                       aria-pressed={marcada}
                       onClick={() =>
                         setFaixas((atual) =>
-                          atual.includes(a.periodo)
-                            ? atual.filter((p) => p !== a.periodo)
-                            : [...atual, a.periodo].sort((x, y) => x - y),
+                          atual.includes(f.ordem)
+                            ? atual.filter((p) => p !== f.ordem)
+                            : [...atual, f.ordem].sort((x, y) => x - y),
                         )
                       }
                       className={cn(
@@ -174,7 +156,7 @@ export function FreeRoomsPanel({
                           : "border-border bg-secondary text-secondary-foreground hover:bg-secondary/70",
                       )}
                     >
-                      {a.periodo}ª · {a.horario}
+                      {f.ordem}ª · {f.inicio}
                     </button>
                   );
                 })}
@@ -195,72 +177,79 @@ export function FreeRoomsPanel({
               />
             </div>
 
-            <div className="grid gap-1.5">
-              <span className="text-[12.5px] text-muted-foreground">
-                Itens em funcionamento
-              </span>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                {itensVistoria.map((item) => (
-                  <label key={item} className="flex items-center gap-1.5 text-[12.5px]">
-                    <Checkbox
-                      checked={itens.includes(item)}
-                      onCheckedChange={(marcado) =>
-                        setItens((atual) =>
-                          marcado === true
-                            ? [...atual, item]
-                            : atual.filter((i) => i !== item),
-                        )
-                      }
-                    />
-                    {item}
-                  </label>
-                ))}
+            {opcoes.itens.length ? (
+              <div className="grid gap-1.5">
+                <span className="text-[12.5px] text-muted-foreground">Itens em funcionamento</span>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                  {opcoes.itens.map((item) => (
+                    <label key={item} className="flex items-center gap-1.5 text-[12.5px]">
+                      <Checkbox
+                        checked={itens.includes(item)}
+                        onCheckedChange={(marcado) =>
+                          setItens((atual) => (marcado === true ? [...atual, item] : atual.filter((i) => i !== item)))
+                        }
+                      />
+                      {item}
+                    </label>
+                  ))}
+                </div>
               </div>
-            </div>
+            ) : null}
 
-            <FilterSelect
-              rotulo="Bloco"
-              legenda="Todos os blocos"
-              valor={bloco}
-              opcoes={Object.keys(blocos)}
-              rotuloDe={(sigla) => blocos[sigla]}
-              onChange={setBloco}
-            />
+            {opcoes.blocos.length ? (
+              <FilterSelect
+                rotulo="Bloco"
+                legenda="Todos os blocos"
+                valor={blocoId === undefined ? TODAS : String(blocoId)}
+                opcoes={opcoes.blocos.map((b) => String(b.id))}
+                rotuloDe={(v) => opcoes.blocos.find((b) => String(b.id) === v)?.nome ?? v}
+                onChange={(v) => setBlocoId(v === TODAS ? undefined : Number(v))}
+              />
+            ) : null}
+
+            <Button type="button" disabled={!util || !faixas.length || buscando} onClick={buscar}>
+              Buscar salas
+            </Button>
           </div>
 
-          {!dia ? (
+          {!util ? (
             <div className="px-5 py-4">
               <Notice tom="info" titulo="Fim de semana.">
-                O campus não tem aulas regulares aos sábados e domingos. Escolha um dia
-                útil.
+                O campus não tem aulas regulares aos sábados e domingos. Escolha um dia útil.
               </Notice>
             </div>
           ) : null}
 
-          {dia && semAula ? (
-            <div className="px-5 py-4">
-              <Notice tom="info" titulo={`${rotuloData(data)} é dia sem aula.`}>
-                {semAula.motivo}. Todas as salas ativas ficam livres para reserva.
-              </Notice>
-            </div>
-          ) : null}
-
-          {dia && !faixas.length ? (
+          {util && !faixas.length ? (
             <div className="px-5 py-4">
               <Notice tom="atencao" titulo="Escolha ao menos uma faixa de horário.">
                 Sem faixa não há como dizer que a sala está livre.
               </Notice>
             </div>
           ) : null}
+
+          {diaSemAula ? (
+            <div className="px-5 py-4">
+              <Notice tom="info" titulo={`${rotuloData(diaSemAula.data)} é dia sem aula.`}>
+                {diaSemAula.motivo}. Todas as salas ativas ficam livres para reserva.
+              </Notice>
+            </div>
+          ) : null}
+
+          {erro ? (
+            <div className="px-5 py-4">
+              <Notice tom="critico" titulo="A busca foi recusada.">
+                {erro}
+              </Notice>
+            </div>
+          ) : null}
         </SectionCard>
 
-        {dia && faixas.length ? (
+        {resultado ? (
           <SectionCard>
             <SectionTitle
-              titulo={`${resultado.livres.length} ${
-                resultado.livres.length === 1 ? "sala livre" : "salas livres"
-              }`}
-              descricao={`${rotuloDataLonga(data)} · ${rotuloFaixas(turno, faixas)}`}
+              titulo={`${salas.length} ${salas.length === 1 ? "sala livre" : "salas livres"}`}
+              descricao={`${rotuloDataLonga(busca.data)} · ${rotuloDasFaixas(turnoBuscado, busca.faixas)}`}
             />
             <div className="overflow-x-auto">
               <Table>
@@ -278,68 +267,49 @@ export function FreeRoomsPanel({
                 </TableHeader>
                 <TableBody>
                   {exibidas.length ? (
-                    exibidas.map(({ sala, celulas }) => {
-                      const defeitos = defeitosDaSala(sala);
-                      const busca = new URLSearchParams({
-                        nova: "1",
-                        sala: sala.codigo,
-                        data,
-                        turno,
-                        faixas: [...faixas].join(","),
-                      });
-                      return (
-                        <TableRow key={sala.codigo}>
-                          <TableCell>
-                            <div className="flex items-center gap-2">
-                              <b className="font-mono">{sala.codigo}</b>
-                              {sala.tipo === "Laboratório" ? (
-                                <StatusChip tom="info">laboratório</StatusChip>
-                              ) : null}
-                            </div>
-                          </TableCell>
-                          <TableCell className="text-muted-foreground">
-                            {blocos[sala.bloco]}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {sala.cadeiras ?? "?"}
-                            {cadeiras && sala.cadeiras !== null && sala.cadeiras < cadeiras ? (
-                              <StatusChip tom="atencao" className="ml-2">
-                                menos que {cadeiras}
-                              </StatusChip>
-                            ) : null}
-                          </TableCell>
-                          <TableCell className="text-muted-foreground">
-                            {motivosDasCelulas(celulas)}
-                          </TableCell>
-                          <TableCell>
-                            {defeitos.length ? (
-                              <span className="text-warning">{defeitos.join(", ")}</span>
-                            ) : (
-                              <span className="text-muted-foreground">nenhum</span>
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            <Button
-                              asChild
-                              size="sm"
-                              variant="outline"
-                            >
-                              <Link href={`/salas/reservas?${busca.toString()}`}>
-                                Reservar
-                              </Link>
-                            </Button>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })
+                    exibidas.map(({ sala, cabe, motivos: porque }) => (
+                      <TableRow key={sala.id}>
+                        <TableCell>
+                          <div className="flex items-center gap-2">
+                            <b className="font-mono">{sala.codigo}</b>
+                            {sala.tipo === "laboratorio" ? <StatusChip tom="info">laboratório</StatusChip> : null}
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-muted-foreground">
+                          {opcoes.blocos.find((b) => b.id === sala.bloco.id)?.nome ?? sala.bloco.sigla}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {sala.capacidade ?? "?"}
+                          {cabe === false && busca.participantes ? (
+                            <StatusChip tom="atencao" className="ml-2">
+                              menos que {busca.participantes}
+                            </StatusChip>
+                          ) : null}
+                        </TableCell>
+                        <TableCell className="text-muted-foreground">{porque.map((m) => motivos[m]).join(", ")}</TableCell>
+                        <TableCell>
+                          {sala.defeitos.length ? (
+                            <span className="text-warning">{sala.defeitos.join(", ")}</span>
+                          ) : (
+                            <span className="text-muted-foreground">nenhum</span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <Button asChild size="sm" variant="outline">
+                            <Link href={linkDeReserva({ sala: sala.codigo, data: busca.data, turno: turnoBuscado.nome, faixas: busca.faixas })}>
+                              Reservar
+                            </Link>
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))
                   ) : (
                     <TableRow>
                       <TableCell colSpan={6} className="py-10 text-center">
                         <div className="grid gap-1">
                           <b>Nenhuma sala livre</b>
                           <span className="text-sm text-muted-foreground">
-                            Tente outras faixas de horário, outro bloco ou menos
-                            participantes.
+                            Tente outras faixas de horário, outro bloco ou menos participantes.
                           </span>
                         </div>
                       </TableCell>
@@ -349,27 +319,37 @@ export function FreeRoomsPanel({
               </Table>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t px-5 py-3">
-              <span className="text-[12.5px] text-muted-foreground">
-                {resultado.fora.length}{" "}
-                {resultado.fora.length === 1
-                  ? "sala ficou de fora"
-                  : "salas ficaram de fora"}{" "}
-                — ocupada, desativada ou sem o item pedido.
-              </span>
-              {ordenadas.length > porPagina ? (
+            {salas.length > tamanhosPagina[0] ? (
+              <div className="flex flex-wrap items-center justify-end gap-3 border-t px-5 py-3">
                 <FilterSelect
                   rotulo="Salas por página"
                   legenda="Salas por página"
                   valor={String(porPagina)}
                   opcoes={tamanhosPagina.map(String)}
-                  onChange={(v) => setPorPagina(Number(v))}
+                  onChange={(v) => {
+                    setTodas(false);
+                    setPorPagina(Number(v));
+                  }}
                 />
-              ) : null}
-            </div>
+                {!todas && salas.length > porPagina ? (
+                  <Button type="button" variant="outline" size="sm" onClick={() => setTodas(true)}>
+                    Mostrar todas as {salas.length} salas
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
           </SectionCard>
         ) : null}
       </div>
     </TooltipProvider>
   );
+}
+
+/** "1ª e 2ª aulas da manhã (07:00 às 08:40)", das faixas buscadas. */
+function rotuloDasFaixas(turno: cadastros.TurnoComFaixas, ordens: number[]): string {
+  const faixas = turno.faixas.filter((f) => ordens.includes(f.ordem));
+  if (!faixas.length) return turno.nome;
+  const nomes = faixas.map((f) => `${f.ordem}ª`);
+  const lista = nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}` : nomes[0];
+  return `${lista} ${faixas.length > 1 ? "aulas" : "aula"} da ${turno.nome.toLowerCase()} (${faixas[0].inicio} às ${faixas.at(-1)!.fim})`;
 }

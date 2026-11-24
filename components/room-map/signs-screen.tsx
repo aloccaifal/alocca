@@ -1,8 +1,10 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
+import { usePathname, useRouter } from "next/navigation"
 import { ArrowLeft, Download, Printer, Search } from "lucide-react"
+import type { disponibilidade } from "@aloca/contracts"
 
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -15,61 +17,65 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
-import { blocos, type Sala } from "@/components/allocation/rooms-data"
-import type { Turma } from "@/components/classes/classes-data"
 import { Notice } from "@/components/shared/notice"
 import { SectionCard } from "@/components/shared/section-card"
 import { SectionTitle } from "@/components/shared/section-title"
+import type { Resultado } from "@/lib/server/resultado"
 
 import { PlacaDaSala } from "./sign"
-import {
-  nomeDoArquivoDasPlacas,
-  nomeDoArquivoDaPlaca,
-  turnosComAula,
-} from "./sign-logic"
+import { nomeDoArquivoDaPlaca, nomeDoArquivoDasPlacas, temUso } from "./sign-logic"
 
+type Bloco = { id: number; sigla: string; nome: string }
+type SalaDaLista = { id: number; codigo: string; tipo: "convencional" | "laboratorio"; capacidade: number | null; bloco: Bloco }
+
+const FALHA = "Falha ao buscar as placas."
+
+/**
+ * As placas das salas para imprimir: a prévia é a semana típica da sala escolhida, como o serviço a devolve.
+ * O bloco e a sala moram na URL; para exportar várias, as grades vêm do serviço na hora de imprimir.
+ */
 export function PlacasTela({
+  blocos,
   salas,
-  turmas,
-  encaixes,
+  blocoId,
+  grade,
+  erro,
   semestre,
   versao,
   data,
+  gradesDasPlacas,
 }: {
-  salas: Sala[]
-  turmas: Turma[]
-  encaixes: Record<string, string>
+  blocos: Bloco[]
+  /** As salas ativas. */
+  salas: SalaDaLista[]
+  blocoId: number | undefined
+  /** A semana típica da sala escolhida; nula sem sala ou quando a leitura foi recusada. */
+  grade: disponibilidade.GradeDaSala | null
+  erro?: string
   semestre: string
   /** O número da última versão divulgada do mapa; `null` sem versão. */
   versao: number | null
+  /** Hoje, como sai na placa. */
   data: string
+  gradesDasPlacas: (salaIds: number[]) => Promise<Resultado<disponibilidade.GradeDaSala[]>>
 }) {
-  const blocosDaLista = useMemo(() => [...new Set(salas.map((s) => s.bloco))], [salas])
-  const [bloco, setBloco] = useState(blocosDaLista[0] ?? "")
+  const router = useRouter()
+  const pathname = usePathname()
   const [busca, setBusca] = useState("")
-  const [escolhida, setEscolhida] = useState<string | null>(null)
   const [exportando, setExportando] = useState(false)
   const [escopo, setEscopo] = useState<"bloco" | "todas">("bloco")
   const [semAula, setSemAula] = useState(false)
-  const [impressao, setImpressao] = useState<Sala[] | null>(null)
+  const [buscando, setBuscando] = useState(false)
+  const [recusa, setRecusa] = useState<string | null>(null)
+  const [impressao, setImpressao] = useState<disponibilidade.GradeDaSala[] | null>(null)
+  // Cada exportação tem um número; fechar o diálogo invalida a que está no ar, e ela não imprime.
+  const exportacao = useRef(0)
 
-  const ativas = salas.filter((s) => s.situacao === "Ativa")
-  const filtradas = ativas.filter(
-    (s) =>
-      (!bloco || s.bloco === bloco) &&
-      s.codigo.toLowerCase().includes(busca.trim().toLowerCase()),
-  )
-  const atual = filtradas.find((s) => s.codigo === escolhida) ?? filtradas[0] ?? null
-
-  const turnosPorSala = new Map(
-    ativas.map((s) => [s.codigo, turnosComAula({ sala: s, turmas, encaixes })]),
-  )
-
-  const noEscopo = escopo === "todas" ? ativas : filtradas
-  const listaParaExportar = noEscopo.filter(
-    (s) => semAula || (turnosPorSala.get(s.codigo)?.length ?? 0) > 0,
-  )
-  const arquivoDasPlacas = nomeDoArquivoDasPlacas(semestre, escopo === "bloco" ? bloco : undefined)
+  const bloco = blocos.find((b) => b.id === blocoId) ?? blocos[0]
+  const doBloco = useMemo(() => salas.filter((s) => s.bloco.id === bloco?.id), [salas, bloco])
+  const filtradas = doBloco.filter((s) => s.codigo.toLowerCase().includes(busca.trim().toLowerCase()))
+  const noEscopo = escopo === "todas" ? salas : doBloco
+  const arquivoDasPlacas = nomeDoArquivoDasPlacas(semestre, escopo === "bloco" ? bloco?.sigla : undefined)
 
   useEffect(() => {
     if (!impressao) return
@@ -79,16 +85,51 @@ export function PlacasTela({
     return () => window.removeEventListener("afterprint", aoTerminar)
   }, [impressao])
 
+  function ir(proximos: { bloco?: number; sala?: number }) {
+    const url = new URLSearchParams()
+    if (proximos.bloco !== undefined) url.set("bloco", String(proximos.bloco))
+    if (proximos.sala !== undefined) url.set("sala", String(proximos.sala))
+    router.replace(url.size ? `${pathname}?${url}` : pathname, { scroll: false })
+  }
+
+  function fecharDialogo() {
+    exportacao.current += 1
+    setBuscando(false)
+    setExportando(false)
+    setRecusa(null)
+  }
+
+  async function exportar() {
+    const minha = ++exportacao.current
+    setBuscando(true)
+    setRecusa(null)
+    try {
+      const resultado = await gradesDasPlacas(noEscopo.map((s) => s.id))
+      if (minha !== exportacao.current) return
+      if (!resultado.ok) return setRecusa(resultado.motivo)
+      const lista = resultado.dados.filter((g) => semAula || temUso(g))
+      if (!lista.length) return setRecusa("Nenhuma sala com aula nesse escopo. Marque “Incluir salas sem aulas” para imprimi-las mesmo assim.")
+      setExportando(false)
+      setRecusa(null)
+      setImpressao(lista)
+    } catch (falha) {
+      console.error(falha)
+      if (minha === exportacao.current) setRecusa(FALHA)
+    } finally {
+      if (minha === exportacao.current) setBuscando(false)
+    }
+  }
+
+  const nomeDoBloco = (id: number) => blocos.find((b) => b.id === id)?.nome ?? ""
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-5">
         <div className="flex flex-col">
-          <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.24px]">
-            Placas das salas
-          </h1>
+          <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.24px]">Placas das salas</h1>
           <p className="max-w-[620px] pt-1 text-sm text-muted-foreground">
-            Horário de cada sala para imprimir e afixar na porta: disciplina, docente e turma em
-            cada faixa de horário. Sai em PDF, uma sala por página, em preto e branco.
+            Horário de cada sala para imprimir e afixar na porta: disciplina e turma em cada faixa de horário. Sai em
+            PDF, uma sala por página, em preto e branco.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -98,16 +139,11 @@ export function PlacasTela({
               Voltar ao mapa
             </Link>
           </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setExportando(true)}
-            disabled={listaParaExportar.length === 0}
-          >
+          <Button variant="outline" size="sm" onClick={() => setExportando(true)} disabled={salas.length === 0}>
             <Download />
             Exportar todas as placas
           </Button>
-          <Button size="sm" onClick={() => atual && setImpressao([atual])} disabled={!atual}>
+          <Button size="sm" onClick={() => grade && setImpressao([grade])} disabled={!grade}>
             <Download />
             Exportar esta placa
           </Button>
@@ -121,12 +157,12 @@ export function PlacasTela({
               Bloco
               <select
                 className="h-9 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                value={bloco}
-                onChange={(e) => setBloco(e.target.value)}
+                value={bloco?.id ?? ""}
+                onChange={(e) => ir({ bloco: Number(e.target.value) })}
               >
-                {blocosDaLista.map((b) => (
-                  <option key={b} value={b}>
-                    {blocos[b] ?? b}
+                {blocos.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.nome}
                   </option>
                 ))}
               </select>
@@ -151,28 +187,23 @@ export function PlacasTela({
               </div>
             ) : (
               <ul className="grid max-h-[420px] gap-0.5 overflow-y-auto">
-                {filtradas.map((s) => {
-                  const turnos = turnosPorSala.get(s.codigo) ?? []
-                  return (
-                    <li key={s.codigo}>
-                      <button
-                        type="button"
-                        onClick={() => setEscolhida(s.codigo)}
-                        aria-pressed={atual?.codigo === s.codigo}
-                        className={`grid w-full gap-0.5 rounded-md px-2.5 py-2 text-left text-sm hover:bg-muted ${
-                          atual?.codigo === s.codigo ? "bg-accent text-accent-foreground" : ""
-                        }`}
-                      >
-                        <b className="font-mono">{s.codigo}</b>
-                        <span className="text-[12.5px] text-muted-foreground">
-                          {turnos.length
-                            ? `aulas: ${turnos.map((t) => t.toLowerCase()).join(", ")}`
-                            : "sem aulas no semestre"}
-                        </span>
-                      </button>
-                    </li>
-                  )
-                })}
+                {filtradas.map((s) => (
+                  <li key={s.id}>
+                    <button
+                      type="button"
+                      onClick={() => ir({ bloco: s.bloco.id, sala: s.id })}
+                      aria-pressed={grade?.sala.id === s.id}
+                      className={`grid w-full gap-0.5 rounded-md px-2.5 py-2 text-left text-sm hover:bg-muted ${
+                        grade?.sala.id === s.id ? "bg-accent text-accent-foreground" : ""
+                      }`}
+                    >
+                      <b className="font-mono">{s.codigo}</b>
+                      <span className="text-[12.5px] text-muted-foreground">
+                        {s.tipo === "laboratorio" ? "laboratório" : "sala de aula"} · {s.capacidade ?? "?"} cadeiras
+                      </span>
+                    </button>
+                  </li>
+                ))}
               </ul>
             )}
           </div>
@@ -182,35 +213,24 @@ export function PlacasTela({
           <SectionTitle
             titulo="Prévia da placa"
             descricao="Como sai no PDF: uma página por sala, em paisagem, em preto e branco."
-            acao={
-              atual ? (
-                <span className="font-mono text-[13px] text-muted-foreground">
-                  {nomeDoArquivoDaPlaca(atual.codigo, semestre)}
-                </span>
-              ) : null
-            }
+            acao={grade ? <span className="font-mono text-[13px] text-muted-foreground">{nomeDoArquivoDaPlaca(grade.sala.codigo, semestre)}</span> : null}
           />
           <div className="placa-previa overflow-auto bg-muted p-4">
-            {atual ? (
-              <PlacaDaSala
-                sala={atual}
-                turmas={turmas}
-                encaixes={encaixes}
-                semestre={semestre}
-                versao={versao}
-                data={data}
-              />
+            {erro ? (
+              <Notice tom="critico" titulo="Não deu para ler a placa.">
+                {erro}
+              </Notice>
+            ) : grade ? (
+              <PlacaDaSala grade={grade} blocoNome={nomeDoBloco(grade.sala.bloco.id)} semestre={semestre} versao={versao} data={data} />
             ) : (
-              <div className="rounded-md border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
-                Escolha uma sala
-              </div>
+              <div className="rounded-md border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">Escolha uma sala</div>
             )}
           </div>
         </SectionCard>
       </div>
 
       {exportando ? (
-        <Dialog open onOpenChange={(aberto) => !aberto && setExportando(false)}>
+        <Dialog open onOpenChange={(aberto) => !aberto && fecharDialogo()}>
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Exportar todas as placas</DialogTitle>
@@ -220,36 +240,22 @@ export function PlacasTela({
             <div className="grid gap-4">
               <fieldset className="grid gap-2">
                 <legend className="text-[12.5px] text-muted-foreground">Escopo</legend>
-                <RadioGroup
-                  value={escopo}
-                  onValueChange={(v) => setEscopo(v as "bloco" | "todas")}
-                  className="grid gap-2"
-                >
+                <RadioGroup value={escopo} onValueChange={(v) => setEscopo(v as "bloco" | "todas")} className="grid gap-2">
                   <label className="flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-sm has-[[aria-checked=true]]:border-primary has-[[aria-checked=true]]:bg-secondary/60">
-                    <RadioGroupItem
-                      value="bloco"
-                      aria-label={`${blocos[bloco] ?? bloco}, ${filtradas.length} salas`}
-                    />
+                    <RadioGroupItem value="bloco" aria-label={`${bloco?.nome}, ${doBloco.length} salas`} />
                     <span>
-                      {blocos[bloco] ?? bloco} ({filtradas.length} salas)
+                      {bloco?.nome} ({doBloco.length} salas)
                     </span>
                   </label>
                   <label className="flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-sm has-[[aria-checked=true]]:border-primary has-[[aria-checked=true]]:bg-secondary/60">
-                    <RadioGroupItem
-                      value="todas"
-                      aria-label={`Todas as salas ativas do campus, ${ativas.length} salas`}
-                    />
-                    <span>Todas as salas ativas do campus ({ativas.length} salas)</span>
+                    <RadioGroupItem value="todas" aria-label={`Todas as salas ativas do campus, ${salas.length} salas`} />
+                    <span>Todas as salas ativas do campus ({salas.length} salas)</span>
                   </label>
                 </RadioGroup>
               </fieldset>
 
               <label className="flex items-center gap-2.5 text-sm">
-                <Checkbox
-                  checked={semAula}
-                  onCheckedChange={(v) => setSemAula(v === true)}
-                  aria-label="Incluir salas sem aulas no semestre"
-                />
+                <Checkbox checked={semAula} onCheckedChange={(v) => setSemAula(v === true)} aria-label="Incluir salas sem aulas no semestre" />
                 Incluir salas sem aulas no semestre
               </label>
 
@@ -258,22 +264,21 @@ export function PlacasTela({
               </Notice>
 
               <Notice tom="atencao" titulo="O PDF sai do navegador">
-                Escolha “Salvar como PDF” na janela de impressão, em paisagem e em preto e
-                branco.
+                Escolha “Salvar como PDF” na janela de impressão, em paisagem e em preto e branco.
               </Notice>
+
+              {recusa ? (
+                <p role="alert" className="text-[13px] text-destructive">
+                  {recusa}
+                </p>
+              ) : null}
             </div>
 
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setExportando(false)}>
+              <Button type="button" variant="outline" onClick={fecharDialogo}>
                 Cancelar
               </Button>
-              <Button
-                type="button"
-                onClick={() => {
-                  setExportando(false)
-                  setImpressao(listaParaExportar)
-                }}
-              >
+              <Button type="button" disabled={buscando || noEscopo.length === 0} onClick={exportar}>
                 <Printer />
                 Exportar PDF
               </Button>
@@ -284,20 +289,11 @@ export function PlacasTela({
 
       {impressao ? (
         <div data-print-placa className="hidden print:block">
-          {impressao.map((s) => (
-            <PlacaDaSala
-              key={s.codigo}
-              sala={s}
-              turmas={turmas}
-              encaixes={encaixes}
-              semestre={semestre}
-              versao={versao}
-              data={data}
-            />
+          {impressao.map((g) => (
+            <PlacaDaSala key={g.sala.id} grade={g} blocoNome={nomeDoBloco(g.sala.bloco.id)} semestre={semestre} versao={versao} data={data} />
           ))}
         </div>
       ) : null}
     </div>
   )
 }
-

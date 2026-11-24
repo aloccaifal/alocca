@@ -1,76 +1,173 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { afterEach, describe, expect, it } from "vitest"
+import type { disponibilidade } from "@aloca/contracts"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
+
+const replace = vi.fn()
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace, push: vi.fn(), prefetch: vi.fn(), back: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/salas/salas-livres",
+}))
 
 import { FreeRoomsPanel } from "./free-rooms-panel"
 
-afterEach(cleanup)
+beforeAll(() => {
+  HTMLElement.prototype.hasPointerCapture = vi.fn(() => false)
+  HTMLElement.prototype.releasePointerCapture = vi.fn()
+  HTMLElement.prototype.scrollIntoView = vi.fn()
+})
 
-const renderPainel = () => render(<FreeRoomsPanel />)
+afterEach(() => {
+  cleanup()
+  replace.mockClear()
+})
 
-const codigoDaPrimeiraSala = () =>
-  [...document.querySelectorAll("tbody tr td:first-child b")].map((b) => b.textContent)
+const turnos = [
+  { id: 1, nome: "Manhã", faixas: [{ id: 11, ordem: 1, inicio: "07:00", fim: "07:50" }, { id: 12, ordem: 2, inicio: "07:50", fim: "08:40" }, { id: 13, ordem: 3, inicio: "08:40", fim: "09:30" }] },
+  { id: 2, nome: "Tarde", faixas: [{ id: 21, ordem: 1, inicio: "13:00", fim: "13:50" }, { id: 22, ordem: 2, inicio: "13:50", fim: "14:40" }] },
+]
 
-describe("FreeRoomsPanel", () => {
-  it("lists the rooms free in the asked slots and keeps out the ones with class", () => {
-    renderPainel()
-    const codigos = codigoDaPrimeiraSala()
-    expect(codigos).toContain("BPRI-1-11")
-    expect(codigos).not.toContain("BPRI-1-24")
-    expect(screen.getByText(/salas livres/)).toBeTruthy()
+const sala = (id: number, codigo: string, capacidade: number | null, extra: Partial<disponibilidade.SalaLivre> = {}, defeitos: string[] = [], tipo: "convencional" | "laboratorio" = "convencional"): disponibilidade.SalaLivre => ({
+  sala: { id, codigo, bloco: { id: 1, sigla: "BPRI" }, tipo, capacidade, defeitos },
+  cabe: true,
+  motivos: ["livre"],
+  ...extra,
+})
+
+const resultado = (parcial: Partial<disponibilidade.SalasLivres> = {}): disponibilidade.SalasLivres => ({
+  datas: ["2026-04-15"],
+  diasSemAula: [],
+  faixas: [],
+  salas: [sala(1, "BPRI-1-01", 40), sala(2, "BPRI-1-02", 20, { cabe: false, motivos: ["aula_vaga", "turma_fora_da_sala"] }, ["Projetor"]), sala(3, "BINF-1-03", null, { cabe: null }, [], "laboratorio")],
+  ...parcial,
+})
+
+const busca = { data: "2026-04-15", turnoId: 1, faixas: [1, 2], participantes: 30, itens: [] as string[] } as { data: string; turnoId: number; faixas: number[]; participantes?: number; blocoId?: number; itens: string[] }
+const opcoes = { blocos: [{ id: 1, sigla: "BPRI", nome: "Bloco Principal" }, { id: 2, sigla: "BINF", nome: "Bloco de Informática" }], itens: ["Projetor", "Ar-condicionado"] }
+
+function desenhar({ r = resultado() as disponibilidade.SalasLivres | null, b = busca, erro = undefined as string | undefined } = {}) {
+  render(<FreeRoomsPanel turnos={turnos} busca={b} resultado={r} erro={erro} opcoes={opcoes} />)
+}
+
+describe("FreeRoomsPanel: do banco", () => {
+  it("mostra a busca como veio da URL", () => {
+    desenhar()
+    expect((screen.getByLabelText("Data") as HTMLInputElement).value).toBe("2026-04-15")
+    expect((screen.getByLabelText("Participantes") as HTMLInputElement).value).toBe("30")
+    expect(screen.getByRole("button", { name: /1ª · 07:00/ }).getAttribute("aria-pressed")).toBe("true")
+    expect(screen.getByRole("button", { name: /3ª · 08:40/ }).getAttribute("aria-pressed")).toBe("false")
   })
 
-  it("says why each room stayed on the list", () => {
-    renderPainel()
-    expect(screen.getAllByText("livre").length).toBeGreaterThan(0)
+  it("Buscar escreve a busca na URL, pelos ids", () => {
+    desenhar({ b: { ...busca, itens: [] } })
+    fireEvent.change(screen.getByLabelText("Data"), { target: { value: "2026-04-16" } })
+    fireEvent.click(screen.getByRole("button", { name: /3ª · 08:40/ }))
+    fireEvent.click(screen.getByRole("checkbox", { name: "Projetor" }))
+    fireEvent.click(screen.getByRole("button", { name: "Buscar salas" }))
+    expect(replace).toHaveBeenCalledWith("/salas/salas-livres?data=2026-04-16&turno=1&faixas=1%2C2%2C3&participantes=30&item=Projetor&buscar=1", { scroll: false })
   })
 
-  it("says the campus has no regular class on a weekend", () => {
-    renderPainel()
-    fireEvent.change(screen.getByLabelText("Data"), { target: { value: "2026-04-18" } })
+  it("trocar o turno limpa as faixas e marca a primeira do turno novo", () => {
+    desenhar()
+    fireEvent.click(screen.getByRole("combobox", { name: "Turno" }))
+    fireEvent.click(screen.getByRole("option", { name: "Tarde" }))
+    expect(screen.getByRole("button", { name: /1ª · 13:00/ }).getAttribute("aria-pressed")).toBe("true")
+    fireEvent.click(screen.getByRole("button", { name: "Buscar salas" }))
+    expect(replace).toHaveBeenCalledWith(expect.stringContaining("turno=2&faixas=1"), { scroll: false })
+  })
+
+  it("lista as salas livres como o serviço as ordenou, com bloco, cadeiras e os motivos", () => {
+    desenhar()
+    expect(screen.getByText("3 salas livres")).toBeTruthy()
+    const linha = screen.getByText("BPRI-1-02").closest("tr") as HTMLElement
+    expect(within(linha).getByText("Bloco Principal")).toBeTruthy()
+    expect(within(linha).getByText("20")).toBeTruthy()
+    expect(within(linha).getByText("aula vaga, turma fora da sala")).toBeTruthy()
+    expect(within(linha).getByText("Projetor")).toBeTruthy()
+  })
+
+  it("a sala menor que os participantes vem marcada, e a de capacidade desconhecida mostra ?", () => {
+    desenhar()
+    expect(within(screen.getByText("BPRI-1-02").closest("tr") as HTMLElement).getByText("menos que 30")).toBeTruthy()
+    expect(within(screen.getByText("BPRI-1-01").closest("tr") as HTMLElement).queryByText(/menos que/)).toBeNull()
+    const lab = screen.getByText("BINF-1-03").closest("tr") as HTMLElement
+    expect(within(lab).getByText("?")).toBeTruthy()
+    expect(within(lab).getByText("laboratório")).toBeTruthy()
+  })
+
+  it("Reservar leva à reserva com a sala, a data, o turno e as faixas", () => {
+    desenhar()
+    const link = within(screen.getByText("BPRI-1-01").closest("tr") as HTMLElement).getByRole("link", { name: "Reservar" })
+    expect(link.getAttribute("href")).toBe("/salas/reservas?nova=1&sala=BPRI-1-01&data=2026-04-15&turno=Manh%C3%A3&faixas=1%2C2")
+  })
+
+  it("com uma sala só, fala no singular", () => {
+    desenhar({ r: resultado({ salas: [sala(1, "BPRI-1-01", 40)] }) })
+    expect(screen.getByText("1 sala livre")).toBeTruthy()
+  })
+
+  it("sem sala livre, diz o que tentar", () => {
+    desenhar({ r: resultado({ salas: [] }) })
+    expect(screen.getByText("Nenhuma sala livre")).toBeTruthy()
+  })
+
+  it("dia sem aula avisa o motivo e que as salas ficam livres", () => {
+    desenhar({ r: resultado({ diasSemAula: [{ data: "2026-04-15", motivo: "Feriado" }] }) })
+    expect(screen.getByText(/Feriado/)).toBeTruthy()
+  })
+
+  it("fim de semana avisa e não mostra resultado", () => {
+    desenhar({ b: { ...busca, data: "2026-04-18" }, r: null })
     expect(screen.getByText("Fim de semana.")).toBeTruthy()
+    expect(screen.queryByText(/salas? livres?$/)).toBeNull()
   })
 
-  it("names the holiday when the day has no class", () => {
-    renderPainel()
-    fireEvent.change(screen.getByLabelText("Data"), { target: { value: "2026-04-21" } })
-    expect(screen.getByText("21/04/2026 é dia sem aula.")).toBeTruthy()
-    expect(screen.getByText(/Tiradentes/)).toBeTruthy()
+  it("sem faixa escolhida, avisa e não deixa buscar", () => {
+    desenhar({ b: { ...busca, faixas: [] }, r: null })
+    expect(screen.getByText("Escolha ao menos uma faixa de horário.")).toBeTruthy()
+    expect((screen.getByRole("button", { name: "Buscar salas" }) as HTMLButtonElement).disabled).toBe(true)
   })
 
-  it("asks for a slot when nothing was chosen", () => {
-    renderPainel()
-    fireEvent.click(screen.getByRole("button", { name: "1ª · 7h00" }))
-    fireEvent.click(screen.getByRole("button", { name: "2ª · 7h50" }))
-    expect(
-      screen.getByText("Escolha ao menos uma faixa de horário."),
-    ).toBeTruthy()
+  it("a recusa do serviço aparece, e a busca continua na tela", () => {
+    desenhar({ r: null, erro: "As datas precisam ficar no semestre 2026.1, de 09/02/2026 a 10/07/2026." })
+    expect(screen.getByText(/As datas precisam ficar no semestre/)).toBeTruthy()
+    expect(screen.getByLabelText("Data")).toBeTruthy()
   })
 
-  it("drops the room whose equipment the class needs is broken", () => {
-    renderPainel()
-    // 5ª aula da manhã: a BPRI-1-07 está livre, mas o ar-condicionado está quebrado.
-    fireEvent.click(screen.getByRole("button", { name: "1ª · 7h00" }))
-    fireEvent.click(screen.getByRole("button", { name: "2ª · 7h50" }))
-    fireEvent.click(screen.getByRole("button", { name: "5ª · 10h40" }))
-    expect(codigoDaPrimeiraSala()).toContain("BPRI-1-07")
-
-    fireEvent.click(screen.getByRole("checkbox", { name: "Ar-condicionado" }))
-    expect(codigoDaPrimeiraSala()).not.toContain("BPRI-1-07")
+  it("mais salas que a página: mostra as primeiras e deixa escolher quantas", () => {
+    const muitas = Array.from({ length: 12 }, (_, i) => sala(i + 1, `BPRI-1-${String(i + 1).padStart(2, "0")}`, 40))
+    desenhar({ r: resultado({ salas: muitas }) })
+    expect(screen.getByText("12 salas livres")).toBeTruthy()
+    expect(screen.getAllByRole("link", { name: "Reservar" })).toHaveLength(10)
+    expect(screen.getByRole("combobox", { name: "Salas por página" })).toBeTruthy()
   })
 
-  it("hands the room, the date and the slots to the reservation screen", () => {
-    renderPainel()
-    const link = screen.getAllByRole("link", { name: "Reservar" })[0]
-    const href = link.getAttribute("href") ?? ""
-    expect(href).toContain("/salas/reservas?")
-    expect(href).toContain("nova=1")
-    expect(href).toContain("data=2026-04-15")
-    expect(href).toContain("turno=Manh%C3%A3")
-    expect(href).toContain("faixas=1%2C2")
+  it("com mais salas que as 50 da maior página, dá um jeito de ver todas e reservar", () => {
+    const muitas = Array.from({ length: 51 }, (_, i) => sala(i + 1, `BPRI-1-${String(i + 1).padStart(2, "0")}`, 40))
+    desenhar({ r: resultado({ salas: muitas }) })
+    fireEvent.click(screen.getByRole("button", { name: "Mostrar todas as 51 salas" }))
+    expect(screen.getAllByRole("link", { name: "Reservar" })).toHaveLength(51)
   })
 
-  it("counts the rooms that stayed out and says nothing invented about them", () => {
-    renderPainel()
-    expect(screen.getByText(/salas ficaram de fora/)).toBeTruthy()
+  it("quando a URL traz outra busca, os controles passam a mostrá-la", () => {
+    const { rerender } = render(<FreeRoomsPanel turnos={turnos} busca={busca} resultado={resultado()} opcoes={opcoes} />)
+    rerender(<FreeRoomsPanel turnos={turnos} busca={{ ...busca, data: "2026-04-20", participantes: 12 }} resultado={resultado()} opcoes={opcoes} />)
+    expect((screen.getByLabelText("Data") as HTMLInputElement).value).toBe("2026-04-20")
+    expect((screen.getByLabelText("Participantes") as HTMLInputElement).value).toBe("12")
+  })
+
+  it("com a mesma busca na URL, o que o usuário digitou e não buscou continua", () => {
+    const { rerender } = render(<FreeRoomsPanel turnos={turnos} busca={busca} resultado={resultado()} opcoes={opcoes} />)
+    fireEvent.change(screen.getByLabelText("Data"), { target: { value: "2026-04-16" } })
+    rerender(<FreeRoomsPanel turnos={turnos} busca={{ ...busca }} resultado={resultado({ salas: [] })} opcoes={opcoes} />)
+    expect((screen.getByLabelText("Data") as HTMLInputElement).value).toBe("2026-04-16")
+  })
+
+  it("escolher a opção neutra do turno não muda o turno nem manda NaN", () => {
+    desenhar()
+    fireEvent.click(screen.getByRole("combobox", { name: "Turno" }))
+    fireEvent.click(screen.getByRole("option", { name: "Turno" }))
+    fireEvent.click(screen.getByRole("button", { name: "Buscar salas" }))
+    expect(replace).toHaveBeenCalledWith(expect.stringContaining("turno=1"), { scroll: false })
+    expect(replace.mock.calls[0][0]).not.toContain("NaN")
   })
 })

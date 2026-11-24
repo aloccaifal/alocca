@@ -1,14 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest"
 
 import { salas } from "../allocation/rooms-data"
-import { resetarReservas } from "../bookings/booking-store"
 
 import { filtrarSalas, situacaoVisivel } from "./registry-logic"
 import { resetarCadastro } from "./registry-store"
 
 beforeEach(() => {
   resetarCadastro()
-  resetarReservas()
 })
 
 describe("a lista de salas do cadastro", () => {
