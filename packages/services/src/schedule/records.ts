@@ -32,7 +32,7 @@ export function className(code: string, shiftName: string): string {
 }
 
 export function classCode(name: string): string {
-  return name.replace(/ (Manhã|Tarde|Noite)$/, "")
+  return name.replace(/ (Manhã|Tarde|Noite)$/i, "")
 }
 
 /** `tx.execute` do node-postgres devolve `{ rows }`; o PGlite, o array. Aqui sai sempre o array. */
@@ -97,7 +97,10 @@ export async function ensureCourses(tx: Transacao, data: ImportData): Promise<Ma
   return new Map(all.map((c) => [c.sigla, c.id]))
 }
 
-/** Chave `"211C|Manhã"` → `turma.id`. */
+/**
+ * Chave `"211C|Manhã"` → `turma.id`. A turma nova se chama "211C Manhã"; a que já existe é achada por
+ * esse nome ou só pelo código, no mesmo turno ("211C", como a semente e o cadastro à mão gravam).
+ */
 export async function ensureClasses(
   tx: Transacao,
   semesterId: number,
@@ -118,11 +121,18 @@ export async function ensureClasses(
   const unique = new Map<string, { nome: string; courseId: number; shiftId: number }>()
   for (const t of requested.values()) unique.set(t.nome.toLowerCase(), t)
   const names = [...unique.keys()]
+  const codes = [...new Set(names.map(classCode))]
   const existing = await tx
-    .select({ id: turma.id, nome: turma.nome })
+    .select({ id: turma.id, nome: turma.nome, turnoId: turma.turnoId })
     .from(turma)
-    .where(and(eq(turma.semestreId, semesterId), inArray(sql`lower(${turma.nome})`, names)))
-  const byName = new Map(existing.map((t) => [t.nome.toLowerCase(), t.id]))
+    .where(and(eq(turma.semestreId, semesterId), inArray(sql`lower(${turma.nome})`, [...names, ...codes])))
+  const byName = new Map<string, number>()
+  for (const [n, t] of unique) {
+    const found =
+      existing.find((e) => e.nome.toLowerCase() === n) ??
+      existing.find((e) => e.nome.toLowerCase() === classCode(n) && e.turnoId === t.shiftId)
+    if (found) byName.set(n, found.id)
+  }
   const missing = names.filter((n) => !byName.has(n))
   if (missing.length) {
     const inserted = await tx

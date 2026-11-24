@@ -21,7 +21,7 @@ import { and, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm"
 import { travarTurma } from "../allocation/classes"
 import { gravarAula } from "../allocation/lessons"
 import { exigirSemestreAberto, inicioDasMudancas, type Semestre } from "../allocation/periods"
-import type { SalaPreferida } from "../allocation/room-use"
+import { juntarLaboratorios, laboratoriosDaAula, type SalaPreferida } from "../allocation/room-use"
 import { encerrarAulas } from "../allocation/subjects"
 import { emBr, faixasPorExtenso } from "../availability/common"
 import { eventualidadesSemOcorrencia } from "../availability/eventualities-read"
@@ -47,9 +47,13 @@ const NUMBER_TO_DAY: Record<number, string> = { 1: "Segunda", 2: "Terça", 3: "Q
 
 const dataNaTela = (iso: string) => iso.split("-").reverse().join("/")
 
-/** Identidade da aula entre versões: disciplina da turma, dia, faixas e laboratório. */
+/**
+ * Identidade da aula entre versões: disciplina da turma, dia, faixas e laboratórios. Os dois
+ * laboratórios da turma dividida contam em qualquer ordem e sem diferença de caixa.
+ */
 function lessonKey(classSubjectId: number, weekday: number, slotIds: number[], lab: string | null) {
-  return `${classSubjectId}|${weekday}|${[...slotIds].sort((a, b) => a - b).join(",")}|${lab ?? ""}`
+  const labs = (juntarLaboratorios(laboratoriosDaAula(lab)) ?? "").toLowerCase()
+  return `${classSubjectId}|${weekday}|${[...slotIds].sort((a, b) => a - b).join(",")}|${labs}`
 }
 
 /** "1ª e 2ª aula", "1ª, 2ª e 3ª aula". */
@@ -169,6 +173,13 @@ async function aplicarVersao(
   const classSubjects = await ensureClassSubjects(tx, classes, subjects, data)
   await syncTeachers(tx, classSubjects, classes, subjects, teachers, data)
   const timeSlots = await ensureTimeSlots(tx, semestre.id, shifts, data)
+  // O nome de cada turma no banco: a turma que já existia pode ter só o código ("911C").
+  const classIds = [...new Set(classes.values())]
+  const classNames = new Map(
+    classIds.length
+      ? (await tx.select({ id: schema.turma.id, nome: schema.turma.nome }).from(schema.turma).where(inArray(schema.turma.id, classIds))).map((t) => [t.id, t.nome])
+      : [],
+  )
 
   const [last] = await tx
     .select({ numero: schema.versaoHorario.numero })
@@ -277,7 +288,7 @@ async function aplicarVersao(
         m.turmaId === c.classId &&
         (m.classSubjectId === c.classSubjectId || (m.weekday === c.weekday && c.slotIds.some((s) => m.slots.has(s)))),
     )
-    const pending = { turma: className(c.group.schoolClass, c.group.turno), disciplina: c.group.disciplina, dia: c.group.dia, faixas: c.group.orders }
+    const pending = { turma: classNames.get(c.classId) ?? className(c.group.schoolClass, c.group.turno), disciplina: c.group.disciplina, dia: c.group.dia, faixas: c.group.orders }
     if (clash) {
       pendencias.push({ ...pending, motivo: "aula_manual", aulaManualId: clash.id })
       continue

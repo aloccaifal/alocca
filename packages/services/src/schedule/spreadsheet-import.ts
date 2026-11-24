@@ -81,7 +81,7 @@ export const planilhaModeloDoHorario = consulta({
 interface Cadastrados {
   cursos: { sigla: string; nome: string; nivel: cadastros.NivelDeEnsino; chaves: string[] }[]
   faixas: Map<string, Map<number, { inicio: string; fim: string }>>
-  /** Turma do semestre pelo nome sem caixa ("914c manhã"), com a sigla do curso. */
+  /** Turma do semestre pelo nome sem caixa ("914c manhã", ou só "914c" no turno dela), com a sigla do curso. */
   turmas: Map<string, { nome: string; curso: string }>
   /** Sala pelo código e pelo nome no horário, sem caixa: o texto que a aula guarda. */
   laboratorios: Map<string, string>
@@ -92,9 +92,10 @@ async function lerCadastrados(db: Executor, semestreId: number): Promise<Cadastr
     db.select({ id: schema.curso.id, sigla: schema.curso.sigla, nome: schema.curso.nome, nivel: schema.curso.nivel }).from(schema.curso),
     faixasDoSemestre(db, semestreId),
     db
-      .select({ nome: schema.turma.nome, curso: schema.curso.sigla })
+      .select({ nome: schema.turma.nome, curso: schema.curso.sigla, turno: schema.turno.nome })
       .from(schema.turma)
       .innerJoin(schema.curso, eq(schema.curso.id, schema.turma.cursoId))
+      .innerJoin(schema.turno, eq(schema.turno.id, schema.turma.turnoId))
       .where(eq(schema.turma.semestreId, semestreId)),
     db
       .select({ codigo: schema.sala.codigo, nomeNoHorario: schema.sala.nomeNoHorario })
@@ -103,14 +104,16 @@ async function lerCadastrados(db: Executor, semestreId: number): Promise<Cadastr
   ])
   const laboratorios = new Map<string, string>()
   for (const s of salas) {
-    laboratorios.set(chaveDoNome(s.codigo), s.codigo)
-    // O nome no horário vence o código igual: é o que o PDF grava.
+    // O laboratório fica com o nome dele no horário, quando tem: é o que o PDF grava, e a mesma aula
+    // vinda do PDF ou da planilha é a mesma entre versões. Sem o nome, fica o código da sala.
+    laboratorios.set(chaveDoNome(s.codigo), s.nomeNoHorario ?? s.codigo)
     if (s.nomeNoHorario) laboratorios.set(chaveDoNome(s.nomeNoHorario), s.nomeNoHorario)
   }
   return {
     cursos: cursos.map((x) => ({ ...x, chaves: [chaveDoNome(x.sigla), chaveDoNome(x.nome)] })),
     faixas,
-    turmas: new Map(turmas.map((t) => [t.nome.toLowerCase(), t])),
+    // Como a importação acha a turma: pelo nome com o turno, ou só pelo código no mesmo turno.
+    turmas: new Map(turmas.map((t) => [className(classCode(t.nome), t.turno).toLowerCase(), t])),
     laboratorios,
   }
 }
@@ -175,8 +178,8 @@ export const lerPlanilhaDoHorario = alteracao({
 
     const lessons: c.AulaImportada[] = []
     const problemas: c.LinhaDoHorarioComProblema[] = []
-    /** A primeira linha de cada turma, dia e faixa; e o curso e a grafia de cada turma nova. */
-    const vistas = new Map<string, number>()
+    /** As linhas de cada turma, dia e faixa; e o curso e a grafia de cada turma nova. */
+    const vistas = new Map<string, { linha: number; disciplina: string; lab: string | null }[]>()
     const primeira = new Map<string, { curso: string; codigo: string; linha: number }>()
     for (const { linha, valores } of lidas) {
       const v = Object.fromEntries(Object.entries(valores).map(([chave, valor]) => [chave, textoDaCelula(valor)]))
@@ -186,9 +189,13 @@ export const lerPlanilhaDoHorario = alteracao({
         const outra = primeira.get(turma)
         if (outra && outra.curso !== aula.courseAcronym) problema(`A turma ${outra.codigo} aparece com outro curso na linha ${outra.linha}`)
         const chave = `${turma}|${aula.dia}|${aula.order}`
-        const repetida = vistas.get(chave)
-        if (repetida) problema(`A turma já tem aula neste dia e faixa de horário na linha ${repetida}`)
-        vistas.set(chave, linha)
+        const naFaixa = vistas.get(chave) ?? []
+        // A turma dividida (RF021) tem duas linhas na faixa: a mesma disciplina, cada uma num laboratório.
+        const dividida =
+          aula.lab !== null &&
+          naFaixa.every((x) => x.lab !== null && chaveDoNome(x.disciplina) === chaveDoNome(aula.disciplina) && x.lab.toLowerCase() !== aula.lab!.toLowerCase())
+        if (naFaixa.length && !dividida) problema(`A turma já tem aula neste dia e faixa de horário na linha ${naFaixa[0].linha}`)
+        vistas.set(chave, [...naFaixa, { linha, disciplina: aula.disciplina, lab: aula.lab }])
         if (outra) aula.schoolClass = outra.codigo
         else primeira.set(turma, { curso: aula.courseAcronym, codigo: aula.schoolClass, linha })
         lessons.push(aula)

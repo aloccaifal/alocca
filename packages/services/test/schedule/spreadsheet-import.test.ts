@@ -37,7 +37,7 @@ describe("planilhaModeloDoHorario", () => {
         { linha: 2, valores: { curso: "DS", turma: "914C", turno: "Manhã", dia: "Segunda", aula: "1", disciplina: "Matemática", docente: "Helena Duarte", laboratorio: "" } },
       ])
       const livro = new ExcelJS.Workbook()
-      await livro.xlsx.load(modelo.conteudo)
+      await livro.xlsx.load(new Uint8Array(modelo.conteudo).buffer)
       const textos: string[] = []
       livro.getWorksheet("Instruções")!.eachRow((row) => textos.push(String(row.getCell(1).value ?? "")))
       expect(textos).toContain("Manhã: 1ª aula 07:00 às 07:50; 2ª aula 07:50 às 08:40; 3ª aula 08:40 às 09:30; 4ª aula 09:50 às 10:40; 5ª aula 10:40 às 11:30; 6ª aula 11:30 às 12:20.")
@@ -63,7 +63,7 @@ describe("lerPlanilhaDoHorario", () => {
       expect(r.lessons).toEqual([
         { ...base, dia: "Segunda", order: 1, inicio: "07:00", fim: "07:50", disciplina: "Matemática", docente: "Helena Duarte", lab: null },
         { ...base, dia: "Terça", order: 3, inicio: "08:40", fim: "09:30", disciplina: "Banco de Dados", docente: null, lab: "LAB. 1-02 (40)" },
-        { ...base, dia: "Sábado", order: 2, inicio: "07:50", fim: "08:40", disciplina: "Redes", docente: "Caio Ramos", lab: "BINF-1-03" },
+        { ...base, dia: "Sábado", order: 2, inicio: "07:50", fim: "08:40", disciplina: "Redes", docente: "Caio Ramos", lab: "LAB 1-03 (30)" },
       ])
       // As aulas lidas entram direto na importação.
       const gravada = await importarHorarioOficial(ctx, {

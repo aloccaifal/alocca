@@ -12,10 +12,10 @@ describe("limite da sobra de cadeiras", () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "marina.costa")
       const [config] = await db.select().from(schema.configuracao)
-      expect(await limiteDaSobra(ctx)).toEqual({ percentual: Math.round(config.limiteSobraCadeiras * 100) })
+      expect(await limiteDaSobra(ctx, undefined)).toEqual({ percentual: Math.round(config.limiteSobraCadeiras * 100) })
 
       expect(await alterarLimiteDaSobra(ctx, { percentual: 30 })).toEqual({ percentual: 30 })
-      expect(await limiteDaSobra(ctx)).toEqual({ percentual: 30 })
+      expect(await limiteDaSobra(ctx, undefined)).toEqual({ percentual: 30 })
       expect((await db.select().from(schema.configuracao))[0].limiteSobraCadeiras).toBe(0.3)
     })
   })
@@ -24,7 +24,7 @@ describe("limite da sobra de cadeiras", () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "marina.costa")
       await db.delete(schema.configuracao)
-      expect(await limiteDaSobra(ctx)).toEqual({ percentual: 50 })
+      expect(await limiteDaSobra(ctx, undefined)).toEqual({ percentual: 50 })
       expect(await alterarLimiteDaSobra(ctx, { percentual: 40 })).toEqual({ percentual: 40 })
     })
   })

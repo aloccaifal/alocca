@@ -137,10 +137,30 @@ export interface AulaParaAlocar {
   turma: { id: number; turnoId: number }
 }
 
+/** Os laboratórios da turma dividida ficam juntos no texto da aula, separados assim (RF021). */
+export const SEPARADOR_DE_LABORATORIOS = " / "
+
+/** Os laboratórios da aula: um, ou dois na turma dividida (RF021). */
+export function laboratoriosDaAula(texto: string | null): string[] {
+  return texto
+    ? texto
+        .split(/\s+\/\s+/)
+        .map((l) => l.trim())
+        .filter(Boolean)
+    : []
+}
+
+/** Junta os laboratórios da aula numa ordem fixa: a mesma aula tem sempre o mesmo texto. */
+export function juntarLaboratorios(laboratorios: string[]): string | null {
+  if (!laboratorios.length) return null
+  return [...laboratorios].sort((a, b) => a.localeCompare(b, "pt-BR", { sensitivity: "base" })).join(SEPARADOR_DE_LABORATORIOS)
+}
+
 /** Para onde a aula vai, sem gravar nada: a gravação e a prévia usam a mesma decisão. */
 export type DestinoDaAula =
   | { tipo: "fora_da_sala" }
-  | { tipo: "laboratorio"; salaId: number | null }
+  /** As salas dos laboratórios associados; o laboratório ainda sem sala fica de fora. */
+  | { tipo: "laboratorio"; salaIds: number[] }
   | { tipo: "contraturno" }
   | { tipo: "sala_referencia"; trechos: TrechoDaSala[] }
 
@@ -155,19 +175,24 @@ export type DestinoDaAula =
  */
 export async function destinoDaAula(db: Executor, aula: AulaParaAlocar, periodo: { de: string; ate: string }): Promise<DestinoDaAula> {
   if (aula.laboratorioNoHorario) {
-    const [laboratorio] = await db
-      .select({ id: schema.sala.id })
+    // Cada laboratório pelo nome dele no horário (o PDF) ou pelo código da sala (a planilha modelo, RF025).
+    const nomes = laboratoriosDaAula(aula.laboratorioNoHorario)
+    const salas = await db
+      .select({ id: schema.sala.id, codigo: schema.sala.codigo, nome: schema.sala.nomeNoHorario })
       .from(schema.sala)
-      // O nome do laboratório no horário (o PDF) ou o código da sala (a planilha modelo, RF025).
       .where(
         and(
           eq(schema.sala.situacao, "ativa"),
-          sql`(lower(${schema.sala.nomeNoHorario}) = lower(${aula.laboratorioNoHorario}) or ${schema.sala.codigo} = upper(${aula.laboratorioNoHorario}))`,
+          or(
+            inArray(sql`lower(${schema.sala.nomeNoHorario})`, nomes.map((n) => n.toLowerCase())),
+            inArray(schema.sala.codigo, nomes.map((n) => n.toUpperCase())),
+          ),
         ),
       )
-      .orderBy(sql`coalesce(lower(${schema.sala.nomeNoHorario}) = lower(${aula.laboratorioNoHorario}), false) desc`)
-      .limit(1)
-    return { tipo: "laboratorio", salaId: laboratorio?.id ?? null }
+    const salaIds = nomes
+      .map((n) => (salas.find((s) => s.nome?.toLowerCase() === n.toLowerCase()) ?? salas.find((s) => s.codigo === n.toUpperCase()))?.id)
+      .filter((id): id is number => id !== undefined)
+    return { tipo: "laboratorio", salaIds: [...new Set(salaIds)] }
   }
   if (await motivoForaDaSala(db, aula.id)) return { tipo: "fora_da_sala" }
 
@@ -181,7 +206,7 @@ export async function destinoDaAula(db: Executor, aula: AulaParaAlocar, periodo:
 
 /** As salas que o destino pode usar: travadas juntas, em ordem de id, antes de gravar. */
 export function salasDoDestino(destino: DestinoDaAula): number[] {
-  if (destino.tipo === "laboratorio") return destino.salaId === null ? [] : [destino.salaId]
+  if (destino.tipo === "laboratorio") return destino.salaIds
   if (destino.tipo === "sala_referencia") return destino.trechos.map((t) => t.salaId)
   return []
 }
@@ -229,11 +254,14 @@ async function gravarDestino(
       return null
     case "contraturno":
       return "contraturno"
-    case "laboratorio":
-      if (destino.salaId === null) return null
-      return (await alocarSeLivre(tx, aula, { salaId: destino.salaId, origem: "horario_oficial" }, pedaco, usuarioId, pedaco.fim))
-        ? null
-        : "sala_ocupada"
+    case "laboratorio": {
+      // A turma dividida recebe os dois laboratórios: uma alocação por sala (RF021).
+      let ocupada = false
+      for (const salaId of destino.salaIds) {
+        if (!(await alocarSeLivre(tx, aula, { salaId, origem: "horario_oficial" }, pedaco, usuarioId, pedaco.fim))) ocupada = true
+      }
+      return ocupada ? "sala_ocupada" : null
+    }
     case "sala_referencia": {
       const trechos = destino.trechos.filter((t) => t.de <= pedaco.ate && (t.ate === null || t.ate >= pedaco.de))
       if (trechos.length === 0) return "turma_sem_sala"
