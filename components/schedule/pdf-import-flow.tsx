@@ -16,6 +16,7 @@ import { aplicarHorarioOficial } from "@/components/classes/store";
 import { usuario } from "@/components/layout/header-data";
 import { type ReadResult, readLocalPdf } from "@/lib/official-schedule/reading";
 import { currentContext, convertPages } from "@/lib/official-schedule/converter";
+import { importarHorarioAction } from "@/lib/official-schedule/actions";
 import { ExtractionCancelled } from "@/lib/official-schedule/extractor";
 import { ClassReview, type ClassDecision, classKey } from "./class-review";
 import {
@@ -238,28 +239,24 @@ export function PdfImportFlow({ arquivo, onDiscard: onDescartar }: { arquivo: Fi
       persistenceNotice = payload.error;
     } else {
       try {
-        const response = await fetch("/api/horario-oficial/versao", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-        const result = await response.json();
-        if (response.ok && result.ok) {
-          databaseVersion = result.versao as number;
+        const result = await importarHorarioAction(payload);
+        if (result.ok) {
+          const dados = result.dados;
+          databaseVersion = dados.versao;
           summary = {
-            inicio: result.inicio,
-            mantidas: result.mantidas,
-            encerradas: result.encerradas,
-            novas: result.novas,
-            pendencias: result.pendencias ?? [],
+            inicio: dados.inicio,
+            mantidas: dados.mantidas,
+            encerradas: dados.encerradas,
+            novas: dados.novas,
+            pendencias: dados.pendencias ?? [],
           };
-        } else if (response.status >= 400 && response.status < 500) {
+        } else if (!result.interna) {
           // Recusada, nada fica: nem os cursos que esta importação acabou de cadastrar.
           desfazerCursos(created);
-          setError(String(result.reason ?? "O servidor recusou a importação."));
+          setError(result.motivo);
           return;
         } else {
-          persistenceNotice = String(result.reason ?? "falha desconhecida no banco");
+          persistenceNotice = result.motivo;
         }
       } catch (e) {
         persistenceNotice = e instanceof Error ? e.message : "o servidor não respondeu";

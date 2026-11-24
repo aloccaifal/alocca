@@ -13,6 +13,11 @@ import { turmasAtuais, resetarTurmas } from "../classes/store";
 import { resetarCadastro } from "../registry/registry-store";
 
 import { SchedulePanel } from "./schedule-panel";
+
+vi.mock("@/lib/official-schedule/actions", () => ({
+  importarHorarioAction: vi.fn(),
+  lerHorarioDoBancoAction: vi.fn(),
+}));
 import { resetOfficialSchedule } from "./schedule-store";
 
 afterEach(() => {
