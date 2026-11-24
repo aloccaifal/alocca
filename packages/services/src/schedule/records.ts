@@ -46,18 +46,22 @@ const SHIFT_ORDER = ["Manhã", "Tarde", "Noite"]
  * empate, o mais cedo).
  */
 export async function resolveClassShifts(tx: Transacao, semesterId: number, data: ImportData): Promise<Map<string, string>> {
+  // O código da turma não diferencia caixa (RN07): "941A" e "941a" são a mesma turma.
   const counts = new Map<string, Map<string, number>>()
-  const courseOf = new Map<string, string>()
+  const first = new Map<string, { code: string; course: string }>()
+  const spellings = new Map<string, Set<string>>()
   for (const a of data.lessons) {
-    const byShift = counts.get(a.schoolClass) ?? new Map<string, number>()
+    const key = a.schoolClass.toLowerCase()
+    const byShift = counts.get(key) ?? new Map<string, number>()
     byShift.set(a.turno, (byShift.get(a.turno) ?? 0) + 1)
-    counts.set(a.schoolClass, byShift)
-    const course = courseOf.get(a.schoolClass)
+    counts.set(key, byShift)
+    spellings.set(key, new Set([...(spellings.get(key) ?? []), a.schoolClass]))
+    const seen = first.get(key)
     // O nome da turma é único no semestre (RN07): o mesmo código em dois cursos não vira uma turma só.
-    if (course && course !== a.courseAcronym) {
-      throw new RegraRecusada(`A turma ${a.schoolClass} aparece em dois cursos no horário (${course} e ${a.courseAcronym}). Confira o curso de cada página.`)
+    if (seen && seen.course !== a.courseAcronym) {
+      throw new RegraRecusada(`A turma ${seen.code} aparece em dois cursos no horário (${seen.course} e ${a.courseAcronym}). Confira o curso de cada página.`)
     }
-    courseOf.set(a.schoolClass, a.courseAcronym)
+    if (!seen) first.set(key, { code: a.schoolClass, course: a.courseAcronym })
   }
   const codes = [...counts.keys()]
   if (!codes.length) return new Map()
@@ -70,17 +74,17 @@ export async function resolveClassShifts(tx: Transacao, semesterId: number, data
     .where(and(eq(schema.turma.semestreId, semesterId), inArray(sql`lower(${schema.turma.nome})`, names)))
 
   const output = new Map<string, string>()
-  for (const [code, byShift] of counts) {
+  for (const [key, byShift] of counts) {
     // A turma de outro curso com o mesmo código é outra turma: não empresta o turno.
     const saved = new Set(
-      existing.filter((e) => classCode(e.nome).toLowerCase() === code.toLowerCase() && e.curso === courseOf.get(code)).map((e) => e.turno),
+      existing.filter((e) => classCode(e.nome).toLowerCase() === key && e.curso === first.get(key)!.course).map((e) => e.turno),
     )
-    if (saved.size === 1) {
-      output.set(code, [...saved][0])
-      continue
-    }
-    const [shift] = [...byShift].sort(([a, na], [b, nb]) => nb - na || SHIFT_ORDER.indexOf(a) - SHIFT_ORDER.indexOf(b))[0]
-    output.set(code, shift)
+    const shift =
+      saved.size === 1
+        ? [...saved][0]
+        : [...byShift].sort(([a, na], [b, nb]) => nb - na || SHIFT_ORDER.indexOf(a) - SHIFT_ORDER.indexOf(b))[0][0]
+    // Cada grafia do código usada no horário acha o turno: a chave da turma usa o código como veio.
+    for (const code of spellings.get(key)!) output.set(code, shift)
   }
   return output
 }

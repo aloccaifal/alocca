@@ -198,6 +198,12 @@ describe("turma cadastrada só com o código", () => {
         "regra",
       )
       expect(doisCursos.message).toBe("A turma 941A aparece em dois cursos no horário (DS e EDI). Confira o curso de cada página.")
+      // O código não diferencia caixa: "941a" é a mesma turma.
+      const semCaixa = await recusa(
+        importarHorarioOficial(ctx, payload([...horarioBase(), linha({ schoolClass: "941a", courseAcronym: "EDI", courseName: "Edificações", dia: "Sexta", disciplina: "Desenho" })])),
+        "regra",
+      )
+      expect(semCaixa.message).toBe("A turma 941A aparece em dois cursos no horário (DS e EDI). Confira o curso de cada página.")
 
       await incluirTurma(ctx, { semestreId: await idDe(db, "semestre", "2026.2"), cursoId: await idDe(db, "curso", "EDI"), turnoId: 1, nome: "941A Manhã" })
       const outroCurso = await recusa(importarHorarioOficial(ctx, payload(horarioBase())), "regra")
