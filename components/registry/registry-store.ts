@@ -10,7 +10,7 @@ import {
   type SituacaoSala,
   type TipoSala,
 } from "../allocation/rooms-data"
-import { DATA_HOJE } from "../calendar/calendar-data"
+import { hojeNoCampus } from "../calendar/calendar-data"
 import { rotuloData } from "../calendar/calendar-logic"
 import { horariosPorTurno, type AulaNoTurno } from "../classes/detail-data"
 
@@ -95,7 +95,7 @@ function comHistorico(
   acao: string,
   detalhe = "",
 ): Estado {
-  const entrada: EntradaHistorico = { em: DATA_HOJE, acao, detalhe }
+  const entrada: EntradaHistorico = { em: hojeNoCampus(), acao, detalhe }
   return {
     ...estadoBase,
     historico: {
@@ -345,7 +345,7 @@ export function registrarVistoriaSala(codigo: string, medida: MedidaVistoria): R
                 ),
                 medicao: presentes,
                 observacoes: medida.observacoes,
-                vistoria: rotuloData(DATA_HOJE),
+                vistoria: rotuloData(hojeNoCampus()),
               }
             : s,
         ),
@@ -370,7 +370,7 @@ export function salvarRascunhoVistoria(codigo: string, medida: MedidaVistoria): 
   if (!salaAtual(codigo)) return nao(`A sala ${codigo} não está cadastrada.`)
   publicar({
     ...estado,
-    rascunhos: { ...estado.rascunhos, [codigo]: { ...medida, em: rotuloData(DATA_HOJE) } },
+    rascunhos: { ...estado.rascunhos, [codigo]: { ...medida, em: rotuloData(hojeNoCampus()) } },
     aviso: `Rascunho da vistoria da ${codigo} salvo. A capacidade da sala não mudou.`,
   })
   return ok(`Rascunho da vistoria da ${codigo} salvo.`)
@@ -728,7 +728,7 @@ export function importarSalas(linhas: SalaImportada[]): number {
       : [...salas, atual]
     historico[`sala:${linha.codigo}`] = [
       ...(historico[`sala:${linha.codigo}`] ?? []),
-      { em: DATA_HOJE, acao: existente ? "Sala atualizada por planilha" : "Sala cadastrada por planilha", detalhe: `${linha.tipo} · ${linha.situacao}` },
+      { em: hojeNoCampus(), acao: existente ? "Sala atualizada por planilha" : "Sala cadastrada por planilha", detalhe: `${linha.tipo} · ${linha.situacao}` },
     ]
     gravadas++
   }
@@ -754,7 +754,7 @@ export function importarCursos(cursos: CursoImportado[]): number {
     lista = existente ? lista.map((c) => (c.sigla === curso.sigla ? registro : c)) : [...lista, registro]
     historico[`curso:${curso.sigla}`] = [
       ...(historico[`curso:${curso.sigla}`] ?? []),
-      { em: DATA_HOJE, acao: existente ? "Curso atualizado por planilha" : "Curso cadastrado por planilha", detalhe: curso.nome },
+      { em: hojeNoCampus(), acao: existente ? "Curso atualizado por planilha" : "Curso cadastrado por planilha", detalhe: curso.nome },
     ]
   }
   publicar({ ...estado, cursos: lista, historico, aviso: `${cursos.length} ${cursos.length === 1 ? "curso gravado" : "cursos gravados"}.` })
@@ -770,7 +770,7 @@ export function importarCatalogo(nomes: string[]): number {
     catalogo = [...catalogo, { nome, ativo: true }]
     historico[`item:${nome}`] = [
       ...(historico[`item:${nome}`] ?? []),
-      { em: DATA_HOJE, acao: "Item cadastrado por planilha", detalhe: nome },
+      { em: hojeNoCampus(), acao: "Item cadastrado por planilha", detalhe: nome },
     ]
     novos++
   }

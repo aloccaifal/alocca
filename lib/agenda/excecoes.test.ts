@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
-const servicos = vi.hoisted(() => ({ eventualidadesDoPeriodo: vi.fn(), listarSemestres: vi.fn() }))
+const servicos = vi.hoisted(() => ({ eventualidadesDoPeriodo: vi.fn() }))
 vi.mock("@aloca/services", async (original) => ({ ...(await original<typeof import("@aloca/services")>()), ...servicos }))
-vi.mock("@/lib/server/contexto", () => ({ contextoDoUsuario: vi.fn(async () => ({ eu: 1 })) }))
+vi.mock("@/lib/server/contexto", () => ({
+  contextoDoUsuario: vi.fn(async () => ({ eu: 1 })),
+  semestreDeTrabalho: vi.fn(async () => ({ id: 4, codigo: "2026.1", inicio: "2026-02-09", fim: "2026-07-10" })),
+}))
 
 import { lerExcecoes } from "./excecoes"
 
@@ -11,7 +14,6 @@ const ev = (id: number, tipo: string, situacao: "ativa" | "desfeita", data = "20
 
 beforeEach(() => {
   vi.clearAllMocks()
-  servicos.listarSemestres.mockResolvedValue({ itens: [{ id: 4, codigo: "2026.1", inicio: "2026-02-09", fim: "2026-07-10" }] })
   servicos.eventualidadesDoPeriodo.mockResolvedValue({
     diasSemAula: [],
     indisponibilidades: [],

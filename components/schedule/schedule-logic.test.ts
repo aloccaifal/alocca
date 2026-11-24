@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { turmasAtuais, resetarTurmas } from "../classes/store"
 import { conferirLinhas, lerPlanilha, linhasValidas, type LinhaPlanilha } from "../import/spreadsheet"
@@ -111,10 +111,16 @@ describe("importar o horário oficial", () => {
     expect(versao.mudancas.map((m) => m.disc)).toEqual(["Matemática", "Banco de Dados"])
   })
 
-  it("lists the import with the file that was sent", () => {
-    const validas = linhasValidas(conferirLinhas(cfg, linhas([lauda()])))
-    cfg.gravar(validas, "horario_oficial_2026.1-2026.2_v3.csv")
-    expect(latestVersion().em).toBe("15/04/2026")
+  it("lists the import with the file that was sent, dated today in the campus time zone", () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2026-11-25T02:30:00Z")) // 23h30 de 24/11 em Maceió
+    try {
+      const validas = linhasValidas(conferirLinhas(cfg, linhas([lauda()])))
+      cfg.gravar(validas, "horario_oficial_2026.1-2026.2_v3.csv")
+      expect(latestVersion().em).toBe("24/11/2026")
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

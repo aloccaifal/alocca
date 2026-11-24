@@ -1,7 +1,11 @@
-export const DATA_HOJE = "2026-04-15"
+/**
+ * Hoje no fuso do campus, como `aaaa-mm-dd`, para carimbar o que as telas em memória registram. É a data
+ * real: o semestre e os prazos vêm do banco, não de uma data de referência fixa.
+ */
+export function hojeNoCampus(agora = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Maceio" }).format(agora)
+}
 
-export const PRIMEIRO_DIA_LETIVO = "2026-02-09"
-export const ULTIMO_DIA_LETIVO = "2026-07-10"
 
 export type DiaSemAula = {
 

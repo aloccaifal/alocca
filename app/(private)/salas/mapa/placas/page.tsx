@@ -5,11 +5,11 @@ import { Suspense } from "react"
 import { dataEmDia } from "@/components/room-map/map-view"
 import { PlacasTela } from "@/components/room-map/signs-screen"
 import { Notice } from "@/components/shared/notice"
-import { SEMESTRE_DE_TRABALHO } from "@/components/semesters/semester-data"
 import { lerResumoDoMapa } from "@/lib/mapa/dados"
 import { gradesDasPlacasAction } from "@/lib/placas/actions"
 import { lerGradeDaSala } from "@/lib/placas/dados"
 import { lerCadastroDeSalas } from "@/lib/salas/dados"
+import { lerSemestreDeTrabalho } from "@/lib/server/contexto"
 import { hoje } from "@/lib/server/hoje"
 import { paraResultado } from "@/lib/server/resultado"
 
@@ -40,8 +40,9 @@ async function Placas({ searchParams }: { searchParams: Promise<Busca> }) {
 
   let cadastro: Awaited<ReturnType<typeof lerCadastroDeSalas>>
   let resumo: Awaited<ReturnType<typeof lerResumoDoMapa>>
+  let semestreDeTrabalho: string
   try {
-    ;[cadastro, resumo] = await Promise.all([lerCadastroDeSalas(), lerResumoDoMapa()])
+    ;[cadastro, resumo, { codigo: semestreDeTrabalho }] = await Promise.all([lerCadastroDeSalas(), lerResumoDoMapa(), lerSemestreDeTrabalho()])
   } catch (erro) {
     // Sem sessão a leitura redireciona ao login lançando; isso não é falha de leitura.
     unstable_rethrow(erro)
@@ -80,7 +81,7 @@ async function Placas({ searchParams }: { searchParams: Promise<Busca> }) {
       blocoId={blocoId}
       grade={grade}
       erro={erro}
-      semestre={grade?.semestre.codigo ?? SEMESTRE_DE_TRABALHO}
+      semestre={grade?.semestre.codigo ?? semestreDeTrabalho}
       versao={resumo?.versaoAtual ?? null}
       data={dataEmDia(hoje())}
       gradesDasPlacas={gradesDasPlacasAction}

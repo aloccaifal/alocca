@@ -3,7 +3,7 @@
 import type { horario } from "@aloca/contracts"
 import { importarHorarioOficial, lerHorarioOficial, listarVersoesDoHorario } from "@aloca/services"
 
-import { SEMESTRE_DE_TRABALHO } from "@/components/semesters/semester-data"
+import { semestreDeTrabalho } from "@/lib/server/contexto"
 import { executarAcao } from "@/lib/server/resultado"
 
 /**
@@ -17,9 +17,10 @@ export async function importarHorarioAction(payload: horario.ImportacaoDoHorario
 /** O horário que vale hoje no semestre de trabalho, com as versões já importadas. É consulta: não atualiza a tela. */
 export async function lerHorarioDoBancoAction() {
   return executarAcao(async (ctx) => {
+    const { codigo } = await semestreDeTrabalho(ctx)
     const [horario, versoes] = await Promise.all([
-      lerHorarioOficial(ctx, { semestre: SEMESTRE_DE_TRABALHO }),
-      listarVersoesDoHorario(ctx, { semestre: SEMESTRE_DE_TRABALHO }),
+      lerHorarioOficial(ctx, { semestre: codigo }),
+      listarVersoesDoHorario(ctx, { semestre: codigo }),
     ])
     return { horario, versoes }
   }, () => {})

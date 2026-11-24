@@ -1,3 +1,8 @@
+import { NaoEncontrado } from "@aloca/services"
+import { unstable_rethrow } from "next/navigation"
+
+import { lerSemestreDeTrabalho } from "@/lib/server/contexto"
+import { paraResultado } from "@/lib/server/resultado"
 import { usuarioAtual } from "@/lib/session"
 
 import { AppHeader } from "./app-header"
@@ -8,9 +13,10 @@ import { AppHeader } from "./app-header"
  * usuário.
  */
 export async function SessionHeader() {
-  const usuario = await usuarioAtual()
+  const [usuario, semestre] = await Promise.all([usuarioAtual(), lerSemestreDoCabecalho()])
   return (
     <AppHeader
+      semestre={semestre}
       usuario={{
         nome: usuario.nome,
         iniciais: usuario.iniciais,
@@ -19,4 +25,16 @@ export async function SessionHeader() {
       }}
     />
   )
+}
+
+/** O semestre de trabalho do banco. Sem ele, o cabeçalho diz isso; uma falha de leitura não derruba a página. */
+async function lerSemestreDoCabecalho() {
+  try {
+    const { codigo, anoLetivo } = await lerSemestreDeTrabalho()
+    return { codigo, anoLetivo }
+  } catch (erro) {
+    unstable_rethrow(erro)
+    if (!(erro instanceof NaoEncontrado)) paraResultado(erro)
+    return null
+  }
 }

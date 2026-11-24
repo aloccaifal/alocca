@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react"
 
-import { DATA_HOJE } from "../calendar/calendar-data"
+import { hojeNoCampus } from "../calendar/calendar-data"
 import { rotuloData } from "../calendar/calendar-logic"
 import type { MudancaHorario } from "../classes/store"
 
@@ -70,7 +70,7 @@ export function recordScheduleImport({
   versao?: number
 }): number {
   const version = versaoDoBanco ?? (status.importRecords[0]?.versao ?? 0) + 1
-  const em = rotuloData(DATA_HOJE)
+  const em = rotuloData(hojeNoCampus())
   publish({
     importRecords: [{ arquivo, paginas, em, por, versao: version }, ...status.importRecords],
     versions: [

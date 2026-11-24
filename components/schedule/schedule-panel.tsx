@@ -32,7 +32,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { registrarPendenciasDaImportacao } from "@/components/backlog/store";
 import { importarHorarioAction } from "@/lib/official-schedule/actions";
-import { planilhaPayload } from "@/lib/official-schedule/payload";
+import { planilhaPayload, type SemestreDaImportacao } from "@/lib/official-schedule/payload";
 
 import {
   conferirLinhas,
@@ -55,7 +55,7 @@ import {
 } from "./schedule-logic";
 import { explicacoesHorario, periodoDoHorario } from "./schedule-data";
 import { hydrateFromDatabase } from "./hydrate-schedule";
-import { PdfImportFlow } from "./pdf-import-flow";
+import { PdfImportFlow, SEM_SEMESTRE } from "./pdf-import-flow";
 import {
   useScheduleNotice,
   useScheduleImports,
@@ -76,8 +76,11 @@ type TurnosDoSemestre = { nome: string; faixas: { ordem: number; inicio: string;
 export function SchedulePanel({
   initialTab: abaInicial = "importacao",
   turnos = null,
+  semestre = null,
 }: {
   initialTab?: string;
+  /** O semestre de trabalho do banco; nulo sem um, e então a importação não grava. */
+  semestre?: SemestreDaImportacao | null;
   /** As faixas de horário do semestre no banco, para a planilha; nulas sem acesso a elas. */
   turnos?: TurnosDoSemestre | null;
 }) {
@@ -101,7 +104,7 @@ export function SchedulePanel({
         </TabsList>
 
         <TabsContent value="importacao">
-          <ImportTab turnos={turnos} />
+          <ImportTab turnos={turnos} semestre={semestre} />
         </TabsContent>
 
         <TabsContent value="versao">
@@ -112,7 +115,7 @@ export function SchedulePanel({
   );
 }
 
-function ImportTab({ turnos }: { turnos: TurnosDoSemestre | null }) {
+function ImportTab({ turnos, semestre }: { turnos: TurnosDoSemestre | null; semestre: SemestreDaImportacao | null }) {
   const cfg = configHorarioOficial();
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
@@ -203,8 +206,8 @@ function ImportTab({ turnos }: { turnos: TurnosDoSemestre | null }) {
 
   // A planilha grava no banco pela mesma importação do PDF. O banco manda: se recusa, nada muda na tela.
   async function saveSpreadsheet() {
-    if (!turnos) return;
-    const payload = planilhaPayload(valid, file, turnos);
+    if (!turnos || !semestre) return;
+    const payload = planilhaPayload(valid, file, turnos, semestre);
     if ("error" in payload) {
       setSaveError(payload.error);
       return;
@@ -235,7 +238,7 @@ function ImportTab({ turnos }: { turnos: TurnosDoSemestre | null }) {
       {/* O PDF traz as próprias etapas (Arquivo → Processando → Conferir → Gravar); duas barras
           de progresso na mesma tela fariam a pessoa duvidar de qual delas ela está seguindo. */}
       {pdf ? (
-        <PdfImportFlow arquivo={pdf} onDiscard={() => setPdf(null)} />
+        <PdfImportFlow arquivo={pdf} onDiscard={() => setPdf(null)} semestre={semestre} />
       ) : (
         <WizardSteps etapas={STEPS} atual={step} />
       )}
@@ -331,7 +334,11 @@ function ImportTab({ turnos }: { turnos: TurnosDoSemestre | null }) {
             </Notice>
           ) : null}
 
-          {!turnos ? (
+          {!semestre ? (
+            <Notice tom="atencao" titulo="A planilha não tem onde gravar.">
+              {SEM_SEMESTRE}
+            </Notice>
+          ) : !turnos ? (
             <Notice tom="atencao" titulo="A planilha precisa das faixas de horário do semestre.">
               O horário de cada aula vem das faixas cadastradas no banco, e elas não puderam ser lidas. Peça o
               acesso aos cadastros, ou importe pelo PDF.
@@ -385,7 +392,7 @@ function ImportTab({ turnos }: { turnos: TurnosDoSemestre | null }) {
               <Button
                 type="button"
                 size="sm"
-                disabled={!valid.length || !turnos || saving}
+                disabled={!valid.length || !turnos || !semestre || saving}
                 onClick={() => void saveSpreadsheet()}
               >
                 Gravar {valid.length}{" "}

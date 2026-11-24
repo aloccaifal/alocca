@@ -64,14 +64,20 @@ describe("AppHeader", () => {
     expect(screen.getByText("912C").getAttribute("aria-current")).toBe("page")
   })
 
-  it("shows the working semester control with its value", () => {
+  it("mostra o semestre de trabalho que o banco marca, e leva a Semestres", () => {
     path.value = "/"
-    renderHeader(<AppHeader usuario={PAULO} />)
-    expect(screen.getByText("Semestre de trabalho")).toBeDefined()
-    expect(screen.getByText("2026.1")).toBeDefined()
-    expect(
-      screen.getByText("ano letivo do técnico: 2026.1/2026.2"),
-    ).toBeDefined()
+    renderHeader(<AppHeader usuario={PAULO} semestre={{ codigo: "2026.2", anoLetivo: "2026.1/2026.2" }} />)
+    const link = screen.getByRole("link", { name: /Semestre de trabalho/ })
+    expect(link.getAttribute("href")).toBe("/preparacao/semestres")
+    expect(link.textContent).toContain("2026.2")
+    expect(link.textContent).toContain("ano letivo do técnico: 2026.1/2026.2")
+  })
+
+  it("sem semestre de trabalho no banco, diz isso e leva a Semestres", () => {
+    path.value = "/"
+    renderHeader(<AppHeader usuario={PAULO} semestre={null} />)
+    const link = screen.getByRole("link", { name: /Sem semestre de trabalho/ })
+    expect(link.getAttribute("href")).toBe("/preparacao/semestres")
   })
 
   it("shows the signed-in user with initials and role", () => {
