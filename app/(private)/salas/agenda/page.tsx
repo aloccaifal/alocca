@@ -6,6 +6,7 @@ import { Suspense } from "react"
 
 import { descricaoAgenda } from "@/components/agenda/agenda-data"
 import { diasDaSemana, filtrosDaUrl, segundaDaSemana } from "@/components/agenda/agenda-filters"
+import { dataDeAbertura } from "@/components/calendar/calendar-logic"
 import { SchedulePanel } from "@/components/agenda/agenda-panel"
 import { explicacoesSalas } from "@/components/calendar/calendar-data"
 import { dataEmDia } from "@/components/room-map/map-view"
@@ -105,7 +106,9 @@ async function Agenda({ searchParams }: { searchParams: Promise<Busca> }) {
     )
   }
 
-  const data = url.data ?? dataDeHoje
+  // Fora do semestre de trabalho, a agenda abre no dia letivo mais perto dele, e diz por quê.
+  const abertura = dataDeAbertura(dataDeHoje, semestre)
+  const data = url.data ?? abertura.data
   const turno = turnos.find((t) => t.id === url.turnoId) ?? turnos[0]
   const salaId = url.salaId ?? salas?.[0]?.id
   const filtros = { ...url, data, turnoId: turno.id, ...(salaId === undefined ? {} : { salaId }) }
@@ -150,6 +153,7 @@ async function Agenda({ searchParams }: { searchParams: Promise<Busca> }) {
       hoje={dataDeHoje}
       acoes={acoes}
       exportarGrade={exportarGrade}
+      aviso={url.data ? undefined : (abertura.aviso ?? undefined)}
     />
   )
 }

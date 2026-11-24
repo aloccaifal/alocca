@@ -92,6 +92,7 @@ const base = {
   salas: [{ id: 1, codigo: "BPRI-1-01" }, { id: 2, codigo: "BPRI-1-02" }] as { id: number; codigo: string; bloco?: { id: number; sigla: string; nome: string } }[] | null,
   hoje: "2026-04-10",
   exportarGrade: undefined as React.ComponentProps<typeof SchedulePanel>["exportarGrade"],
+  aviso: undefined as string | undefined,
 }
 
 function desenhar(extra: Partial<typeof base & { a: AcoesDaAgenda }> = {}) {
@@ -99,6 +100,13 @@ function desenhar(extra: Partial<typeof base & { a: AcoesDaAgenda }> = {}) {
   render(<SchedulePanel {...base} {...resto} acoes={a} />)
   return a
 }
+
+describe("SchedulePanel: fora do semestre de trabalho", () => {
+  it("mostra o aviso da página quando hoje cai fora do semestre", () => {
+    desenhar({ aviso: "O semestre de trabalho 2026.1 terminou em 10/07/2026: a tela mostra o último dia dele." })
+    expect(screen.getByText(/terminou em 10\/07\/2026/)).toBeTruthy()
+  })
+})
 
 describe("SchedulePanel: dia", () => {
   it("mostra cada sala por faixa, como o serviço devolveu", () => {

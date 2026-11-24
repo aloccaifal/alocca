@@ -7,10 +7,11 @@ import { Suspense } from "react"
 import { explicacoesSalas } from "@/components/calendar/calendar-data"
 import { buscaDaUrl } from "@/components/free-rooms/free-filters"
 import { FreeRoomsPanel, type BuscaResolvida } from "@/components/free-rooms/free-rooms-panel"
-import { diaLetivo } from "@/components/calendar/calendar-logic"
+import { dataDeAbertura, diaLetivo } from "@/components/calendar/calendar-logic"
 import { InfoNote } from "@/components/shared/info-note"
 import { Notice } from "@/components/shared/notice"
 import { faixasDoTurno, lerSalasLivres } from "@/lib/livres/dados"
+import { lerSemestreDeTrabalho } from "@/lib/server/contexto"
 import { hoje } from "@/lib/server/hoje"
 import { paraResultado } from "@/lib/server/resultado"
 import { lerBlocosComSala, lerItensDeVistoria } from "@/lib/salas/dados"
@@ -52,8 +53,9 @@ async function Livres({ searchParams }: { searchParams: Promise<Busca> }) {
   let turnos: cadastros.TurnoComFaixas[]
   let blocos: { id: number; sigla: string; nome: string }[]
   let itens: string[]
+  let semestre: Awaited<ReturnType<typeof lerSemestreDeTrabalho>>
   try {
-    ;[turnos, blocos, itens] = await Promise.all([lerTurnosComFaixas(), lerBlocosComSala(), lerItensDeVistoria()])
+    ;[turnos, blocos, itens, semestre] = await Promise.all([lerTurnosComFaixas(), lerBlocosComSala(), lerItensDeVistoria(), lerSemestreDeTrabalho()])
   } catch (erro) {
     // Sem sessão a leitura redireciona ao login lançando; isso não é falha de leitura.
     unstable_rethrow(erro)
@@ -73,7 +75,9 @@ async function Livres({ searchParams }: { searchParams: Promise<Busca> }) {
   }
 
   const { turno, ordens, faixaIds } = faixasDoTurno(turnos, url)
-  const busca: BuscaResolvida = { ...url, data: url.data ?? hoje(), turnoId: turno.id, faixas: ordens }
+  // Fora do semestre de trabalho, a busca abre no dia letivo mais perto dele, e diz por quê.
+  const abertura = dataDeAbertura(hoje(), semestre)
+  const busca: BuscaResolvida = { ...url, data: url.data ?? abertura.data, turnoId: turno.id, faixas: ordens }
 
   // Só a busca pedida (botão Buscar, marca na URL) vai ao serviço; fim de semana e busca sem faixa
   // também não vão: a tela já diz o que fazer.
@@ -88,5 +92,14 @@ async function Livres({ searchParams }: { searchParams: Promise<Busca> }) {
     }
   }
 
-  return <FreeRoomsPanel turnos={turnos} busca={busca} resultado={resultado} erro={erro} opcoes={{ blocos, itens }} />
+  return (
+    <FreeRoomsPanel
+      turnos={turnos}
+      busca={busca}
+      resultado={resultado}
+      erro={erro}
+      opcoes={{ blocos, itens }}
+      aviso={url.data ? undefined : (abertura.aviso ?? undefined)}
+    />
+  )
 }

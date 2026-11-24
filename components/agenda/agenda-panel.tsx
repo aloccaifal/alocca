@@ -105,7 +105,10 @@ export function SchedulePanel({
   hoje,
   acoes,
   exportarGrade,
+  aviso,
 }: {
+  /** Quando hoje cai fora do semestre de trabalho, a página abre noutro dia e diz por quê. */
+  aviso?: string;
   filtros: FiltrosResolvidos;
   /** A agenda do dia; nula na visão da semana ou quando a leitura foi recusada. */
   dia: disponibilidade.AgendaDoDia | null;
@@ -159,6 +162,13 @@ export function SchedulePanel({
 
   return (
     <TooltipProvider delayDuration={200}>
+      {aviso ? (
+        <div className="mb-4">
+          <Notice tom="atencao" titulo="Fora do semestre de trabalho">
+            {aviso}
+          </Notice>
+        </div>
+      ) : null}
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(280px,340px)]">
         <SectionCard>
           <SectionTitle
