@@ -8,11 +8,12 @@ import { contextoDoUsuario } from "./contexto"
 
 /**
  * O que uma Server Action devolve à tela: nunca lança, para a tela mostrar o motivo. A
- * `regra` é a que recusou, quando o serviço a diz: com "RN25", a tela pede confirmação.
+ * `regra` é a que recusou, quando o serviço a diz: com "RN25", a tela pede confirmação. `interna` marca
+ * a falha que não é recusa do serviço (banco fora, erro inesperado): a tela pode seguir sem o banco.
  */
 export type Resultado<T> =
   | { ok: true; dados: T }
-  | { ok: false; motivo: string; campos?: Record<string, string>; regra?: string }
+  | { ok: false; motivo: string; campos?: Record<string, string>; regra?: string; interna?: true }
 
 export type Falha = Extract<Resultado<never>, { ok: false }>
 
@@ -26,7 +27,7 @@ export function paraResultado(erro: unknown): Falha {
     return { ok: false, motivo: erro.message, ...(erro.regra ? { regra: erro.regra } : {}) }
   }
   console.error(erro)
-  return { ok: false, motivo: "Falha ao gravar no banco." }
+  return { ok: false, motivo: "Falha ao gravar no banco.", interna: true }
 }
 
 /** Roda a alteração com o contexto de quem entrou; só com sucesso atualiza a tela (`refresh`, ou `revalidar`). */

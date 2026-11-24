@@ -4,30 +4,8 @@ import { useEffect, useRef } from "react";
 
 import { marcarHorarioCarregado, restaurarHorarioDoBanco, type AulaDoHorario } from "@/components/classes/store";
 import { restaurarCursosDoBanco } from "@/components/registry/registry-store";
+import { lerHorarioDoBancoAction } from "@/lib/official-schedule/actions";
 import { recordDatabaseHistory } from "./schedule-store";
-
-type ReadLesson = {
-  schoolClass: string;
-  turno: "Manhã" | "Tarde" | "Noite";
-  courseAcronym: string;
-  courseName: string;
-  nivel: string;
-  dia: string;
-  order: number;
-  disciplina: string;
-  docente: string | null;
-  lab: string | null;
-};
-
-type ApiResponse = {
-  versao: number | null;
-  importadaPor?: string;
-  versions?: { versionNumber: number; arquivo: string; em: string; por: string }[];
-  arquivo: string | null;
-  importedAt: string | null;
-  classes: { codigo: string; turno: string; courseAcronym: string; courseName: string; nivel: string }[];
-  lessons: ReadLesson[];
-};
 
 /**
  * Traz para os stores o horário que está no banco e devolve se trouxe algo. Os stores são memória do
@@ -36,9 +14,9 @@ type ApiResponse = {
  */
 export async function hydrateFromDatabase({ history = true }: { history?: boolean } = {}): Promise<"ok" | "vazio" | "falha"> {
   try {
-    const response = await fetch("/api/horario-oficial/versao");
-    if (!response.ok) return "falha";
-    const data = (await response.json()) as ApiResponse;
+    const resultado = await lerHorarioDoBancoAction();
+    if (!resultado.ok) return "falha";
+    const { horario: data, versoes } = resultado.dados;
     // Sem aula no banco não há o que trazer. Aula feita à mão sem versão importada também conta.
     if (!data.lessons.length) return "vazio";
 
@@ -55,7 +33,7 @@ export async function hydrateFromDatabase({ history = true }: { history?: boolea
       data.lessons.map((a) => ({
         curso: a.courseName,
         codigo: a.schoolClass,
-        turno: a.turno,
+        turno: a.turno as AulaDoHorario["turno"],
         dia: a.dia as AulaDoHorario["dia"],
         faixa: a.order,
         disciplina: a.disciplina,
@@ -66,7 +44,7 @@ export async function hydrateFromDatabase({ history = true }: { history?: boolea
     // Quem acabou de importar registra a versão com as mudanças dela; trocar o histórico pelo do banco
     // aqui apagaria essas mudanças e duplicaria a versão.
     if (history) recordDatabaseHistory(
-      (data.versions ?? []).map((v) => ({
+      versoes.map((v) => ({
         versionNumber: v.versionNumber,
         arquivo: v.arquivo,
         em: new Date(v.em).toLocaleDateString("pt-BR"),

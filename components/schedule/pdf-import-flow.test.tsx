@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { ExtractionCancelled } from "@/lib/official-schedule/extractor"
+import { importarHorarioAction, lerHorarioDoBancoAction } from "@/lib/official-schedule/actions"
 import { resetarTurmas } from "../classes/store"
 import { cursosAtuais, resetarCadastro } from "../registry/registry-store"
 import { resetOfficialSchedule, latestVersion } from "./schedule-store"
@@ -49,6 +50,11 @@ const reading = vi.hoisted(() => ({
   aborted: false,
   slow: false,
   failure: null as string | null,
+}))
+
+vi.mock("@/lib/official-schedule/actions", () => ({
+  importarHorarioAction: vi.fn(),
+  lerHorarioDoBancoAction: vi.fn(),
 }))
 
 vi.mock("@/lib/official-schedule/reading", () => ({
@@ -261,19 +267,29 @@ describe("ImportarPdfFluxo: revisar turma por turma", () => {
 })
 
 describe("ImportarPdfFluxo: gravar no banco", () => {
-  type Call = { url: string; method: string; body: Record<string, unknown> | null }
+  type Call = { method: "POST" | "GET"; body: Record<string, unknown> | null }
   let calls: Call[] = []
+
+  /** O que a action responde: 2xx é o resumo gravado, 4xx é recusa do serviço, 5xx é falha do banco. */
+  function resposta(answer: { status: number; body: Record<string, unknown> }) {
+    const { reason, ...dados } = answer.body
+    delete dados.ok
+    if (answer.status < 300) return { ok: true as const, dados }
+    const motivo = String(reason)
+    return answer.status < 500 ? { ok: false as const, motivo } : { ok: false as const, motivo, interna: true as const }
+  }
+
+  const horarioDoBanco = { horario: { versao: 7, lessons: [], classes: [], arquivo: null, importedAt: null }, versoes: [] }
 
   function serve(post: { status: number; body: Record<string, unknown> }) {
     calls = []
-    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
-      const method = init?.method ?? "GET"
-      calls.push({ url, method, body: init?.body ? JSON.parse(String(init.body)) : null })
-      const answer =
-        method === "POST"
-          ? post
-          : { status: 200, body: { ok: true, versao: 7, lessons: [], classes: [], versions: [], arquivo: null, importedAt: null } }
-      return new Response(JSON.stringify(answer.body), { status: answer.status, headers: { "content-type": "application/json" } })
+    vi.mocked(importarHorarioAction).mockImplementation(async (payload) => {
+      calls.push({ method: "POST", body: payload as unknown as Record<string, unknown> })
+      return resposta(post) as never
+    })
+    vi.mocked(lerHorarioDoBancoAction).mockImplementation(async () => {
+      calls.push({ method: "GET", body: null })
+      return { ok: true, dados: horarioDoBanco } as never
     })
   }
 
@@ -284,7 +300,7 @@ describe("ImportarPdfFluxo: gravar no banco", () => {
   const post = () => calls.find((c) => c.method === "POST")!
 
   afterEach(() => {
-    vi.unstubAllGlobals()
+    vi.resetAllMocks()
     cleanup()
     resetarCadastro()
     resetarTurmas()
@@ -359,12 +375,17 @@ describe("ImportarPdfFluxo: gravar no banco", () => {
     expect(cursosAtuais().some((c) => c.sigla === "MECANICA")).toBe(false)
   })
 
+  it("banco fora: segue só na memória e avisa que não gravou", async () => {
+    serve({ status: 500, body: { ok: false, reason: "Falha ao gravar no banco." } })
+    await upToPlan()
+    fireEvent.click(button(/^Importar tudo/))
+    await waitFor(() => expect(screen.getByText(/Não gravou no banco \(Falha ao gravar no banco\.\)/)).toBeTruthy())
+    expect(calls.some((c) => c.method === "GET")).toBe(false)
+  })
+
   it("gravou mas não releu o banco: avisa e oferece reler", async () => {
     serve(ok())
-    const fetchOk = globalThis.fetch
-    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
-      (init?.method ?? "GET") === "GET" ? new Response("{}", { status: 500 }) : fetchOk(url, init),
-    )
+    vi.mocked(lerHorarioDoBancoAction).mockResolvedValue({ ok: false, motivo: "Falha ao gravar no banco.", interna: true })
     await upToPlan()
     fireEvent.click(button(/^Importar tudo/))
     await waitFor(() => expect(screen.getByText("Versão 7 registrada.")).toBeTruthy())

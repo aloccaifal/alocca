@@ -46,7 +46,7 @@ describe("paraResultado", () => {
   it("erro desconhecido não vaza detalhe e vai para o log", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {})
     const erro = new Error("column x does not exist")
-    expect(paraResultado(erro)).toEqual({ ok: false, motivo: "Falha ao gravar no banco." })
+    expect(paraResultado(erro)).toEqual({ ok: false, motivo: "Falha ao gravar no banco.", interna: true })
     expect(log).toHaveBeenCalledWith(erro)
   })
 })
@@ -57,7 +57,7 @@ describe("executarAcao: o contexto do usuário", () => {
   it("falha ao carregar o contexto (banco fora) vira resultado, não exceção", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {})
     contexto.contextoDoUsuario.mockRejectedValueOnce(new Error("conexão recusada"))
-    expect(await executarAcao(async () => 1)).toEqual({ ok: false, motivo: "Falha ao gravar no banco." })
+    expect(await executarAcao(async () => 1)).toEqual({ ok: false, motivo: "Falha ao gravar no banco.", interna: true })
   })
 
   it("sem sessão, o redirecionamento ao login passa adiante", async () => {

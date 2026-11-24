@@ -8,6 +8,8 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["pdfjs-dist"],
   experimental: {
     agentFeedback: true,
+    // A importação do horário manda o semestre inteiro de uma vez; o padrão (1 MB) fica apertado.
+    serverActions: { bodySizeLimit: "4mb" },
   },
   cacheComponents: true,
   partialPrefetching: true,
