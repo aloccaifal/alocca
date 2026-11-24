@@ -19,6 +19,7 @@ import { agendaDoDia } from "../../src/availability/agenda"
 import { alterarReserva, registrarReserva } from "../../src/availability/bookings"
 import { ondeEstaATurma } from "../../src/availability/class-whereabouts"
 import {
+  alterarMotivoDaEventualidade,
   desfazerEventualidade,
   eventualidadesDoPeriodo,
   previaDoDesfazer,
@@ -434,6 +435,35 @@ describe("desfazer (UC38; RF084; RN40, RN55)", () => {
       const todos = (await previaDoDesfazer(ctx, { id: cancelada.id })).conflitos.map(visto)
       expect(todos).toHaveLength(2)
       expect((await desfazerEventualidade(ctx, { id: cancelada.id, conflitosVistos: todos })).situacao).toBe("desfeita")
+    })
+  })
+})
+
+describe("alterar o motivo da exceção (UC35)", () => {
+  it("changes only the reason, and the change goes to the history", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const t = await turmaNaSala(ctx, db)
+      const ev = await registrarEventualidade(ctx, { tipo: "turma_fora", turmaId: t.turmaId, data: TERCA, motivo: "Visita" })
+      const alterada = await alterarMotivoDaEventualidade(ctx, { id: ev.id, motivo: "  Visita técnica à usina " })
+      expect(alterada).toMatchObject({ id: ev.id, tipo: "turma_fora", situacao: "ativa", data: TERCA, motivo: "Visita técnica à usina" })
+      const [registro] = await db
+        .select({ acao: schema.registroHistorico.acao, detalhe: schema.registroHistorico.detalhe })
+        .from(schema.registroHistorico)
+        .where(and(eq(schema.registroHistorico.entidade, "eventualidade"), eq(schema.registroHistorico.registroId, String(ev.id)), eq(schema.registroHistorico.acao, "alteracao")))
+      expect(registro).toEqual({ acao: "alteracao", detalhe: "Motivo alterado: Visita → Visita técnica à usina" })
+    })
+  })
+
+  it("refuses an undone event, an empty reason and who only consults", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const t = await turmaNaSala(ctx, db)
+      const ev = await registrarEventualidade(ctx, { tipo: "turma_fora", turmaId: t.turmaId, data: TERCA, motivo: "Visita" })
+      await recusa(alterarMotivoDaEventualidade(ctx, { id: ev.id, motivo: "   " }), "entrada_invalida")
+      await recusa(alterarMotivoDaEventualidade(await contextoDe(db, "joana.prado"), { id: ev.id, motivo: "Outro" }), "sem_permissao")
+      await desfazerEventualidade(ctx, { id: ev.id })
+      expect((await recusa(alterarMotivoDaEventualidade(ctx, { id: ev.id, motivo: "Outro" }), "regra")).message).toBe("A eventualidade já foi desfeita.")
     })
   })
 })

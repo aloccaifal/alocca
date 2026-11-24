@@ -1,7 +1,7 @@
 "use server"
 
 import type { disponibilidade } from "@aloca/contracts"
-import { desfazerEventualidade, previaDoDesfazer, registrarEventualidade, salasLivres } from "@aloca/services"
+import { alterarMotivoDaEventualidade, desfazerEventualidade, previaDoDesfazer, registrarEventualidade, salasLivres } from "@aloca/services"
 
 import { executarAcao, type Resultado } from "@/lib/server/resultado"
 
@@ -13,6 +13,13 @@ export async function registrarEventualidadeAction(pedido: disponibilidade.Regis
 /** O que desfazer faria; é consulta, e a tela não se atualiza por causa dela. */
 export async function previaDoDesfazerAction(id: number): Promise<Resultado<disponibilidade.PreviaDoDesfazer>> {
   return executarAcao((ctx) => previaDoDesfazer(ctx, { id }), () => {})
+}
+
+/** Troca só o motivo da exceção ativa; a data, a turma e as faixas pedem desfazer e registrar outra (UC35). */
+export async function alterarMotivoDaEventualidadeAction(
+  pedido: disponibilidade.AlterarMotivoDaEventualidade,
+): Promise<Resultado<disponibilidade.EventualidadeDaLista>> {
+  return executarAcao((ctx) => alterarMotivoDaEventualidade(ctx, pedido))
 }
 
 export async function desfazerEventualidadeAction(pedido: disponibilidade.DesfazerEventualidade): Promise<Resultado<disponibilidade.EventualidadeDaLista>> {
