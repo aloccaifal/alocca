@@ -24,14 +24,15 @@ services:
 
   # Converte em PDF o HTML do mapa, das placas e do formulário de vistoria
   # (arquitetura, A6). A aplicação chama em GOTENBERG_URL; em desenvolvimento,
-  # na porta 3001, porque a 3000 é a do Next.
+  # na porta 3001, porque a 3000 é a do Next. Só a própria máquina acessa: o
+  # Gotenberg não pede senha.
   gotenberg:
     image: gotenberg/gotenberg:8
     container_name: aloca-gotenberg
     environment:
       TZ: America/Maceio
     ports:
-      - "3001:3000"
+      - "127.0.0.1:3001:3000"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:3000/health"]
       interval: 10s

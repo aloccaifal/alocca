@@ -98,13 +98,25 @@ describe("mapa", () => {
     expect(tabela.grupos[1].linhas[0]).toEqual(["BPRI-1-04", "40", "3º P; de \"Letras\"", "Letras", "50", "Acima da capacidade"])
   })
 
-  it("writes CSV with BOM, semicolons and quotes where needed (RNF009)", () => {
+  it("writes CSV with BOM, semicolons and quotes where needed, and the classes without a room at the end (RNF009)", () => {
     const texto = mapaEmCsv({ mapa: mapaDeExemplo(), filtro: "", geradoEm: "2026-11-22" }).toString("utf8")
     expect(texto).toBe(
       "﻿Bloco;Andar;Sala;Cadeiras;Manhã;Noite\r\n" +
         "Bloco Principal;Térreo;BPRI-T-05;?;livre;livre\r\n" +
-        'Bloco Principal;1º andar;BPRI-1-04;40;Coral;"3º P; de ""Letras"""\r\n',
+        'Bloco Principal;1º andar;BPRI-1-04;40;Coral;"3º P; de ""Letras"""\r\n' +
+        "\r\n" +
+        "Turma sem sala;Curso;Turno\r\n" +
+        "911C;Letras;Manhã\r\n",
     )
+  })
+
+  it("neutralizes text that a spreadsheet would run as a formula (CWE-1236)", () => {
+    const mapa = mapaDeExemplo()
+    mapa.blocos[0].andares[1].linhas[0].celulas[0].conteudo = '=HYPERLINK("http://x";"y")'
+    mapa.blocos[0].andares[0].linhas[0].celulas[0].conteudo = "@SUM(1)"
+    const linhas = mapaEmCsv({ mapa, filtro: "", geradoEm: "2026-11-22" }).toString("utf8").split("\r\n")
+    expect(linhas[1]).toBe("Bloco Principal;Térreo;BPRI-T-05;?;'@SUM(1);livre")
+    expect(linhas[2]).toContain(`;"'=HYPERLINK(""http://x"";""y"")";`)
   })
 
   it("puts the header, the filter, the classes without a room and the version in the HTML", () => {
@@ -150,6 +162,13 @@ describe("placas", () => {
     expect(documento).toContain("Intervalo entre turnos · 07:50 às 13:00")
     expect(documento).toContain('<th class="turno" rowspan="3"><span>Tarde</span></th>')
     expect(documento).toContain("Gerada em 22/11/2026 · mapa de salas, versão 3")
+  })
+
+  it("fits each sign on one page with a script that shrinks the grid, never hiding text (RF066)", () => {
+    const documento = htmlDasPlacas({ placas: [placaDeExemplo()], versaoDoMapa: null, geradasEm: "2026-11-22" })
+    expect(documento).toContain(".placa { break-after: page; display: flex; flex-direction: column; height: 270mm; }")
+    expect(documento).toMatch(/<script>[^]*grade\.style\.zoom[^]*<\/script>\n<\/body>/)
+    expect(documento).not.toContain("overflow")
   })
 })
 
@@ -220,5 +239,18 @@ describe("cliente do Gotenberg (A6)", () => {
       }),
     )
     await expect(gotenberg({ url: "http://gotenberg:3000" })("<p></p>")).rejects.toThrow("O gerador de PDF não respondeu")
+  })
+
+  it("fails the same way when the PDF is cut in the middle of the transfer", async () => {
+    const corpo = new ReadableStream({
+      start(controle) {
+        controle.enqueue(new Uint8Array([0x25, 0x50]))
+        controle.error(new Error("conexão cortada"))
+      },
+    })
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(corpo, { status: 200 })))
+    const erro = await gotenberg({ url: "http://gotenberg:3000" })("<p></p>").catch((e: unknown) => e)
+    expect(erro).toBeInstanceOf(FalhaNoPdf)
+    expect((erro as FalhaNoPdf).cause).toBeInstanceOf(Error)
   })
 })

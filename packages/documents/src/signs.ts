@@ -15,7 +15,7 @@ type Placa = documentos.Placa
 type Uso = documentos.UsoNaPlaca
 
 const ESTILO_DAS_PLACAS = `
-  .placa { break-after: page; display: flex; flex-direction: column; min-height: 270mm; }
+  .placa { break-after: page; display: flex; flex-direction: column; height: 270mm; }
   .placa:last-child { break-after: auto; }
   .placa-cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 2px solid #000; padding: 8px 12px; }
   .placa-cab .inst { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
@@ -56,10 +56,11 @@ function usoEmHtml(uso: Uso): Html {
 
 const chaveDos = (usos: Uso[]) => JSON.stringify(usos)
 
-/** As linhas de um turno, com o `rowspan` da mesma ocupação em faixas seguidas do mesmo dia. */
-function linhasDoTurno(turno: Placa["turnos"][number], dias: number): Html[] {
+type Turno = Placa["turnos"][number]
+
+/** Quantas faixas cada célula ocupa, por faixa e dia; 0 é a célula coberta pela de cima. */
+function alturasDo(turno: Turno, dias: number) {
   const faixas = turno.faixas
-  // Quantas faixas cada célula ocupa; 0 é a célula coberta pela de cima.
   const alturas = faixas.map(() => Array<number>(dias).fill(1))
   for (let dia = 0; dia < dias; dia++) {
     let inicio = 0
@@ -72,6 +73,30 @@ function linhasDoTurno(turno: Placa["turnos"][number], dias: number): Html[] {
       } else inicio = i
     }
   }
+  return alturas
+}
+
+/**
+ * Mantém cada placa numa folha (RF066): a placa tem 270mm de altura, dentro
+ * dos 273mm que o A4 imprime sem as margens, e o script reduz a grade, em passos
+ * de 5%, até ela caber. Roda no Chromium do Gotenberg e na prévia da tela, que
+ * medem o texto de verdade. O texto encolhe, mas nada fica escondido.
+ */
+const AJUSTE_DAS_PLACAS = `(function () {
+  var limite = 270 * 96 / 25.4;
+  document.querySelectorAll(".placa").forEach(function (placa) {
+    var grade = placa.querySelector(".grade");
+    for (var escala = 1; placa.scrollHeight > limite + 1 && escala > 0.3; ) {
+      escala = Math.round((escala - 0.05) * 100) / 100;
+      grade.style.zoom = String(escala);
+    }
+  });
+})();`
+
+/** As linhas de um turno, com o `rowspan` da mesma ocupação em faixas seguidas do mesmo dia. */
+function linhasDoTurno(turno: Turno, dias: number): Html[] {
+  const faixas = turno.faixas
+  const alturas = alturasDo(turno, dias)
   return faixas.map(
     (faixa, i) => html`<tr>${i === 0 ? html`<th class="turno" rowspan="${faixas.length}"><span>${turno.nome}</span></th>` : null}<th class="hora"><b>${faixa.ordem}ª</b>${faixa.inicio} às ${faixa.fim}</th>${faixa.usos.map((usos, dia) =>
       alturas[i][dia] === 0
@@ -109,7 +134,7 @@ export function htmlDasPlacas(dados: documentos.PlacasParaImprimir): string {
   const versao = dados.versaoDoMapa === null ? "sem versão divulgada" : `versão ${dados.versaoDoMapa}`
   const rotulo = `Gerada em ${emBr(dados.geradasEm)} · mapa de salas, ${versao}`
   const titulo = dados.placas.length === 1 ? `Placa da ${dados.placas[0].sala.codigo}` : "Placas das salas"
-  return pagina({ titulo, orientacao: "retrato", estilo: ESTILO_DAS_PLACAS, corpo: dados.placas.map((p) => placaEmHtml(p, rotulo)) })
+  return pagina({ titulo, orientacao: "retrato", estilo: ESTILO_DAS_PLACAS, script: AJUSTE_DAS_PLACAS, corpo: dados.placas.map((p) => placaEmHtml(p, rotulo)) })
 }
 
 /** `placa_bpri-1-03_2026.1.pdf`, ou `placas_2026.1_bpri.pdf` para várias. */

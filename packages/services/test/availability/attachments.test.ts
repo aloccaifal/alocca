@@ -10,7 +10,7 @@ import { join } from "node:path"
 import { type Executor, schema } from "@aloca/database"
 import { documentos as d } from "@aloca/contracts"
 import { and, eq, lt } from "drizzle-orm"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { anexarArquivo, formatoDoAnexo, lerAnexo, removerAnexo } from "../../src/availability/attachments"
 import { cancelarReserva, detalharReserva, registrarReserva } from "../../src/availability/bookings"
@@ -95,6 +95,29 @@ describe("anexar e baixar a autorização (RF081)", () => {
       const novo = await caminhoDe(db, reserva.id)
       expect(novo).not.toBe(antigo)
       expect([...ctx.arquivos.arquivos.keys()]).toEqual([novo])
+    })
+  })
+
+  it("keeps the change when deleting the old file fails, leaving the file for the log", async () => {
+    await emTransacao(async (db) => {
+      const arquivos = armazenamentoEmMemoria()
+      const ctx = comArquivos(await contextoDe(db, "marina.costa"), arquivos)
+      const [reserva] = await reservar(ctx, db, { repeticao: "uma_data", data: QUARTA })
+      await anexarArquivo(ctx, { reservaId: reserva.id, arquivo: PDF })
+      const antigo = (await caminhoDe(db, reserva.id))!
+      arquivos.apagar = async () => {
+        throw new Error("disco cheio")
+      }
+      const erro = vi.spyOn(console, "error").mockImplementation(() => {})
+      try {
+        await anexarArquivo(ctx, { reservaId: reserva.id, arquivo: PNG })
+        expect(await caminhoDe(db, reserva.id)).toMatch(/\.png$/)
+        await removerAnexo(ctx, { reservaId: reserva.id })
+        expect(await caminhoDe(db, reserva.id)).toBeNull()
+        expect(erro).toHaveBeenCalledWith(`Anexo sem reserva não foi apagado: ${antigo}`, expect.any(Error))
+      } finally {
+        erro.mockRestore()
+      }
     })
   })
 

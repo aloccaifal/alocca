@@ -166,9 +166,15 @@ export async function mapaEmXlsx(dados: documentos.MapaParaExportar): Promise<Bu
   return Buffer.from(await livro.xlsx.writeBuffer())
 }
 
-/** Célula do CSV: entre aspas quando tem o separador, aspas ou quebra de linha. */
+/**
+ * Célula do CSV: entre aspas quando tem o separador, aspas ou quebra de linha.
+ * O texto que começa como fórmula (`=`, `+`, `-`, `@`, tabulação) ganha um
+ * apóstrofo, para a planilha não executar o que alguém digitou num uso fixo
+ * (injeção de fórmula, CWE-1236).
+ */
 function celulaDoCsv(valor: string) {
-  return /[;"\r\n]/.test(valor) ? `"${valor.replace(/"/g, '""')}"` : valor
+  const seguro = /^[=+\-@\t\r]/.test(valor) ? `'${valor}` : valor
+  return /[;"\r\n]/.test(seguro) ? `"${seguro.replace(/"/g, '""')}"` : seguro
 }
 
 /**
@@ -177,6 +183,10 @@ function celulaDoCsv(valor: string) {
  */
 export function mapaEmCsv(dados: documentos.MapaParaExportar): Buffer {
   const { colunas, linhas } = linhasDaPlanilha(tabelaDoMapa(dados.mapa))
-  const texto = [colunas, ...linhas].map((linha) => linha.map(celulaDoCsv).join(";")).join("\r\n")
+  // As turmas sem sala vão depois de uma linha vazia, com os próprios títulos, como a aba do XLSX.
+  const semSala = dados.mapa.turmasSemSala.length
+    ? [[], ["Turma sem sala", "Curso", "Turno"], ...dados.mapa.turmasSemSala.map((t) => [t.nome, t.curso.nome, t.turno.nome])]
+    : []
+  const texto = [colunas, ...linhas, ...semSala].map((linha) => linha.map(celulaDoCsv).join(";")).join("\r\n")
   return Buffer.from(`﻿${texto}\r\n`, "utf8")
 }

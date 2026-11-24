@@ -48,7 +48,12 @@ export function gotenberg(opcoes: { url?: string; tempoLimite?: number } = {}): 
       const detalhe = await resposta.text().catch(() => "")
       throw new FalhaNoPdf(FORA_DO_AR, { cause: new Error(`Gotenberg respondeu ${resposta.status}: ${detalhe.slice(0, 300)}`) })
     }
-    return Buffer.from(await resposta.arrayBuffer())
+    // O corpo pode falhar depois dos cabeçalhos (conexão cortada no meio do PDF).
+    try {
+      return Buffer.from(await resposta.arrayBuffer())
+    } catch (erro) {
+      throw new FalhaNoPdf(FORA_DO_AR, { cause: erro })
+    }
   }
 }
 

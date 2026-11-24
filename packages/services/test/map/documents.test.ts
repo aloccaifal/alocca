@@ -30,7 +30,7 @@ async function idDe(db: Executor, tabela: "semestre" | "curso" | "sala" | "bloco
 }
 
 /** As linhas do CSV, sem o BOM, separadas por ponto e vírgula. */
-function linhasDoCsv(conteudo: Buffer) {
+function todasAsLinhasDoCsv(conteudo: Buffer) {
   const texto = conteudo.toString("utf8")
   expect(texto.startsWith("﻿")).toBe(true)
   return texto
@@ -38,6 +38,13 @@ function linhasDoCsv(conteudo: Buffer) {
     .trimEnd()
     .split("\r\n")
     .map((l) => l.split(";"))
+}
+
+/** A tabela das salas: até a linha vazia que separa as turmas sem sala. */
+function linhasDoCsv(conteudo: Buffer) {
+  const linhas = todasAsLinhasDoCsv(conteudo)
+  const vazia = linhas.findIndex((l) => l.join("") === "")
+  return vazia < 0 ? linhas : linhas.slice(0, vazia)
 }
 
 describe("exportar o mapa (UC40; RF064; RNF009)", () => {
@@ -54,6 +61,13 @@ describe("exportar o mapa (UC40; RF064; RNF009)", () => {
       // Os acentos passam inteiros e a sala sem capacidade sai com "?" (RF006).
       expect(linhas.find((l) => l[2] === "BPRI-T-05")![4]).toBe("Núcleo de Estudos Afro-Brasileiros e Indígenas")
       expect(linhas.find((l) => l[2] === "BPRI-1-03")![3]).toBe("?")
+      // Depois da tabela, as turmas sem sala de referência.
+      expect(todasAsLinhasDoCsv(arquivo.conteudo).slice(27)).toEqual([
+        ["Turma sem sala", "Curso", "Turno"],
+        ["1º P de Gestão de Turismo", expect.any(String), "Noite"],
+        ["911C", expect.any(String), "Manhã"],
+        ["913C", expect.any(String), "Manhã"],
+      ])
     })
   })
 

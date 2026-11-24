@@ -23,7 +23,9 @@ O Gotenberg sobe com `pnpm pdf:subir` (porta 3001). A aplicação usa `GOTENBERG
 - **CSV com ponto e vírgula e BOM.** É o que o Excel em português abre direto, com os acentos (RNF009). A importação aceita os dois separadores.
 - **Bloco e andar como colunas da planilha.** No PDF, eles são as linhas de grupo, como no documento do D.A.A; na planilha, viram colunas para filtrar.
 - **Mapa filtrado por um turno.** As colunas passam a ser turma, curso, alunos considerados e observação, como na tela de exportação do protótipo.
-- **Turmas sem sala no PDF do mapa.** Vão numa lista depois da tabela; na planilha, numa aba própria.
+- **Turmas sem sala.** No PDF do mapa, vão numa lista depois da tabela; no XLSX, numa aba própria; no CSV, depois de uma linha vazia, com os próprios títulos.
+- **CSV sem fórmula.** A célula que começa com `=`, `+`, `-`, `@` ou tabulação ganha um apóstrofo, para a planilha não executar o que alguém digitou (CWE-1236).
+- **Uma placa por folha (RF066).** A placa tem 270mm de altura, e um script na página reduz a grade em passos de 5% até ela caber. Ele roda no Chromium do Gotenberg e na prévia da tela, que medem o texto de verdade. O texto encolhe, mas nada fica escondido.
 
 ## Testes
 

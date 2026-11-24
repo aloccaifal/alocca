@@ -41,9 +41,9 @@ export function rodape(esquerda: string): Html {
 }
 
 /** O documento HTML inteiro, pronto para a prévia e para o PDF. */
-export function pagina(opcoes: { titulo: string; orientacao: Orientacao; estilo?: string; corpo: Conteudo }): string {
+export function pagina(opcoes: { titulo: string; orientacao: Orientacao; estilo?: string; script?: string; corpo: Conteudo }): string {
   const tamanho = opcoes.orientacao === "paisagem" ? "A4 landscape" : "A4 portrait"
-  // O CSS é do próprio pacote, não de quem usa o sistema: entra sem escape.
+  // O CSS e o script são do próprio pacote, não de quem usa o sistema: entram sem escape.
   const estilo = `@page { size: ${tamanho}; margin: ${MARGEM}; }${ESTILO_BASE}${opcoes.estilo ?? ""}`
   return html`<!doctype html>
 <html lang="pt-BR">
@@ -54,6 +54,7 @@ export function pagina(opcoes: { titulo: string; orientacao: Orientacao; estilo?
 </head>
 <body>
 ${opcoes.corpo}
+${opcoes.script ? html`<script>${new Html(opcoes.script)}</script>` : null}
 </body>
 </html>`.texto
 }

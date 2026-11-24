@@ -47,11 +47,19 @@ type LinhaDaReserva = typeof schema.reserva.$inferSelect
 
 const formatoDoCaminho = (caminho: string) => caminho.slice(caminho.lastIndexOf(".") + 1) as d.FormatoDoAnexo
 
-/** Apaga os arquivos que nenhuma reserva usa mais. */
+/**
+ * Apaga os arquivos que nenhuma reserva usa mais. Roda depois da gravação no
+ * banco: uma falha aqui não desfaz a mudança, que já valeu; só deixa um arquivo
+ * sem reserva, que fica registrado no log do servidor.
+ */
 async function apagarSemUso(ctx: Contexto, caminhos: (string | null)[]) {
   for (const caminho of new Set(caminhos.filter((c): c is string => c !== null))) {
-    const [{ usos }] = await ctx.db.select({ usos: count() }).from(schema.reserva).where(eq(schema.reserva.autorizacaoArquivo, caminho))
-    if (usos === 0) await arquivosDo(ctx).apagar(caminho)
+    try {
+      const [{ usos }] = await ctx.db.select({ usos: count() }).from(schema.reserva).where(eq(schema.reserva.autorizacaoArquivo, caminho))
+      if (usos === 0) await arquivosDo(ctx).apagar(caminho)
+    } catch (erro) {
+      console.error(`Anexo sem reserva não foi apagado: ${caminho}`, erro)
+    }
   }
 }
 
@@ -70,6 +78,10 @@ async function trocarAnexo(ctx: Contexto, atual: LinhaDaReserva, escopo: "data" 
       const travadas = await tx.select().from(schema.reserva).where(inArray(schema.reserva.id, ids)).for("update")
       // Cancelada ou de data que passou enquanto a tela estava aberta.
       for (const reserva of travadas) exigirQueSePossaMudar(reserva)
+      // Na série, uma data que saiu dela (alterada só na data) depois da leitura não recebe o anexo.
+      if (escopo === "serie" && travadas.some((r) => r.reservaRecorrenteId !== atual.reservaRecorrenteId)) {
+        throw new RegraRecusada("A série mudou enquanto a tela estava aberta. Atualize a tela e tente de novo.")
+      }
       await tx.update(schema.reserva).set({ autorizacaoArquivo: caminho }).where(inArray(schema.reserva.id, ids))
       return { ids, antigos: travadas.map((r) => r.autorizacaoArquivo) }
     },
@@ -104,7 +116,8 @@ export const anexarArquivo = alteracao({
     try {
       resultado = await trocarAnexo(ctx, atual, escopo, caminho, "Autorização anexada à")
     } catch (erro) {
-      await arquivos.apagar(caminho)
+      // A recusa é o que importa à tela; o arquivo novo que sobrar só vai para o log.
+      await arquivos.apagar(caminho).catch((falha: unknown) => console.error(`Anexo sem reserva não foi apagado: ${caminho}`, falha))
       throw erro
     }
     await apagarSemUso(ctx, resultado.antigos)

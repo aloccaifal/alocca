@@ -34,4 +34,22 @@ describe.skipIf(!disponivel)("Gotenberg", () => {
     const pdf = await gotenberg()(htmlDasPlacas({ placas: [placa, placa, placa], versaoDoMapa: null, geradasEm: "2026-11-22" }))
     expect(paginasDoPdf(pdf)).toBe(3)
   })
+
+  it("keeps a crowded sign on one page (RF066)", async () => {
+    const cheia = [1, 2, 3].map((n) => ({
+      tipo: "aula" as const,
+      disciplina: `Laboratório de Programação Orientada a Objetos ${n}`,
+      docentes: ["Ana Beatriz Cavalcante", "Bruno Henrique Albuquerque", "Carla Regina Wanderley"],
+      turma: `92${n}C`,
+    }))
+    const faixas = Array.from({ length: 6 }, (_, i) => ({ ordem: i + 1, inicio: "07:00", fim: "07:50", usos: [1, 2, 3, 4, 5].map((d) => (d % 2 === i % 2 ? cheia : [])) }))
+    const placa = {
+      sala: { codigo: "BINF-1-02", bloco: "Bloco de Informática", andar: 1, tipo: "laboratorio" as const, capacidade: 40 },
+      semestre: "2026.1",
+      dias: [1, 2, 3, 4, 5],
+      turnos: ["Manhã", "Tarde", "Noite"].map((nome) => ({ nome, faixas })),
+    }
+    const pdf = await gotenberg()(htmlDasPlacas({ placas: [placa, placa], versaoDoMapa: null, geradasEm: "2026-11-22" }))
+    expect(paginasDoPdf(pdf)).toBe(2)
+  })
 })
