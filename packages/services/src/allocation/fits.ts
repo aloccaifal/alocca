@@ -8,7 +8,8 @@
  */
 import { comAutor, type Executor, quantidadeConsideradaDasAulas, schema, travarSalas } from "@aloca/database"
 import { alocacao as c, disponibilidade, type Lista } from "@aloca/contracts"
-import { and, eq, gte, inArray, isNotNull, isNull, lte, or } from "drizzle-orm"
+import { and, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm"
+import { alias } from "drizzle-orm/pg-core"
 
 import { hoje, somarDias } from "../common"
 import { Conflito, NaoEncontrado, RegraRecusada } from "../errors"
@@ -278,17 +279,37 @@ async function alteradasPelaVersao(db: Executor, semSala: { aulaId: number; cont
       if (al.de <= fimDaAula && (al.ate === null || al.ate >= fimDaAula)) origens.set(al.aulaId, new Set([...(origens.get(al.aulaId) ?? []), al.origem]))
     }
   }
-  // A importação deu sala à aula na data da versão: o que ela perdeu depois (um encaixe solto, uma
-  // troca) não é conflito com a nova versão. Só a que ficou sem sala na data é (em_conflito).
+  // A importação deu sala à aula quando a mesma transação que incluiu a aula incluiu uma alocação
+  // dela. O histórico (RNF013) guarda essa inclusão mesmo depois que a alocação sai, como no encaixe
+  // solto desde o primeiro dia da versão, que apaga a linha. As gravações de uma transação têm o mesmo
+  // autor e o mesmo `em`, porque o now() do PostgreSQL é o início da transação. O que a aula perdeu
+  // depois (um encaixe solto, uma troca) não é conflito com a nova versão. Só a que a importação
+  // deixou sem sala é (em_conflito).
+  const inclusaoDaAula = alias(schema.registroHistorico, "inclusao_da_aula")
+  const inclusaoDaAlocacao = alias(schema.registroHistorico, "inclusao_da_alocacao")
   const comSalaNaVersao = new Set(
     (
       await db
-        .select({ aulaId: alocacao.aulaId, de: alocacao.vigenteDesde })
-        .from(alocacao)
-        .where(inArray(alocacao.aulaId, novas.map((n) => n.id)))
-    )
-      .filter((al) => al.de === novas.find((n) => n.id === al.aulaId)!.vigenteDesde)
-      .map((al) => al.aulaId),
+        .selectDistinct({ aulaId: inclusaoDaAula.registroId })
+        .from(inclusaoDaAula)
+        .innerJoin(
+          inclusaoDaAlocacao,
+          and(
+            eq(inclusaoDaAlocacao.entidade, "alocacao"),
+            eq(inclusaoDaAlocacao.acao, "inclusao"),
+            eq(inclusaoDaAlocacao.usuarioId, inclusaoDaAula.usuarioId),
+            eq(inclusaoDaAlocacao.em, inclusaoDaAula.em),
+            sql`${inclusaoDaAlocacao.depois} ->> 'aula_id' = ${inclusaoDaAula.registroId}`,
+          ),
+        )
+        .where(
+          and(
+            eq(inclusaoDaAula.entidade, "aula"),
+            eq(inclusaoDaAula.acao, "inclusao"),
+            inArray(inclusaoDaAula.registroId, novas.map((n) => String(n.id))),
+          ),
+        )
+    ).map((l) => Number(l.aulaId)),
   )
   const resultado = new Set<number>()
   for (const n of novas) {

@@ -230,6 +230,34 @@ describe("aula alterada por nova versão (RF027, RN20)", () => {
     })
   })
 
+  it("soltar o encaixe desde o primeiro dia da versão apaga a alocação, e a aula não vira conflito", async () => {
+    relogio("2026-09-10")
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      await comAutor(db, ctx.usuario.id, async (tx) => {
+        await tx.update(schema.semestre).set({ situacao: "encerrado" }).where(eq(schema.semestre.codigo, "2026.1"))
+        await tx.update(schema.semestre).set({ situacao: "de_trabalho" }).where(eq(schema.semestre.codigo, "2026.2"))
+      })
+      await turmaComSala(db, ctx, "941A Manhã", "BPRI-1-03")
+      await importarHorarioOficial(ctx, payload(horarioBase()))
+      const antiga = await aulaAberta(db, "941A Manhã", "Física")
+      const sala04 = await idDe(db, "sala", "BPRI-1-04")
+      await comAutor(db, ctx.usuario.id, (tx) =>
+        tx.update(schema.alocacao).set({ salaId: sala04, origem: "encaixe" }).where(eq(schema.alocacao.aulaId, antiga.aula.id)),
+      )
+
+      // A versão vale desde hoje, e a Física herda o encaixe nesse dia.
+      await importarHorarioOficial(ctx, payload(fisicaNa("Quinta", 3)))
+      const nova = await aulaAberta(db, "941A Manhã", "Física")
+      expect([nova.aula.vigenteDesde, nova.sala, nova.origem]).toEqual(["2026-09-10", "BPRI-1-04", "encaixe"])
+      // Soltar no mesmo dia apaga a alocação: não sobra linha que diga que a importação deu a sala.
+      await soltarAula(ctx, { aulaId: nova.aula.id, aPartirDe: "2026-09-10" })
+      expect(await db.select().from(schema.alocacao).where(eq(schema.alocacao.aulaId, nova.aula.id))).toEqual([])
+      const { itens } = await pendenciasDoSemestre(ctx, { semestreId: await idDe(db, "semestre", "2026.2") })
+      expect(itens.filter((p) => p.aulaId === nova.aula.id).map((p) => p.tipo)).toEqual(["aula_sem_sala"])
+    })
+  })
+
   it("aula sem sala que não veio de uma versão continua como aula sem sala", async () => {
     relogio("2026-09-10")
     await emTransacao(async (db) => {
