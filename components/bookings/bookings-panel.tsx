@@ -140,6 +140,12 @@ export function BookingsPanel({
   const pathname = usePathname();
   const [, startTransition] = useTransition();
   const [busca, setBusca] = useState(filtros.busca ?? "");
+  // A busca da URL mudou (voltar, avançar): o campo passa a mostrá-la. Enquanto ela não muda, o que se digita fica.
+  const [buscaDaUrl, setBuscaDaUrl] = useState(filtros.busca ?? "");
+  if (buscaDaUrl !== (filtros.busca ?? "")) {
+    setBuscaDaUrl(filtros.busca ?? "");
+    setBusca(filtros.busca ?? "");
+  }
   const [form, setForm] = useState<Formulario | null>(() =>
     editar?.podeMudar ? { modo: "editar", reserva: editar } : prefill ? { modo: "nova" } : null,
   );

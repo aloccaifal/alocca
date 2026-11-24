@@ -27,6 +27,7 @@ import type { AcoesDaAgenda } from "./acoes";
 export function DesfazerDialog({ id, acoes, onFechar }: { id: number; acoes: AcoesDaAgenda; onFechar: () => void }) {
   const { gravando, recusa, gravar } = useGravacao();
   const [previa, setPrevia] = useState<{ previa: disponibilidade.PreviaDoDesfazer | null; motivo?: string } | null>(null);
+  const [conferencia, setConferencia] = useState(0);
 
   useEffect(() => {
     let vale = true;
@@ -40,7 +41,7 @@ export function DesfazerDialog({ id, acoes, onFechar }: { id: number; acoes: Aco
     return () => {
       vale = false;
     };
-  }, [acoes, id]);
+  }, [acoes, id, conferencia]);
 
   const dados = previa?.previa ?? null;
 
@@ -48,7 +49,11 @@ export function DesfazerDialog({ id, acoes, onFechar }: { id: number; acoes: Aco
     if (!dados) return;
     const conflitosVistos = dados.conflitos.map((u) => ({ tipo: u.tipo, referenciaId: u.referenciaId, salaId: u.sala.id, faixaId: u.faixa.id }));
     const resultado = await gravar(() => acoes.desfazer({ id, conflitosVistos }));
-    if (resultado.ok) onFechar();
+    if (resultado.ok) return onFechar();
+    // Recusado: pode haver uso novo que a prévia não mostrou (RN40). Confere de novo, e só se confirma
+    // o que estiver à vista.
+    setPrevia(null);
+    setConferencia((n) => n + 1);
   }
 
   return (

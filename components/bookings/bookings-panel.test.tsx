@@ -133,6 +133,17 @@ describe("BookingsPanel: filtros na URL", () => {
     expect(replace).toHaveBeenCalledWith("/salas/reservas?busca=Ana", { scroll: false })
   })
 
+  it("quando a busca da URL muda (voltar, avançar), o campo mostra a nova busca", () => {
+    const l = lista([reserva(1)])
+    const { rerender } = render(<BookingsPanel lista={l} filtros={{ ...filtros, busca: "Ana" }} turnos={turnos} salas={salas} hoje="2026-04-10" acoes={acoes()} />)
+    const campo = () => screen.getByRole("searchbox", { name: "Buscar sala ou responsável" }) as HTMLInputElement
+    expect(campo().value).toBe("Ana")
+    rerender(<BookingsPanel lista={l} filtros={{ ...filtros, busca: "Maria" }} turnos={turnos} salas={salas} hoje="2026-04-10" acoes={acoes()} />)
+    expect(campo().value).toBe("Maria")
+    rerender(<BookingsPanel lista={l} filtros={filtros} turnos={turnos} salas={salas} hoje="2026-04-10" acoes={acoes()} />)
+    expect(campo().value).toBe("")
+  })
+
   it("o intervalo de datas e o turno vão à URL; Limpar filtros volta ao padrão", () => {
     desenhar({ f: { ...filtros, de: "2026-04-01", turnoId: 1 } })
     fireEvent.change(screen.getByLabelText("Até o dia"), { target: { value: "2026-05-01" } })

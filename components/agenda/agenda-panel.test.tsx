@@ -39,7 +39,7 @@ const agenda = (extra: Partial<disponibilidade.AgendaDoDia> = {}): disponibilida
     {
       sala: sala(1, "BPRI-1-01"),
       celulas: [
-        { faixaId: 11, usos: [{ tipo: "aula", aulaId: 5, turma: turmaA, disciplina: "Física", origem: "turma" as never }], livrePor: [] },
+        { faixaId: 11, usos: [{ tipo: "aula", aulaId: 5, turma: turmaA, disciplina: "Física", origem: "horario_oficial" as const }], livrePor: [] },
         { faixaId: 12, usos: [], livrePor: [] },
       ],
     },
@@ -114,6 +114,12 @@ describe("SchedulePanel: dia", () => {
     expect(screen.getByRole("button", { name: "BPRI-1-01, 2ª aula: Dia sem aula, Feriado" })).toBeTruthy()
   })
 
+  it("dia sem aula não diz que as salas ficam livres: a grade mostra o que está ocupado", () => {
+    desenhar({ dia: agenda({ diaSemAula: "Feriado" }) })
+    expect(screen.queryByText(/ficam livres/)).toBeNull()
+    expect(screen.getByText(/Não há aula regular/)).toBeTruthy()
+  })
+
   it("data passada: só consulta", () => {
     desenhar({ dia: agenda({ soConsulta: true }) })
     expect(screen.getByText("Data passada: só consulta.")).toBeTruthy()
@@ -159,6 +165,50 @@ describe("SchedulePanel: semana da sala", () => {
   })
 })
 
+describe("SchedulePanel: semana que não é igual em todos os dias", () => {
+  const celulas = (...ids: number[]) => ids.map((faixaId) => ({ faixaId, usos: [], livrePor: [] }))
+  const dia = (data: string, turnos: disponibilidade.AgendaDoDia["turnos"], faixas: number[], extra: Partial<disponibilidade.AgendaDoDia> = {}) =>
+    agenda({ data, turnos, salas: [{ sala: sala(1, "BPRI-1-01"), celulas: celulas(...faixas) }], ...extra })
+  const manhaNova = { id: 3, nome: "Manhã", faixas: [f(31, 1, "07:00", "07:50", 3), f(32, 2, "07:50", "08:40", 3)] }
+  const filtros = { modo: "semana", data: "2026-04-15", salaId: 1 } as FiltrosDaAgenda & { data: string }
+
+  it("a semana que cruza o semestre usa as faixas de cada dia, e não as da segunda", () => {
+    const semana = [
+      dia("2026-04-13", [manha], [11, 12]),
+      ...["2026-04-14", "2026-04-15", "2026-04-16", "2026-04-17"].map((d) => dia(d, [manhaNova], [31, 32])),
+    ]
+    desenhar({ filtros, semana, dia: null })
+    expect(screen.getAllByRole("button", { name: /BPRI-1-01, 1ª aula: Livre/ })).toHaveLength(5)
+    expect(screen.getAllByRole("button", { name: /BPRI-1-01, 2ª aula: Livre/ })).toHaveLength(5)
+  })
+
+  it("segunda fora do semestre (sem turnos) não apaga a grade da semana", () => {
+    const semana = [dia("2026-04-13", [], []), ...["2026-04-14", "2026-04-15", "2026-04-16", "2026-04-17"].map((d) => dia(d, [manha], [11, 12]))]
+    desenhar({ filtros, semana, dia: null })
+    expect(screen.getAllByRole("button", { name: /BPRI-1-01, 1ª aula: Livre/ })).toHaveLength(4)
+  })
+
+  it("semana com só alguns dias passados não avisa que é só consulta", () => {
+    const semana = ["2026-04-13", "2026-04-14", "2026-04-15", "2026-04-16", "2026-04-17"].map((d, i) => dia(d, [manha], [11, 12], { soConsulta: i < 2 }))
+    desenhar({ filtros, semana, dia: null, hoje: "2026-04-15" })
+    expect(screen.queryByText("Data passada: só consulta.")).toBeNull()
+  })
+
+  it("semana toda passada avisa que é só consulta", () => {
+    const semana = ["2026-04-13", "2026-04-14", "2026-04-15", "2026-04-16", "2026-04-17"].map((d) => dia(d, [manha], [11, 12], { soConsulta: true }))
+    desenhar({ filtros, semana, dia: null, hoje: "2026-05-15" })
+    expect(screen.getByText("Data passada: só consulta.")).toBeTruthy()
+  })
+
+  it("o título da semana nomeia a sala da grade, não a primeira da lista", () => {
+    const semana = ["2026-04-13", "2026-04-14", "2026-04-15", "2026-04-16", "2026-04-17"].map((d) =>
+      agenda({ data: d, salas: [{ sala: sala(9, "BINF-2-09"), celulas: celulas(11, 12) }] }),
+    )
+    desenhar({ filtros: { ...filtros, salaId: 9 }, semana, dia: null })
+    expect(screen.getByText(/Semana de .* · BINF-2-09/)).toBeTruthy()
+  })
+})
+
 describe("SchedulePanel: eventualidades da lista", () => {
   it("lista as do período, com o motivo, e desfaz com a prévia", async () => {
     const a = desenhar({ eventos: eventos({ eventualidades: [evento(1)] }) })
@@ -186,6 +236,21 @@ describe("SchedulePanel: eventualidades da lista", () => {
     expect(await screen.findByText("A sala já tem uma reserva nessa faixa.")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Desfazer eventualidade" }))
     await waitFor(() => expect(a.desfazer).toHaveBeenCalledWith({ id: 1, conflitosVistos: [{ tipo: "reserva", referenciaId: 3, salaId: 1, faixaId: 11 }] }))
+  })
+
+  it("se um uso novo apareceu e o desfazer foi recusado, confere de novo e só confirma com os usos novos à vista", async () => {
+    const a = acoes()
+    const conflito = { faixa: f(11, 1, "07:00", "07:50"), tipo: "reserva" as const, referenciaId: 3, descricao: "Reserva: Evento (Ana)", sala: { id: 1, codigo: "BPRI-1-01" } }
+    const previa = (conflitos: (typeof conflito)[]) => ({ ok: true as const, dados: { eventualidade: evento(1), voltam: [], conflitos, precisaConfirmar: conflitos.length > 0, aviso: conflitos.length ? "A sala já tem uso." : null } })
+    a.previaDoDesfazer = vi.fn().mockResolvedValueOnce(previa([])).mockResolvedValueOnce(previa([conflito]))
+    a.desfazer = vi.fn().mockResolvedValueOnce({ ok: false as const, motivo: "Há uso novo na sala.", regra: "RN40" }).mockResolvedValue({ ok: true as const, dados: evento(1) })
+    desenhar({ a, eventos: eventos({ eventualidades: [evento(1)] }) })
+    fireEvent.click(screen.getByRole("button", { name: "Desfazer" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Desfazer eventualidade" }))
+    await waitFor(() => expect(a.previaDoDesfazer).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText(/Reserva: Evento \(Ana\)/)).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Desfazer eventualidade" }))
+    await waitFor(() => expect(a.desfazer).toHaveBeenLastCalledWith({ id: 1, conflitosVistos: [{ tipo: "reserva", referenciaId: 3, salaId: 1, faixaId: 11 }] }))
   })
 
   it("a desfeita não oferece desfazer", () => {
@@ -244,6 +309,46 @@ describe("OccurrenceDialog", () => {
     await waitFor(() =>
       expect(a.registrar).toHaveBeenCalledWith({ tipo: "remanejamento", aulaId: 5, data: "2026-04-15", faixaIds: [11], dataDestino: "2026-04-22", faixaDestinoIds: [11], salaId: 2, motivo: "Feriado" }),
     )
+  })
+
+  it("a turma fora diz no rodapé que vale o turno inteiro, e a aula que não ocorre, só a faixa", () => {
+    desenhar()
+    fireEvent.click(screen.getByRole("button", { name: "BPRI-1-01, 1ª aula: 912C, Física" }))
+    expect(screen.getByText(/vale só 1ª aula de/)).toBeTruthy()
+    fireEvent.click(screen.getByRole("radio", { name: "A turma estará fora da sala o turno todo" }))
+    expect(screen.queryByText(/vale só 1ª aula de/)).toBeNull()
+    expect(screen.getByText(/vale o turno da Manhã inteiro/)).toBeTruthy()
+  })
+
+  it("se a busca de salas livres falha, mostra o erro e deixa tentar de novo", async () => {
+    const a = acoes()
+    a.salasLivres = vi.fn().mockRejectedValueOnce(new Error("rede")).mockResolvedValue({ ok: true as const, dados: { datas: [], diasSemAula: [], faixas: [], salas: [{ sala: sala(2, "BPRI-1-02"), cabe: null, motivos: ["livre" as const] }] } })
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    desenhar({ a })
+    fireEvent.click(screen.getByRole("button", { name: "BPRI-1-01, 1ª aula: 912C, Física" }))
+    fireEvent.click(screen.getByRole("radio", { name: "A aula vai para outra sala só nesta data" }))
+    expect(await screen.findByText(/Não deu para buscar as salas livres/)).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }))
+    await waitFor(() => expect(a.salasLivres).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.queryByText(/Não deu para buscar as salas livres/)).toBeNull())
+    fireEvent.click(screen.getByRole("combobox", { name: "Sala que recebe a aula" }))
+    expect(await screen.findByRole("option", { name: "BPRI-1-02" })).toBeTruthy()
+  })
+
+  it("voltar a um destino já consultado não oferece a lista antiga enquanto a nova consulta não volta", async () => {
+    const a = acoes()
+    const lista = { ok: true as const, dados: { datas: [], diasSemAula: [], faixas: [], salas: [{ sala: sala(2, "BPRI-1-02"), cabe: null, motivos: ["livre" as const] }] } }
+    a.salasLivres = vi.fn().mockResolvedValueOnce(lista).mockImplementation(() => new Promise(() => {}))
+    desenhar({ a })
+    fireEvent.click(screen.getByRole("button", { name: "BPRI-1-01, 1ª aula: 912C, Física" }))
+    fireEvent.click(screen.getByRole("radio", { name: "A aula muda de data ou faixa de horário" }))
+    await waitFor(() => expect(a.salasLivres).toHaveBeenCalledTimes(1))
+    fireEvent.change(screen.getByLabelText("Nova data"), { target: { value: "2026-04-22" } })
+    await waitFor(() => expect(a.salasLivres).toHaveBeenCalledTimes(2))
+    fireEvent.change(screen.getByLabelText("Nova data"), { target: { value: "2026-04-15" } })
+    await waitFor(() => expect(a.salasLivres).toHaveBeenCalledTimes(3))
+    fireEvent.click(screen.getByRole("combobox", { name: "Sala no destino" }))
+    expect(screen.queryByRole("option", { name: "BPRI-1-02" })).toBeNull()
   })
 
   it("sem motivo, a tela avisa e o serviço nem é chamado", async () => {

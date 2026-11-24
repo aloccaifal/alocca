@@ -75,10 +75,11 @@ async function Livres({ searchParams }: { searchParams: Promise<Busca> }) {
   const { turno, ordens, faixaIds } = faixasDoTurno(turnos, url)
   const busca: BuscaResolvida = { ...url, data: url.data ?? hoje(), turnoId: turno.id, faixas: ordens }
 
-  // Fim de semana e busca sem faixa não vão ao serviço: a tela já diz o que fazer.
+  // Só a busca pedida (botão Buscar, marca na URL) vai ao serviço; fim de semana e busca sem faixa
+  // também não vão: a tela já diz o que fazer.
   let resultado: disponibilidade.SalasLivres | null = null
   let erro: string | undefined
-  if (diaLetivo(busca.data) && faixaIds.length) {
+  if (url.enviada && diaLetivo(busca.data) && faixaIds.length) {
     try {
       resultado = await lerSalasLivres({ data: busca.data, faixaIds, participantes: busca.participantes, blocoId: busca.blocoId, itens: busca.itens })
     } catch (falha) {

@@ -4,6 +4,7 @@ import type { cadastros, disponibilidade } from "@aloca/contracts"
 import { detalharReserva, listarReservas, NaoEncontrado, SemPermissao } from "@aloca/services"
 
 import { contextoDoUsuario } from "@/lib/server/contexto"
+import { lerTurnosComFaixas } from "@/lib/turmas/dados"
 import { lerCadastroDeSalas } from "@/lib/salas/dados"
 
 const ID_MAXIMO = 2_147_483_647
@@ -36,6 +37,19 @@ export async function lerSalasParaReservar(): Promise<{ id: number; codigo: stri
     return salas.filter((s: cadastros.SalaDaLista) => s.situacao === "ativa").map(({ id, codigo, capacidade }) => ({ id, codigo, capacidade }))
   } catch (erro) {
     if (erro instanceof SemPermissao) return null
+    throw erro
+  }
+}
+
+/**
+ * Os turnos para o formulário e o filtro de turno. Eles são dos cadastros: sem acesso a eles, a lista
+ * de reservas continua e só falta o formulário de reserva nova (vazio, o botão fica desligado).
+ */
+export async function lerTurnosParaReservar(): Promise<cadastros.TurnoComFaixas[]> {
+  try {
+    return await lerTurnosComFaixas()
+  } catch (erro) {
+    if (erro instanceof SemPermissao) return []
     throw erro
   }
 }

@@ -18,6 +18,11 @@ describe("filtros das reservas na URL", () => {
     expect(filtrosDaUrl({ situacao: "x", de: "ontem", turno: "-1", finalidade: "festa", pagina: "0", porPagina: "7" })).toEqual({ situacao: "ativa", pagina: 1, porPagina: 10 })
   })
 
+  it("ignora datas que não existem no calendário", () => {
+    expect(filtrosDaUrl({ de: "2026-02-30", ate: "2026-13-01" })).toEqual({ situacao: "ativa", pagina: 1, porPagina: 10 })
+    expect(prefillDaUrl({ nova: "1", data: "2026-02-30" })).toEqual({ faixas: [] })
+  })
+
   it("o pedido ao serviço: 'todas' não filtra a situação", () => {
     expect(pedidoDaLista({ situacao: "todas", pagina: 2, porPagina: 10 })).toEqual({ pagina: 2, porPagina: 10 })
     expect(pedidoDaLista({ situacao: "cancelada", busca: "x", turnoId: 1, pagina: 1, porPagina: 10 })).toEqual({ situacao: "cancelada", busca: "x", turnoId: 1, pagina: 1, porPagina: 10 })

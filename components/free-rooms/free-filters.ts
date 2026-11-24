@@ -2,6 +2,7 @@
  * A busca de salas livres mora na URL: a página lê `searchParams` e pergunta ao serviço, e a tela só
  * reescreve a URL. Funções puras, para o servidor e o cliente.
  */
+import { dataValida } from "@/components/shared/data-valida"
 
 export type BuscaDeSalas = {
   /** A data buscada, "2026-04-15"; sem ela a página usa hoje. */
@@ -13,6 +14,8 @@ export type BuscaDeSalas = {
   participantes?: number
   blocoId?: number
   itens: string[]
+  /** A busca foi pedida (botão Buscar): só então a página consulta o serviço. */
+  enviada?: boolean
 }
 
 type Busca = Record<string, string | string[] | undefined>
@@ -26,7 +29,6 @@ function positivo(valor: string | string[] | undefined): number | undefined {
   return Number.isSafeInteger(n) && n > 0 ? n : undefined
 }
 
-const DATA = /^\d{4}-\d{2}-\d{2}$/
 
 /** A busca da URL; o que não vale é ignorado, em vez de recusar a página. */
 export function buscaDaUrl(busca: Busca): BuscaDeSalas {
@@ -46,12 +48,13 @@ export function buscaDaUrl(busca: Busca): BuscaDeSalas {
   const participantes = positivo(busca.participantes)
   const blocoId = positivo(busca.bloco)
   return {
-    ...(data && DATA.test(data) ? { data } : {}),
+    ...(dataValida(data) ? { data } : {}),
     ...(turnoId === undefined ? {} : { turnoId }),
     faixas,
     ...(participantes === undefined ? {} : { participantes }),
     ...(blocoId === undefined ? {} : { blocoId }),
     itens: [...new Set(itensBrutos.map((i) => i.trim()).filter(Boolean))],
+    ...(primeiro(busca.buscar) === "1" ? { enviada: true } : {}),
   }
 }
 
@@ -64,6 +67,7 @@ export function urlDaBusca(busca: BuscaDeSalas): string {
   if (busca.participantes !== undefined) url.set("participantes", String(busca.participantes))
   if (busca.blocoId !== undefined) url.set("bloco", String(busca.blocoId))
   for (const item of busca.itens) url.append("item", item)
+  if (busca.enviada) url.set("buscar", "1")
   return url.toString()
 }
 

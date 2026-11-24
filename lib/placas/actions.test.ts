@@ -23,8 +23,15 @@ describe("gradesDasPlacasAction", () => {
     expect(refresh).not.toHaveBeenCalled()
   })
 
-  it("limita o pedido", async () => {
-    await gradesDasPlacasAction(Array.from({ length: 320 }, (_, i) => i + 1))
+  it("pedido com mais de 300 salas é recusado, em vez de imprimir só as primeiras", async () => {
+    const r = await gradesDasPlacasAction(Array.from({ length: 320 }, (_, i) => i + 1))
+    expect(r).toMatchObject({ ok: false, motivo: expect.stringContaining("300") })
+    expect(servicos.gradeDaSala).not.toHaveBeenCalled()
+  })
+
+  it("300 salas ainda passa, e o repetido não conta", async () => {
+    const r = await gradesDasPlacasAction([...Array.from({ length: 300 }, (_, i) => i + 1), 1, 2])
+    expect(r.ok).toBe(true)
     expect(servicos.gradeDaSala).toHaveBeenCalledTimes(300)
   })
 

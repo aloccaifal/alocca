@@ -31,6 +31,7 @@ import {
   podeGravar,
   quandoDoFormulario,
   retiradasEOutrasSalas,
+  salasMenoresQueOsParticipantes,
   ROTULO_DO_MODO,
   type DecisaoDaData,
   type ModoDeDatas,
@@ -446,6 +447,7 @@ function Conferencia({
   onDecidir: (data: string, v: DecisaoDaData) => void;
 }) {
   const comUso = previa.datas.filter((d) => !d.livre);
+  const menores = salasMenoresQueOsParticipantes(previa, decisoes);
   return (
     <>
       {previa.avisos.map((aviso) => (
@@ -485,11 +487,18 @@ function Conferencia({
         </div>
       ))}
 
-      {previa.precisaConfirmar ? (
+      {previa.precisaConfirmar || menores.length ? (
         <div className="grid gap-2">
-          <Notice tom="atencao" titulo="Os participantes passam da capacidade da sala.">
-            {previa.capacidade.participantes} participantes para {previa.capacidade.capacidade} cadeiras. A reserva só grava com a sua confirmação.
-          </Notice>
+          {previa.precisaConfirmar ? (
+            <Notice tom="atencao" titulo="Os participantes passam da capacidade da sala.">
+              {previa.capacidade.participantes} participantes para {previa.capacidade.capacidade} cadeiras. A reserva só grava com a sua confirmação.
+            </Notice>
+          ) : null}
+          {menores.length ? (
+            <Notice tom="atencao" titulo="Os participantes passam da capacidade da outra sala.">
+              {previa.capacidade.participantes} participantes para {menores.map((s) => `${s.codigo} (${s.capacidade} cadeiras)`).join(", ")}. A reserva só grava com a sua confirmação.
+            </Notice>
+          ) : null}
           <label className="flex items-center gap-2 text-[13px]">
             <Checkbox checked={confirmou} onCheckedChange={(v) => onConfirmou(v === true)} aria-label="Confirmo e quero reservar assim mesmo" />
             Confirmo e quero reservar assim mesmo

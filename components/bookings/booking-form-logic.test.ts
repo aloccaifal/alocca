@@ -1,7 +1,7 @@
 import type { disponibilidade } from "@aloca/contracts"
 import { describe, expect, it } from "vitest"
 
-import { decisoesDaPrevia, faixaIdsDe, podeGravar, quandoDoFormulario, retiradasEOutrasSalas, rotuloDasFaixasResumidas } from "./booking-form-logic"
+import { decisoesDaPrevia, faixaIdsDe, podeGravar, quandoDoFormulario, retiradasEOutrasSalas, rotuloDasFaixasResumidas, salasMenoresQueOsParticipantes } from "./booking-form-logic"
 
 const previa = (datas: disponibilidade.DataDaPrevia[], extra: Partial<disponibilidade.PreviaDaReserva> = {}): disponibilidade.PreviaDaReserva => ({
   sala: {} as disponibilidade.SalaDaAgenda,
@@ -69,6 +69,26 @@ describe("podeGravar", () => {
     const p = previa([livre("2026-04-15")], { precisaConfirmar: true })
     expect(podeGravar({ previa: p, decisoes: {}, confirmouCapacidade: false, apenasLivres: false })).toBe(false)
     expect(podeGravar({ previa: p, decisoes: {}, confirmouCapacidade: true, apenasLivres: false })).toBe(true)
+  })
+})
+
+describe("sala de outra data menor que os participantes (RN39)", () => {
+  const cheia = (extra: Partial<disponibilidade.PreviaDaReserva> = {}) => previa([comUso("2026-04-15", [7])], { capacidade: { participantes: 40, capacidade: 60, situacao: "cabe" }, ...extra })
+
+  it("lista a sala escolhida para a data cuja capacidade fica abaixo dos participantes", () => {
+    expect(salasMenoresQueOsParticipantes(cheia(), { "2026-04-15": 7 })).toEqual([{ codigo: "S7", capacidade: 30 }])
+  })
+
+  it("não conta a data retirada, a sala que comporta nem a de capacidade desconhecida", () => {
+    expect(salasMenoresQueOsParticipantes(cheia(), { "2026-04-15": "retirar" })).toEqual([])
+    expect(salasMenoresQueOsParticipantes(cheia({ capacidade: { participantes: 20, capacidade: 60, situacao: "cabe" } }), { "2026-04-15": 7 })).toEqual([])
+    const semCapacidade = previa([{ ...comUso("2026-04-15", [7]), outrasSalas: [{ id: 7, codigo: "S7", capacidade: null }] }], { capacidade: { participantes: 40, capacidade: 60, situacao: "cabe" } })
+    expect(salasMenoresQueOsParticipantes(semCapacidade, { "2026-04-15": 7 })).toEqual([])
+  })
+
+  it("só grava com a confirmação, mesmo que a sala reservada comporte", () => {
+    expect(podeGravar({ previa: cheia(), decisoes: { "2026-04-15": 7 }, confirmouCapacidade: false, apenasLivres: false })).toBe(false)
+    expect(podeGravar({ previa: cheia(), decisoes: { "2026-04-15": 7 }, confirmouCapacidade: true, apenasLivres: false })).toBe(true)
   })
 })
 

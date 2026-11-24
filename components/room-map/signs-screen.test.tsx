@@ -139,6 +139,18 @@ describe("PlacasTela", () => {
     expect(window.print).not.toHaveBeenCalled()
   })
 
+  it("cancelar com a exportação no ar: a resposta que volta depois não imprime nada", async () => {
+    let responder!: (r: { ok: true; dados: disponibilidade.GradeDaSala[] }) => void
+    desenhar({}, () => new Promise((resolve) => (responder = resolve)))
+    fireEvent.click(screen.getByRole("button", { name: "Exportar todas as placas" }))
+    fireEvent.click(screen.getByRole("button", { name: "Exportar PDF" }))
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }))
+    responder({ ok: true, dados: [grade(1, "BPRI-1-01"), grade(2, "BPRI-1-02")] })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(window.print).not.toHaveBeenCalled()
+    expect(areaDeImpressao()).toBeNull()
+  })
+
   it("sem nenhuma sala com aula no escopo, avisa em vez de imprimir folha vazia", async () => {
     desenhar({}, async (ids) => ({ ok: true, dados: ids.map((id) => grade(id, "X", false)) }))
     fireEvent.click(screen.getByRole("button", { name: "Exportar todas as placas" }))

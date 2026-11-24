@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ComponentProps } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { disponibilidade, type cadastros } from "@aloca/contracts";
@@ -46,7 +46,13 @@ const motivos = disponibilidade.ROTULO_DO_MOTIVO_DA_FAIXA_LIVRE;
  * A busca de salas livres numa data e em faixas de horário, como o serviço a responde. A busca mora na
  * URL: o botão Buscar a reescreve e a página relê o serviço. O texto "livre por quê" é o do serviço.
  */
-export function FreeRoomsPanel({
+export function FreeRoomsPanel(props: ComponentProps<typeof PainelDaBusca>) {
+  // Outra busca na URL (voltar, avançar, link) remonta os controles com ela; a mesma busca com
+  // resultado novo os deixa como estão, com o que o usuário ainda não buscou.
+  return <PainelDaBusca key={urlDaBusca(props.busca)} {...props} />;
+}
+
+function PainelDaBusca({
   turnos,
   busca,
   resultado,
@@ -72,6 +78,7 @@ export function FreeRoomsPanel({
   const [itens, setItens] = useState<string[]>(busca.itens);
   const [blocoId, setBlocoId] = useState<number | undefined>(busca.blocoId);
   const [porPagina, setPorPagina] = useState(tamanhosPagina[0]);
+  const [todas, setTodas] = useState(false);
 
   const turno = turnos.find((t) => t.id === turnoId) ?? turnos[0];
   const util = diaLetivo(data);
@@ -80,12 +87,12 @@ export function FreeRoomsPanel({
   const turnoBuscado = turnos.find((t) => t.id === busca.turnoId) ?? turnos[0];
 
   function buscar() {
-    const url = urlDaBusca({ data, turnoId: turno.id, faixas, participantes: quantos, blocoId, itens });
+    const url = urlDaBusca({ data, turnoId: turno.id, faixas, participantes: quantos, blocoId, itens, enviada: true });
     startTransition(() => router.replace(url ? `${pathname}?${url}` : pathname, { scroll: false }));
   }
 
   const salas = resultado?.salas ?? [];
-  const exibidas = salas.slice(0, porPagina);
+  const exibidas = todas ? salas : salas.slice(0, porPagina);
   const diaSemAula = resultado?.diasSemAula[0];
 
   return (
@@ -319,8 +326,16 @@ export function FreeRoomsPanel({
                   legenda="Salas por página"
                   valor={String(porPagina)}
                   opcoes={tamanhosPagina.map(String)}
-                  onChange={(v) => setPorPagina(Number(v))}
+                  onChange={(v) => {
+                    setTodas(false);
+                    setPorPagina(Number(v));
+                  }}
                 />
+                {!todas && salas.length > porPagina ? (
+                  <Button type="button" variant="outline" size="sm" onClick={() => setTodas(true)}>
+                    Mostrar todas as {salas.length} salas
+                  </Button>
+                ) : null}
               </div>
             ) : null}
           </SectionCard>

@@ -4,6 +4,8 @@
  */
 import type { disponibilidade } from "@aloca/contracts"
 
+import { dataValida } from "@/components/shared/data-valida"
+
 export type FiltrosDeReservas = {
   situacao: disponibilidade.SituacaoDaReserva | "todas"
   busca?: string
@@ -18,7 +20,6 @@ export type FiltrosDeReservas = {
 type Busca = Record<string, string | string[] | undefined>
 
 export const TAMANHOS_DE_PAGINA = [10, 25, 50]
-const DATA = /^\d{4}-\d{2}-\d{2}$/
 const primeiro = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)
 
 function positivo(v: string | string[] | undefined): number | undefined {
@@ -42,8 +43,8 @@ export function filtrosDaUrl(busca: Busca): FiltrosDeReservas {
   return {
     situacao: situacao === "cancelada" || situacao === "todas" ? situacao : "ativa",
     ...(texto ? { busca: texto } : {}),
-    ...(de && DATA.test(de) ? { de } : {}),
-    ...(ate && DATA.test(ate) ? { ate } : {}),
+    ...(dataValida(de) ? { de } : {}),
+    ...(dataValida(ate) ? { ate } : {}),
     ...(turnoId === undefined ? {} : { turnoId }),
     ...(finalidade && FINALIDADES.includes(finalidade) ? { finalidade: finalidade as disponibilidade.Finalidade } : {}),
     pagina: positivo(busca.pagina) ?? 1,
@@ -89,7 +90,7 @@ export function prefillDaUrl(busca: Busca): NovoPrefill | undefined {
   const turno = primeiro(busca.turno)
   return {
     ...(sala ? { sala } : {}),
-    ...(data && DATA.test(data) ? { data } : {}),
+    ...(dataValida(data) ? { data } : {}),
     ...(turno ? { turno } : {}),
     faixas: [...new Set((primeiro(busca.faixas) ?? "").split(",").filter((f) => /^\d+$/.test(f)).map(Number).filter((n) => n > 0))].sort((a, b) => a - b),
   }

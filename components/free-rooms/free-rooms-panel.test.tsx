@@ -63,7 +63,7 @@ describe("FreeRoomsPanel: do banco", () => {
     fireEvent.click(screen.getByRole("button", { name: /3ª · 08:40/ }))
     fireEvent.click(screen.getByRole("checkbox", { name: "Projetor" }))
     fireEvent.click(screen.getByRole("button", { name: "Buscar salas" }))
-    expect(replace).toHaveBeenCalledWith("/salas/salas-livres?data=2026-04-16&turno=1&faixas=1%2C2%2C3&participantes=30&item=Projetor", { scroll: false })
+    expect(replace).toHaveBeenCalledWith("/salas/salas-livres?data=2026-04-16&turno=1&faixas=1%2C2%2C3&participantes=30&item=Projetor&buscar=1", { scroll: false })
   })
 
   it("trocar o turno limpa as faixas e marca a primeira do turno novo", () => {
@@ -139,6 +139,27 @@ describe("FreeRoomsPanel: do banco", () => {
     expect(screen.getByText("12 salas livres")).toBeTruthy()
     expect(screen.getAllByRole("link", { name: "Reservar" })).toHaveLength(10)
     expect(screen.getByRole("combobox", { name: "Salas por página" })).toBeTruthy()
+  })
+
+  it("com mais salas que as 50 da maior página, dá um jeito de ver todas e reservar", () => {
+    const muitas = Array.from({ length: 51 }, (_, i) => sala(i + 1, `BPRI-1-${String(i + 1).padStart(2, "0")}`, 40))
+    desenhar({ r: resultado({ salas: muitas }) })
+    fireEvent.click(screen.getByRole("button", { name: "Mostrar todas as 51 salas" }))
+    expect(screen.getAllByRole("link", { name: "Reservar" })).toHaveLength(51)
+  })
+
+  it("quando a URL traz outra busca, os controles passam a mostrá-la", () => {
+    const { rerender } = render(<FreeRoomsPanel turnos={turnos} busca={busca} resultado={resultado()} opcoes={opcoes} />)
+    rerender(<FreeRoomsPanel turnos={turnos} busca={{ ...busca, data: "2026-04-20", participantes: 12 }} resultado={resultado()} opcoes={opcoes} />)
+    expect((screen.getByLabelText("Data") as HTMLInputElement).value).toBe("2026-04-20")
+    expect((screen.getByLabelText("Participantes") as HTMLInputElement).value).toBe("12")
+  })
+
+  it("com a mesma busca na URL, o que o usuário digitou e não buscou continua", () => {
+    const { rerender } = render(<FreeRoomsPanel turnos={turnos} busca={busca} resultado={resultado()} opcoes={opcoes} />)
+    fireEvent.change(screen.getByLabelText("Data"), { target: { value: "2026-04-16" } })
+    rerender(<FreeRoomsPanel turnos={turnos} busca={{ ...busca }} resultado={resultado({ salas: [] })} opcoes={opcoes} />)
+    expect((screen.getByLabelText("Data") as HTMLInputElement).value).toBe("2026-04-16")
   })
 
   it("escolher a opção neutra do turno não muda o turno nem manda NaN", () => {

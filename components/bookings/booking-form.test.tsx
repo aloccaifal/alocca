@@ -114,7 +114,7 @@ describe("formulário de reserva: nova", () => {
   })
 
   it("data com uso: retirar é o padrão, e dá para usar outra sala só nela", async () => {
-    const p = previa([livre("2026-04-10"), { data: "2026-04-17", livre: false, conflitos: [], diaSemAula: null, outrasSalas: [{ id: 2, codigo: "BPRI-1-02", capacidade: 20 }] }])
+    const p = previa([livre("2026-04-10"), { data: "2026-04-17", livre: false, conflitos: [], diaSemAula: null, outrasSalas: [{ id: 2, codigo: "BPRI-1-02", capacidade: 40 }] }])
     const a = acoes(p)
     desenhar(a)
     fireEvent.click(screen.getByRole("button", { name: "Nova reserva" }))
@@ -127,6 +127,24 @@ describe("formulário de reserva: nova", () => {
     fireEvent.click(screen.getByRole("button", { name: "Salvar reserva" }))
     await waitFor(() => expect(a.registrar).toHaveBeenCalled())
     expect(a.registrar).toHaveBeenCalledWith(expect.objectContaining({ retirar: [], outraSala: [{ data: "2026-04-17", salaId: 2 }] }))
+  })
+
+  it("a outra sala escolhida para uma data, menor que os participantes, também pede a confirmação (RN39)", async () => {
+    const p = previa([livre("2026-04-10"), { data: "2026-04-17", livre: false, conflitos: [], diaSemAula: null, outrasSalas: [{ id: 2, codigo: "BPRI-1-02", capacidade: 20 }] }])
+    const a = acoes(p)
+    desenhar(a)
+    fireEvent.click(screen.getByRole("button", { name: "Nova reserva" }))
+    fireEvent.click(screen.getByRole("radio", { name: "Toda semana" }))
+    fireEvent.change(screen.getByLabelText("Repetir no mesmo dia da semana até"), { target: { value: "2026-04-24" } })
+    preencher()
+    fireEvent.click(await screen.findByRole("combobox", { name: "17/04/2026" }))
+    fireEvent.click(screen.getByRole("option", { name: /BPRI-1-02/ }))
+    await screen.findByText(/passam da capacidade da outra sala/)
+    const salvar = screen.getByRole("button", { name: "Salvar reserva" }) as HTMLButtonElement
+    expect(salvar.disabled).toBe(true)
+    fireEvent.click(screen.getByRole("checkbox", { name: /Confirmo/ }))
+    fireEvent.click(salvar)
+    await waitFor(() => expect(a.registrar).toHaveBeenCalledWith(expect.objectContaining({ confirmarCapacidade: true, outraSala: [{ data: "2026-04-17", salaId: 2 }] })))
   })
 
   it("acima da capacidade só salva depois de confirmar (RN39)", async () => {

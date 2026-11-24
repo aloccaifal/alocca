@@ -22,6 +22,16 @@ describe("busca de salas livres na URL", () => {
     expect(buscaDaUrl({ data: "15/04/2026", turno: "abc", faixas: "x,2,2,0,-1", participantes: "0", bloco: "-3", item: [" ", ""] })).toEqual({ faixas: [2], itens: [] })
   })
 
+  it("só a URL com a marca de busca enviada pede a consulta", () => {
+    expect(buscaDaUrl({}).enviada).toBeUndefined()
+    expect(buscaDaUrl({ buscar: "1" }).enviada).toBe(true)
+    expect(urlDaBusca({ faixas: [], itens: [], enviada: true })).toBe("buscar=1")
+  })
+
+  it("ignora data que não existe no calendário", () => {
+    expect(buscaDaUrl({ data: "2026-02-30" })).toEqual({ faixas: [], itens: [] })
+  })
+
   it("escreve só o que foi escolhido, e lê de volta", () => {
     const busca = { data: "2026-04-15", turnoId: 1, faixas: [1, 2], participantes: 30, itens: ["Projetor"] }
     expect(urlDaBusca(busca)).toBe("data=2026-04-15&turno=1&faixas=1%2C2&participantes=30&item=Projetor")

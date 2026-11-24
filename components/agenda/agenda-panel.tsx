@@ -72,6 +72,18 @@ function CelulaAgenda({ sala, ordem, visual, onAbrir }: { sala: string; ordem: n
   );
 }
 
+/** As linhas da grade da semana: o conjunto de (turno, ordem) de todos os dias, na ordem em que aparecem. */
+function linhasDaGradeSemanal(semana: disponibilidade.AgendaDoDia[]): { chave: string; nomeDoTurno: string; ordem: number }[] {
+  const vistas = new Map<string, { chave: string; nomeDoTurno: string; ordem: number }>();
+  for (const agenda of semana)
+    for (const t of agenda.turnos)
+      for (const f of t.faixas) {
+        const chave = `${t.nome}|${f.ordem}`;
+        if (!vistas.has(chave)) vistas.set(chave, { chave, nomeDoTurno: t.nome, ordem: f.ordem });
+      }
+  return [...vistas.values()];
+}
+
 const fimDeSemana = (data: string) => [0, 6].includes(new Date(`${data}T00:00:00Z`).getUTCDay());
 
 /**
@@ -126,7 +138,11 @@ export function SchedulePanel({
   const segunda = segundaDaSemana(data);
   const salaDaSemana = salas?.find((s) => s.id === filtros.salaId) ?? salas?.[0];
   const diaSemAula = dia?.diaSemAula ?? null;
-  const soConsulta = (modo === "dia" ? dia?.soConsulta : semana?.[0]?.soConsulta) ?? data < hoje;
+  // Na semana, o aviso vale para a semana toda só quando todos os dias são passados; cada célula tem o do seu dia.
+  const soConsulta = (modo === "dia" ? dia?.soConsulta : semana?.length ? semana.every((d) => d.soConsulta) : undefined) ?? data < hoje;
+  // A grade da semana é da sala que o serviço leu, e não da primeira da lista.
+  const codigoDaSemana = semana?.find((d) => d.salas[0])?.salas[0].sala.codigo ?? salaDaSemana?.codigo ?? "";
+  const linhasDaSemana = semana ? linhasDaGradeSemanal(semana) : [];
 
   function abrir(agenda: disponibilidade.AgendaDoDia, linha: disponibilidade.LinhaDaAgenda, faixa: disponibilidade.FaixaResumida, turnoDaFaixa: { id: number; nome: string }) {
     const celula = linha.celulas.find((c) => c.faixaId === faixa.id);
@@ -142,7 +158,7 @@ export function SchedulePanel({
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(280px,340px)]">
         <SectionCard>
           <SectionTitle
-            titulo={modo === "dia" ? `${rotuloDataLonga(data)} · ${turno?.nome ?? ""}` : `Semana de ${rotuloData(segunda)} · ${salaDaSemana?.codigo ?? ""}`}
+            titulo={modo === "dia" ? `${rotuloDataLonga(data)} · ${turno?.nome ?? ""}` : `Semana de ${rotuloData(segunda)} · ${codigoDaSemana}`}
             descricao="Cada faixa é o que acontece naquela sala, naquela hora."
             extra={
               <div className="flex flex-wrap items-center gap-1.5">
@@ -281,7 +297,7 @@ export function SchedulePanel({
           {diaSemAula ? (
             <div className="px-5 pt-4">
               <Notice tom="info" titulo={`${rotuloData(data)} é dia sem aula.`}>
-                {diaSemAula}. As salas ficam livres e só aceitam reservas.
+                {diaSemAula}. Não há aula regular; a grade mostra o que está ocupado por reserva ou uso fixo.
               </Notice>
             </div>
           ) : null}
@@ -348,29 +364,30 @@ export function SchedulePanel({
                   </tr>
                 </thead>
                 <tbody>
-                  {(semana[0]?.turnos ?? []).flatMap((t) =>
-                    t.faixas.map((f) => (
-                      <tr key={f.id}>
-                        <td className="text-left align-middle text-[12px] text-muted-foreground">
-                          {t.nome.slice(0, 3).toLowerCase()} · {f.ordem}ª
-                        </td>
-                        {semana.map((agenda) => {
-                          const linha = agenda.salas[0];
-                          const celula = linha?.celulas.find((c) => c.faixaId === f.id);
-                          if (!linha || !celula) return <td key={agenda.data} />;
-                          return (
-                            <CelulaAgenda
-                              key={agenda.data}
-                              sala={linha.sala.codigo}
-                              ordem={f.ordem}
-                              visual={celulaVisual(celula, agenda.diaSemAula)}
-                              onAbrir={() => abrir(agenda, linha, f, { id: t.id, nome: t.nome })}
-                            />
-                          );
-                        })}
-                      </tr>
-                    )),
-                  )}
+                  {linhasDaSemana.map((linhaDaGrade) => (
+                    <tr key={linhaDaGrade.chave}>
+                      <td className="text-left align-middle text-[12px] text-muted-foreground">
+                        {linhaDaGrade.nomeDoTurno.slice(0, 3).toLowerCase()} · {linhaDaGrade.ordem}ª
+                      </td>
+                      {semana.map((agenda) => {
+                        // Cada dia tem as faixas do seu semestre: a célula é a da faixa dele com esta ordem.
+                        const turnoDoDia = agenda.turnos.find((t) => t.nome === linhaDaGrade.nomeDoTurno);
+                        const faixa = turnoDoDia?.faixas.find((x) => x.ordem === linhaDaGrade.ordem);
+                        const linha = agenda.salas[0];
+                        const celula = faixa && linha?.celulas.find((c) => c.faixaId === faixa.id);
+                        if (!turnoDoDia || !faixa || !linha || !celula) return <td key={agenda.data} />;
+                        return (
+                          <CelulaAgenda
+                            key={agenda.data}
+                            sala={linha.sala.codigo}
+                            ordem={faixa.ordem}
+                            visual={celulaVisual(celula, agenda.diaSemAula)}
+                            onAbrir={() => abrir(agenda, linha, faixa, { id: turnoDoDia.id, nome: turnoDoDia.nome })}
+                          />
+                        );
+                      })}
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>

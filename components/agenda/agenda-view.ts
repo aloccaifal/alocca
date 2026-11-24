@@ -81,7 +81,12 @@ function daLiberacao(l: disponibilidade.LiberacaoNaAgenda): Omit<CelulaVisual, "
 /** A faixa como a tela a mostra. Dia sem aula só vale para a faixa sem uso: a reserva continua aparecendo. */
 export function celulaVisual(celula: disponibilidade.CelulaDaAgenda, diaSemAula: string | null): CelulaVisual {
   const usos = [...celula.usos].sort((a, b) => PRIORIDADE.indexOf(a.tipo) - PRIORIDADE.indexOf(b.tipo));
-  if (usos.length) return { ...doUso(usos[0]), maisUsos: usos.length - 1, ocupada: true };
+  if (usos.length) {
+    // A reserva fica à frente da aula na tela, mas a aula continua na faixa: o clique ainda pode registrar nela.
+    const aula = usos.find((u) => u.tipo === "aula");
+    const mostrado = doUso(usos[0]);
+    return { ...mostrado, ...(aula && !mostrado.aula ? { aula: { aulaId: aula.aulaId, turma: aula.turma, disciplina: aula.disciplina } } : {}), maisUsos: usos.length - 1, ocupada: true };
+  }
   if (diaSemAula) return { tipo: "sem-aula", texto: "Dia sem aula", detalhe: diaSemAula, maisUsos: 0, ocupada: false };
   if (celula.livrePor.length) return { ...daLiberacao(celula.livrePor[0]), maisUsos: 0, ocupada: false };
   return { tipo: "livre", texto: "Livre", maisUsos: 0, ocupada: false };

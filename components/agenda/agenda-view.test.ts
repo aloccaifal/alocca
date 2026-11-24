@@ -5,7 +5,7 @@ import { celulaVisual } from "./agenda-view"
 
 const turma = { id: 7, nome: "912C" }
 const celula = (usos: disponibilidade.UsoNaAgenda[] = [], livrePor: disponibilidade.LiberacaoNaAgenda[] = []): disponibilidade.CelulaDaAgenda => ({ faixaId: 1, usos, livrePor })
-const aula: disponibilidade.UsoNaAgenda = { tipo: "aula", aulaId: 5, turma, disciplina: "Física", origem: "turma" as never }
+const aula: disponibilidade.UsoNaAgenda = { tipo: "aula", aulaId: 5, turma, disciplina: "Física", origem: "horario_oficial" }
 
 describe("celulaVisual", () => {
   it("aula: a turma, a disciplina e a aula para a eventualidade", () => {
@@ -15,6 +15,11 @@ describe("celulaVisual", () => {
   it("com mais de um uso, mostra o de maior prioridade e conta os outros (conflito)", () => {
     const reserva: disponibilidade.UsoNaAgenda = { tipo: "reserva", reservaId: 3, finalidade: "evento", responsavel: "Ana", participantesPrevistos: 20 }
     expect(celulaVisual(celula([aula, reserva]), null)).toMatchObject({ tipo: "reserva", texto: "Evento", detalhe: "Ana", reservaId: 3, maisUsos: 1 })
+  })
+
+  it("com reserva na mesma faixa, a reserva aparece mas a aula continua selecionável", () => {
+    const reserva: disponibilidade.UsoNaAgenda = { tipo: "reserva", reservaId: 3, finalidade: "evento", responsavel: "Ana", participantesPrevistos: 20 }
+    expect(celulaVisual(celula([reserva, aula]), null)).toMatchObject({ tipo: "reserva", reservaId: 3, aula: { aulaId: 5, turma, disciplina: "Física" } })
   })
 
   it("troca e remanejamento que chegam à sala são exceção, ocupada, com a eventualidade", () => {

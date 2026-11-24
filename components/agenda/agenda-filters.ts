@@ -2,6 +2,8 @@
  * A agenda mora na URL: a página lê `searchParams`, pergunta ao serviço e a tela só reescreve a URL.
  * Funções puras, para o servidor e o cliente.
  */
+import { dataValida } from "@/components/shared/data-valida";
+
 export type ModoDaAgenda = "dia" | "semana";
 
 export type FiltrosDaAgenda = {
@@ -18,7 +20,6 @@ export type FiltrosDaAgenda = {
 
 type Busca = Record<string, string | string[] | undefined>;
 const primeiro = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-const DATA = /^\d{4}-\d{2}-\d{2}$/;
 
 function positivo(v: string | string[] | undefined): number | undefined {
   const t = primeiro(v);
@@ -35,7 +36,7 @@ export function filtrosDaUrl(busca: Busca): FiltrosDaAgenda {
   const salaId = positivo(busca.sala);
   return {
     modo: primeiro(busca.modo) === "semana" ? "semana" : "dia",
-    ...(data && DATA.test(data) ? { data } : {}),
+    ...(dataValida(data) ? { data } : {}),
     ...(turnoId === undefined ? {} : { turnoId }),
     ...(blocoId === undefined ? {} : { blocoId }),
     ...(turmaId === undefined ? {} : { turmaId }),

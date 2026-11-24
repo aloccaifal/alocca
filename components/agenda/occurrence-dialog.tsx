@@ -67,6 +67,7 @@ export function OccurrenceDialog({
   const [destino, setDestino] = useState({ data, turnoId: turno.id, ordem: faixa.ordem, salaId: undefined as number | undefined });
   const [erro, setErro] = useState<string | null>(null);
   const [livres, setLivres] = useState<{ chave: string; salas: { id: number; codigo: string }[]; motivo?: string } | null>(null);
+  const [tentativa, setTentativa] = useState(0);
 
   const aula = visual.aula;
   const dia = DIAS[new Date(`${data}T00:00:00Z`).getUTCDay()];
@@ -85,6 +86,14 @@ export function OccurrenceDialog({
         : null;
   const chave = JSON.stringify(consulta);
 
+  // Outro destino descarta o resultado guardado: voltar a um destino antigo não reaproveita uma lista
+  // que pode ter ficado velha. A mesma consulta (editar o motivo, por exemplo) mantém o que veio.
+  const [chaveVista, setChaveVista] = useState(chave);
+  if (chaveVista !== chave) {
+    setChaveVista(chave);
+    setLivres(null);
+  }
+
   useEffect(() => {
     if (!consulta) return;
     let vale = true;
@@ -93,14 +102,14 @@ export function OccurrenceDialog({
       .then((r) => vale && setLivres({ chave, salas: r.ok ? r.dados.salas.map((s) => ({ id: s.sala.id, codigo: s.sala.codigo })) : [], motivo: r.ok ? undefined : r.motivo }))
       .catch((falha) => {
         console.error(falha);
-        if (vale) setLivres({ chave, salas: [] });
+        if (vale) setLivres({ chave, salas: [], motivo: "Não deu para buscar as salas livres." });
       });
     return () => {
       vale = false;
     };
     // A consulta depende só dos dados; `chave` os serializa.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chave]);
+  }, [chave, tentativa]);
 
   const atual = livres?.chave === chave ? livres : null;
   const candidatas = (atual?.salas ?? []).filter((s) => tipo !== "troca" || s.id !== sala.id);
@@ -241,7 +250,22 @@ export function OccurrenceDialog({
                 />
               </div>
             ) : null}
-            {atual?.motivo ? <Recusa>{atual.motivo}</Recusa> : null}
+            {atual?.motivo ? (
+              <>
+                <Recusa>{atual.motivo}</Recusa>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setLivres(null);
+                    setTentativa((n) => n + 1);
+                  }}
+                >
+                  Tentar de novo
+                </Button>
+              </>
+            ) : null}
 
             <div className="grid gap-1.5">
               <Label htmlFor="ev-motivo" className="text-[12.5px]">
@@ -295,7 +319,9 @@ export function OccurrenceDialog({
 
         {registra ? (
           <p className="text-[12.5px] text-muted-foreground">
-            A eventualidade vale só {faixa.ordem}ª aula de {rotuloData(data)}: no dia seguinte a aula volta à sala de sempre.
+            {tipo === "fora"
+              ? `A eventualidade vale o turno da ${turno.nome} inteiro de ${rotuloData(data)}: no dia seguinte a turma volta à sala de sempre.`
+              : `A eventualidade vale só ${faixa.ordem}ª aula de ${rotuloData(data)}: no dia seguinte a aula volta à sala de sempre.`}
           </p>
         ) : null}
       </DialogContent>

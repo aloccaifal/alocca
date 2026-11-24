@@ -70,7 +70,24 @@ export function podeGravar({
   if (apenasLivres && comUso.length) return false
   const ficam = previa.datas.filter((d) => d.livre || decisoes[d.data] !== "retirar").length
   if (ficam === 0) return false
-  return !previa.precisaConfirmar || confirmouCapacidade
+  return !(previa.precisaConfirmar || salasMenoresQueOsParticipantes(previa, decisoes).length) || confirmouCapacidade
+}
+
+/**
+ * As outras salas escolhidas para uma data que têm menos cadeiras que os participantes: o registro confere
+ * a capacidade de toda sala da reserva, e a prévia só confere a reservada (RN39).
+ */
+export function salasMenoresQueOsParticipantes(previa: disponibilidade.PreviaDaReserva, decisoes: Record<string, DecisaoDaData>): { codigo: string; capacidade: number }[] {
+  const participantes = previa.capacidade.participantes
+  if (participantes === null) return []
+  const achadas = new Map<string, { codigo: string; capacidade: number }>()
+  for (const d of previa.datas) {
+    const escolha = decisoes[d.data]
+    if (d.livre || escolha === undefined || escolha === "retirar") continue
+    const sala = d.outrasSalas.find((s) => s.id === escolha)
+    if (sala && sala.capacidade !== null && sala.capacidade < participantes) achadas.set(sala.codigo, { codigo: sala.codigo, capacidade: sala.capacidade })
+  }
+  return [...achadas.values()]
 }
 
 /** "1ª e 2ª aulas da manhã (07:00 às 08:40)" a partir das faixas que o serviço devolveu. */

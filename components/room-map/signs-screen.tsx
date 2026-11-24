@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { ArrowLeft, Download, Printer, Search } from "lucide-react"
@@ -68,6 +68,8 @@ export function PlacasTela({
   const [buscando, setBuscando] = useState(false)
   const [recusa, setRecusa] = useState<string | null>(null)
   const [impressao, setImpressao] = useState<disponibilidade.GradeDaSala[] | null>(null)
+  // Cada exportação tem um número; fechar o diálogo invalida a que está no ar, e ela não imprime.
+  const exportacao = useRef(0)
 
   const bloco = blocos.find((b) => b.id === blocoId) ?? blocos[0]
   const doBloco = useMemo(() => salas.filter((s) => s.bloco.id === bloco?.id), [salas, bloco])
@@ -91,25 +93,30 @@ export function PlacasTela({
   }
 
   function fecharDialogo() {
+    exportacao.current += 1
+    setBuscando(false)
     setExportando(false)
     setRecusa(null)
   }
 
   async function exportar() {
+    const minha = ++exportacao.current
     setBuscando(true)
     setRecusa(null)
     try {
       const resultado = await gradesDasPlacas(noEscopo.map((s) => s.id))
+      if (minha !== exportacao.current) return
       if (!resultado.ok) return setRecusa(resultado.motivo)
       const lista = resultado.dados.filter((g) => semAula || temUso(g))
       if (!lista.length) return setRecusa("Nenhuma sala com aula nesse escopo. Marque “Incluir salas sem aulas” para imprimi-las mesmo assim.")
-      fecharDialogo()
+      setExportando(false)
+      setRecusa(null)
       setImpressao(lista)
     } catch (falha) {
       console.error(falha)
-      setRecusa(FALHA)
+      if (minha === exportacao.current) setRecusa(FALHA)
     } finally {
-      setBuscando(false)
+      if (minha === exportacao.current) setBuscando(false)
     }
   }
 

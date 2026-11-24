@@ -15,6 +15,7 @@ describe("filtros da agenda na URL", () => {
   })
 
   it("ignora o que não vale", () => {
+    expect(filtrosDaUrl({ data: "2026-13-01" })).toEqual({ modo: "dia" })
     expect(filtrosDaUrl({ modo: "ano", data: "15/04", turno: "x", bloco: "0", turma: "-1" })).toEqual({ modo: "dia" })
   })
 })

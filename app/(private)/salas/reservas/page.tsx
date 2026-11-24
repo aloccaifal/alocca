@@ -16,10 +16,9 @@ import {
   previaDaReservaAction,
   registrarReservaAction,
 } from "@/lib/reservas/actions"
-import { lerReserva, lerReservas, lerSalasParaReservar } from "@/lib/reservas/dados"
+import { lerReserva, lerReservas, lerSalasParaReservar, lerTurnosParaReservar } from "@/lib/reservas/dados"
 import { hoje } from "@/lib/server/hoje"
 import { paraResultado } from "@/lib/server/resultado"
-import { lerTurnosComFaixas } from "@/lib/turmas/dados"
 
 export const metadata: Metadata = {
   title: "Reservas",
@@ -69,10 +68,10 @@ async function Reservas({ searchParams }: { searchParams: Promise<Busca> }) {
   let lista: disponibilidade.ListaDeReservas | null = null
   let erro: string | undefined
   let editar: disponibilidade.ReservaDaLista | null = null
-  let turnos: Awaited<ReturnType<typeof lerTurnosComFaixas>>
+  let turnos: Awaited<ReturnType<typeof lerTurnosParaReservar>>
   let salas: Awaited<ReturnType<typeof lerSalasParaReservar>>
   try {
-    ;[turnos, salas] = await Promise.all([lerTurnosComFaixas(), lerSalasParaReservar()])
+    ;[turnos, salas] = await Promise.all([lerTurnosParaReservar(), lerSalasParaReservar()])
   } catch (falha) {
     // Sem sessão a leitura redireciona ao login lançando; isso não é falha de leitura.
     unstable_rethrow(falha)
