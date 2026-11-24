@@ -192,11 +192,15 @@ export const lerPlanilhaDoHorario = alteracao({
         if (outra && outra.curso !== aula.courseAcronym) problema(`A turma ${outra.codigo} aparece com outro curso na linha ${outra.linha}`)
         const chave = `${turma}|${aula.turno}|${aula.dia}|${aula.order}`
         const naFaixa = vistas.get(chave) ?? []
-        // A turma dividida (RF021) tem duas linhas na faixa: a mesma disciplina, cada uma num laboratório.
-        const dividida =
-          aula.lab !== null &&
-          naFaixa.every((x) => x.lab !== null && chaveDoNome(x.disciplina) === chaveDoNome(aula.disciplina) && x.lab.toLowerCase() !== aula.lab!.toLowerCase())
-        if (naFaixa.length && !dividida) problema(`A turma já tem aula neste dia e faixa de horário na linha ${naFaixa[0].linha}`)
+        // Na mesma faixa cabem a turma dividida em dois laboratórios (a mesma disciplina, um em cada,
+        // RF021) e a turma dividida em grupos (disciplinas diferentes). Repetida é a mesma disciplina no
+        // mesmo laboratório, ou sem laboratório em uma das linhas.
+        const repetida = naFaixa.find(
+          (x) =>
+            chaveDoNome(x.disciplina) === chaveDoNome(aula.disciplina) &&
+            !(x.lab !== null && aula.lab !== null && x.lab.toLowerCase() !== aula.lab.toLowerCase()),
+        )
+        if (repetida) problema(`A turma já tem aula neste dia e faixa de horário na linha ${repetida.linha}`)
         vistas.set(chave, [...naFaixa, { linha, disciplina: aula.disciplina, lab: aula.lab }])
         if (outra) aula.schoolClass = outra.codigo
         else primeira.set(turma, { curso: aula.courseAcronym, codigo: aula.schoolClass, linha })

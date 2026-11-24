@@ -46,23 +46,29 @@ const SHIFT_ORDER = ["Manhã", "Tarde", "Noite"]
  */
 export async function resolveClassShifts(tx: Transacao, semesterId: number, data: ImportData): Promise<Map<string, string>> {
   const counts = new Map<string, Map<string, number>>()
+  const courseOf = new Map<string, string>()
   for (const a of data.lessons) {
     const byShift = counts.get(a.schoolClass) ?? new Map<string, number>()
     byShift.set(a.turno, (byShift.get(a.turno) ?? 0) + 1)
     counts.set(a.schoolClass, byShift)
+    if (!courseOf.has(a.schoolClass)) courseOf.set(a.schoolClass, a.courseAcronym)
   }
   const codes = [...counts.keys()]
   if (!codes.length) return new Map()
   const names = codes.flatMap((c) => [c, ...SHIFT_ORDER.map((s) => className(c, s))].map((n) => n.toLowerCase()))
   const existing = await tx
-    .select({ nome: schema.turma.nome, turno: schema.turno.nome })
+    .select({ nome: schema.turma.nome, turno: schema.turno.nome, curso: schema.curso.sigla })
     .from(schema.turma)
     .innerJoin(schema.turno, eq(schema.turno.id, schema.turma.turnoId))
+    .innerJoin(schema.curso, eq(schema.curso.id, schema.turma.cursoId))
     .where(and(eq(schema.turma.semestreId, semesterId), inArray(sql`lower(${schema.turma.nome})`, names)))
 
   const output = new Map<string, string>()
   for (const [code, byShift] of counts) {
-    const saved = new Set(existing.filter((e) => classCode(e.nome).toLowerCase() === code.toLowerCase()).map((e) => e.turno))
+    // A turma de outro curso com o mesmo código é outra turma: não empresta o turno.
+    const saved = new Set(
+      existing.filter((e) => classCode(e.nome).toLowerCase() === code.toLowerCase() && e.curso === courseOf.get(code)).map((e) => e.turno),
+    )
     if (saved.size === 1) {
       output.set(code, [...saved][0])
       continue
@@ -182,14 +188,15 @@ export async function ensureClasses(
   const names = [...unique.keys()]
   const codes = [...new Set(names.map(classCode))]
   const existing = await tx
-    .select({ id: turma.id, nome: turma.nome, turnoId: turma.turnoId })
+    .select({ id: turma.id, nome: turma.nome, turnoId: turma.turnoId, cursoId: turma.cursoId })
     .from(turma)
     .where(and(eq(turma.semestreId, semesterId), inArray(sql`lower(${turma.nome})`, [...names, ...codes])))
   const byName = new Map<string, number>()
   for (const [n, t] of unique) {
     const found =
       existing.find((e) => e.nome.toLowerCase() === n) ??
-      existing.find((e) => e.nome.toLowerCase() === classCode(n) && e.turnoId === t.shiftId)
+      // Só pelo código: no mesmo turno e do mesmo curso. A de outro curso é outra turma.
+      existing.find((e) => e.nome.toLowerCase() === classCode(n) && e.turnoId === t.shiftId && e.cursoId === t.courseId)
     if (found) byName.set(n, found.id)
   }
   // A turma de reoferta é marcada (decisão 14): o PDF a chama "ALIMENTOS - REOFERTA".

@@ -70,17 +70,29 @@ export function boxes(ops: { fnArray: number[]; argsArray: unknown[] }, transfor
  * só se encostam na borda são de células vizinhas (dois dias seguidos com vários docentes).
  */
 function joinStripes(stripes: Rect[]): Rect[] {
+  // Primeiro a faixa de altura (topo e base iguais, com folga de 0,5); dentro dela, da esquerda para a
+  // direita. Assim faixas de células vizinhas com alturas quase iguais não se intercalam.
+  const bands: Rect[][] = []
+  for (const s of stripes) {
+    const band = bands.find((b) => Math.abs(b[0][1] - s[1]) < 0.5 && Math.abs(b[0][3] - s[3]) < 0.5)
+    if (band) band.push(s)
+    else bands.push([s])
+  }
   const cells: Rect[] = []
-  const sorted = [...stripes].sort((a, b) => a[1] - b[1] || a[3] - b[3] || a[0] - b[0])
-  for (const s of sorted) {
-    const last = cells[cells.length - 1]
-    if (last && Math.abs(last[1] - s[1]) < 0.5 && Math.abs(last[3] - s[3]) < 0.5 && s[0] < last[2] - 0.5) {
-      last[2] = Math.max(last[2], s[2])
-    } else {
-      cells.push([...s])
+  for (const band of bands) {
+    let cell: Rect | null = null
+    for (const s of [...band].sort((a, b) => a[0] - b[0])) {
+      // Cruza a célula aberta (e não só encosta na borda dela): é a mesma célula.
+      if (cell && s[0] < cell[2] - 0.5) {
+        cell = [cell[0], Math.min(cell[1], s[1]), Math.max(cell[2], s[2]), Math.max(cell[3], s[3])]
+        cells[cells.length - 1] = cell
+      } else {
+        cell = [...s]
+        cells.push(cell)
+      }
     }
   }
-  return cells
+  return cells.sort((a, b) => a[1] - b[1] || a[0] - b[0])
 }
 
 async function textos(page: PDFPageProxy, view: ReturnType<PDFPageProxy["getViewport"]>) {

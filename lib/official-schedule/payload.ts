@@ -40,7 +40,9 @@ export function partsOf(a: ConvertedLesson): { disciplina: string; docente: stri
       seen.lab = joinNames(seen.lab ?? "", g.lab ?? "") || null
     }
   }
-  if (byDiscipline.size < 2) return [{ disciplina: a.lesson.disciplina, docente: a.lesson.docente, lab: a.lab }]
+  // Sem grupos (aula montada fora do conversor), vai como está. Com grupos, sempre pelos grupos: a
+  // mesma disciplina escrita com caixa diferente ("CAD APLICADO" e "CAD Aplicado") é uma aula só.
+  if (!byDiscipline.size) return [{ disciplina: a.lesson.disciplina, docente: a.lesson.docente, lab: a.lab }]
   return [...byDiscipline.values()]
 }
 

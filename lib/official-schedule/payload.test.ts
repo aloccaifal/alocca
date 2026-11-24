@@ -86,6 +86,17 @@ describe("partsOf: os grupos da faixa na importação", () => {
     expect(partsOf(a)).toEqual([{ disciplina: "CAD APLICADO", docente: "SUBSTITUTO 2 / SUBSTITUTO 1", lab: "LAB. CAD 2 / LAB. CAD 3" }])
   })
 
+  it("a mesma disciplina com caixa diferente nos grupos é uma aula, com o nome de um grupo só", () => {
+    const a = comGrupos(
+      [
+        { disciplina: "CAD APLICADO", docente: "ANA LIMA", lab: "LAB. CAD 2" },
+        { disciplina: "CAD Aplicado", docente: "CAIO REIS", lab: "LAB. CAD 3" },
+      ],
+      { disciplina: "CAD APLICADO / CAD Aplicado", docente: "ANA LIMA / CAIO REIS", lab: "LAB. CAD 2 / LAB. CAD 3" },
+    )
+    expect(partsOf(a)).toEqual([{ disciplina: "CAD APLICADO", docente: "ANA LIMA / CAIO REIS", lab: "LAB. CAD 2 / LAB. CAD 3" }])
+  })
+
   it("aula sem grupos (montada fora do conversor) vai como está", () => {
     expect(partsOf(lesson("FÍSICA", "ANA"))).toEqual([{ disciplina: "FÍSICA", docente: "ANA", lab: null }])
   })

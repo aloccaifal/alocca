@@ -41,11 +41,11 @@ interface PedidoDeFaixa {
   exceto?: number
 }
 
-/** As aulas da turma nas faixas do dia, no período. */
+/** As aulas da turma nas faixas do dia, no período, cada uma com as faixas do pedido que ela ocupa. */
 async function aulasNasFaixas(db: Executor, turmaId: number, pedido: PedidoDeFaixa) {
   const { aula, aulaFaixa, disciplinaTurma, disciplina } = schema
-  return db
-    .selectDistinct({ id: aula.id, disciplinaTurmaId: aula.disciplinaTurmaId, disciplina: disciplina.nome })
+  const linhas = await db
+    .select({ id: aula.id, disciplinaTurmaId: aula.disciplinaTurmaId, disciplina: disciplina.nome, faixaId: aulaFaixa.faixaHorarioId })
     .from(aula)
     .innerJoin(disciplinaTurma, eq(disciplinaTurma.id, aula.disciplinaTurmaId))
     .innerJoin(disciplina, eq(disciplina.id, disciplinaTurma.disciplinaId))
@@ -60,23 +60,42 @@ async function aulasNasFaixas(db: Executor, turmaId: number, pedido: PedidoDeFai
         pedido.exceto ? ne(aula.id, pedido.exceto) : undefined,
       ),
     )
+  const porAula = new Map<number, { id: number; disciplinaTurmaId: number; disciplina: string; faixas: Set<number> }>()
+  for (const { faixaId, ...l } of linhas) {
+    const atual = porAula.get(l.id) ?? { ...l, faixas: new Set<number>() }
+    atual.faixas.add(faixaId)
+    porAula.set(l.id, atual)
+  }
+  return [...porAula.values()]
+}
+
+/** As faixas que a aula mudada já dividia com cada outra aula, num dia: o que pode continuar sem confirmar. */
+interface JaDividida {
+  diaSemana: number
+  /** Pela outra aula, as faixas que as duas já dividiam. */
+  faixas: ReadonlyMap<number, ReadonlySet<number>>
 }
 
 /**
  * A turma não tem a mesma disciplina duas vezes na faixa. Outra disciplina na mesma faixa só com a
- * turma dividida em grupos: pede a confirmação, a não ser que a aula mudada já dividisse a faixa com
- * ela (`jaDividida`, as aulas que já estavam nas faixas dela).
+ * turma dividida em grupos: pede a confirmação, a não ser que a aula mudada já dividisse aquelas
+ * faixas, naquele dia, com a mesma outra aula (`jaDividida`). Faixa nova dividida pede de novo.
  */
 async function conferirChoqueNaTurma(
   db: Executor,
   turmaId: number,
-  pedido: PedidoDeFaixa & { disciplinaTurmaId: number; confirmarTurmaDividida: boolean; jaDividida?: ReadonlySet<number> },
+  pedido: PedidoDeFaixa & { disciplinaTurmaId: number; confirmarTurmaDividida: boolean; jaDividida?: JaDividida },
 ) {
   const dia = ROTULO_DO_DIA[pedido.diaSemana]
   const choques = await aulasNasFaixas(db, turmaId, pedido)
   const mesma = choques.find((x) => x.disciplinaTurmaId === pedido.disciplinaTurmaId)
   if (mesma) throw new RegraRecusada(`A turma já tem aula de ${mesma.disciplina} na ${dia} nessa faixa.`)
-  const outra = choques.find((x) => !pedido.confirmarTurmaDividida && !pedido.jaDividida?.has(x.id))
+  if (pedido.confirmarTurmaDividida) return
+  const jaDividia = (x: (typeof choques)[number]) => {
+    const dividia = pedido.jaDividida?.diaSemana === pedido.diaSemana ? pedido.jaDividida.faixas.get(x.id) : undefined
+    return !!dividia && [...x.faixas].every((f) => dividia.has(f))
+  }
+  const outra = choques.find((x) => !jaDividia(x))
   if (outra) {
     throw new RegraRecusada(
       `A turma já tem aula de ${outra.disciplina} na ${dia} nessa faixa. Se a turma é dividida em grupos, uma disciplina em cada, confirme a turma dividida.`,
@@ -84,11 +103,21 @@ async function conferirChoqueNaTurma(
   }
 }
 
-/** As outras aulas que já dividem a faixa com a aula: a mudança dela não pede de novo a confirmação. */
-async function jaDivididaCom(db: Executor, turmaId: number, atual: { id: number; diaSemana: number }, periodo: { de: string; ate: string }) {
+/**
+ * As faixas que a aula já divide com outras, no período em que ela vale de fato: a aula que terminou
+ * antes da outra começar não dividia nada com ela.
+ */
+async function jaDivididaCom(
+  db: Executor,
+  turmaId: number,
+  atual: { id: number; diaSemana: number; vigenteAte: string | null },
+  periodo: { de: string; ate: string },
+): Promise<JaDividida> {
   const faixaIds = (await db.select({ id: schema.aulaFaixa.faixaHorarioId }).from(schema.aulaFaixa).where(eq(schema.aulaFaixa.aulaId, atual.id))).map((f) => f.id)
-  if (!faixaIds.length) return new Set<number>()
-  return new Set((await aulasNasFaixas(db, turmaId, { diaSemana: atual.diaSemana, faixaIds, ...periodo, exceto: atual.id })).map((x) => x.id))
+  const ate = atual.vigenteAte !== null && atual.vigenteAte < periodo.ate ? atual.vigenteAte : periodo.ate
+  if (!faixaIds.length || ate < periodo.de) return { diaSemana: atual.diaSemana, faixas: new Map() }
+  const outras = await aulasNasFaixas(db, turmaId, { diaSemana: atual.diaSemana, faixaIds, de: periodo.de, ate, exceto: atual.id })
+  return { diaSemana: atual.diaSemana, faixas: new Map(outras.map((x) => [x.id, x.faixas])) }
 }
 
 async function lerAula(db: Executor, id: number) {

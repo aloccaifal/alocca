@@ -148,6 +148,30 @@ describe("aula alterada por nova versão (RF027, RN20)", () => {
     })
   })
 
+  it("a aula a mais da disciplina, que não substituiu a que saiu, é aula sem sala comum", async () => {
+    relogio("2026-09-10")
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      // As duas turmas têm a BPRI-1-03: a Química da 941B a ocupa na quarta, 2ª aula.
+      await turmaComSala(db, ctx, "941A Manhã", "BPRI-1-03")
+      await turmaComSala(db, ctx, "941B Manhã", "BPRI-1-03")
+      await importarHorarioOficial(ctx, payload(horarioBase()))
+      await ajustarFisica(db, ctx.usuario.id, "BPRI-1-04")
+
+      // A Física de terça, 3ª aula, sai; entram a de terça, 1ª aula (ligada a ela, fica na sala ajustada)
+      // e a de quarta, 2ª aula (a mais, quer a BPRI-1-03, ocupada).
+      const nova = [
+        ...horarioBase().filter((l) => l.disciplina !== "Física"),
+        { ...horarioBase()[2], dia: "Terça" as const, order: 1 },
+        { ...horarioBase()[2], dia: "Quarta" as const, order: 2 },
+      ]
+      await importarHorarioOficial(ctx, payload(nova, { valeAPartirDe: "2026-09-01" }))
+      const { itens } = await pendenciasDoSemestre(ctx, { semestreId: await idDe(db, "semestre", "2026.2") })
+      const daFisica = itens.filter((p) => p.turma.nome === "941A Manhã" && p.detalhe.startsWith("Física"))
+      expect(daFisica.map((p) => p.tipo)).toEqual(["aula_sem_sala"])
+    })
+  })
+
   it("aula sem sala que não veio de uma versão continua como aula sem sala", async () => {
     relogio("2026-09-10")
     await emTransacao(async (db) => {

@@ -226,57 +226,72 @@ const ORDEM_DA_PENDENCIA: Record<c.TipoDePendencia, number> = {
 }
 
 /**
- * Das aulas sem sala, as que uma nova versão do horário alterou e que perderam a sala (RF027): a
- * aula veio de uma versão, e a anterior da mesma disciplina da turma, de outra versão, terminou
- * na véspera com sala. No semestre em preparação a anterior é apagada (não chegou a valer), e a
- * aula continua como aula sem sala.
+ * Das aulas sem sala, as que uma nova versão do horário alterou e que perderam a sala (RF027). A
+ * ligação entre a aula que entrou e a que saiu é refeita como a importação a fez
+ * (`ligarAulasDaVersao`): da mesma disciplina da turma, as que entraram com a versão na data e as
+ * que saíram na véspera, na ordem do dia e da faixa. Só a aula ligada a uma que tinha sala conta; a
+ * que entrou a mais (outra aula da disciplina, como a de contraturno) é aula sem sala comum. No
+ * semestre em preparação a anterior é apagada (não chegou a valer), e a aula continua como aula sem sala.
  */
 async function alteradasPelaVersao(db: Executor, aulaIds: number[]): Promise<Set<number>> {
-  const { aula, alocacao } = schema
+  const { aula, alocacao, aulaFaixa, faixaHorario } = schema
   if (!aulaIds.length) return new Set()
   const novas = await db
     .select({ id: aula.id, disciplinaTurmaId: aula.disciplinaTurmaId, versaoHorarioId: aula.versaoHorarioId, vigenteDesde: aula.vigenteDesde })
     .from(aula)
     .where(and(inArray(aula.id, aulaIds), isNotNull(aula.versaoHorarioId)))
   if (!novas.length) return new Set()
-  const anteriores = await db
-    .select({ id: aula.id, disciplinaTurmaId: aula.disciplinaTurmaId, versaoHorarioId: aula.versaoHorarioId, vigenteAte: aula.vigenteAte })
-    .from(aula)
-    .where(
-      and(
-        inArray(aula.disciplinaTurmaId, [...new Set(novas.map((n) => n.disciplinaTurmaId))]),
-        isNotNull(aula.versaoHorarioId),
-        inArray(aula.vigenteAte, [...new Set(novas.map((n) => somarDias(n.vigenteDesde, -1)))]),
+  const disciplinas = [...new Set(novas.map((n) => n.disciplinaTurmaId))]
+  const colunas = { id: aula.id, disciplinaTurmaId: aula.disciplinaTurmaId, versaoHorarioId: aula.versaoHorarioId, diaSemana: aula.diaSemana, vigenteDesde: aula.vigenteDesde, vigenteAte: aula.vigenteAte }
+  const [entraram, sairam] = await Promise.all([
+    db
+      .select(colunas)
+      .from(aula)
+      .where(and(inArray(aula.disciplinaTurmaId, disciplinas), isNotNull(aula.versaoHorarioId), inArray(aula.vigenteDesde, [...new Set(novas.map((n) => n.vigenteDesde))]))),
+    db
+      .select(colunas)
+      .from(aula)
+      .where(
+        and(
+          inArray(aula.disciplinaTurmaId, disciplinas),
+          isNotNull(aula.versaoHorarioId),
+          inArray(aula.vigenteAte, [...new Set(novas.map((n) => somarDias(n.vigenteDesde, -1)))]),
+        ),
       ),
-    )
+  ])
+  const ids = [...new Set([...entraram, ...sairam].map((a) => a.id))]
+  const primeiraFaixa = new Map<number, number>()
+  for (const f of await db.select({ aulaId: aulaFaixa.aulaId, ordem: faixaHorario.ordem }).from(aulaFaixa).innerJoin(faixaHorario, eq(faixaHorario.id, aulaFaixa.faixaHorarioId)).where(inArray(aulaFaixa.aulaId, ids))) {
+    primeiraFaixa.set(f.aulaId, Math.min(primeiraFaixa.get(f.aulaId) ?? Infinity, f.ordem))
+  }
+  const ordem = (a: { id: number; diaSemana: number }) => a.diaSemana * 100 + (primeiraFaixa.get(a.id) ?? 0)
   const comSala = new Set(
-    anteriores.length
+    sairam.length
       ? (
           await db
             .select({ aulaId: alocacao.aulaId, de: alocacao.vigenteDesde, ate: alocacao.vigenteAte })
             .from(alocacao)
-            .where(inArray(alocacao.aulaId, anteriores.map((a) => a.id)))
+            .where(inArray(alocacao.aulaId, sairam.map((a) => a.id)))
         )
           .filter((al) => {
-            const fim = anteriores.find((a) => a.id === al.aulaId)!.vigenteAte!
-            return al.de <= fim && (al.ate === null || al.ate >= fim)
+            const fimDaAula = sairam.find((a) => a.id === al.aulaId)!.vigenteAte!
+            return al.de <= fimDaAula && (al.ate === null || al.ate >= fimDaAula)
           })
           .map((al) => al.aulaId)
       : [],
   )
-  return new Set(
-    novas
-      .filter((n) =>
-        anteriores.some(
-          (a) =>
-            comSala.has(a.id) &&
-            a.disciplinaTurmaId === n.disciplinaTurmaId &&
-            a.versaoHorarioId !== n.versaoHorarioId &&
-            a.vigenteAte === somarDias(n.vigenteDesde, -1),
-        ),
-      )
-      .map((n) => n.id),
-  )
+  const resultado = new Set<number>()
+  for (const n of novas) {
+    const daVersao = entraram
+      .filter((e) => e.disciplinaTurmaId === n.disciplinaTurmaId && e.versaoHorarioId === n.versaoHorarioId && e.vigenteDesde === n.vigenteDesde)
+      .sort((a, b) => ordem(a) - ordem(b))
+    const queSairam = sairam
+      .filter((s) => s.disciplinaTurmaId === n.disciplinaTurmaId && s.versaoHorarioId !== n.versaoHorarioId && s.vigenteAte === somarDias(n.vigenteDesde, -1))
+      .sort((a, b) => ordem(a) - ordem(b))
+    const anterior = queSairam[daVersao.findIndex((e) => e.id === n.id)]
+    if (anterior && comSala.has(anterior.id)) resultado.add(n.id)
+  }
+  return resultado
 }
 
 /**
@@ -314,7 +329,8 @@ export const pendenciasDoSemestre = consulta({
       if (t.quantidadeConsiderada === null) itens.push({ ...base, tipo: "sem_estimativa", detalhe: "Sem estimativa de alunos" })
     }
     const aulasSemSala = semSala.filter((x) => x.motivo !== "turma_sem_sala")
-    const daNovaVersao = await alteradasPelaVersao(ctx.db, aulasSemSala.map((a) => a.aula.id))
+    // Conflito com a nova versão é a sala ocupada na nova faixa, como na importação (`em_conflito`).
+    const daNovaVersao = await alteradasPelaVersao(ctx.db, aulasSemSala.filter((a) => a.motivo === "sala_ocupada").map((a) => a.aula.id))
     for (const a of aulasSemSala) {
       const turma = turmas.find((t) => t.id === a.turma.id)!
       const conflito = daNovaVersao.has(a.aula.id)

@@ -115,6 +115,40 @@ describe("turma dividida em grupos", () => {
   })
 })
 
+describe("exceção da turma já dividida", () => {
+  it("vale só nas faixas que as duas aulas já dividiam", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      await importarHorarioOficial(ctx, payload(horarioBase()))
+      const fisica = (await aulasDa(db, "941A Manhã")).find((a) => a.disciplina === "Física")!
+      // A Física divide a segunda, 1ª aula, com a Matemática (que ocupa a 1ª e a 2ª).
+      const { aula } = await incluirAula(ctx, { disciplinaTurmaId: fisica.disciplinaTurmaId, diaSemana: 1, faixaIds: [await faixa(db, 1)], confirmarTurmaDividida: true })
+      // Na mesma faixa, continua sem confirmar.
+      const mesma = await alterarAula(ctx, { id: aula.id, diaSemana: 1, faixaIds: [await faixa(db, 1)] })
+      // Para a 2ª aula, que as duas nunca dividiram, pede a confirmação.
+      const erro = await recusa(alterarAula(ctx, { id: mesma.aula.id, diaSemana: 1, faixaIds: [await faixa(db, 2)] }), "regra")
+      expect(erro.message).toContain("confirme a turma dividida")
+    })
+  })
+
+  it("não vale com a aula que só começa depois que a mudada terminou", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      await importarHorarioOficial(ctx, payload(horarioBase()))
+      const aulas = await aulasDa(db, "941A Manhã")
+      const fisica = aulas.find((a) => a.disciplina === "Física")!
+      const matematica = aulas.find((a) => a.disciplina === "Matemática")!
+      const quarta1 = [await faixa(db, 1)]
+      // A Física de quarta termina em 30/09; a Matemática de quarta só começa em 01/10: nunca dividiram.
+      const { aula: a } = await incluirAula(ctx, { disciplinaTurmaId: fisica.disciplinaTurmaId, diaSemana: 3, faixaIds: quarta1 })
+      await comAutor(db, ctx.usuario.id, (tx) => tx.update(schema.aula).set({ vigenteAte: "2026-09-30" }).where(eq(schema.aula.id, a.id)))
+      await incluirAula(ctx, { disciplinaTurmaId: matematica.disciplinaTurmaId, diaSemana: 3, faixaIds: quarta1, aPartirDe: "2026-10-01" })
+      // Mudar a Física recria a aula até o fim do semestre: aí ela dividiria a faixa com a Matemática.
+      await recusa(alterarAula(ctx, { id: a.id, diaSemana: 3, faixaIds: quarta1 }), "regra")
+    })
+  })
+})
+
 describe("turma de reoferta (decisão 14)", () => {
   it("a página de reoferta vira turma marcada como reoferta", async () => {
     await emTransacao(async (db) => {

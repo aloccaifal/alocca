@@ -65,6 +65,20 @@ describe("boxes: as células da grade", () => {
     ])
   })
 
+  it("faixas de células vizinhas com alturas quase iguais não se intercalam", () => {
+    // A1 e A2 são uma célula; B1 e B2, a vizinha, que só encosta em A2 na borda (x = 100).
+    const ops = page(
+      { pts: [[0, 50], [10, 50], [60, 0], [0, 0]], paint: OPS.fillStroke },
+      { pts: [[20, 50.1], [100, 50.1], [100, 0.1], [50, 0.1]], paint: OPS.fillStroke },
+      { pts: [[100, 50], [110, 50], [160, 0], [100, 0]], paint: OPS.fillStroke },
+      { pts: [[120, 50.1], [200, 50.1], [200, 0.1], [150, 0.1]], paint: OPS.fillStroke },
+    )
+    expect(boxes(ops, IDENTIDADE)).toEqual([
+      [0, 0, 100, 50.1],
+      [100, 0, 200, 50.1],
+    ])
+  })
+
   it("retângulo só contornado, sem preenchimento, não é célula", () => {
     const ops = page({ pts: [[543, 246], [687, 246], [687, 273], [543, 273]], paint: OPS.stroke })
     expect(boxes(ops, IDENTIDADE)).toEqual([])

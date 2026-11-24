@@ -97,7 +97,7 @@ describe("turma dividida em dois laboratórios (RF021)", () => {
     })
   })
 
-  it("na planilha, duas linhas da mesma disciplina em laboratórios diferentes são aceitas", async () => {
+  it("na planilha, a mesma disciplina em laboratórios diferentes e disciplinas diferentes na faixa são aceitas", async () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "marina.costa")
       const r = await lerPlanilhaDoHorario(ctx, {
@@ -111,14 +111,16 @@ describe("turma dividida em dois laboratórios (RF021)", () => {
           "DS;914C;Manhã;Quarta;1;Física;;BINF-1-02",
         ),
       })
-      expect(r.lessons.map((l) => [l.dia, l.order, l.lab])).toEqual([
-        ["Terça", 3, "LAB. 1-04 (30)"],
-        ["Terça", 3, "LAB 1-03 (30)"],
-        ["Quarta", 1, null],
+      // A Química na faixa da Física é a turma dividida em grupos: entra.
+      expect(r.lessons.map((l) => [l.dia, l.order, l.disciplina, l.lab])).toEqual([
+        ["Terça", 3, "Física", "LAB. 1-04 (30)"],
+        ["Terça", 3, "Física", "LAB 1-03 (30)"],
+        ["Terça", 3, "Química", "LAB. 1-02 (40)"],
+        ["Quarta", 1, "Física", null],
       ])
+      // Repetida é a mesma disciplina no mesmo laboratório, ou sem laboratório numa das linhas.
       expect(r.problemas.map((p) => [p.linha, p.problema])).toEqual([
-        [4, "A turma já tem aula neste dia e faixa de horário na linha 2"],
-        [5, "A turma já tem aula neste dia e faixa de horário na linha 2"],
+        [4, "A turma já tem aula neste dia e faixa de horário na linha 3"],
         [7, "A turma já tem aula neste dia e faixa de horário na linha 6"],
       ])
     })
@@ -162,6 +164,29 @@ describe("turma cadastrada só com o código", () => {
       expect(daA).toHaveLength(3)
       const daB = await db.select({ id: schema.disciplinaTurma.id }).from(schema.disciplinaTurma).where(eq(schema.disciplinaTurma.turmaId, b.id))
       expect(daB).toHaveLength(1)
+    })
+  })
+
+  it("a turma de outro curso com o mesmo código é outra turma, e não empresta o turno", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const semestreId = await idDe(db, "semestre", "2026.2")
+      const edi = await idDe(db, "curso", "EDI")
+      await incluirTurma(ctx, { semestreId, cursoId: edi, turnoId: 1, nome: "941A" })
+      await incluirTurma(ctx, { semestreId, cursoId: edi, turnoId: 2, nome: "941B" })
+      await importarHorarioOficial(ctx, payload(horarioBase()))
+      const turmas = await db
+        .select({ nome: schema.turma.nome, curso: schema.curso.sigla })
+        .from(schema.turma)
+        .innerJoin(schema.curso, eq(schema.curso.id, schema.turma.cursoId))
+        .where(and(eq(schema.turma.semestreId, semestreId), inArray(sql`lower(${schema.turma.nome})`, ["941a", "941a manhã", "941b", "941b manhã", "941b tarde"])))
+        .orderBy(schema.turma.nome)
+      expect(turmas).toEqual([
+        { nome: "941A", curso: "EDI" },
+        { nome: "941A Manhã", curso: "DS" },
+        { nome: "941B", curso: "EDI" },
+        { nome: "941B Manhã", curso: "DS" },
+      ])
     })
   })
 

@@ -96,7 +96,7 @@ describe("lerPlanilhaDoHorario", () => {
           "DS;914C;Manhã;Quarta;7;Química;;",
           "DS;914C;Manhã;Quarta;1;;;",
           "DS;914C;Manhã;Quarta;2;Redes;;LAB 9-99",
-          "DS;914C;Manhã;Segunda;1;Física;;",
+          "DS;914C;Manhã;Segunda;1;matemática;;",
           "DS;915C;Manhã;Quinta;1;Filosofia;;",
           "EDI;914C;Manhã;Quinta;1;Desenho;;",
         ),
