@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest"
 import {
   antesDeOntem,
   diaLetivo,
-  diaSemAulaNa,
   indiceDoDia,
   nomeDiaSemana,
   nomeDoDia,
@@ -37,11 +36,6 @@ describe("datas do calendário", () => {
     expect(proximoDiaLetivo("2026-04-17", 1)).toBe("2026-04-20")
     expect(proximoDiaLetivo("2026-04-13", -1)).toBe("2026-04-10")
     expect(proximoDiaLetivo("2026-04-15", 1)).toBe("2026-04-16")
-  })
-
-  it("knows the days without class", () => {
-    expect(diaSemAulaNa("2026-04-21")?.motivo).toBe("Tiradentes")
-    expect(diaSemAulaNa("2026-04-15")).toBeNull()
   })
 
   it("writes a date the way the screens do", () => {

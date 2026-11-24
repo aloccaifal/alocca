@@ -1,6 +1,5 @@
 import type { Turno } from "../classes/classes-data"
 import { dias, type Dia } from "../classes/detail-data"
-import { diasSemAulaAtuais } from "../semesters/semester-store"
 
 const DIAS_LONGOS = [
   "segunda-feira",
@@ -61,10 +60,6 @@ export function diaLetivo(iso: string): boolean {
 export function nomeDoDia(iso: string): Dia | null {
   const i = indiceDoDia(iso)
   return i <= 4 ? dias[i] : null
-}
-
-export function diaSemAulaNa(iso: string) {
-  return diasSemAulaAtuais().find((d) => d.data === iso) ?? null
 }
 
 export function segundaDaSemana(iso: string): string {
