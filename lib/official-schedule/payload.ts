@@ -1,6 +1,8 @@
 import { horario } from "@aloca/contracts"
 
+import { dias } from "@/components/classes/detail-data"
 import { cursosAtuais } from "@/components/registry/registry-store"
+import type { LinhaHorario } from "@/components/schedule/schedule-logic"
 import { SEMESTRE_DE_TRABALHO } from "@/components/semesters/semester-data"
 import { semestresAtuais } from "@/components/semesters/semester-store"
 
@@ -58,9 +60,6 @@ export function classesPayload(
   format: "pdf" | "planilha",
   options: { escopo: "completo" | "parcial"; valeAPartirDe?: string },
 ): horario.ImportacaoDoHorario | { error: string } {
-  const semester = semestresAtuais().find((s) => s.codigo === SEMESTRE_DE_TRABALHO)
-  if (!semester) return { error: `Semestre ${SEMESTRE_DE_TRABALHO} não está cadastrado.` }
-
   const lessons: horario.AulaImportada[] = []
   for (const schoolClass of classes) {
     if (!schoolClass.courseAcronym) continue
@@ -88,6 +87,18 @@ export function classesPayload(
       }
     }
   }
+  return montar(lessons, file, format, options)
+}
+
+/** Valida o payload como o serviço validará; o serviço confere de novo antes de escrever. */
+function montar(
+  lessons: horario.AulaImportada[],
+  file: string,
+  format: "pdf" | "planilha",
+  options: { escopo: "completo" | "parcial"; valeAPartirDe?: string },
+): horario.ImportacaoDoHorario | { error: string } {
+  const semester = semestresAtuais().find((s) => s.codigo === SEMESTRE_DE_TRABALHO)
+  if (!semester) return { error: `Semestre ${SEMESTRE_DE_TRABALHO} não está cadastrado.` }
   if (!lessons.length) return { error: "Nenhuma aula com curso cadastrado para gravar." }
 
   const result = horario.importarHorarioOficial.safeParse({
@@ -104,3 +115,39 @@ export function classesPayload(
     ? result.data
     : { error: `Payload rejeitado: ${result.error.issues[0]?.message ?? "formato inválido"}` }
 }
+
+/**
+ * Monta o payload das linhas válidas da planilha modelo. A planilha não traz o horário das faixas: ele
+ * vem das faixas do semestre no banco. Ela é sempre parcial: deixar uma turma de fora não a encerra.
+ */
+export function planilhaPayload(
+  linhas: LinhaHorario[],
+  file: string,
+  turnos: { nome: string; faixas: { ordem: number; inicio: string; fim: string }[] }[],
+): horario.ImportacaoDoHorario | { error: string } {
+  const lessons: horario.AulaImportada[] = []
+  for (const l of linhas) {
+    const course = cursosAtuais().find((c) => c.sigla === l.cursoSigla)
+    if (!course || !l.turno || l.faixa == null) continue
+    const faixa = turnos.find((t) => t.nome === l.turno)?.faixas.find((f) => f.ordem === l.faixa)
+    if (!faixa) return { error: `A ${l.turno.toLowerCase()} do semestre não tem a ${l.faixa}ª aula: confira as faixas de horário antes de importar.` }
+    const { disciplina, docente } = comCaixaDoBanco({ disciplina: l.disciplina, docente: l.docente })
+    lessons.push({
+      schoolClass: l.codigo,
+      turno: l.turno,
+      courseAcronym: course.sigla,
+      courseName: course.nome,
+      nivel: course.nivel,
+      dia: dias[l.dia],
+      order: l.faixa,
+      inicio: faixa.inicio,
+      fim: faixa.fim,
+      disciplina,
+      docente: docente || null,
+      // O serviço liga a aula à sala pelo nome do laboratório no horário, como no PDF.
+      lab: l.lab ? l.lab.lab || l.lab.codigo : null,
+    })
+  }
+  return montar(lessons, file, "planilha", { escopo: "parcial" })
+}
+

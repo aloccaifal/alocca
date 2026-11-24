@@ -1,9 +1,13 @@
+import { SemPermissao } from "@aloca/services"
 import type { Metadata } from "next"
+import { unstable_rethrow } from "next/navigation"
 import { Suspense } from "react"
 
 import { InfoNote } from "@/components/shared/info-note"
 import { SchedulePanel } from "@/components/schedule/schedule-panel"
 import { explicacoesHorario } from "@/components/schedule/schedule-data"
+import { paraResultado } from "@/lib/server/resultado"
+import { lerTurnosComFaixas } from "@/lib/turmas/dados"
 
 export const metadata: Metadata = {
   title: "Horário oficial",
@@ -35,10 +39,27 @@ export default function SchedulePage({
        * segura o lugar, igual à tela aberta sem ?aba, para não piscar.
        */}
       <Suspense fallback={<SchedulePanel initialTab="importacao" />}>
-        {searchParams.then(({ aba }) => (
-          <SchedulePanel initialTab={aba ?? "importacao"} />
-        ))}
+        <Horario searchParams={searchParams} />
       </Suspense>
     </div>
   )
+}
+
+/**
+ * As faixas do semestre dão o horário de cada aula da planilha modelo. Sem acesso a elas, ou com o banco
+ * fora, a tela abre do mesmo jeito e só a planilha não grava.
+ */
+async function lerFaixasParaPlanilha() {
+  try {
+    return (await lerTurnosComFaixas()).map((t) => ({ nome: t.nome, faixas: t.faixas.map(({ ordem, inicio, fim }) => ({ ordem, inicio, fim })) }))
+  } catch (erro) {
+    unstable_rethrow(erro)
+    if (!(erro instanceof SemPermissao)) paraResultado(erro)
+    return null
+  }
+}
+
+async function Horario({ searchParams }: { searchParams: Promise<{ aba?: string }> }) {
+  const [{ aba }, turnos] = await Promise.all([searchParams, lerFaixasParaPlanilha()])
+  return <SchedulePanel initialTab={aba ?? "importacao"} turnos={turnos} />
 }

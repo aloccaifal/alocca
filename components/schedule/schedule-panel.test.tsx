@@ -19,8 +19,19 @@ vi.mock("@/lib/official-schedule/actions", () => ({
   lerHorarioDoBancoAction: vi.fn(),
 }));
 import { resetOfficialSchedule } from "./schedule-store";
+import { importarHorarioAction, lerHorarioDoBancoAction } from "@/lib/official-schedule/actions";
+
+const faixa = (ordem: number, inicio: string, fim: string) => ({ id: ordem, ordem, inicio, fim });
+const turnos = [
+  {
+    id: 1,
+    nome: "Manhã",
+    faixas: [faixa(1, "07:00", "07:50"), faixa(2, "07:50", "08:40"), faixa(3, "08:40", "09:30"), faixa(4, "09:50", "10:40"), faixa(5, "10:40", "11:30"), faixa(6, "11:30", "12:20")],
+  },
+];
 
 afterEach(() => {
+  vi.resetAllMocks();
   cleanup();
   resetarTurmas();
   resetarCadastro();
@@ -68,8 +79,13 @@ describe("SchedulePanel", () => {
     expect(turmasAtuais().some((t) => t.codigo === "914C")).toBe(false);
   });
 
-  it("writes the valid rows and shows the new version of the schedule", async () => {
-    renderPanel();
+  it("grava as linhas válidas no banco, pela mesma importação do PDF, e mostra a versão nova", async () => {
+    vi.mocked(importarHorarioAction).mockResolvedValue({
+      ok: true,
+      dados: { versao: 3, inicio: "2026-04-20", mantidas: 0, encerradas: 0, novas: 3, turmas: 1, pendencias: [] },
+    } as never);
+    vi.mocked(lerHorarioDoBancoAction).mockResolvedValue({ ok: false, motivo: "x" });
+    renderPanel({ turnos });
     fireEvent.click(
       screen.getByRole("button", { name: "Usar planilha de exemplo" }),
     );
@@ -81,12 +97,45 @@ describe("SchedulePanel", () => {
     await waitFor(() =>
       expect(turmasAtuais().some((t) => t.codigo === "914C")).toBe(true),
     );
+    const payload = vi.mocked(importarHorarioAction).mock.calls[0][0];
+    expect(payload).toMatchObject({ formato: "planilha", escopo: "parcial", arquivo: "horario_oficial_exemplo.csv" });
+    expect(payload.lessons[0]).toMatchObject({
+      schoolClass: "914C",
+      turno: "Manhã",
+      courseAcronym: "DS",
+      dia: "Segunda",
+      order: 1,
+      inicio: "07:00",
+      fim: "07:50",
+      disciplina: "Matemática",
+      docente: "Helena Duarte",
+      lab: null,
+    });
     const spreadsheet = screen.getByRole("row", {
       name: /horario_oficial_exemplo\.csv/,
     });
     expect(spreadsheet.textContent).toContain("versão 3");
     // A planilha modelo não tem páginas, como o PDF.
     expect(spreadsheet.textContent).not.toContain("página");
+  });
+
+  it("a recusa do serviço fica na tela e não muda nada", async () => {
+    vi.mocked(importarHorarioAction).mockResolvedValue({ ok: false, motivo: "A data fica depois do fim do semestre 2026.1." });
+    renderPanel({ turnos });
+    fireEvent.click(screen.getByRole("button", { name: "Usar planilha de exemplo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Importar" }));
+    fireEvent.click(screen.getByRole("button", { name: /Gravar \d+ linhas válidas/ }));
+    expect(await screen.findByText("A data fica depois do fim do semestre 2026.1.")).toBeTruthy();
+    expect(turmasAtuais().some((t) => t.codigo === "914C")).toBe(false);
+    expect(screen.getByRole("button", { name: /Gravar \d+ linhas válidas/ })).toBeTruthy();
+  });
+
+  it("sem as faixas de horário do banco, a planilha não grava e diz por quê", () => {
+    renderPanel({ turnos: null });
+    fireEvent.click(screen.getByRole("button", { name: "Usar planilha de exemplo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Importar" }));
+    expect((screen.getByRole("button", { name: /Gravar \d+ linhas válidas/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/precisa das faixas de horário do semestre/)).toBeTruthy();
   });
 
   it("shows the changes of the last version and where each conflict goes", () => {
