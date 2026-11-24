@@ -38,6 +38,7 @@ const acoesFalsas = () => ({
   formarAnoLetivo: vi.fn(async () => ok(semestre({}))),
   desfazerAnoLetivo: vi.fn(async () => ok(semestre({}))),
   tornarDeTrabalho: vi.fn(async () => ok(semestre({ id: 2, situacao: "de_trabalho" }))),
+  reabrir: vi.fn(async () => ok(semestre({ id: 1, situacao: "de_trabalho" }))),
   marcarDia: vi.fn(async () => ok({ id: 9, semestreId: 1, data: "2026-04-21", motivo: "Tiradentes" })),
   desmarcarDia: vi.fn(async () => ok(undefined)),
   previaDaHeranca: vi.fn(async () =>
@@ -125,6 +126,20 @@ describe("SemestersScreen", () => {
     expect(screen.getByText(/O 2026.1 será encerrado/)).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Tornar 2026.2 o de trabalho" }))
     await waitFor(() => expect(acoes.tornarDeTrabalho).toHaveBeenCalledWith(2))
+  })
+
+  it("o semestre encerrado pode ser reaberto, com a confirmação dizendo o que acontece com o de trabalho", async () => {
+    const acoes = desenhar({
+      semestres: [
+        semestre({ id: 2, codigo: "2026.2", situacao: "de_trabalho" }),
+        semestre({ id: 1, situacao: "encerrado", motivoParaNaoExcluir: "O semestre encerrado fica no histórico." }),
+      ],
+    })
+    expect(within(linha("2026.2")).queryByRole("button", { name: "Reabrir" })).toBeNull()
+    fireEvent.click(within(linha("2026.1")).getByRole("button", { name: "Reabrir" }))
+    expect(screen.getByText("O 2026.1 volta a ser o semestre de trabalho, e o 2026.2 volta a ficar em preparação. Nada do que os dois têm é apagado.")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Reabrir 2026.1" }))
+    await waitFor(() => expect(acoes.reabrir).toHaveBeenCalledWith(1))
   })
 
   it("Excluir fica desligado com o motivo do serviço", () => {

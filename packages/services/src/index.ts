@@ -87,6 +87,7 @@ export {
   formarAnoLetivo,
   incluirSemestre,
   listarSemestres,
+  reabrirSemestre,
   tornarSemestreDeTrabalho,
 } from "./semesters/semesters"
 

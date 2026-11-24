@@ -13,6 +13,7 @@ import {
   marcarDiaSemAula,
   NaoEncontrado,
   previaDaHeranca,
+  reabrirSemestre,
   tornarSemestreDeTrabalho,
 } from "@aloca/services"
 
@@ -46,6 +47,11 @@ export async function desfazerAnoLetivoAction(id: number): Promise<Resultado<sem
 /** O semestre em preparação vira o de trabalho, e o de trabalho atual é encerrado. */
 export async function tornarSemestreDeTrabalhoAction(id: number): Promise<Resultado<semestres.SemestreDaLista>> {
   return executarAcao((ctx) => tornarSemestreDeTrabalho(ctx, { id }))
+}
+
+/** Desfaz o encerramento: o semestre volta a ser o de trabalho, e o atual volta à preparação (se é mais novo). */
+export async function reabrirSemestreAction(id: number): Promise<Resultado<semestres.SemestreDaLista>> {
+  return executarAcao((ctx) => reabrirSemestre(ctx, { id }))
 }
 
 /** O semestre do dia é o que tem a data entre o início e o fim (RN36). */

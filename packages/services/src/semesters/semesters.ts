@@ -301,3 +301,39 @@ export const tornarSemestreDeTrabalho = alteracao({
   },
 })
 
+
+/**
+ * Desfaz o encerramento: o semestre encerrado volta a ser o de trabalho. O de trabalho atual volta a estar
+ * em preparação se é mais novo que o reaberto (o caso de quem tornou outro o de trabalho sem querer), ou
+ * fica encerrado se é mais antigo. Nada do que os semestres têm muda: só a situação.
+ */
+export const reabrirSemestre = alteracao({
+  area: "semestres",
+  entrada: c.doSemestre,
+  async executar(ctx, { id }): Promise<c.SemestreDaLista> {
+    const semestre = await lerSemestre(ctx.db, id)
+    if (semestre.situacao !== "encerrado") {
+      throw new RegraRecusada(`Só o semestre encerrado se reabre; o ${semestre.codigo} está ${c.ROTULO_DA_SITUACAO[semestre.situacao].toLowerCase()}.`)
+    }
+    await comAutor(
+      ctx.db,
+      ctx.usuario.id,
+      async (tx) => {
+        const [atual] = await tx.select().from(schema.semestre).where(eq(schema.semestre.situacao, "de_trabalho")).for("update")
+        // Primeiro sai o atual: o índice único só admite um semestre de trabalho.
+        if (atual) {
+          const volta = c.indiceDoSemestre(atual.codigo) > c.indiceDoSemestre(semestre.codigo) ? "em_preparacao" : "encerrado"
+          await tx.update(schema.semestre).set({ situacao: volta }).where(eq(schema.semestre.id, atual.id))
+        }
+        const reabertos = await tx
+          .update(schema.semestre)
+          .set({ situacao: "de_trabalho" })
+          .where(and(eq(schema.semestre.id, id), eq(schema.semestre.situacao, "encerrado")))
+          .returning({ id: schema.semestre.id })
+        if (reabertos.length === 0) throw new RegraRecusada(`O ${semestre.codigo} deixou de estar encerrado. Atualize a tela.`)
+      },
+      { detalhe: `Semestre ${semestre.codigo} reaberto` },
+    )
+    return lerSemestreDaLista(ctx.db, id)
+  },
+})

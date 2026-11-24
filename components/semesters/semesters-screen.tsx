@@ -45,6 +45,7 @@ export type AcoesDosSemestres = AcoesDaHeranca & {
   formarAnoLetivo: (pedido: { semestreId: number; outroSemestreId: number }) => Promise<Resultado<Semestre>>;
   desfazerAnoLetivo: (id: number) => Promise<Resultado<Semestre>>;
   tornarDeTrabalho: (id: number) => Promise<Resultado<Semestre>>;
+  reabrir: (id: number) => Promise<Resultado<Semestre>>;
   marcarDia: (pedido: c.MarcarDiaSemAula) => Promise<Resultado<c.DiaSemAula>>;
   desmarcarDia: (id: number) => Promise<Resultado<void>>;
 };
@@ -55,6 +56,7 @@ type Aberto =
   | { tipo: "par"; semestre: Semestre }
   | { tipo: "excluir"; semestre: Semestre }
   | { tipo: "trabalho"; semestre: Semestre }
+  | { tipo: "reabrir"; semestre: Semestre }
   | { tipo: "preparar"; semestre: Semestre }
   | { tipo: "dia" };
 
@@ -181,7 +183,11 @@ export function SemestersScreen({
                       <Button type="button" variant="outline" size="sm" onClick={() => setAberto({ tipo: "editar", semestre: s })}>
                         Editar
                       </Button>
-                    ) : null}
+                    ) : (
+                      <Button type="button" variant="outline" size="sm" onClick={() => setAberto({ tipo: "reabrir", semestre: s })}>
+                        Reabrir
+                      </Button>
+                    )}
                     <Button
                       type="button"
                       variant="destructive"
@@ -280,10 +286,26 @@ export function SemestersScreen({
           onFechar={fechar}
         />
       ) : null}
+      {aberto?.tipo === "reabrir" ? (
+        <Confirmar
+          titulo={`Reabrir o semestre ${aberto.semestre.codigo}?`}
+          texto={textoDeReabrir(aberto.semestre, trabalho)}
+          botao={`Reabrir ${aberto.semestre.codigo}`}
+          fazer={() => acoes.reabrir(aberto.semestre.id)}
+          onFechar={fechar}
+        />
+      ) : null}
       {aberto?.tipo === "preparar" ? <InheritanceDialog semestre={aberto.semestre} acoes={acoes} onFechar={fechar} /> : null}
       {aberto?.tipo === "dia" ? <DiaDialog acoes={acoes} onFechar={fechar} /> : null}
     </>
   );
+}
+
+/** O que reabrir faz com o semestre de trabalho de agora: o mais novo volta à preparação, o mais antigo encerra. */
+function textoDeReabrir(reaberto: Semestre, trabalho: Semestre | undefined): string {
+  if (!trabalho) return `O ${reaberto.codigo} volta a ser o semestre de trabalho. Nada do que ele tem é apagado.`;
+  const destino = c.indiceDoSemestre(trabalho.codigo) > c.indiceDoSemestre(reaberto.codigo) ? "volta a ficar em preparação" : "fica encerrado";
+  return `O ${reaberto.codigo} volta a ser o semestre de trabalho, e o ${trabalho.codigo} ${destino}. Nada do que os dois têm é apagado.`;
 }
 
 function SemestreDialog({
