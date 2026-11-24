@@ -15,6 +15,7 @@ import {
   incluirSalaAction,
   marcarIndisponibilidadeAction,
   previaDaIndisponibilidadeAction,
+  vistoriasDaSalaAction,
   reativarSalaAction,
   renomearBlocoAction,
 } from "@/lib/salas/actions"
@@ -32,6 +33,7 @@ const acoes: AcoesDeSalas = {
   marcarIndisponibilidade: marcarIndisponibilidadeAction,
   encerrarIndisponibilidade: encerrarIndisponibilidadeAction,
   previaDaIndisponibilidade: previaDaIndisponibilidadeAction,
+  vistoriasDaSala: vistoriasDaSalaAction,
 }
 
 export const metadata: Metadata = {

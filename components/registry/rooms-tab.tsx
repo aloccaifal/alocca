@@ -59,6 +59,7 @@ import type { AcoesDeSalas } from "./acoes-de-salas";
 import { blocosDaTela, salaDaTela } from "./room-adapter";
 import { explicacoesCadastro } from "./registry-data";
 import { historicoDe } from "./registry-store";
+import { RoomInspections } from "./room-inspections";
 
 const tamanhosPagina = [10, 25, 50];
 const SITUACOES = ["Ativa", "Indisponível", "Desativada"];
@@ -619,6 +620,8 @@ function RoomDetailDialog({
             {sala.indisponivel.motivo}
           </Notice>
         ) : null}
+
+        <RoomInspections salaId={sala.id} acoes={acoes} />
 
         {erro ? (
           <Notice tom="critico" titulo="A ação não foi feita.">
