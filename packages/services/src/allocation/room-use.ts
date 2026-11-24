@@ -144,7 +144,8 @@ export const SEPARADOR_DE_LABORATORIOS = " / "
 export function laboratoriosDaAula(texto: string | null): string[] {
   return texto
     ? texto
-        .split(/\s+\/\s+/)
+        // Um espaço de cada lado basta para separar; o trim tira os espaços a mais.
+        .split(/\s\/\s/)
         .map((l) => l.trim())
         .filter(Boolean)
     : []

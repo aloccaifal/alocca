@@ -136,7 +136,7 @@ function lerLinha(v: Record<string, string>, ctx: Cadastrados): c.AulaImportada 
   if (!dia) problema(`Dia inválido: ${v.dia || "vazio"} (use Segunda a Sábado)`)
   const faixas = ctx.faixas.get(turno)
   if (!faixas?.size) problema(`O semestre não tem faixas de horário na ${turno.toLowerCase()}: cadastre as faixas antes`)
-  const ordem = Number(v.aula.replace(/ª.*$/, "").trim())
+  const ordem = Number(v.aula.split("ª")[0].trim())
   const faixa = Number.isInteger(ordem) ? faixas!.get(ordem) : undefined
   if (!faixa) problema(`Aula deve ser de 1 a ${Math.max(...faixas!.keys())} na ${turno.toLowerCase()}`)
   if (!v.disciplina) problema("Disciplina não informada")
