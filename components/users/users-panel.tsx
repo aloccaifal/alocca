@@ -29,7 +29,7 @@ import {
   useUsuarios,
 } from "./user-store";
 
-type Aba = "usuarios" | "papeis";
+type Aba = "usuarios" | "papeis" | "historico";
 
 function SemAcesso({ papeis }: { papeis: string[] }) {
   const lista = papeis.join(", ") || "nenhum";
@@ -58,13 +58,20 @@ function SemAcesso({ papeis }: { papeis: string[] }) {
   );
 }
 
-export function UsersPanel({ abaInicial }: { abaInicial?: string }) {
+export function UsersPanel({
+  abaInicial,
+  historico,
+}: {
+  abaInicial?: string;
+  /** O histórico de alterações, lido do banco pela página (UC50). */
+  historico?: React.ReactNode;
+}) {
   const aviso = useAvisoUsuario();
   useUsuarios();
   const podeVer = usePode(AREA_ADMIN, "C");
   const podeEditar = usePode(AREA_ADMIN, "A");
   const [aba, setAba] = useState<Aba>(
-    abaInicial === "papeis" ? "papeis" : "usuarios",
+    abaInicial === "papeis" || abaInicial === "historico" ? abaInicial : "usuarios",
   );
   const [editando, setEditando] = useState<Usuario | null>(null);
   const [novo, setNovo] = useState(false);
@@ -117,12 +124,12 @@ export function UsersPanel({ abaInicial }: { abaInicial?: string }) {
                 Novo usuário
               </Button>
             </div>
-          ) : (
+          ) : aba === "papeis" ? (
             <Button type="button" onClick={() => setNovoPapel(true)}>
               <Plus />
               Novo papel
             </Button>
-          )
+          ) : null
         ) : null}
       </div>
 
@@ -130,6 +137,7 @@ export function UsersPanel({ abaInicial }: { abaInicial?: string }) {
         <TabsList>
           <TabsTrigger value="usuarios">Usuários</TabsTrigger>
           <TabsTrigger value="papeis">Papéis e permissões</TabsTrigger>
+          <TabsTrigger value="historico">Histórico de alterações</TabsTrigger>
         </TabsList>
 
         <TabsContent value="usuarios">
@@ -139,6 +147,8 @@ export function UsersPanel({ abaInicial }: { abaInicial?: string }) {
         <TabsContent value="papeis">
           <RolesTab />
         </TabsContent>
+
+        <TabsContent value="historico">{historico}</TabsContent>
       </Tabs>
 
       {editando ? (
