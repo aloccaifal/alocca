@@ -76,7 +76,7 @@ function mensagemDoErro(erro: ErroDoServico, campos: Record<string, string>) {
 const DESFAZER = Symbol("desfazer")
 
 /** Roda `fazer` numa transação que é sempre desfeita, e devolve o resultado. */
-async function simular<T>(db: Executor, fazer: (tx: Executor) => Promise<T>): Promise<T> {
+export async function simular<T>(db: Executor, fazer: (tx: Executor) => Promise<T>): Promise<T> {
   let resultado: T | undefined
   try {
     await db.transaction(async (tx) => {

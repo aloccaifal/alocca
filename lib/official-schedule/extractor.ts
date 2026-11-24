@@ -26,34 +26,73 @@ const inside = (p: { x: number; y: number }, r: Rect) =>
 const time = (v: string) => v.replace("h", ":").padStart(5, "0")
 
 // O aSc desenha cada célula como um caminho fechado de quatro lados e depois o preenche.
-function boxes(ops: { fnArray: number[]; argsArray: unknown[] }, transform: number[]): Rect[] {
+// A célula de vários docentes vem em faixas diagonais, uma cor por docente, preenchidas e
+// contornadas (`fillStroke`), todas da altura da célula: com dois docentes, dois triângulos; com
+// três, quadriláteros tortos lado a lado. Juntas, as faixas são a célula (a Produção Mecânica I
+// da 612C, com três docentes, na página 43 do horário 2026).
+export function boxes(ops: { fnArray: number[]; argsArray: unknown[] }, transform: number[]): Rect[] {
   let matrix = transform
   const stack: number[][] = []
   const result: Rect[] = []
+  const stripes: Rect[] = []
   for (let i = 0; i < ops.fnArray.length; i++) {
     const op = ops.fnArray[i]
     const args = ops.argsArray[i]
     if (op === OPS.save) stack.push(matrix)
     if (op === OPS.restore) matrix = stack.pop() ?? transform
     if (op === OPS.transform) matrix = Util.transform(matrix, args as number[])
-    if (op !== OPS.constructPath || ops.fnArray[i + 1] !== OPS.fill) continue
+    const paint = ops.fnArray[i + 1]
+    if (op !== OPS.constructPath || (paint !== OPS.fill && paint !== OPS.fillStroke)) continue
     const [steps, coords] = args as [number[], number[]]
+    const corners = steps.length - 1
     if (
-      steps.length !== 5 ||
+      (corners !== 3 && corners !== 4) ||
       steps[0] !== OPS.moveTo ||
-      steps[4] !== OPS.closePath ||
-      !steps.slice(1, 4).every((p) => p === OPS.lineTo)
+      steps[corners] !== OPS.closePath ||
+      !steps.slice(1, corners).every((p) => p === OPS.lineTo)
     )
       continue
     const pts: number[][] = []
-    for (let j = 0; j < 8; j += 2)
+    for (let j = 0; j < corners * 2; j += 2)
       pts.push(Util.applyTransform([coords[j], coords[j + 1]], matrix))
     const xs = pts.map((p) => Math.round(p[0] * 100) / 100)
     const ys = pts.map((p) => Math.round(p[1] * 100) / 100)
-    if (new Set(xs).size === 2 && new Set(ys).size === 2)
-      result.push([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)])
+    const box: Rect = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+    const square = corners === 4 && new Set(xs).size === 2 && new Set(ys).size === 2
+    if (square && paint === OPS.fill) result.push(box)
+    else if (!square && new Set(ys).size === 2) stripes.push(box)
   }
-  return result
+  return [...result, ...joinStripes(stripes)]
+}
+
+/**
+ * Junta as faixas da mesma altura que se cruzam na horizontal: cada grupo é uma célula. Faixas que
+ * só se encostam na borda são de células vizinhas (dois dias seguidos com vários docentes).
+ */
+function joinStripes(stripes: Rect[]): Rect[] {
+  // Primeiro a faixa de altura (topo e base iguais, com folga de 0,5); dentro dela, da esquerda para a
+  // direita. Assim faixas de células vizinhas com alturas quase iguais não se intercalam.
+  const bands: Rect[][] = []
+  for (const s of stripes) {
+    const band = bands.find((b) => Math.abs(b[0][1] - s[1]) < 0.5 && Math.abs(b[0][3] - s[3]) < 0.5)
+    if (band) band.push(s)
+    else bands.push([s])
+  }
+  const cells: Rect[] = []
+  for (const band of bands) {
+    let cell: Rect | null = null
+    for (const s of [...band].sort((a, b) => a[0] - b[0])) {
+      // Cruza a célula aberta (e não só encosta na borda dela): é a mesma célula.
+      if (cell && s[0] < cell[2] - 0.5) {
+        cell = [cell[0], Math.min(cell[1], s[1]), Math.max(cell[2], s[2]), Math.max(cell[3], s[3])]
+        cells[cells.length - 1] = cell
+      } else {
+        cell = [...s]
+        cells.push(cell)
+      }
+    }
+  }
+  return cells.sort((a, b) => a[1] - b[1] || a[0] - b[0])
 }
 
 async function textos(page: PDFPageProxy, view: ReturnType<PDFPageProxy["getViewport"]>) {

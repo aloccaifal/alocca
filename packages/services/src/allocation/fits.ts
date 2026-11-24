@@ -8,9 +8,10 @@
  */
 import { comAutor, type Executor, quantidadeConsideradaDasAulas, schema, travarSalas } from "@aloca/database"
 import { alocacao as c, disponibilidade, type Lista } from "@aloca/contracts"
-import { and, eq, gte, isNull, lte, or } from "drizzle-orm"
+import { and, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm"
+import { alias } from "drizzle-orm/pg-core"
 
-import { hoje } from "../common"
+import { hoje, somarDias } from "../common"
 import { Conflito, NaoEncontrado, RegraRecusada } from "../errors"
 import { alteracao, consulta } from "../operation"
 import { emBr, faixasPorExtenso } from "../availability/common"
@@ -220,14 +221,120 @@ const ORDEM_DA_PENDENCIA: Record<c.TipoDePendencia, number> = {
   turma_sem_sala: 0,
   acima_da_capacidade: 1,
   aula_sem_sala: 2,
-  sem_estimativa: 3,
-  eventualidade_sem_ocorrencia: 4,
+  conflito_nova_versao: 3,
+  sem_estimativa: 4,
+  eventualidade_sem_ocorrencia: 5,
+}
+
+/**
+ * Das aulas sem sala, as que uma nova versão do horário alterou e que perderam a sala (RF027). A
+ * ligação entre a aula que entrou e a que saiu é refeita como a importação a fez
+ * (`ligarAulasDaVersao`): da mesma disciplina da turma, as que entraram com a versão na data e as
+ * que saíram na véspera, na ordem do dia e da faixa. Só a aula ligada a uma que tinha sala conta; a
+ * que entrou a mais (outra aula da disciplina, como a de contraturno) é aula sem sala comum. No
+ * semestre em preparação a anterior é apagada (não chegou a valer), e a aula continua como aula sem sala.
+ */
+async function alteradasPelaVersao(db: Executor, semSala: { aulaId: number; contraturno: boolean }[]): Promise<Set<number>> {
+  const aulaIds = semSala.map((a) => a.aulaId)
+  const noContraturno = new Set(semSala.filter((a) => a.contraturno).map((a) => a.aulaId))
+  const { aula, alocacao, aulaFaixa, faixaHorario } = schema
+  if (!aulaIds.length) return new Set()
+  const novas = await db
+    .select({ id: aula.id, disciplinaTurmaId: aula.disciplinaTurmaId, versaoHorarioId: aula.versaoHorarioId, vigenteDesde: aula.vigenteDesde })
+    .from(aula)
+    .where(and(inArray(aula.id, aulaIds), isNotNull(aula.versaoHorarioId)))
+  if (!novas.length) return new Set()
+  const disciplinas = [...new Set(novas.map((n) => n.disciplinaTurmaId))]
+  const colunas = { id: aula.id, disciplinaTurmaId: aula.disciplinaTurmaId, versaoHorarioId: aula.versaoHorarioId, diaSemana: aula.diaSemana, vigenteDesde: aula.vigenteDesde, vigenteAte: aula.vigenteAte }
+  const [entraram, sairam] = await Promise.all([
+    db
+      .select(colunas)
+      .from(aula)
+      .where(and(inArray(aula.disciplinaTurmaId, disciplinas), isNotNull(aula.versaoHorarioId), inArray(aula.vigenteDesde, [...new Set(novas.map((n) => n.vigenteDesde))]))),
+    db
+      .select(colunas)
+      .from(aula)
+      .where(
+        and(
+          inArray(aula.disciplinaTurmaId, disciplinas),
+          isNotNull(aula.versaoHorarioId),
+          inArray(aula.vigenteAte, [...new Set(novas.map((n) => somarDias(n.vigenteDesde, -1)))]),
+        ),
+      ),
+  ])
+  const ids = [...new Set([...entraram, ...sairam].map((a) => a.id))]
+  const primeiraFaixa = new Map<number, number>()
+  for (const f of await db.select({ aulaId: aulaFaixa.aulaId, ordem: faixaHorario.ordem }).from(aulaFaixa).innerJoin(faixaHorario, eq(faixaHorario.id, aulaFaixa.faixaHorarioId)).where(inArray(aulaFaixa.aulaId, ids))) {
+    primeiraFaixa.set(f.aulaId, Math.min(primeiraFaixa.get(f.aulaId) ?? Infinity, f.ordem))
+  }
+  const ordem = (a: { id: number; diaSemana: number }) => a.diaSemana * 100 + (primeiraFaixa.get(a.id) ?? 0)
+  // As origens da sala que cada aula que saiu tinha no último dia dela.
+  const origens = new Map<number, Set<string>>()
+  if (sairam.length) {
+    for (const al of await db
+      .select({ aulaId: alocacao.aulaId, origem: alocacao.origem, de: alocacao.vigenteDesde, ate: alocacao.vigenteAte })
+      .from(alocacao)
+      .where(inArray(alocacao.aulaId, sairam.map((a) => a.id)))) {
+      const fimDaAula = sairam.find((a) => a.id === al.aulaId)!.vigenteAte!
+      if (al.de <= fimDaAula && (al.ate === null || al.ate >= fimDaAula)) origens.set(al.aulaId, new Set([...(origens.get(al.aulaId) ?? []), al.origem]))
+    }
+  }
+  // A importação deu sala à aula quando a mesma transação que incluiu a aula incluiu uma alocação
+  // dela. O histórico (RNF013) guarda essa inclusão mesmo depois que a alocação sai, como no encaixe
+  // solto desde o primeiro dia da versão, que apaga a linha. As gravações de uma transação têm o mesmo
+  // autor e o mesmo `em`, porque o now() do PostgreSQL é o início da transação. O que a aula perdeu
+  // depois (um encaixe solto, uma troca) não é conflito com a nova versão. Só a que a importação
+  // deixou sem sala é (em_conflito).
+  const inclusaoDaAula = alias(schema.registroHistorico, "inclusao_da_aula")
+  const inclusaoDaAlocacao = alias(schema.registroHistorico, "inclusao_da_alocacao")
+  const comSalaNaVersao = new Set(
+    (
+      await db
+        .selectDistinct({ aulaId: inclusaoDaAula.registroId })
+        .from(inclusaoDaAula)
+        .innerJoin(
+          inclusaoDaAlocacao,
+          and(
+            eq(inclusaoDaAlocacao.entidade, "alocacao"),
+            eq(inclusaoDaAlocacao.acao, "inclusao"),
+            eq(inclusaoDaAlocacao.usuarioId, inclusaoDaAula.usuarioId),
+            eq(inclusaoDaAlocacao.em, inclusaoDaAula.em),
+            sql`${inclusaoDaAlocacao.depois} ->> 'aula_id' = ${inclusaoDaAula.registroId}`,
+          ),
+        )
+        .where(
+          and(
+            eq(inclusaoDaAula.entidade, "aula"),
+            eq(inclusaoDaAula.acao, "inclusao"),
+            inArray(inclusaoDaAula.registroId, novas.map((n) => String(n.id))),
+          ),
+        )
+    ).map((l) => Number(l.aulaId)),
+  )
+  const resultado = new Set<number>()
+  for (const n of novas) {
+    if (comSalaNaVersao.has(n.id)) continue
+    const daVersao = entraram
+      .filter((e) => e.disciplinaTurmaId === n.disciplinaTurmaId && e.versaoHorarioId === n.versaoHorarioId && e.vigenteDesde === n.vigenteDesde)
+      .sort((a, b) => ordem(a) - ordem(b))
+    const queSairam = sairam
+      .filter((s) => s.disciplinaTurmaId === n.disciplinaTurmaId && s.versaoHorarioId !== n.versaoHorarioId && s.vigenteAte === somarDias(n.vigenteDesde, -1))
+      .sort((a, b) => ordem(a) - ordem(b))
+    const anterior = queSairam[daVersao.findIndex((e) => e.id === n.id)]
+    const tinha = anterior ? origens.get(anterior.id) : undefined
+    if (!tinha) continue
+    // No turno da turma, a aula ligada perde a sala que tinha ou a sala da turma. No contraturno, só a
+    // sala ajustada ou encaixada que ela herdou entra em disputa, como na importação (em_conflito).
+    if (!noContraturno.has(n.id) || tinha.has("ajuste_disciplina") || tinha.has("encaixe")) resultado.add(n.id)
+  }
+  return resultado
 }
 
 /**
  * As pendências do semestre, calculadas a cada leitura: turma sem sala, turma
- * acima da capacidade (RF051), aula sem sala (RN24), turma sem estimativa (RN17)
- * e eventualidade de hoje em diante sem ocorrência na grade (RF122, RN57).
+ * acima da capacidade (RF051), aula sem sala (RN24), conflito com a nova versão
+ * do horário (RF027), turma sem estimativa (RN17) e eventualidade de hoje em
+ * diante sem ocorrência na grade (RF122, RN57).
  */
 export const pendenciasDoSemestre = consulta({
   area: "alocacao",
@@ -257,14 +364,23 @@ export const pendenciasDoSemestre = consulta({
       }
       if (t.quantidadeConsiderada === null) itens.push({ ...base, tipo: "sem_estimativa", detalhe: "Sem estimativa de alunos" })
     }
-    for (const a of semSala.filter((x) => x.motivo !== "turma_sem_sala")) {
+    const aulasSemSala = semSala.filter((x) => x.motivo !== "turma_sem_sala")
+    // Conflito com a nova versão é a sala ocupada na nova faixa, como na importação (`em_conflito`).
+    const daNovaVersao = await alteradasPelaVersao(
+      ctx.db,
+      aulasSemSala.map((a) => ({ aulaId: a.aula.id, contraturno: a.motivo === "contraturno" })),
+    )
+    for (const a of aulasSemSala) {
       const turma = turmas.find((t) => t.id === a.turma.id)!
+      const conflito = daNovaVersao.has(a.aula.id)
       itens.push({
-        tipo: "aula_sem_sala",
+        tipo: conflito ? "conflito_nova_versao" : "aula_sem_sala",
         turma: a.turma,
         curso: { sigla: a.curso.sigla, nome: a.curso.nome },
         turno: turnos.find((x) => x.id === a.aula.turnoId)?.nome ?? turma.turno.nome,
-        detalhe: `${a.aula.disciplina}, ${a.aula.quando} (${c.ROTULO_DO_MOTIVO_SEM_SALA[a.motivo].toLowerCase()})`,
+        detalhe: conflito
+          ? `${a.aula.disciplina}, ${a.aula.quando} (a sala que a aula tinha não está livre na nova faixa)`
+          : `${a.aula.disciplina}, ${a.aula.quando} (${c.ROTULO_DO_MOTIVO_SEM_SALA[a.motivo].toLowerCase()})`,
         aulaId: a.aula.id,
         eventualidade: null,
       })

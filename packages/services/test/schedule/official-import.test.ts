@@ -128,16 +128,14 @@ describe("importarHorarioOficial", () => {
     })
   })
 
-  it("duas aulas do PDF na mesma faixa da turma: a primeira entra, a outra vira pendência", async () => {
+  it("duas disciplinas do PDF na mesma faixa da turma: a turma dividida em grupos, as duas entram", async () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "marina.costa")
-      const comChoque = [...horarioBase(), linha({ order: 1, disciplina: "Biologia", docente: "Rui Melo" })]
-      const r = await importarHorarioOficial(ctx, payload(comChoque))
-      expect(r.novas).toBe(3)
-      expect(r.pendencias).toEqual([
-        { turma: "941A Manhã", disciplina: "Biologia", dia: "Segunda", faixas: [1], aulaManualId: null, motivo: "choque_no_pdf" },
-      ])
-      expect((await aulasDaTurma(db, "941A Manhã")).map((l) => l.disciplina).sort()).toEqual(["Física", "Matemática"])
+      const emGrupos = [...horarioBase(), linha({ order: 1, disciplina: "Biologia", docente: "Rui Melo" })]
+      const r = await importarHorarioOficial(ctx, payload(emGrupos))
+      expect(r.novas).toBe(4)
+      expect(r.pendencias).toEqual([])
+      expect((await aulasDaTurma(db, "941A Manhã")).map((l) => l.disciplina).sort()).toEqual(["Biologia", "Física", "Matemática"])
     })
   })
 

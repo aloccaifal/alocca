@@ -24,6 +24,7 @@ const tipoDaTela: Record<alocacao.TipoDePendencia, TipoPendenciaId> = {
   turma_sem_sala: "turma-sem-sala",
   acima_da_capacidade: "acima-capacidade",
   aula_sem_sala: "aula-sem-sala",
+  conflito_nova_versao: "conflito-horario",
   sem_estimativa: "sem-estimativa",
   eventualidade_sem_ocorrencia: "eventualidade-sem-ocorrencia",
 }

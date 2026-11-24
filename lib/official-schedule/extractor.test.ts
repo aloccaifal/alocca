@@ -97,10 +97,12 @@ describe.skipIf(!has)("extrator: estrutura da grade", () => {
     expect(result[1].blocks).toEqual([])
   })
 
-  it("capa com texto fora de celula devolve pendencia sem blocos", () => {
+  it("capa com a reunião pedagógica em faixas: a célula é reconhecida e não vira aula", () => {
+    // A célula da reunião, com muitos docentes, vem em faixas diagonais. Antes ela não era
+    // reconhecida e o texto sobrava como "fora de célula"; agora é célula, e reunião não é aula.
     expect(result[3].title).toBe("CURSO DE QUÍMICA")
     expect(result[3].blocks).toEqual([])
-    expect(result[3].pending.length).toBeGreaterThan(0)
+    expect(result[3].pending).toEqual([])
   })
 
   it("devolve o numero da pagina no recorte", () => {

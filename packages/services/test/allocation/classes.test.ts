@@ -368,7 +368,9 @@ describe("troca da disciplina da aula (RF028)", () => {
         trocarDisciplinaDaAula(ctx, { id: aula.id, disciplinaTurmaId: fisica, diaSemana: 1, faixaIds: await faixas(db, "2026.2", 1, [1, 2]) }),
         "regra",
       )
-      expect(erro.message).toBe("A turma já tem aula de Matemática na segunda-feira nessa faixa.")
+      expect(erro.message).toBe(
+        "A turma já tem aula de Matemática na segunda-feira nessa faixa. Se a turma é dividida em grupos, uma disciplina em cada, confirme a turma dividida.",
+      )
       const [antiga] = await db.select().from(schema.aula).where(eq(schema.aula.id, aula.id))
       expect(antiga).toMatchObject({ disciplinaTurmaId: dt, versaoHorarioId: versao, vigenteAte: null })
       const turmaId = (await db.select().from(schema.disciplinaTurma).where(eq(schema.disciplinaTurma.id, dt)))[0].turmaId

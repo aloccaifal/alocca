@@ -6,7 +6,8 @@
  */
 import { z } from "zod"
 
-import { data } from "./common"
+import { data, id } from "./common"
+import { arquivo, type ColunaDaPlanilha } from "./imports"
 
 const DIA = z.enum(["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"])
 const TURNO = z.enum(["Manhã", "Tarde", "Noite"])
@@ -52,8 +53,9 @@ export type ImportacaoDoHorario = z.input<typeof importarHorarioOficial>
 
 /**
  * Aula do PDF que não entrou: a turma tem aula feita à mão naquele horário ou disciplina
- * (`aula_manual`), ou o próprio PDF põe duas aulas na mesma faixa da turma (`choque_no_pdf`,
- * entra a primeira).
+ * (`aula_manual`), ou o próprio PDF põe a mesma disciplina duas vezes na mesma faixa da turma
+ * (`choque_no_pdf`, entra a primeira). Disciplinas diferentes na mesma faixa são a turma dividida em
+ * grupos, e entram.
  */
 export type PendenciaDaImportacao = {
   /** Nome da turma no banco ("211C Manhã"). */
@@ -67,7 +69,44 @@ export type PendenciaDaImportacao = {
   aulaManualId: number | null
 }
 
+/**
+ * O que a nova versão muda em relação ao que vale na data (RF026, RF027). A aula alterada é a da
+ * mesma disciplina da turma que saiu, ligada na ordem do dia e da faixa (fluxo F02).
+ */
+export const TIPOS_DE_MUDANCA = ["em_conflito", "alterada", "incluida", "removida"] as const
+export type TipoDeMudanca = (typeof TIPOS_DE_MUDANCA)[number]
+
+export const ROTULO_DA_MUDANCA: Readonly<Record<TipoDeMudanca, string>> = {
+  em_conflito: "Em conflito",
+  alterada: "Alterada",
+  incluida: "Incluída",
+  removida: "Removida",
+}
+
+export type MudancaDaVersao = {
+  /** `em_conflito`: alterada que ficou sem sala, porque a sala que tinha está ocupada na nova faixa (RF027). */
+  tipo: TipoDeMudanca
+  turma: { id: number; nome: string }
+  disciplina: string
+  /** Como era, como "Segunda, 1ª e 2ª aula, LAB. 1-02 (40)". Nulo na incluída. */
+  antes: string | null
+  /** Como fica. Nulo na removida. */
+  depois: string | null
+  /** A aula nova, para abrir a turma ou o encaixe. Nula na removida e na prévia, que não grava. */
+  aulaId: number | null
+}
+
+/** Eventualidade que a nova versão deixa sem ocorrência: vira pendência até ser desfeita (RN57). */
+export type EventualidadeSemOcorrencia = {
+  id: number
+  data: string
+  turma: { id: number; nome: string }
+  /** Como "Troca de sala na data: Física, 1ª aula". */
+  descricao: string
+}
+
 export type ResultadoDaImportacao = {
+  /** Na prévia, o número que a versão terá. */
   versao: number
   turmas: number
   mantidas: number
@@ -76,6 +115,64 @@ export type ResultadoDaImportacao = {
   /** A data em que a versão passou a valer (aaaa-mm-dd). */
   inicio: string
   pendencias: PendenciaDaImportacao[]
+  /** Incluídas, alteradas, em conflito e removidas, na ordem da turma, do dia e da faixa. */
+  mudancas: MudancaDaVersao[]
+  eventualidadesSemOcorrencia: EventualidadeSemOcorrencia[]
+}
+
+/**
+ * A prévia da importação (RN43): a mesma entrada, rodada sem gravar. Mostra as mudanças, os
+ * conflitos e as aulas que não entram antes da confirmação.
+ */
+export const previaDaNovaVersao = importarHorarioOficial
+
+// --- Planilha modelo do horário (RF025) ---
+
+const colunaDoHorario = (chave: string, titulo: string, obrigatoria: boolean, instrucao: string, exemplo = ""): ColunaDaPlanilha => ({
+  chave,
+  titulo,
+  obrigatoria,
+  instrucao,
+  exemplo,
+})
+
+/** As colunas da planilha modelo do horário, como no protótipo. Uma linha por aula de cada faixa. */
+export const COLUNAS_DA_PLANILHA_DO_HORARIO: readonly ColunaDaPlanilha[] = [
+  colunaDoHorario("curso", "Curso", true, "Sigla ou nome do curso cadastrado.", "DS"),
+  colunaDoHorario("turma", "Turma", true, "Nome da turma, sem o turno: o ano no técnico, o período no superior.", "914C"),
+  colunaDoHorario("turno", "Turno", true, "Manhã, Tarde ou Noite.", "Manhã"),
+  colunaDoHorario("dia", "Dia", true, "Segunda a Sábado.", "Segunda"),
+  colunaDoHorario("aula", "Aula", true, "Número da faixa de horário no turno: 1 para a 1ª aula.", "1"),
+  colunaDoHorario("disciplina", "Disciplina", true, "Nome da disciplina.", "Matemática"),
+  colunaDoHorario("docente", "Docente", false, "Nome do docente. Vazio: sem docente.", "Helena Duarte"),
+  colunaDoHorario(
+    "laboratorio",
+    "Laboratório",
+    false,
+    "Código da sala ou nome do laboratório no horário. Vazio: a aula fica na sala de referência.",
+  ),
+]
+
+export const planilhaModeloDoHorario = z.object({ semestreId: id })
+export const lerPlanilhaDoHorario = z.object({ semestreId: id, arquivo })
+export type PedidoDeLeituraDaPlanilha = z.input<typeof lerPlanilhaDoHorario>
+
+export type LinhaDoHorarioComProblema = {
+  linha: number
+  /** O texto de cada coluna, pela chave. */
+  valores: Record<string, string>
+  problema: string
+}
+
+/**
+ * A planilha lida como o leitor do PDF lê: as aulas entram na mesma prévia e na mesma importação
+ * (`formato: "planilha"`). As linhas com problema ficam de fora, com o motivo.
+ */
+export type LeituraDaPlanilhaDoHorario = {
+  lessons: AulaImportada[]
+  problemas: LinhaDoHorarioComProblema[]
+  /** Linhas preenchidas na aba Dados. */
+  linhas: number
 }
 
 const semestre = z.object({ semestre: z.string().regex(/^\d{4}\.[12]$/) })

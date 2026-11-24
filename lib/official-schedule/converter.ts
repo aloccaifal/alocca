@@ -5,7 +5,7 @@ import type { AulaNoTurno, Dia } from "@/components/classes/detail-data"
 import { normalizarTitulo } from "@/components/import/spreadsheet"
 import { cursosAtuais, disciplinasForaAtuais, faixasPreparacaoAtuais } from "@/components/registry/registry-store"
 import type { Curso, NivelCurso } from "@/components/registry/registry-data"
-import { parseTitle } from "./title"
+import { courseWithoutLevel, type ParsedTitle, parseTitle } from "./title"
 import type { ReadBlock, ReadPage } from "./model"
 
 export type LessonStatus = "ok" | "revisar" | "problema"
@@ -20,6 +20,13 @@ export type ConvertedLesson = {
   mismatch: { pdf: string; semester: string } | null
   /** O texto da célula não separou com certeza (duas turmas no mesmo slot, célula dividida). */
   ambiguous: boolean
+  /**
+   * Os grupos da faixa como o PDF os traz, cada um com a sua disciplina, docentes e laboratório. A tela
+   * mostra a aula junta (a memória dela guarda uma aula por faixa); a importação manda uma aula por
+   * disciplina, para a turma dividida em grupos com disciplinas diferentes (Robótica num laboratório,
+   * Sistemas de Comunicação no outro) não virar uma disciplina com os dois nomes.
+   */
+  groups?: { disciplina: string; docente: string; lab: string | null }[]
   /** Horário da faixa como o PDF escreve — é o que vira `faixa_horario.inicio/fim` no banco. */
   schedule: { inicio: string; fim: string }
   /** Página do PDF onde a célula foi lida — sem isso, "vou conferir no arquivo" é impossível. */
@@ -87,24 +94,41 @@ function clockTime(schedule: string): string | null {
   return m ? `${m[1].padStart(2, "0")}:${m[2]}` : null
 }
 
+/**
+ * O curso do cadastro que a página descreve. O nome sozinho não basta: o documento tem Química técnica,
+ * "SUBSEQUENTE EM QUÍMICA" e "LICENCIATURA EM QUÍMICA", três cursos. Primeiro vale o nome com o nível
+ * ("Subsequente em Mecânica"); depois o nome sem ele, e então o nível decide: o que o título escreve
+ * por palavra exige o mesmo nível no cadastro; o que sai do formato do código só desempata.
+ */
 function findCourse(
-  name: string,
+  title: ParsedTitle,
   courses: Curso[],
   aliases: Record<string, string> = {},
 ): Curso | null {
-  if (!name) return null
-  const target = normalizarTitulo(name)
-  const alias = aliases[target]
-  if (alias) {
-    const pointed = courses.find((c) => c.sigla.toUpperCase() === alias.toUpperCase())
+  if (!title.curso) return null
+  const full = normalizarTitulo(title.fullCourse || title.curso)
+  const base = normalizarTitulo(title.curso)
+  for (const key of [full, base]) {
+    const alias = aliases[key]
+    const pointed = alias ? courses.find((c) => c.sigla.toUpperCase() === alias.toUpperCase()) : undefined
     if (pointed) return pointed
   }
-  return (
-    courses.find((c) => normalizarTitulo(c.nome) === target) ??
-    courses.find((c) => normalizarTitulo(c.sigla) === target) ??
-    null
-  )
+  const byFull = courses.filter((c) => normalizarTitulo(c.nome) === full || normalizarTitulo(c.sigla) === full)
+  if (byFull.length === 1) return byFull[0]
+  const candidates = byFull.length
+    ? byFull
+    : courses.filter((c) => normalizarTitulo(courseWithoutLevel(c.nome)) === base || normalizarTitulo(c.sigla) === base)
+  if (title.levelByWord) {
+    const same = candidates.filter((c) => c.nivel === title.nivel)
+    return same.length === 1 ? same[0] : null
+  }
+  if (candidates.length === 1) return candidates[0]
+  const same = candidates.filter((c) => c.nivel === title.nivel)
+  return same.length === 1 ? same[0] : null
 }
+
+/** O curso como a página o declara: com o nível, quando o título o escreve por palavra. */
+const courseInPdfOf = (title: ParsedTitle, pageTitle: string) => title.fullCourse || title.curso || pageTitle
 
 function outsideRoom(block: ReadBlock, subjectsOutside: string[]): boolean {
   return subjectsOutside.some((d) => normalizarTitulo(d) === normalizarTitulo(block.disciplina ?? ""))
@@ -137,9 +161,10 @@ export function convertPages(
   const ignored: IgnoredPage[] = []
   const problems: PageProblem[] = []
   const seen = new Map<string, number>()
-  // Nível é por CURSO, não por grupo: o documento escreve "MECÂNICA - 611C" numa página e
-  // "SUBSEQUENTE EM MECÂNICA-612C" em outra. A palavra que o próprio documento usa vence o formato
-  // do código, e o que se decide aqui vale para todas as turmas daquele curso no documento.
+  // Nível é por CURSO, não por grupo: uma página do curso pode não dizer nada ("SISTEMAS DE
+  // INFORMAÇÃO - ELETIVAS") e outra dizer ("- 1º Período"). O curso inclui o nível que o título
+  // escreve por palavra: "MECÂNICA - 611C" (técnico integrado) e "SUBSEQUENTE EM MECÂNICA-631C"
+  // são cursos diferentes, e um não empresta o nível ao outro.
   const levelByCourse = new Map<string, { nivel: NivelCurso | null; byWord: boolean }>()
   // Um grupo por (turma, turno). Tudo que a conferência decide é por grupo, nunca por linha.
   const groups = new Map<string, ConvertedClass>()
@@ -156,7 +181,7 @@ export function convertPages(
     if (!group) {
       group = {
         codigo: code,
-        courseInPdf: title.curso || verbatim,
+        courseInPdf: courseInPdfOf(title, verbatim),
         courseAcronym: course?.sigla ?? null,
         turno: shift,
         nivel: title.nivel,
@@ -200,18 +225,18 @@ export function convertPages(
       continue
     }
     const code = CLASS_CODE.test(title.identifier) ? title.identifier : title.schoolClassName
-    const course = findCourse(title.curso, context.courses, context.aliases)
+    const course = findCourse(title, context.courses, context.aliases)
     if (title.nivel) {
-      const courseKey = title.curso || title.schoolClassName
+      const courseKey = courseInPdfOf(title, title.schoolClassName)
       const current = levelByCourse.get(courseKey)
       if (!current || (title.levelByWord && !current.byWord)) {
         levelByCourse.set(courseKey, { nivel: title.nivel, byWord: title.levelByWord })
       }
     }
-    const courseReason = `Curso ${title.curso || page.title} não cadastrado.`
+    const courseReason = `Curso ${courseInPdfOf(title, page.title)} não cadastrado.`
     // O nome que vai na aula: o do cadastro quando existe; o do PDF quando não. Ler a página mesmo
     // sem curso é o que permite dizer quais turmas têm grade — e só essas valem um cadastro.
-    const nameOfCourse = course?.nome ?? (title.curso || page.title)
+    const nameOfCourse = course?.nome ?? courseInPdfOf(title, page.title)
     if (!course) problems.push({ pagina: page.pagina, schoolClass: title.schoolClassName, reason: courseReason })
     const origin = seen.get(code.toLowerCase())
     if (origin !== undefined) {
@@ -280,6 +305,8 @@ export function convertPages(
           alreadyWritten.lab = [alreadyWritten.lab, block.lab]
             .filter(Boolean)
             .join(" / ")
+          alreadyWritten.groups ??= []
+          alreadyWritten.groups.push({ disciplina: block.disciplina ?? "", docente: block.teachers.join(" / "), lab: block.lab })
           alreadyWritten.ambiguous = true
           alreadyWritten.status = "revisar"
           alreadyWritten.note = [alreadyWritten.note, `outro grupo no mesmo slot: ${other}`]
@@ -299,6 +326,7 @@ export function convertPages(
             local,
           },
           ambiguous: block.review,
+          groups: [{ disciplina: block.disciplina ?? "", docente: block.teachers.join(" / "), lab: block.lab }],
           schedule: { inicio: timeSlot.inicio, fim: timeSlot.fim },
           status: mismatch ? "revisar" : status,
           action: action,

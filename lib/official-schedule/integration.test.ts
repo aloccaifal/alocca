@@ -29,13 +29,15 @@ describe.skipIf(!has)("ponta a ponta: extrator e conversor no recorte real", () 
     // Grade vazia de verdade: anunciada, sem nenhuma aula lida.
     const withoutLesson = result.classes.filter((t) => t.lessons.length === 0)
     expect(withoutLesson.map((t) => t.codigo)).toEqual(["LICENCIATURA EM QUÍMICA - 2º Período"])
-    // Curso faltando não é mais "sem aula": a grade é lida, e é isso que diz se vale cadastrar.
+    // Curso faltando não é mais "sem aula": a grade é lida, e é isso que diz se vale cadastrar. A
+    // única sem aula é a grade vazia da Licenciatura em Química, que é outro curso que a Química
+    // técnica do cadastro: o nível que o título escreve por palavra separa os dois.
     const withoutCourse = result.classes.filter((t) => t.courseAcronym === null)
     expect(withoutCourse.length).toBeGreaterThan(0)
-    expect(withoutCourse.every((t) => t.lessons.length > 0)).toBe(true)
+    expect(withoutCourse.filter((t) => t.lessons.length === 0).map((t) => t.codigo)).toEqual(["LICENCIATURA EM QUÍMICA - 2º Período"])
     // Os problemas de página são os dois tipos conhecidos: curso fora do cadastro e grade vazia.
     expect(result.problems.every((p) => /não cadastrado|Grade vazia/.test(p.reason))).toBe(true)
-    expect(result.problems.filter((p) => /não cadastrado/.test(p.reason)).map((p) => p.pagina)).toEqual([5])
+    expect(result.problems.filter((p) => /não cadastrado/.test(p.reason)).map((p) => p.pagina)).toEqual([5, 6])
 
     // Toda aula que sai tem disciplina, docente e slot — nada de linha meia.
     for (const converted of result.lessons) {

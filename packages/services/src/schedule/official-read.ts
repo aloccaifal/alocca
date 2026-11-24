@@ -7,6 +7,7 @@ import { type Executor, schema } from "@aloca/database"
 import { horario } from "@aloca/contracts"
 import { and, asc, desc, eq, gte, inArray, isNull, lte, or } from "drizzle-orm"
 
+import { laboratoriosDaAula } from "../allocation/room-use"
 import { hoje } from "../common"
 import { consulta } from "../operation"
 import { classCode } from "./records"
@@ -57,6 +58,7 @@ export const lerHorarioOficial = consulta({
         nivel: curso.nivel,
         dia: aula.diaSemana,
         lab: aula.laboratorioNoHorario,
+        faixaTurnoId: faixaHorario.turnoId,
         order: faixaHorario.ordem,
         inicio: faixaHorario.inicio,
         fim: faixaHorario.fim,
@@ -88,8 +90,11 @@ export const lerHorarioOficial = consulta({
         .innerJoin(schema.docente, eq(schema.disciplinaTurmaDocente.docenteId, schema.docente.id))
         .where(inArray(schema.disciplinaTurmaDocente.disciplinaTurmaId, classSubjectIds))
         .orderBy(asc(schema.docente.nome))
-      for (const t of teachers) if (!teacherOf.has(t.dt)) teacherOf.set(t.dt, t.nome)
+      // Todos os docentes da disciplina, como o PDF os junta numa célula.
+      for (const t of teachers) teacherOf.set(t.dt, teacherOf.has(t.dt) ? `${teacherOf.get(t.dt)} / ${t.nome}` : t.nome)
     }
+    // A aula de contraturno volta no turno da faixa dela; a turma, no turno da turma (RN24).
+    const shiftName = new Map((await db.select({ id: schema.turno.id, nome: schema.turno.nome }).from(schema.turno)).map((s) => [s.id, s.nome]))
 
     const classes = new Map<string, horario.HorarioDoBanco["classes"][number]>()
     const lessons: horario.AulaDoBanco[] = []
@@ -97,20 +102,24 @@ export const lerHorarioOficial = consulta({
       const codigo = classCode(r.nome)
       const nivel = LEVEL_LABEL[r.nivel] ?? r.nivel
       classes.set(`${codigo}|${r.turno}`, { codigo, turno: r.turno, courseAcronym: r.sigla, courseName: r.courseName, nivel })
-      lessons.push({
-        schoolClass: codigo,
-        turno: r.turno,
-        courseAcronym: r.sigla,
-        courseName: r.courseName,
-        nivel,
-        dia: NUMBER_TO_DAY[r.dia] ?? "Segunda",
-        order: r.order,
-        inicio: String(r.inicio).slice(0, 5),
-        fim: String(r.fim).slice(0, 5),
-        disciplina: r.disciplina,
-        docente: teacherOf.get(r.classSubjectId) ?? null,
-        lab: r.lab,
-      })
+      // A turma dividida (RF021) volta como o PDF a traz: uma linha por laboratório na mesma faixa.
+      const labs = laboratoriosDaAula(r.lab)
+      for (const lab of labs.length ? labs : [null]) {
+        lessons.push({
+          schoolClass: codigo,
+          turno: shiftName.get(r.faixaTurnoId) ?? r.turno,
+          courseAcronym: r.sigla,
+          courseName: r.courseName,
+          nivel,
+          dia: NUMBER_TO_DAY[r.dia] ?? "Segunda",
+          order: r.order,
+          inicio: String(r.inicio).slice(0, 5),
+          fim: String(r.fim).slice(0, 5),
+          disciplina: r.disciplina,
+          docente: teacherOf.get(r.classSubjectId) ?? null,
+          lab,
+        })
+      }
     }
     return {
       semester: code,

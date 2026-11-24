@@ -119,10 +119,12 @@ export {
   sugestoesDeSala,
   trocarSalaAPartirDe,
 } from "./allocation/reference-room"
+export { alterarLimiteDaSobra, limiteDaSobra } from "./allocation/settings"
 
 // Horário oficial
-export { importarHorarioOficial } from "./schedule/official-import"
+export { importarHorarioOficial, previaDaNovaVersao } from "./schedule/official-import"
 export { lerHorarioOficial, listarVersoesDoHorario } from "./schedule/official-read"
+export { lerPlanilhaDoHorario, planilhaModeloDoHorario } from "./schedule/spreadsheet-import"
 
 // Disponibilidade e reservas
 export { agendaDoDia } from "./availability/agenda"

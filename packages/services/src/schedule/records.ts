@@ -8,12 +8,85 @@ import type { horario } from "@aloca/contracts"
 import { and, eq, inArray, sql } from "drizzle-orm"
 
 import type { Semestre } from "../allocation/periods"
+import { RegraRecusada } from "../errors"
 
 export type ImportData = {
   semesterCode: string
   semesterStart: string
   semesterEnd: string
   lessons: horario.AulaImportada[]
+  /** O turno de cada turma pelo código (`resolveClassShifts`). Sem ele, vale o turno da aula. */
+  classShifts?: Map<string, string>
+}
+
+/** A chave da turma da aula: o código e o turno da turma, que na aula de contraturno não é o da faixa. */
+export function classKey(data: Pick<ImportData, "classShifts">, a: { schoolClass: string; turno: string }): string {
+  return `${a.schoolClass}|${data.classShifts?.get(a.schoolClass) ?? a.turno}`
+}
+
+/** A página de reoferta: "ALIMENTOS - REOFERTA", "LICENCIATURA EM LETRAS/ PORTUGUÊS - Reoferta". */
+export function isReoffer(name: string): boolean {
+  return /\breoferta\b/i.test(name)
+}
+
+/** Os docentes da aula: o PDF junta os de uma mesma célula com "/" ("Ana Lima / Caio Reis"). */
+export function teacherNames(docente: string | null | undefined): string[] {
+  return (docente ?? "")
+    .split("/")
+    .map((d) => d.trim())
+    .filter(Boolean)
+}
+
+const SHIFT_ORDER = ["Manhã", "Tarde", "Noite"]
+
+/**
+ * O turno de cada turma do horário. A página de uma turma pode ter aulas em dois turnos: as do turno
+ * com menos aulas são contraturno da mesma turma (RN24), e não outra turma. A turma que já existe no
+ * semestre com esse código fica com o turno dela; a nova, com o turno da maioria das aulas (no
+ * empate, o mais cedo).
+ */
+export async function resolveClassShifts(tx: Transacao, semesterId: number, data: ImportData): Promise<Map<string, string>> {
+  // O código da turma não diferencia caixa (RN07): "941A" e "941a" são a mesma turma.
+  const counts = new Map<string, Map<string, number>>()
+  const first = new Map<string, { code: string; course: string }>()
+  const spellings = new Map<string, Set<string>>()
+  for (const a of data.lessons) {
+    const key = a.schoolClass.toLowerCase()
+    const byShift = counts.get(key) ?? new Map<string, number>()
+    byShift.set(a.turno, (byShift.get(a.turno) ?? 0) + 1)
+    counts.set(key, byShift)
+    spellings.set(key, new Set([...(spellings.get(key) ?? []), a.schoolClass]))
+    const seen = first.get(key)
+    // O nome da turma é único no semestre (RN07): o mesmo código em dois cursos não vira uma turma só.
+    if (seen && seen.course !== a.courseAcronym) {
+      throw new RegraRecusada(`A turma ${seen.code} aparece em dois cursos no horário (${seen.course} e ${a.courseAcronym}). Confira o curso de cada página.`)
+    }
+    if (!seen) first.set(key, { code: a.schoolClass, course: a.courseAcronym })
+  }
+  const codes = [...counts.keys()]
+  if (!codes.length) return new Map()
+  const names = codes.flatMap((c) => [c, ...SHIFT_ORDER.map((s) => className(c, s))].map((n) => n.toLowerCase()))
+  const existing = await tx
+    .select({ nome: schema.turma.nome, turno: schema.turno.nome, curso: schema.curso.sigla })
+    .from(schema.turma)
+    .innerJoin(schema.turno, eq(schema.turno.id, schema.turma.turnoId))
+    .innerJoin(schema.curso, eq(schema.curso.id, schema.turma.cursoId))
+    .where(and(eq(schema.turma.semestreId, semesterId), inArray(sql`lower(${schema.turma.nome})`, names)))
+
+  const output = new Map<string, string>()
+  for (const [key, byShift] of counts) {
+    // A turma de outro curso com o mesmo código é outra turma: não empresta o turno.
+    const saved = new Set(
+      existing.filter((e) => classCode(e.nome).toLowerCase() === key && e.curso === first.get(key)!.course).map((e) => e.turno),
+    )
+    const shift =
+      saved.size === 1
+        ? [...saved][0]
+        : [...byShift].sort(([a, na], [b, nb]) => nb - na || SHIFT_ORDER.indexOf(a) - SHIFT_ORDER.indexOf(b))[0][0]
+    // Cada grafia do código usada no horário acha o turno: a chave da turma usa o código como veio.
+    for (const code of spellings.get(key)!) output.set(code, shift)
+  }
+  return output
 }
 
 const REGISTRY_LEVEL: Record<string, "tecnico_integrado" | "subsequente" | "proeja" | "superior"> = {
@@ -32,7 +105,7 @@ export function className(code: string, shiftName: string): string {
 }
 
 export function classCode(name: string): string {
-  return name.replace(/ (Manhã|Tarde|Noite)$/, "")
+  return name.replace(/ (Manhã|Tarde|Noite)$/i, "")
 }
 
 /** `tx.execute` do node-postgres devolve `{ rows }`; o PGlite, o array. Aqui sai sempre o array. */
@@ -97,7 +170,10 @@ export async function ensureCourses(tx: Transacao, data: ImportData): Promise<Ma
   return new Map(all.map((c) => [c.sigla, c.id]))
 }
 
-/** Chave `"211C|Manhã"` → `turma.id`. */
+/**
+ * Chave `"211C|Manhã"` → `turma.id`. A turma nova se chama "211C Manhã"; a que já existe é achada por
+ * esse nome ou só pelo código, no mesmo turno ("211C", como a semente e o cadastro à mão gravam).
+ */
 export async function ensureClasses(
   tx: Transacao,
   semesterId: number,
@@ -109,20 +185,43 @@ export async function ensureClasses(
   const requested = new Map<string, { nome: string; courseId: number; shiftId: number }>()
   for (const a of data.lessons) {
     const courseId = courses.get(a.courseAcronym)
-    const shiftId = shifts.get(a.turno)
+    // O turno da turma, não o da aula: a aula de contraturno é da mesma turma.
+    const classShift = data.classShifts?.get(a.schoolClass) ?? a.turno
+    const shiftId = shifts.get(classShift)
     if (courseId === undefined || shiftId === undefined) continue
-    requested.set(`${a.schoolClass}|${a.turno}`, { nome: className(a.schoolClass, a.turno), courseId, shiftId })
+    requested.set(classKey(data, a), { nome: className(a.schoolClass, classShift), courseId, shiftId })
   }
   if (!requested.size) return new Map()
 
   const unique = new Map<string, { nome: string; courseId: number; shiftId: number }>()
   for (const t of requested.values()) unique.set(t.nome.toLowerCase(), t)
   const names = [...unique.keys()]
+  const codes = [...new Set(names.map(classCode))]
   const existing = await tx
-    .select({ id: turma.id, nome: turma.nome })
+    .select({ id: turma.id, nome: turma.nome, turnoId: turma.turnoId, cursoId: turma.cursoId })
     .from(turma)
-    .where(and(eq(turma.semestreId, semesterId), inArray(sql`lower(${turma.nome})`, names)))
-  const byName = new Map(existing.map((t) => [t.nome.toLowerCase(), t.id]))
+    .where(and(eq(turma.semestreId, semesterId), inArray(sql`lower(${turma.nome})`, [...names, ...codes])))
+  const byName = new Map<string, number>()
+  const acronymOf = new Map([...courses].map(([sigla, id]) => [id, sigla]))
+  for (const [n, t] of unique) {
+    const sameName = existing.find((e) => e.nome.toLowerCase() === n)
+    // A turma com esse nome já é de outro curso: o nome é único no semestre (RN07), então não dá para
+    // criar outra, e reaproveitá-la ligaria as disciplinas do curso errado a ela.
+    if (sameName && sameName.cursoId !== t.courseId) {
+      const [ofCourse] = await tx.select({ sigla: schema.curso.sigla }).from(schema.curso).where(eq(schema.curso.id, sameName.cursoId))
+      throw new RegraRecusada(
+        `A turma ${sameName.nome} já é do curso ${ofCourse?.sigla ?? "de outro curso"}, e o horário a traz no curso ${acronymOf.get(t.courseId) ?? ""}. Confira o curso da página ou o da turma.`,
+      )
+    }
+    const found =
+      sameName ??
+      // Só pelo código: no mesmo turno e do mesmo curso. A de outro curso é outra turma.
+      existing.find((e) => e.nome.toLowerCase() === classCode(n) && e.turnoId === t.shiftId && e.cursoId === t.courseId)
+    if (found) byName.set(n, found.id)
+  }
+  // A turma de reoferta é marcada (decisão 14): o PDF a chama "ALIMENTOS - REOFERTA".
+  const reoffers = [...byName].filter(([n]) => isReoffer(n)).map(([, id]) => id)
+  if (reoffers.length) await tx.update(turma).set({ reoferta: true }).where(and(inArray(turma.id, reoffers), eq(turma.reoferta, false)))
   const missing = names.filter((n) => !byName.has(n))
   if (missing.length) {
     const inserted = await tx
@@ -137,7 +236,7 @@ export async function ensureClasses(
             nome: t.nome,
             origemCadastro: "horario_oficial" as const,
             deIngresso: false,
-            reoferta: false,
+            reoferta: isReoffer(t.nome),
           }
         }),
       )
@@ -205,7 +304,7 @@ export async function ensureSubjects(tx: Transacao, courses: Map<string, number>
 /** Nome do docente como veio no PDF → `docente.id`. */
 export async function ensureTeachers(tx: Transacao, data: ImportData): Promise<Map<string, number>> {
   const { docente } = schema
-  const names = [...new Set(data.lessons.map((a) => a.docente).filter((n): n is string => !!n))]
+  const names = [...new Set(data.lessons.flatMap((a) => teacherNames(a.docente)))]
   if (!names.length) return new Map()
   const byName = async (list: string[]) =>
     runQuery<{ id: number; nome: string }>(
@@ -239,7 +338,7 @@ export async function ensureClassSubjects(
   const { disciplinaTurma } = schema
   const pairs = new Map<string, { classId: number; subjectId: number }>()
   for (const a of data.lessons) {
-    const classId = classes.get(`${a.schoolClass}|${a.turno}`)
+    const classId = classes.get(classKey(data, a))
     const subjectId = subjects.get(`${a.courseAcronym}|${a.disciplina}`)
     if (classId === undefined || subjectId === undefined) continue
     pairs.set(`${classId}|${subjectId}`, { classId, subjectId })
@@ -284,14 +383,16 @@ export async function syncTeachers(
   const { disciplinaTurmaDocente } = schema
   const wanted = new Map<number, Set<number>>()
   for (const a of data.lessons) {
-    const classId = classes.get(`${a.schoolClass}|${a.turno}`)
+    const classId = classes.get(classKey(data, a))
     const subjectId = subjects.get(`${a.courseAcronym}|${a.disciplina}`)
     if (classId === undefined || subjectId === undefined) continue
     const classSubjectId = classSubjects.get(`${classId}|${subjectId}`)
     if (classSubjectId === undefined) continue
     const set = wanted.get(classSubjectId) ?? new Set<number>()
-    const teacherId = a.docente ? teachers.get(a.docente) : undefined
-    if (teacherId !== undefined) set.add(teacherId)
+    for (const name of teacherNames(a.docente)) {
+      const teacherId = teachers.get(name)
+      if (teacherId !== undefined) set.add(teacherId)
+    }
     wanted.set(classSubjectId, set)
   }
   if (!wanted.size) return
