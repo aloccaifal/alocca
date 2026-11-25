@@ -5,6 +5,7 @@ import { Greeting } from "@/components/home/greeting"
 import { Home } from "@/components/home/home"
 import { Skeleton } from "@/components/ui/skeleton"
 import { usuarioAtual } from "@/lib/session"
+import { lerPainelDaInicio } from "@/lib/inicio/dados"
 import { lerPendenciasDaTela } from "@/lib/pendencias/dados"
 
 export const metadata: Metadata = {
@@ -20,7 +21,7 @@ const saudacao = (
 
 export default function HomePage() {
   return (
-    // As pendências vêm do banco, por requisição: a home abre sem elas e elas chegam depois.
+    // As pendências e os números vêm do banco, por requisição: a home abre sem eles e eles chegam depois.
     <Suspense fallback={<Home saudacao={saudacao} />}>
       <HomeComPendencias />
     </Suspense>
@@ -28,7 +29,8 @@ export default function HomePage() {
 }
 
 async function HomeComPendencias() {
-  return <Home saudacao={saudacao} pendencias={await lerPendenciasDaTela()} />
+  const [pendencias, painel] = await Promise.all([lerPendenciasDaTela(), lerPainelDaInicio()])
+  return <Home saudacao={saudacao} pendencias={pendencias} painel={painel} />
 }
 
 async function SaudacaoDoUsuario() {
