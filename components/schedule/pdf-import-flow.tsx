@@ -12,9 +12,9 @@ import type { NivelCurso } from "@/components/registry/registry-data";
 import type { horario } from "@aloca/contracts";
 import type { Curso } from "@/components/registry/registry-data";
 import { motivoDaPendencia } from "@/components/backlog/derive";
-import { type ReadResult, readLocalPdf } from "@/lib/official-schedule/reading";
+import type { ReadResult } from "@/lib/official-schedule/reading";
 import { type ConversionContext, convertPages } from "@/lib/official-schedule/converter";
-import { ExtractionCancelled } from "@/lib/official-schedule/extractor";
+import { ExtractionCancelled } from "@/lib/official-schedule/cancelled";
 import type { Resultado } from "@/lib/server/resultado";
 import { ClassReview, type ClassDecision, classKey } from "./class-review";
 import {
@@ -173,6 +173,8 @@ export function PdfImportFlow({
     const newController = new AbortController();
     controller.current = newController;
     try {
+      // O leitor traz o pdfjs (centenas de KB): só carrega quando há um PDF para ler.
+      const { readLocalPdf } = await import("@/lib/official-schedule/reading");
       const result = await readLocalPdf(arquivo, "todas", {
         signal: newController.signal,
         onProgress: ({ pagesRead, total }) => setProgress({ pagesRead, total }),
