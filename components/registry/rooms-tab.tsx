@@ -108,7 +108,10 @@ export function RoomsTab({
   blocos: blocosDoBanco,
   acoes,
   periodo,
+  onImportar,
 }: {
+  /** Abre a importação de blocos e salas pelo serviço. */
+  onImportar?: () => void;
   salas: cadastros.SalaDaLista[];
   blocos: cadastros.BlocoDaLista[];
   acoes: AcoesDeSalas;
@@ -220,10 +223,7 @@ export function RoomsTab({
           }}
           acao={
             <div className="flex items-center gap-2">
-              <span className="text-[12.5px] text-muted-foreground">
-                A importação volta quando gravar no banco.
-              </span>
-              <Button type="button" variant="outline" size="sm" disabled>
+              <Button type="button" variant="outline" size="sm" disabled={!onImportar} onClick={onImportar}>
                 <Upload />
                 Importar blocos e salas
               </Button>

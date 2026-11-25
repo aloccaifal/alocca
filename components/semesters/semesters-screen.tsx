@@ -3,9 +3,10 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Plus } from "lucide-react";
+import { Plus, Upload } from "lucide-react";
 import { semestres as c } from "@aloca/contracts";
 
+import { type AcoesDaImportacao, ServiceImportDialog } from "@/components/import/service-import-dialog";
 import { InfoNote } from "@/components/shared/info-note";
 import { Notice } from "@/components/shared/notice";
 import { SectionCard } from "@/components/shared/section-card";
@@ -39,6 +40,7 @@ import { explicacoesSemestres } from "./semester-data";
 type Semestre = c.SemestreDaLista;
 
 export type AcoesDosSemestres = {
+  importacao: AcoesDaImportacao;
   incluir: (pedido: c.IncluirSemestre) => Promise<Resultado<Semestre>>;
   alterar: (pedido: c.AlterarSemestre) => Promise<Resultado<Semestre>>;
   excluir: (id: number) => Promise<Resultado<void>>;
@@ -57,7 +59,8 @@ type Aberto =
   | { tipo: "excluir"; semestre: Semestre }
   | { tipo: "trabalho"; semestre: Semestre }
   | { tipo: "reabrir"; semestre: Semestre }
-  | { tipo: "dia" };
+  | { tipo: "dia" }
+  | { tipo: "importar"; semestreId: number };
 
 const TOM: Record<c.Situacao, "ok" | "info" | "neutro"> = { de_trabalho: "ok", em_preparacao: "info", encerrado: "neutro" };
 
@@ -232,6 +235,10 @@ export function SemestersScreen({
                     ))}
                   </select>
                 </label>
+                <Button type="button" variant="outline" size="sm" onClick={() => setAberto({ tipo: "importar", semestreId: doDia.id })}>
+                  <Upload />
+                  Importar dias sem aula
+                </Button>
                 <Button type="button" size="sm" onClick={() => setAberto({ tipo: "dia" })}>
                   <Plus />
                   Marcar dia sem aula
@@ -295,6 +302,9 @@ export function SemestersScreen({
         />
       ) : null}
       {aberto?.tipo === "dia" ? <DiaDialog acoes={acoes} onFechar={fechar} /> : null}
+      {aberto?.tipo === "importar" ? (
+        <ServiceImportDialog cadastro="dias-sem-aula" semestreId={aberto.semestreId} acoes={acoes.importacao} onFechar={fechar} />
+      ) : null}
     </>
   );
 }

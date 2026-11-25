@@ -23,7 +23,7 @@ describe("BlocksTab", () => {
     const a = acoes()
     render(
       <TooltipProvider>
-        <BlocksTab blocos={[bloco]} salas={[]} acoes={a} />
+        <BlocksTab blocos={[bloco]} salas={[]} cursos={[]} acoes={a} />
       </TooltipProvider>,
     )
     expect(screen.getByText("Bloco XYZ")).toBeTruthy()
@@ -42,7 +42,7 @@ describe("BlocksTab", () => {
     const a = acoes()
     render(
       <TooltipProvider>
-        <BlocksTab blocos={[bloco]} salas={[]} acoes={a} />
+        <BlocksTab blocos={[bloco]} salas={[]} cursos={[]} acoes={a} />
       </TooltipProvider>,
     )
     fireEvent.click(screen.getByRole("button", { name: /Novo bloco/ }))

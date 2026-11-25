@@ -19,6 +19,22 @@ import {
   reativarSalaAction,
   renomearBlocoAction,
 } from "@/lib/salas/actions"
+import {
+  alterarCursoAction,
+  desativarCursoAction,
+  devolverItemAoFormularioAction,
+  importarAction,
+  incluirCursoAction,
+  incluirDisciplinaForaAction,
+  incluirItemVistoriaAction,
+  previaDaImportacaoAction,
+  reativarCursoAction,
+  removerDisciplinaForaAction,
+  renomearItemVistoriaAction,
+  salvarFaixasAction,
+  tirarItemDoFormularioAction,
+} from "@/lib/cadastros/actions"
+import { lerCadastrosGerais } from "@/lib/cadastros/dados"
 import { lerCadastroDeSalas } from "@/lib/salas/dados"
 import { lerSemestreDaTela } from "@/lib/server/contexto"
 import { hoje } from "@/lib/server/hoje"
@@ -36,6 +52,19 @@ const acoes: AcoesDeSalas = {
   encerrarIndisponibilidade: encerrarIndisponibilidadeAction,
   previaDaIndisponibilidade: previaDaIndisponibilidadeAction,
   vistoriasDaSala: vistoriasDaSalaAction,
+}
+
+const acoesGerais = {
+  cursos: { incluir: incluirCursoAction, alterar: alterarCursoAction, desativar: desativarCursoAction, reativar: reativarCursoAction },
+  faixas: { salvarFaixas: salvarFaixasAction },
+  fora: { incluir: incluirDisciplinaForaAction, remover: removerDisciplinaForaAction },
+  catalogo: {
+    incluir: incluirItemVistoriaAction,
+    renomear: renomearItemVistoriaAction,
+    tirar: tirarItemDoFormularioAction,
+    devolver: devolverItemAoFormularioAction,
+  },
+  importacao: { previa: previaDaImportacaoAction, importar: importarAction },
 }
 
 export const metadata: Metadata = {
@@ -88,5 +117,26 @@ async function PainelDeCadastros({ searchParams }: { searchParams: Promise<{ aba
   } catch (erro) {
     unstable_rethrow(erro)
   }
-  return <RegistryPanel abaInicial={aba} salas={dados.salas} blocos={dados.blocos} acoes={acoes} erroDeLeitura={erroDeLeitura} periodo={periodo} />
+  // Cursos, faixas, disciplinas fora e catálogo: uma falha do banco aqui não derruba as salas.
+  let gerais: Awaited<ReturnType<typeof lerCadastrosGerais>> = { cursos: null, faixas: null, disciplinasFora: null, itensVistoria: null }
+  let erroDosGerais: string | undefined
+  try {
+    gerais = await lerCadastrosGerais()
+  } catch (erro) {
+    unstable_rethrow(erro)
+    erroDosGerais = paraResultado(erro).motivo
+  }
+  return (
+    <RegistryPanel
+      abaInicial={aba}
+      salas={dados.salas}
+      blocos={dados.blocos}
+      acoes={acoes}
+      erroDeLeitura={erroDeLeitura}
+      periodo={periodo}
+      gerais={gerais}
+      erroDosGerais={erroDosGerais}
+      acoesGerais={acoesGerais}
+    />
+  )
 }

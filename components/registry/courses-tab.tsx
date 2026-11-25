@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { cadastros } from "@aloca/contracts";
 import { Pencil, Plus, Undo2, Upload, X } from "lucide-react";
 
 import { EntityDialog } from "@/components/shared/entity-dialog";
@@ -22,25 +23,45 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import type { Resultado } from "@/lib/server/resultado";
 
-import { useTurmas } from "../classes/store";
-
-import type { NivelCurso } from "./registry-data";
 import { explicacoesCadastro } from "./registry-data";
-import { alterarCurso, alternarCurso, criarCurso, useBlocos, useCursos } from "./registry-store";
 
-const NIVEIS: NivelCurso[] = ["Técnico integrado", "Subsequente", "PROEJA", "Superior"];
+type Curso = cadastros.CursoDaLista;
+type Bloco = { id: number; sigla: string; nome: string };
 
-export function CoursesTab({ onImportar }: { onImportar: () => void }) {
-  const cursos = useCursos();
-  const blocos = useBlocos();
-  const turmas = useTurmas();
-  const [edicao, setEdicao] = useState<string | null | "novo">(null);
+export type AcoesDeCursos = {
+  incluir: (pedido: cadastros.IncluirCurso) => Promise<Resultado<Curso>>;
+  alterar: (pedido: cadastros.AlterarCurso) => Promise<Resultado<Curso>>;
+  desativar: (id: number) => Promise<Resultado<Curso>>;
+  reativar: (id: number) => Promise<Resultado<Curso>>;
+};
+
+/** Os cursos do banco (UC03): a desativação de curso com turmas no semestre o serviço recusa, e a tela mostra o motivo. */
+export function CoursesTab({
+  cursos,
+  turmasPorCurso,
+  blocos,
+  acoes,
+  onImportar,
+}: {
+  cursos: Curso[];
+  /** Quantas turmas cada curso tem no semestre da tela, pelo id do curso. */
+  turmasPorCurso: Record<number, number>;
+  blocos: Bloco[];
+  acoes: AcoesDeCursos;
+  onImportar: () => void;
+}) {
+  const [edicao, setEdicao] = useState<Curso | "novo" | null>(null);
   const [recusa, setRecusa] = useState<string | null>(null);
 
-  function alternar(sigla: string) {
-    const resultado = alternarCurso(sigla, turmas);
-    if (!resultado.ok) setRecusa(resultado.motivo);
+  async function alternar(curso: Curso) {
+    try {
+      const resultado = await (curso.ativo ? acoes.desativar(curso.id) : acoes.reativar(curso.id));
+      setRecusa(resultado.ok ? null : resultado.motivo);
+    } catch {
+      setRecusa("Falha ao gravar no banco.");
+    }
   }
 
   return (
@@ -80,34 +101,34 @@ export function CoursesTab({ onImportar }: { onImportar: () => void }) {
           <TableBody>
             {cursos.map((curso) => (
               <CursoRow
-                key={curso.sigla}
+                key={curso.id}
                 sigla={curso.sigla}
                 nome={curso.nome}
-                nivel={curso.nivel}
-                bloco={curso.bloco ? (blocos[curso.bloco] ?? curso.bloco) : null}
-                inativo={curso.inativo}
-                turmas={turmas.filter((t) => t.curso === curso.nome).length}
-                onEditar={() => setEdicao(curso.sigla)}
-                onAlternar={() => alternar(curso.sigla)}
+                nivel={cadastros.ROTULO_DO_NIVEL_DE_ENSINO[curso.nivel]}
+                bloco={curso.blocoReferencia?.nome ?? null}
+                inativo={!curso.ativo}
+                turmas={turmasPorCurso[curso.id] ?? 0}
+                onEditar={() => setEdicao(curso)}
+                onAlternar={() => void alternar(curso)}
               />
             ))}
           </TableBody>
         </Table>
+        {cursos.length === 0 ? <p className="px-6 py-5 text-sm text-muted-foreground">Nenhum curso cadastrado.</p> : null}
       </SectionCard>
 
       {recusa ? (
-        <Notice tom="atencao" titulo="O curso não pode ser desativado.">
+        <Notice tom="atencao" titulo="O curso não mudou de situação.">
           {recusa}
         </Notice>
       ) : null}
 
       {edicao !== null ? (
-        <CourseDialog sigla={edicao === "novo" ? null : edicao} onFechar={() => setEdicao(null)} />
+        <CourseDialog curso={edicao === "novo" ? null : edicao} blocos={blocos} acoes={acoes} onFechar={() => setEdicao(null)} />
       ) : null}
     </>
   );
 }
-
 function CursoRow({
   sigla,
   nome,
@@ -161,50 +182,62 @@ function CursoRow({
   );
 }
 
-function CourseDialog({ sigla, onFechar }: { sigla: string | null; onFechar: () => void }) {
-  const cursos = useCursos();
-  const blocos = useBlocos();
-  const atual = cursos.find((c) => c.sigla === sigla);
-  const opcoes = [{ valor: "", rotulo: "Nenhum" }].concat(
-    Object.entries(blocos).map(([s, nome]) => ({ valor: s, rotulo: nome })),
-  );
+function CourseDialog({
+  curso,
+  blocos,
+  acoes,
+  onFechar,
+}: {
+  curso: Curso | null;
+  blocos: Bloco[];
+  acoes: AcoesDeCursos;
+  onFechar: () => void;
+}) {
+  const opcoes = [{ valor: "", rotulo: "Nenhum" }].concat(blocos.map((b) => ({ valor: String(b.id), rotulo: b.nome })));
 
   return (
     <EntityDialog
-      titulo={atual ? `Alterar ${atual.nome}` : "Novo curso"}
+      titulo={curso ? `Alterar ${curso.nome}` : "Novo curso"}
       campos={[
         {
           id: "sigla",
           rotulo: "Sigla",
-          valor: sigla ?? "",
-          bloqueado: Boolean(sigla),
+          valor: curso?.sigla ?? "",
+          bloqueado: Boolean(curso),
           dica: "Ex.: ADM",
-          ajuda: sigla ? "A sigla não muda: ela liga o curso às turmas." : "Código curto, usado nas planilhas.",
+          ajuda: curso ? "A sigla não muda: ela liga o curso às turmas e ao horário oficial." : "Código curto, usado nas planilhas.",
         },
-        { id: "nome", rotulo: "Nome", valor: atual?.nome ?? "", dica: "Como no horário oficial" },
+        { id: "nome", rotulo: "Nome", valor: curso?.nome ?? "", dica: "Como no horário oficial" },
         {
           id: "nivel",
           rotulo: "Nível de ensino",
           tipo: "select",
-          valor: atual?.nivel ?? "Técnico integrado",
-          opcoes: NIVEIS.map((n) => ({ valor: n, rotulo: n })),
+          valor: curso?.nivel ?? "tecnico_integrado",
+          opcoes: cadastros.NIVEIS_DE_ENSINO.map((n) => ({ valor: n, rotulo: cadastros.ROTULO_DO_NIVEL_DE_ENSINO[n] })),
           ajuda: "No técnico, a sala vale para o ano letivo inteiro.",
         },
         {
           id: "bloco",
           rotulo: "Bloco de referência",
           tipo: "select",
-          valor: atual?.bloco ?? "",
+          valor: curso?.blocoReferencia ? String(curso.blocoReferencia.id) : "",
           opcional: true,
           opcoes,
         },
       ]}
-      botao={atual ? "Salvar" : "Cadastrar curso"}
-      onSalvar={(v) => {
-        const resultado = atual
-          ? alterarCurso(atual.sigla, { nome: v.nome, nivel: v.nivel as NivelCurso, bloco: v.bloco })
-          : criarCurso({ sigla: v.sigla, nome: v.nome, nivel: v.nivel as NivelCurso, bloco: v.bloco });
-        return resultado.ok ? null : resultado.motivo;
+      botao={curso ? "Salvar" : "Cadastrar curso"}
+      onSalvar={async (v) => {
+        const dados = {
+          nome: v.nome,
+          nivel: v.nivel as cadastros.NivelDeEnsino,
+          blocoReferenciaId: v.bloco ? Number(v.bloco) : null,
+        };
+        try {
+          const resultado = curso ? await acoes.alterar({ id: curso.id, ...dados }) : await acoes.incluir({ sigla: v.sigla, ...dados });
+          return resultado.ok ? null : resultado.motivo;
+        } catch {
+          return "Falha ao gravar no banco.";
+        }
       }}
       onFechar={onFechar}
     />

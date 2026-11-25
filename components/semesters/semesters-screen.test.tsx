@@ -41,6 +41,7 @@ const acoesFalsas = () => ({
   reabrir: vi.fn(async () => ok(semestre({ id: 1, situacao: "de_trabalho" }))),
   marcarDia: vi.fn(async () => ok({ id: 9, semestreId: 1, data: "2026-04-21", motivo: "Tiradentes" })),
   desmarcarDia: vi.fn(async () => ok(undefined)),
+  importacao: { previa: vi.fn(), importar: vi.fn() },
 })
 
 type Props = React.ComponentProps<typeof SemestersScreen>
@@ -160,6 +161,12 @@ describe("SemestersScreen", () => {
     fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "Dia do Trabalho" } })
     fireEvent.click(screen.getByRole("button", { name: "Marcar" }))
     await waitFor(() => expect(acoes.marcarDia).toHaveBeenCalledWith({ data: "2026-05-01", motivo: "Dia do Trabalho" }))
+  })
+
+  it("Importar dias sem aula abre a importação do serviço para o semestre mostrado", () => {
+    desenhar()
+    fireEvent.click(screen.getByRole("button", { name: "Importar dias sem aula" }))
+    expect(screen.getByRole("link", { name: "Baixar planilha modelo" }).getAttribute("href")).toBe("/api/planilhas-modelo/dias-sem-aula?semestre=1")
   })
 
   it("escolher outro semestre para os dias vai para a URL", () => {

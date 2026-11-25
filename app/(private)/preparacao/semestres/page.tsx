@@ -18,6 +18,7 @@ import {
   reabrirSemestreAction,
   tornarSemestreDeTrabalhoAction,
 } from "@/lib/semestres/actions"
+import { importarAction, previaDaImportacaoAction } from "@/lib/cadastros/actions"
 import { lerSemestres } from "@/lib/semestres/dados"
 import { hoje } from "@/lib/server/hoje"
 import { paraResultado } from "@/lib/server/resultado"
@@ -40,6 +41,7 @@ const acoes = {
   desmarcarDia: desmarcarDiaSemAulaAction,
   previaDaHeranca: previaDaHerancaAction,
   herdar: herdarAction,
+  importacao: { previa: previaDaImportacaoAction, importar: importarAction },
 }
 
 export default function SemestresPage({ searchParams }: { searchParams: Promise<Busca> }) {

@@ -1,24 +1,21 @@
 "use client";
 
 import { useState } from "react";
-import type { cadastros } from "@aloca/contracts";
+import type { cadastros, importacao, vistoria } from "@aloca/contracts";
 
+import { type AcoesDaImportacao, ServiceImportDialog } from "@/components/import/service-import-dialog";
 import { Notice } from "@/components/shared/notice";
-import { ImportDialog } from "@/components/import/import-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-import { BlocksTab } from "./blocks-tab";
-import { CatalogTab } from "./catalog-tab";
-import { CoursesTab } from "./courses-tab";
-import { OutOfClassTab } from "./out-of-class-tab";
-import { type PeriodoDaIndisponibilidade, RoomsTab } from "./rooms-tab";
-import { SlotsTab } from "./slots-tab";
-import { configCatalogo, configCursos, configForaDaSala } from "./import-configs";
 import type { AcoesDeSalas } from "./acoes-de-salas";
-import { resetarCadastro, useAvisoCadastro } from "./registry-store";
+import { BlocksTab } from "./blocks-tab";
+import { type AcoesDoCatalogo, CatalogTab } from "./catalog-tab";
+import { type AcoesDeCursos, CoursesTab } from "./courses-tab";
+import { type AcoesDeDisciplinasFora, OutOfClassTab } from "./out-of-class-tab";
+import { type PeriodoDaIndisponibilidade, RoomsTab } from "./rooms-tab";
+import { type AcoesDeFaixas, type FaixasDoSemestre, SlotsTab } from "./slots-tab";
 
 type Aba = "salas" | "blocos" | "cursos" | "faixas" | "fora" | "catalogo";
-type Importacao = "cursos" | "catalogo" | "fora";
 
 const ABAS: { valor: Aba; rotulo: string }[] = [
   { valor: "salas", rotulo: "Salas" },
@@ -29,6 +26,29 @@ const ABAS: { valor: Aba; rotulo: string }[] = [
   { valor: "catalogo", rotulo: "Catálogo de vistoria" },
 ];
 
+/** O que a página leu do banco para as abas além de salas e blocos; `null` é a parte sem permissão. */
+export type CadastrosGerais = {
+  cursos: { itens: cadastros.CursoDaLista[]; turmasPorCurso: Record<number, number> } | null;
+  faixas: FaixasDoSemestre[] | null;
+  disciplinasFora: cadastros.DisciplinaForaDaSala[] | null;
+  itensVistoria: vistoria.ItemDoCatalogo[] | null;
+};
+
+export type AcoesGerais = {
+  cursos: AcoesDeCursos;
+  faixas: AcoesDeFaixas;
+  fora: AcoesDeDisciplinasFora;
+  catalogo: AcoesDoCatalogo;
+  importacao: AcoesDaImportacao;
+};
+
+/** Quantas salas têm cada item com defeito na última vistoria, pelo nome do item. */
+function salasComDefeito(salas: cadastros.SalaDaLista[]): Record<string, number> {
+  const contagem: Record<string, number> = {};
+  for (const s of salas) for (const item of s.defeitos) contagem[item] = (contagem[item] ?? 0) + 1;
+  return contagem;
+}
+
 export function RegistryPanel({
   abaInicial = "salas",
   salas,
@@ -36,7 +56,12 @@ export function RegistryPanel({
   acoes,
   erroDeLeitura,
   periodo = null,
+  gerais,
+  erroDosGerais,
+  acoesGerais,
 }: {
+  /** Por que as outras abas não vieram do banco (não é falta de permissão). */
+  erroDosGerais?: string;
   /** O semestre de trabalho e hoje, para a janela da indisponibilidade. */
   periodo?: PeriodoDaIndisponibilidade | null;
   abaInicial?: string;
@@ -45,24 +70,15 @@ export function RegistryPanel({
   acoes: AcoesDeSalas;
   /** Por que as salas e os blocos não vieram do banco; as duas abas mostram só isto. */
   erroDeLeitura?: string;
+  gerais: CadastrosGerais;
+  acoesGerais: AcoesGerais;
 }) {
-  const aviso = useAvisoCadastro();
-  const [aba, setAba] = useState<Aba>(
-    ABAS.some((a) => a.valor === abaInicial) ? (abaInicial as Aba) : "salas",
-  );
-  const [importacao, setImportacao] = useState<Importacao | null>(null);
-  const fecharImportacao = () => setImportacao(null);
+  const [aba, setAba] = useState<Aba>(ABAS.some((a) => a.valor === abaInicial) ? (abaInicial as Aba) : "salas");
+  const [importacao, setImportacao] = useState<importacao.CadastroImportavel | null>(null);
+  const importar = (cadastro: importacao.CadastroImportavel) => () => setImportacao(cadastro);
 
   return (
     <>
-      {aviso ? (
-        <div role="status" className="mb-4">
-          <Notice tom="ok" titulo="O cadastro gravou.">
-            {aviso}
-          </Notice>
-        </div>
-      ) : null}
-
       <Tabs value={aba} onValueChange={(v) => setAba(v as Aba)}>
         <TabsList>
           {ABAS.map((a) => (
@@ -76,49 +92,54 @@ export function RegistryPanel({
           {erroDeLeitura ? (
             <ErroDeLeitura mensagem={erroDeLeitura} />
           ) : (
-            <RoomsTab salas={salas} blocos={blocos} acoes={acoes} periodo={periodo} />
+            <RoomsTab salas={salas} blocos={blocos} acoes={acoes} periodo={periodo} onImportar={importar("salas")} />
           )}
         </TabsContent>
         <TabsContent value="blocos">
           {erroDeLeitura ? (
             <ErroDeLeitura mensagem={erroDeLeitura} />
           ) : (
-            <BlocksTab blocos={blocos} salas={salas} acoes={acoes} />
+            <BlocksTab blocos={blocos} salas={salas} cursos={gerais.cursos?.itens ?? []} acoes={acoes} onImportar={importar("salas")} />
           )}
         </TabsContent>
         <TabsContent value="cursos">
-          <CoursesTab onImportar={() => setImportacao("cursos")} />
+          {gerais.cursos ? (
+            <CoursesTab
+              cursos={gerais.cursos.itens}
+              turmasPorCurso={gerais.cursos.turmasPorCurso}
+              blocos={blocos}
+              acoes={acoesGerais.cursos}
+              onImportar={importar("cursos")}
+            />
+          ) : (
+            <SemPermissao erro={erroDosGerais} />
+          )}
         </TabsContent>
         <TabsContent value="faixas">
-          <SlotsTab />
+          {gerais.faixas ? <SlotsTab faixas={gerais.faixas} acoes={acoesGerais.faixas} /> : <SemPermissao erro={erroDosGerais} />}
         </TabsContent>
         <TabsContent value="fora">
-          <OutOfClassTab onImportar={() => setImportacao("fora")} />
+          {gerais.disciplinasFora ? (
+            <OutOfClassTab disciplinas={gerais.disciplinasFora} acoes={acoesGerais.fora} onImportar={importar("disciplinas-fora-da-sala")} />
+          ) : (
+            <SemPermissao erro={erroDosGerais} />
+          )}
         </TabsContent>
         <TabsContent value="catalogo">
-          <CatalogTab onImportar={() => setImportacao("catalogo")} />
+          {gerais.itensVistoria ? (
+            <CatalogTab
+              itens={gerais.itensVistoria}
+              salasComDefeito={salasComDefeito(salas)}
+              acoes={acoesGerais.catalogo}
+              onImportar={importar("itens-vistoria")}
+            />
+          ) : (
+            <SemPermissao erro={erroDosGerais} />
+          )}
         </TabsContent>
       </Tabs>
 
-      {importacao === "cursos" ? (
-        <ImportDialog cfg={configCursos()} onFechar={fecharImportacao} onGravado={fecharImportacao} />
-      ) : null}
-      {importacao === "catalogo" ? (
-        <ImportDialog cfg={configCatalogo()} onFechar={fecharImportacao} onGravado={fecharImportacao} />
-      ) : null}
-      {importacao === "fora" ? (
-        <ImportDialog cfg={configForaDaSala()} onFechar={fecharImportacao} onGravado={fecharImportacao} />
-      ) : null}
-
-      <div className="mt-4 flex justify-end">
-        <button
-          type="button"
-          onClick={() => resetarCadastro()}
-          className="text-[12.5px] text-muted-foreground underline decoration-dotted underline-offset-4 hover:text-foreground"
-        >
-          Descartar as mudanças desta sessão
-        </button>
-      </div>
+      {importacao ? <ServiceImportDialog cadastro={importacao} acoes={acoesGerais.importacao} onFechar={() => setImportacao(null)} /> : null}
     </>
   );
 }
@@ -127,6 +148,14 @@ function ErroDeLeitura({ mensagem }: { mensagem: string }) {
   return (
     <Notice tom="critico" titulo="Não deu para ler as salas e os blocos.">
       {mensagem}
+    </Notice>
+  );
+}
+
+function SemPermissao({ erro }: { erro?: string }) {
+  return (
+    <Notice tom={erro ? "critico" : "atencao"} titulo="Esta aba não abriu.">
+      {erro ?? "Sem permissão para consultar esta parte dos cadastros."}
     </Notice>
   );
 }
