@@ -1,238 +1,175 @@
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import type { horario } from "@aloca/contracts";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
-
-import { turmasAtuais, resetarTurmas } from "../classes/store";
-import { resetarCadastro } from "../registry/registry-store";
+import type { ConversionContext } from "@/lib/official-schedule/converter";
 
 import { SchedulePanel } from "./schedule-panel";
 
-vi.mock("@/lib/official-schedule/actions", () => ({
-  importarHorarioAction: vi.fn(),
-  lerHorarioDoBancoAction: vi.fn(),
-}));
-import { resetOfficialSchedule } from "./schedule-store";
-import { importarHorarioAction, lerHorarioDoBancoAction } from "@/lib/official-schedule/actions";
+vi.mock("@/lib/official-schedule/reading", () => ({ readLocalPdf: vi.fn() }));
+
+beforeAll(() => {
+  HTMLElement.prototype.hasPointerCapture = vi.fn(() => false);
+  HTMLElement.prototype.releasePointerCapture = vi.fn();
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+});
+afterEach(cleanup);
 
 const semestre = { codigo: "2026.2", inicio: "2026-08-03", fim: "2026-12-18" };
-const faixa = (ordem: number, inicio: string, fim: string) => ({ id: ordem, ordem, inicio, fim });
-const turnos = [
-  {
-    id: 1,
-    nome: "Manhã",
-    faixas: [faixa(1, "07:00", "07:50"), faixa(2, "07:50", "08:40"), faixa(3, "08:40", "09:30"), faixa(4, "09:50", "10:40"), faixa(5, "10:40", "11:30"), faixa(6, "11:30", "12:20")],
-  },
-];
+const contexto: ConversionContext = { courses: [], classes: [], timeSlots: { Manhã: [], Tarde: [], Noite: [] }, subjectsOutside: [] };
 
-afterEach(() => {
-  vi.resetAllMocks();
-  cleanup();
-  resetarTurmas();
-  resetarCadastro();
-  resetOfficialSchedule();
-});
-
-const renderPanel = (props: Parameters<typeof SchedulePanel>[0] = {}) =>
-  render(
-    <TooltipProvider>
-      <SchedulePanel {...props} />
-    </TooltipProvider>,
-  );
-
-const chip = (name: string | RegExp) => {
-  const button = screen.getByRole("button", { name });
-  fireEvent.click(button);
-  return button;
+const aula: horario.AulaImportada = {
+  schoolClass: "914C",
+  turno: "Manhã",
+  courseAcronym: "DS",
+  courseName: "Desenvolvimento de Sistemas",
+  nivel: "Técnico integrado",
+  dia: "Segunda",
+  order: 1,
+  inicio: "07:00",
+  fim: "07:50",
+  disciplina: "Matemática",
+  docente: null,
+  lab: null,
 };
 
-describe("SchedulePanel", () => {
-  it("lists the imports the semester already has", () => {
-    renderPanel();
-    const v2 = screen.getByRole("row", {
-      name: /horario_oficial_2026\.1-2026\.2_v2\.pdf/,
-    });
-    expect(v2.textContent).toContain("185 páginas");
-    expect(v2.textContent).toContain("Marina Costa");
-    expect(v2.textContent).toContain("versão 2");
-    expect(
-      screen.getByRole("row", { name: /horario_oficial_2026\.1-2026\.2\.pdf/ })
-        .textContent,
-    ).toContain("versão 1");
+const resultado: horario.ResultadoDaImportacao = {
+  versao: 3,
+  turmas: 1,
+  mantidas: 10,
+  encerradas: 0,
+  novas: 1,
+  inicio: "2026-08-10",
+  pendencias: [],
+  mudancas: [{ tipo: "incluida", turma: { id: 1, nome: "914C Manhã" }, disciplina: "Matemática", antes: null, depois: "Segunda, 1ª aula", aulaId: 4 }],
+  eventualidadesSemOcorrencia: [],
+};
+
+const acoesFalsas = () => ({
+  lerPlanilha: vi.fn<(dados: FormData) => Promise<unknown>>(async () => ({
+    ok: true as const,
+    dados: { lessons: [aula], problemas: [{ linha: 4, valores: { turma: "999X", disciplina: "Artes" }, problema: "Turma sem curso cadastrado." }], linhas: 2 },
+  })),
+  previa: vi.fn<(payload: unknown) => Promise<unknown>>(async () => ({ ok: true as const, dados: resultado })),
+  importar: vi.fn<(payload: unknown) => Promise<unknown>>(async () => ({ ok: true as const, dados: resultado })),
+});
+
+const versoes: horario.VersaoDoHorario[] = [
+  { versionNumber: 2, arquivo: "horario_v2.pdf", formato: "pdf", em: "2026-08-05T13:00:00.000Z", por: "Marina Costa" },
+  { versionNumber: 1, arquivo: "horario.xlsx", formato: "planilha", em: "2026-08-01T13:00:00.000Z", por: "Marina Costa" },
+];
+
+function desenhar(props: Partial<React.ComponentProps<typeof SchedulePanel>> = {}) {
+  const acoes = acoesFalsas();
+  render(
+    <TooltipProvider>
+      <SchedulePanel semestre={semestre} contexto={contexto} versoes={versoes} acoes={acoes as never} {...props} />
+    </TooltipProvider>,
+  );
+  return acoes;
+}
+
+function soltar(nome: string) {
+  const campo = document.querySelector('input[type="file"]') as HTMLInputElement;
+  fireEvent.change(campo, { target: { files: [new File(["x"], nome)] } });
+}
+
+const aba = (nome: string) => {
+  const gatilho = screen.getByRole("tab", { name: nome });
+  fireEvent.mouseDown(gatilho, { button: 0 });
+  fireEvent.click(gatilho);
+};
+
+describe("SchedulePanel: versões do banco", () => {
+  it("lista as versões do semestre com o arquivo, o formato, quando e quem", () => {
+    desenhar();
+    const v2 = screen.getByRole("row", { name: /horario_v2\.pdf/ });
+    expect(within(v2).getByText("PDF")).toBeTruthy();
+    expect(within(v2).getByText("versão 2")).toBeTruthy();
+    expect(v2.textContent).toContain("05/08/2026");
+    expect(v2.textContent).toContain("por Marina Costa");
+    expect(within(screen.getByRole("row", { name: /horario\.xlsx/ })).getByText("Planilha")).toBeTruthy();
   });
 
-  it("shows what the sheet would change before writing any of it", () => {
-    renderPanel();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Usar planilha de exemplo" }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Importar" }));
-
-    expect(document.body.textContent).toContain("Dia inválido");
-    expect(document.body.textContent).toContain("não associado a uma sala");
-    expect(document.body.textContent).toMatch(/914C: \d+ aulas \(turma nova\)/);
-    expect(turmasAtuais().some((t) => t.codigo === "914C")).toBe(false);
+  it("sem versão, diz isso; com a leitura recusada, mostra o motivo", () => {
+    desenhar({ versoes: [] });
+    expect(screen.getByText("Nenhuma versão importada neste semestre.")).toBeTruthy();
+    cleanup();
+    desenhar({ versoes: null, erro: "Sem permissão para consultar o horário oficial." });
+    expect(screen.getByText("Sem permissão para consultar o horário oficial.")).toBeTruthy();
   });
 
-  it("grava as linhas válidas no banco, pela mesma importação do PDF, e mostra a versão nova", async () => {
-    vi.mocked(importarHorarioAction).mockResolvedValue({
-      ok: true,
-      dados: { versao: 3, inicio: "2026-04-20", mantidas: 0, encerradas: 0, novas: 3, turmas: 1, pendencias: [] },
-    } as never);
-    vi.mocked(lerHorarioDoBancoAction).mockResolvedValue({ ok: false, motivo: "x" });
-    renderPanel({ turnos, semestre });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Usar planilha de exemplo" }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Importar" }));
-    fireEvent.click(
-      screen.getByRole("button", { name: /Gravar \d+ linhas válidas/ }),
-    );
-
-    await waitFor(() =>
-      expect(turmasAtuais().some((t) => t.codigo === "914C")).toBe(true),
-    );
-    const payload = vi.mocked(importarHorarioAction).mock.calls[0][0];
-    expect(payload).toMatchObject({ formato: "planilha", escopo: "parcial", arquivo: "horario_oficial_exemplo.csv" });
-    expect(payload.lessons[0]).toMatchObject({
-      schoolClass: "914C",
-      turno: "Manhã",
-      courseAcronym: "DS",
-      dia: "Segunda",
-      order: 1,
-      inicio: "07:00",
-      fim: "07:50",
-      disciplina: "Matemática",
-      docente: "Helena Duarte",
-      lab: null,
-    });
-    const spreadsheet = screen.getByRole("row", {
-      name: /horario_oficial_exemplo\.csv/,
-    });
-    expect(spreadsheet.textContent).toContain("versão 3");
-    // A planilha modelo não tem páginas, como o PDF.
-    expect(spreadsheet.textContent).not.toContain("página");
-  });
-
-  it("a recusa do serviço fica na tela e não muda nada", async () => {
-    vi.mocked(importarHorarioAction).mockResolvedValue({ ok: false, motivo: "A data fica depois do fim do semestre 2026.1." });
-    renderPanel({ turnos, semestre });
-    fireEvent.click(screen.getByRole("button", { name: "Usar planilha de exemplo" }));
-    fireEvent.click(screen.getByRole("button", { name: "Importar" }));
-    fireEvent.click(screen.getByRole("button", { name: /Gravar \d+ linhas válidas/ }));
-    expect(await screen.findByText("A data fica depois do fim do semestre 2026.1.")).toBeTruthy();
-    expect(turmasAtuais().some((t) => t.codigo === "914C")).toBe(false);
-    expect(screen.getByRole("button", { name: /Gravar \d+ linhas válidas/ })).toBeTruthy();
-  });
-
-  it("sem semestre de trabalho, a planilha não grava e diz onde marcar um", () => {
-    renderPanel({ turnos, semestre: null });
-    fireEvent.click(screen.getByRole("button", { name: "Usar planilha de exemplo" }));
-    fireEvent.click(screen.getByRole("button", { name: "Importar" }));
-    expect((screen.getByRole("button", { name: /Gravar \d+ linhas válidas/ }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText(/Nenhum semestre de trabalho/)).toBeTruthy();
-  });
-
-  it("a planilha grava no semestre de trabalho do banco", async () => {
-    vi.mocked(importarHorarioAction).mockResolvedValue({ ok: false, motivo: "recusada" });
-    renderPanel({ turnos, semestre });
-    fireEvent.click(screen.getByRole("button", { name: "Usar planilha de exemplo" }));
-    fireEvent.click(screen.getByRole("button", { name: "Importar" }));
-    fireEvent.click(screen.getByRole("button", { name: /Gravar \d+ linhas válidas/ }));
-    await screen.findByText("recusada");
-    expect(vi.mocked(importarHorarioAction).mock.calls[0][0]).toMatchObject({ semesterCode: "2026.2", semesterStart: "2026-08-03" });
-  });
-
-  it("sem as faixas de horário do banco, a planilha não grava e diz por quê", () => {
-    renderPanel({ turnos: null, semestre });
-    fireEvent.click(screen.getByRole("button", { name: "Usar planilha de exemplo" }));
-    fireEvent.click(screen.getByRole("button", { name: "Importar" }));
-    expect((screen.getByRole("button", { name: /Gravar \d+ linhas válidas/ }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText(/precisa das faixas de horário do semestre/)).toBeTruthy();
-  });
-
-  it("shows the changes of the last version and where each conflict goes", () => {
-    renderPanel({ initialTab: "versao" });
-    expect(document.body.textContent).toContain("mudanças nesta versão");
-    chip(/^Em conflito/);
-
-    const row = screen.getByRole("row", { name: /912C/ });
-    expect(row.textContent).toContain("Em conflito");
-    expect(row.querySelector("a")?.getAttribute("href")).toBe(
-      "/alocacao/encaixes",
-    );
-  });
-
-  it("filters the changes by class", () => {
-    renderPanel({ initialTab: "versao" });
-    fireEvent.change(screen.getByLabelText("Buscar turma ou disciplina"), {
-      target: { value: "sociologia" },
-    });
-    const codes = [...document.querySelectorAll("tbody tr")].map(
-      (tr) => tr.textContent,
-    );
-    expect(codes.length).toBe(1);
-    expect(codes[0]).toContain("Sociologia");
+  it("a aba das mudanças diz que elas aparecem logo depois de importar", () => {
+    desenhar();
+    aba("Nova versão do horário");
+    expect(screen.getByText("Nenhuma importação nesta visita")).toBeTruthy();
   });
 });
 
-// A extração usa pdfjs e Web Worker, que não existem no jsdom: mockamos o leitor e cobrimos o
-// roteamento — o que a pessoa solta no drop-zone decide qual conferência abre.
-const reading = vi.hoisted(() => ({ success: null as unknown }))
-vi.mock("@/lib/official-schedule/reading", () => ({
-  readLocalPdf: async () => reading.success,
-}))
+describe("SchedulePanel: arquivo", () => {
+  it("oferece a planilha modelo do horário pelo serviço", () => {
+    desenhar();
+    expect(screen.getByRole("link", { name: "Baixar planilha modelo" }).getAttribute("href")).toBe("/api/planilhas-modelo/horario-oficial");
+  });
 
-const pdfExtraction = {
-  totalPages: 1,
-  paginas: [{ pagina: 1, title: "QUÍMICA - 711C", blocks: [], pending: [] }],
-  arquivo: { nome: "HORARIO.pdf", bytes: 10, sha256: "a".repeat(64) },
-}
+  it("o PDF abre a conferência do PDF", () => {
+    desenhar();
+    soltar("HORARIO.pdf");
+    expect(screen.getByRole("button", { name: "Processar PDF" })).toBeTruthy();
+  });
 
-function dropFile(name: string, type: string) {
-  const field = document.querySelector('input[type="file"]') as HTMLInputElement
-  fireEvent.change(field, { target: { files: [new File(["x"], name, { type })] } })
-}
+  it("recusa o que não é PDF nem planilha, dizendo o que aceita", () => {
+    desenhar();
+    soltar("horario.docx");
+    expect(screen.getByText(/Envie o PDF do horário oficial ou a planilha modelo/)).toBeTruthy();
+  });
 
-describe("SchedulePanel: um drop-zone, dois caminhos", () => {
-  afterEach(() => {
-    cleanup()
-    reading.success = null
-  })
+  it("sem semestre, avisa que a importação não tem onde gravar", () => {
+    desenhar({ semestre: null });
+    expect(screen.getByText(/Nenhum semestre de trabalho/)).toBeTruthy();
+  });
+});
 
-  it("solta o PDF e abre a conferência do PDF, sem falar em planilha", async () => {
-    reading.success = pdfExtraction
-    renderPanel()
+describe("SchedulePanel: planilha lida no servidor", () => {
+  it("lê no servidor, mostra o que entra e o que não entra, a prévia, e grava ao confirmar", async () => {
+    const acoes = desenhar();
+    soltar("horario.xlsx");
+    fireEvent.click(screen.getByRole("button", { name: "Ler planilha" }));
+    expect(await screen.findByText("Turma sem curso cadastrado.")).toBeTruthy();
+    expect((acoes.lerPlanilha.mock.calls[0][0].get("arquivo") as File).name).toBe("horario.xlsx");
+    expect(screen.getByText("1 linha não pode entrar.")).toBeTruthy();
 
-    dropFile("HORARIO_2026.pdf", "application/pdf")
+    fireEvent.click(screen.getByRole("button", { name: "Ver prévia" }));
+    expect(await screen.findByText("Prévia da versão 3: nada foi gravado ainda.")).toBeTruthy();
+    expect(acoes.previa.mock.calls[0][0]).toMatchObject({ formato: "planilha", escopo: "parcial", arquivo: "horario.xlsx", semesterCode: "2026.2", lessons: [aula] });
+    expect(acoes.importar).not.toHaveBeenCalled();
 
-    // O fluxo é dentro da aba, não um modal por cima da tela.
-    await waitFor(() => expect(screen.getByRole("button", { name: "Processar PDF" })).toBeTruthy())
-    expect(screen.queryByRole("dialog")).toBeNull()
-  })
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar e gravar" }));
+    expect(await screen.findByText("Versão 3 registrada.")).toBeTruthy();
+    expect(acoes.importar.mock.calls[0][0]).toEqual(acoes.previa.mock.calls[0][0]);
 
-  it("solta o CSV e segue pelo caminho da planilha", async () => {
-    renderPanel()
+    aba("Nova versão do horário");
+    expect(screen.getByRole("row", { name: /Matemática/ }).textContent).toContain("Segunda, 1ª aula");
+  });
 
-    dropFile("horario.csv", "text/csv")
+  it("a recusa da leitura aparece e a planilha não segue", async () => {
+    const acoes = desenhar();
+    acoes.lerPlanilha.mockResolvedValueOnce({ ok: false, motivo: "A planilha não tem a coluna Turma." } as never);
+    soltar("horario.csv");
+    fireEvent.click(screen.getByRole("button", { name: "Ler planilha" }));
+    expect(await screen.findByText("A planilha não tem a coluna Turma.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Ver prévia" })).toBeNull();
+  });
 
-    await waitFor(() => expect(screen.getByText(/horario\.csv/)).toBeTruthy())
-    expect(screen.queryByRole("button", { name: "Processar PDF" })).toBeNull()
-  })
-
-  it("recusa o que não é PDF nem CSV, dizendo o que aceita", async () => {
-    renderPanel()
-
-    dropFile("horario.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-
-    await waitFor(() =>
-      expect(screen.getByText(/PDF do horário oficial ou um CSV/)).toBeTruthy(),
-    )
-  })
-})
+  it("a recusa da gravação fica na prévia", async () => {
+    const acoes = desenhar();
+    acoes.importar.mockResolvedValueOnce({ ok: false, motivo: "O semestre 2026.2 já foi encerrado." } as never);
+    soltar("horario.xlsx");
+    fireEvent.click(screen.getByRole("button", { name: "Ler planilha" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ver prévia" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirmar e gravar" }));
+    expect(await screen.findByText("O semestre 2026.2 já foi encerrado.")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText(/registrada/)).toBeNull());
+  });
+});

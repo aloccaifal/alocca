@@ -1,10 +1,8 @@
 import { cleanup, render } from "@testing-library/react"
 import { House } from "lucide-react"
 import type { ReactNode } from "react"
-import { act } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { registrarPendenciasDaImportacao } from "@/components/backlog/store"
 
 import { SidebarProvider } from "@/components/ui/sidebar"
 
@@ -15,7 +13,6 @@ import { AppSidebar } from "./app-sidebar"
 
 afterEach(() => {
   cleanup()
-  registrarPendenciasDaImportacao([])
 })
 
 /** Sidebar exige o provider (useSidebar); sem ele, ela nem renderiza. */
@@ -92,17 +89,6 @@ describe("AppSidebar", () => {
     expect(
       insignias()[0]?.closest('[data-slot="sidebar-menu-item"]')?.textContent,
     ).toContain("Pendências")
-  })
-
-  it("adds the PDF lessons the last import left out to the server count", () => {
-    path.value = "/"
-    renderSidebar(<AppSidebar totalDePendencias={3} />)
-    act(() =>
-      registrarPendenciasDaImportacao([
-        { turma: "211C Manhã", disciplina: "Desenho", dia: "Segunda", faixas: [1, 2], motivo: "aula_manual", aulaManualId: 3 },
-      ]),
-    )
-    expect(insignias().map((b) => b.textContent)).toEqual(["4"])
   })
 
   it("shows no badge while the count has not arrived (or could not be read)", () => {

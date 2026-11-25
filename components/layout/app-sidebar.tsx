@@ -18,7 +18,6 @@ import {
 } from "@/components/ui/sidebar"
 
 import { BrandLockup } from "./brand-lockup"
-import { useTotalDaImportacao } from "@/components/backlog/store"
 import { isActiveNav, navGroups, navTop, PENDENCIAS_HREF, type NavGroup } from "./nav-model"
 
 const ITEM =
@@ -49,8 +48,7 @@ export function AppSidebar({
   groups?: NavGroup[]
   totalDePendencias?: number
 }) {
-  const daImportacao = useTotalDaImportacao()
-  const insignia = totalDePendencias === undefined ? undefined : totalDePendencias + daImportacao
+  const insignia = totalDePendencias
   const pathname = usePathname()
   const { isMobile, setOpenMobile } = useSidebar()
   const TopIcon = navTop.icon

@@ -16,4 +16,5 @@ export type AcoesDeSalas = {
   encerrarIndisponibilidade: typeof acoesDoServidor.encerrarIndisponibilidadeAction
   previaDaIndisponibilidade: typeof acoesDoServidor.previaDaIndisponibilidadeAction
   vistoriasDaSala: typeof acoesDoServidor.vistoriasDaSalaAction
+  historicoDaSala: typeof acoesDoServidor.historicoDaSalaAction
 }

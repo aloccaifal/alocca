@@ -1,7 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { registrarPendenciasDaImportacao } from "@/components/backlog/store"
 import type { ResumoDoMapa } from "@/components/room-map/map-view"
 import type { Resultado } from "@/lib/server/resultado"
 
@@ -9,7 +8,6 @@ import { AvisoVersaoMapa, MarcarVersaoButton } from "./mark-version-button"
 
 afterEach(() => {
   cleanup()
-  registrarPendenciasDaImportacao([])
 })
 
 const resumo = (parcial: Partial<ResumoDoMapa> = {}): ResumoDoMapa => ({ versaoAtual: 3, mudancas: 4, situacao: "com_mudancas", ...parcial })
@@ -22,17 +20,6 @@ describe("MarcarVersaoButton", () => {
     render(<MarcarVersaoButton totalDePendencias={2} resumo={resumo()} divulgar={divulgar()} />)
     abrir()
     expect(screen.getByText("Ainda há 2 pendências.")).toBeTruthy()
-  })
-
-  it("soma as aulas do PDF que a última importação deixou de fora", () => {
-    render(<MarcarVersaoButton totalDePendencias={0} resumo={resumo()} divulgar={divulgar()} />)
-    act(() =>
-      registrarPendenciasDaImportacao([
-        { turma: "211C Manhã", disciplina: "Desenho", dia: "Segunda", faixas: [1, 2], motivo: "aula_manual", aulaManualId: 3 },
-      ]),
-    )
-    abrir()
-    expect(screen.getByText("Ainda há 1 pendência.")).toBeTruthy()
   })
 
   it("sem a contagem do servidor (chegando ou com falha), não diz que está tudo certo", () => {

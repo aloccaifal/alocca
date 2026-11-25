@@ -3,14 +3,12 @@ import { afterEach, describe, expect, it } from "vitest"
 
 import { pendenciasDeExemplo, turmasDeExemplo } from "@/components/backlog/pendencias-de-exemplo"
 import type { PendenciasDaTela } from "@/components/backlog/server-adapter"
-import { registrarPendenciasDaImportacao } from "@/components/backlog/store"
 
 import { Greeting } from "./greeting"
 import { Home } from "./home"
 
 afterEach(() => {
   cleanup()
-  registrarPendenciasDaImportacao([])
 })
 
 const doServidor: PendenciasDaTela = { pendencias: pendenciasDeExemplo, turmas: turmasDeExemplo }
@@ -107,14 +105,6 @@ describe("Home", () => {
       [...document.querySelectorAll("li")].find((li) => li.textContent?.endsWith(rotulo))?.textContent
     expect(motivo("Aula sem sala")).toBe("6Aula sem sala")
     expect(motivo("Turma sem sala")).toBe("3Turma sem sala")
-  })
-
-  it("adds the import's leftover lessons to the count", () => {
-    registrarPendenciasDaImportacao([
-      { turma: "211C Manhã", disciplina: "Desenho", dia: "Segunda", faixas: [1, 2], motivo: "aula_manual", aulaManualId: 3 },
-    ])
-    renderHome()
-    expect(screen.getByRole("link", { name: "Ver todas as 12" })).toBeTruthy()
   })
 
   it("says why when the server could not give the pendências", () => {

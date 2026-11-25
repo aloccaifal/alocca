@@ -5,18 +5,16 @@ import { cn } from "cn"
 import { tipos } from "@/components/backlog/backlog-data"
 import type { Pendencia } from "@/components/backlog/backlog-data"
 import type { TurmaDoVinculo } from "@/components/backlog/server-adapter"
-import { usePendencias } from "@/components/backlog/store"
 
 import { tomBorda, tomNumero } from "./tone"
 
 export function Reasons({
   pendencias: doServidor,
-  turmas,
 }: {
   pendencias: Pendencia[]
   turmas: TurmaDoVinculo[]
 }) {
-  const pendencias = usePendencias(doServidor, turmas)
+  const pendencias = doServidor
   const motivos = tipos.map((tipo) => ({
     rotulo: tipo.rotulo,
     quantidade: pendencias.filter((p) => p.tipo === tipo.id).length,

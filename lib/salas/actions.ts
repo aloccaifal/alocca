@@ -1,6 +1,6 @@
 "use server"
 
-import type { cadastros, ListaPaginada, vistoria } from "@aloca/contracts"
+import type { cadastros, historico, ListaPaginada, vistoria } from "@aloca/contracts"
 import {
   alterarSala,
   desativarSala,
@@ -11,6 +11,7 @@ import {
   marcarIndisponibilidade,
   previaDaIndisponibilidade,
   reativarSala,
+  historicoDoRegistro,
   renomearBloco,
   vistoriasDaSala,
 } from "@aloca/services"
@@ -65,4 +66,9 @@ export async function previaDaIndisponibilidadeAction(entrada: {
 /** As vistorias concluídas da sala, para a ficha. Uma sala tem poucas (uma por semestre): cabem numa página. É consulta. */
 export async function vistoriasDaSalaAction(salaId: number): Promise<Resultado<ListaPaginada<vistoria.VistoriaAnterior>>> {
   return executarAcao((ctx) => vistoriasDaSala(ctx, { salaId, pagina: 1, porPagina: 100 }), () => {})
+}
+
+/** As últimas alterações da sala, como o histórico do banco as registrou (UC47). É consulta. */
+export async function historicoDaSalaAction(salaId: number): Promise<Resultado<ListaPaginada<historico.EntradaDoHistorico>>> {
+  return executarAcao((ctx) => historicoDoRegistro(ctx, { entidade: "sala", registroId: String(salaId), pagina: 1, porPagina: 20 }), () => {})
 }

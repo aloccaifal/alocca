@@ -1,9 +1,9 @@
 import { SemPermissao } from "@aloca/services"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-const servicos = vi.hoisted(() => ({ planilhaModelo: vi.fn() }))
+const servicos = vi.hoisted(() => ({ planilhaModelo: vi.fn(), planilhaModeloDoHorario: vi.fn() }))
 vi.mock("@aloca/services", async (original) => ({ ...(await original<typeof import("@aloca/services")>()), ...servicos }))
-vi.mock("@/lib/server/contexto", () => ({ contextoDoUsuario: vi.fn(async () => ({ eu: 1 })) }))
+vi.mock("@/lib/server/contexto", () => ({ contextoDoUsuario: vi.fn(async () => ({ eu: 1 })), semestreDaTelaId: vi.fn(async () => 2) }))
 
 import { GET } from "./route"
 
@@ -27,6 +27,14 @@ describe("GET /api/planilhas-modelo/[cadastro]", () => {
     servicos.planilhaModelo.mockResolvedValue({ nome: "m.xlsx", tipo: "x", conteudo: Buffer.from("") })
     await GET(pedido("/api/planilhas-modelo/dias-sem-aula?semestre=2"), params("dias-sem-aula"))
     expect(servicos.planilhaModelo).toHaveBeenCalledWith({ eu: 1 }, { cadastro: "dias-sem-aula", semestreId: 2 })
+  })
+
+  it("o horário oficial tem a planilha modelo dele, do semestre da tela", async () => {
+    servicos.planilhaModeloDoHorario.mockResolvedValue({ nome: "modelo_horario.xlsx", tipo: "x", conteudo: Buffer.from("") })
+    const r = await GET(pedido("/api/planilhas-modelo/horario-oficial"), params("horario-oficial"))
+    expect(servicos.planilhaModeloDoHorario).toHaveBeenCalledWith({ eu: 1 }, { semestreId: 2 })
+    expect(servicos.planilhaModelo).not.toHaveBeenCalled()
+    expect(r.headers.get("content-disposition")).toBe('attachment; filename="modelo_horario.xlsx"')
   })
 
   it("a recusa do serviço vira o status e o motivo em texto", async () => {

@@ -16,6 +16,7 @@ import {
   marcarIndisponibilidadeAction,
   previaDaIndisponibilidadeAction,
   vistoriasDaSalaAction,
+  historicoDaSalaAction,
   reativarSalaAction,
   renomearBlocoAction,
 } from "@/lib/salas/actions"
@@ -52,6 +53,7 @@ const acoes: AcoesDeSalas = {
   encerrarIndisponibilidade: encerrarIndisponibilidadeAction,
   previaDaIndisponibilidade: previaDaIndisponibilidadeAction,
   vistoriasDaSala: vistoriasDaSalaAction,
+  historicoDaSala: historicoDaSalaAction,
 }
 
 const acoesGerais = {

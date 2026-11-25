@@ -9,15 +9,13 @@ import { WizardSteps } from "@/components/shared/wizard-steps";
 import { Notice } from "@/components/shared/notice";
 import { SectionCard } from "@/components/shared/section-card";
 import type { NivelCurso } from "@/components/registry/registry-data";
-import { criarCurso, cursosAtuais, desfazerCursos } from "@/components/registry/registry-store";
-import { registrarPendenciasDaImportacao } from "@/components/backlog/store";
+import type { horario } from "@aloca/contracts";
+import type { Curso } from "@/components/registry/registry-data";
 import { motivoDaPendencia } from "@/components/backlog/derive";
-import { aplicarHorarioOficial } from "@/components/classes/store";
-import { usuario } from "@/components/layout/header-data";
 import { type ReadResult, readLocalPdf } from "@/lib/official-schedule/reading";
-import { currentContext, convertPages } from "@/lib/official-schedule/converter";
-import { importarHorarioAction } from "@/lib/official-schedule/actions";
+import { type ConversionContext, convertPages } from "@/lib/official-schedule/converter";
 import { ExtractionCancelled } from "@/lib/official-schedule/extractor";
+import type { Resultado } from "@/lib/server/resultado";
 import { ClassReview, type ClassDecision, classKey } from "./class-review";
 import {
   chaveDoNome,
@@ -26,12 +24,17 @@ import {
   approvedClasses,
   writableClasses,
 } from "./pdf-import-plan";
-import { hydrateFromDatabase } from "./hydrate-schedule";
-import { recordScheduleImport } from "./schedule-store";
-import { classesPayload, comCaixaDoBanco, type SemestreDaImportacao } from "@/lib/official-schedule/payload";
+import { classesPayload, type SemestreDaImportacao } from "@/lib/official-schedule/payload";
+import { VersionChanges } from "./version-changes";
 import { titleCase } from "@/lib/official-schedule/text-case";
 
-const STEPS = ["Arquivo", "Processando", "Importar", "Pronto"];
+const STEPS = ["Arquivo", "Processando", "Importar", "Prévia", "Pronto"];
+
+/** A prévia e a gravação da nova versão, pelo serviço. */
+export type AcoesDaImportacaoDoHorario = {
+  previa: (payload: horario.ImportacaoDoHorario) => Promise<Resultado<horario.ResultadoDaImportacao>>;
+  importar: (payload: horario.ImportacaoDoHorario) => Promise<Resultado<horario.ResultadoDaImportacao>>;
+};
 const LEVELS: NivelCurso[] = ["Técnico integrado", "Subsequente", "PROEJA", "Superior"];
 
 type CourseEdit = {
@@ -58,9 +61,17 @@ type RegistryEntry = {
   classes: number;
   created: string[];
   refusals: string[];
-  versao: number | null;
-  /** O que o banco fez; null quando a gravação ficou só na memória. */
-  summary: DatabaseSummary | null;
+  versao: number;
+  summary: DatabaseSummary;
+};
+/** O que vai para o banco, conferido na prévia antes de gravar. */
+type Preparada = {
+  payload: horario.ImportacaoDoHorario;
+  resultado: horario.ResultadoDaImportacao;
+  lessons: number;
+  classes: number;
+  created: string[];
+  refusals: string[];
 };
 
 const dateOnScreen = (iso: string) => iso.split("-").reverse().join("/");
@@ -76,13 +87,21 @@ export function PdfImportFlow({
   arquivo,
   onDiscard: onDescartar,
   semestre,
+  contexto,
+  acoes,
+  onGravado,
 }: {
   arquivo: File;
   onDiscard: () => void;
   /** O semestre de trabalho do banco; nulo quando não há um, e então nada grava. */
   semestre: SemestreDaImportacao | null;
+  /** Os cursos, as turmas, as faixas e as disciplinas fora da sala do banco, para conferir as páginas. */
+  contexto: ConversionContext;
+  acoes: AcoesDaImportacaoDoHorario;
+  /** A versão gravada, para a tela mostrar o que ela mudou. */
+  onGravado?: (resultado: horario.ResultadoDaImportacao) => void;
 }) {
-  const [step, setStep] = useState<0 | 1 | 2 | 3 | 4>(0);
+  const [step, setStep] = useState<0 | 1 | 2 | 3 | 4 | 5>(0);
   const [progress, setProgress] = useState<{ pagesRead: number; total: number } | null>(null);
   const [extraction, setExtraction] = useState<ReadResult | null>(null);
   const [error, setError] = useState("");
@@ -90,23 +109,16 @@ export function PdfImportFlow({
   const [edits, setEdits] = useState<Record<string, CourseEdit>>({});
   const [index, setIndex] = useState(0);
   const [pending, setPending] = useState<number | null>(null);
-  const [registryVersion, setRegistryVersion] = useState(0);
   const [record, setRecord] = useState<RegistryEntry | null>(null);
-  const [persistenceNotice, setPersistenceNotice] = useState<string | null>(null);
-  // Gravou no banco, mas a releitura falhou: a tela mostra o que mandou, não o que o banco guardou.
-  const [refreshFailed, setRefreshFailed] = useState(false);
+  const [preparada, setPreparada] = useState<Preparada | null>(null);
+  const [gravando, setGravando] = useState(false);
   /** "Vale a partir de"; vazio deixa o servidor decidir (início do semestre na 1ª versão, hoje nas outras). */
   const [validFrom, setValidFrom] = useState("");
   const controller = useRef<AbortController | null>(null);
 
-  const conversion = useMemo(
-    () => (extraction ? convertPages(extraction.paginas) : null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [extraction, registryVersion],
-  );
+  const conversion = useMemo(() => (extraction ? convertPages(extraction.paginas, contexto) : null), [extraction, contexto]);
   const classes = useMemo(() => conversion?.classes ?? [], [conversion]);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const plan = useMemo(() => importPlan(classes, cursosAtuais()), [classes, registryVersion]);
+  const plan = useMemo(() => importPlan(classes, contexto.courses), [classes, contexto.courses]);
   const totalLessons = classes.reduce((s, t) => s + t.lessons.length, 0);
   // Curso marcado sem nível é decisão que ninguém tomou: a tela não escreve por inércia.
   const withoutLevel = plan.missingCourses.filter(
@@ -195,32 +207,36 @@ export function PdfImportFlow({
   }
 
   /**
-   * Escreve. No caminho automático os cursos marcados são criados primeiro e a conversão é refeita
-   * em seguida, porque é ela que descobre quais turmas passaram a ter curso. No caminho manual só
+   * Prepara a nova versão e pede a prévia ao serviço, sem gravar. No caminho automático, os cursos marcados
+   * entram como cursos a criar (o serviço os cadastra na mesma transação da importação) e a conversão é
+   * refeita com eles, porque é ela que descobre quais turmas passaram a ter curso. No caminho manual só
    * entram as turmas aprovadas uma a uma — "sem decisão" nunca é aprovação.
    */
   async function write(auto: boolean) {
     if (!extraction) return;
-    // Sem semestre de trabalho não há onde gravar: recusa antes de criar qualquer curso.
+    // Sem semestre de trabalho não há onde gravar.
     if (!semestre) {
       setError(SEM_SEMESTRE);
       return;
     }
     const created: string[] = [];
     const refusals: string[] = [];
+    const novos: Curso[] = [];
     if (auto) {
       for (const course of plan.missingCourses) {
         const edit = editOf(course);
-        if (!edit.marked) continue;
-        if (edit.link) continue;
+        if (!edit.marked || edit.link) continue;
         const acronym = edit.sigla.trim().toUpperCase();
         if (!edit.nivel) {
           refusals.push(`${course.nome}: escolha o nível antes de importar`);
           continue;
         }
-        const result = criarCurso({ sigla: acronym, nome: titleCase(course.nome), nivel: edit.nivel, bloco: "" });
-        if (result.ok) created.push(acronym);
-        else refusals.push(`${course.nome}: ${result.motivo}`);
+        if (!/^[A-Z0-9]{2,8}$/.test(acronym)) {
+          refusals.push(`${course.nome}: a sigla deve ter de 2 a 8 letras ou números`);
+          continue;
+        }
+        novos.push({ sigla: acronym, nome: titleCase(course.nome), nivel: edit.nivel, bloco: null, inativo: false });
+        created.push(acronym);
       }
     }
     const aliases: Record<string, string> = {};
@@ -228,18 +244,14 @@ export function PdfImportFlow({
       const edit = editOf(course);
       if (edit.marked && edit.link) aliases[chaveDoNome(course.nome)] = edit.link;
     }
-    const now = convertPages(extraction.paginas, { ...currentContext(), aliases });
-    const writable = auto
-      ? writableClasses(now.classes, effectiveDecisions)
-      : approvedClasses(now.classes, effectiveDecisions);
+    const cursos = [...contexto.courses, ...novos];
+    const now = convertPages(extraction.paginas, { ...contexto, courses: cursos, aliases });
+    const writable = auto ? writableClasses(now.classes, effectiveDecisions) : approvedClasses(now.classes, effectiveDecisions);
     const lessons = writable.flatMap((t) => t.lessons.map((a) => a.lesson));
     if (lessons.length === 0) {
       setError("Nada para gravar: nenhuma turma com curso cadastrado.");
       return;
     }
-    // O banco manda: na numeração da versão, e se ele recusa (data, permissão, entrada) nada muda,
-    // nem na memória, e a pessoa fica na etapa com o motivo. Só quando o servidor não responde a
-    // memória segura o resto e diz a verdade.
     // "Completo" diz ao banco que o PDF é o semestre inteiro, e ele encerra as turmas que ficaram de
     // fora. Se a pessoa deixou alguma turma de fora (pulou, desmarcou o curso), o envio é parcial:
     // deixar de fora não é tirar do horário.
@@ -248,66 +260,51 @@ export function PdfImportFlow({
       escopo: auto && !leftOut ? "completo" : "parcial",
       ...(validFrom ? { valeAPartirDe: validFrom } : {}),
       semestre,
+      cursos,
     });
-    let summary: DatabaseSummary | null = null;
-    let databaseVersion: number | null = null;
-    let persistenceNotice: string | null = null;
     if ("error" in payload) {
-      persistenceNotice = payload.error;
-    } else {
-      try {
-        const result = await importarHorarioAction(payload);
-        if (result.ok) {
-          const dados = result.dados;
-          databaseVersion = dados.versao;
-          summary = {
-            inicio: dados.inicio,
-            mantidas: dados.mantidas,
-            encerradas: dados.encerradas,
-            novas: dados.novas,
-            pendencias: dados.pendencias ?? [],
-          };
-        } else if (!result.interna) {
-          // Recusada, nada fica: nem os cursos que esta importação acabou de cadastrar.
-          desfazerCursos(created);
-          setError(result.motivo);
-          return;
-        } else {
-          persistenceNotice = result.motivo;
-        }
-      } catch (e) {
-        persistenceNotice = e instanceof Error ? e.message : "o servidor não respondeu";
-      }
+      setError(payload.error);
+      return;
     }
-    // Com a caixa do banco ("Física", não "FÍSICA"): reimportar o mesmo PDF não conta mudança falsa.
-    const { mudancas: changes } = aplicarHorarioOficial(lessons.map(comCaixaDoBanco));
-    // O que a tela mostra depois de gravar é o que o banco guardou.
-    let refreshed = true;
-    if (summary) {
-      refreshed = (await hydrateFromDatabase({ history: false })) !== "falha";
-      registrarPendenciasDaImportacao(summary.pendencias);
+    setGravando(true);
+    try {
+      // O banco manda: a prévia diz o que a versão muda; se ele recusa (data, permissão, entrada), nada muda.
+      const r = await acoes.previa(payload);
+      if (!r.ok) return setError(r.motivo);
+      setError("");
+      setPreparada({ payload, resultado: r.dados, lessons: lessons.length, classes: writable.length, created, refusals });
+      setStep(5);
+    } catch {
+      setError("O servidor não respondeu. Tente de novo.");
+    } finally {
+      setGravando(false);
     }
-    setRefreshFailed(!refreshed);
-    const version = recordScheduleImport({
-      arquivo: extraction.arquivo.nome,
-      paginas: extraction.totalPages,
-      por: usuario.nome,
-      mudancas: changes,
-      versao: databaseVersion ?? undefined,
-    });
-    setError("");
-    setPersistenceNotice(persistenceNotice ? `Não gravou no banco (${persistenceNotice}). Está só neste navegador, e some ao recarregar.` : null);
-    setRegistryVersion((v) => v + 1);
-    setPending(null);
-    setRecord({
-      lessons: lessons.length,
-      classes: writable.length,
-      created: created,
-      refusals: refusals,
-      versao: version,
-      summary,
-    });
-    setStep(3);
+  }
+
+  /** Grava a versão que a prévia mostrou. */
+  async function confirmar() {
+    if (!preparada) return;
+    setGravando(true);
+    try {
+      const r = await acoes.importar(preparada.payload);
+      if (!r.ok) return setError(r.motivo);
+      setError("");
+      setPending(null);
+      setRecord({
+        lessons: preparada.lessons,
+        classes: preparada.classes,
+        created: preparada.created,
+        refusals: preparada.refusals,
+        versao: r.dados.versao,
+        summary: { inicio: r.dados.inicio, mantidas: r.dados.mantidas, encerradas: r.dados.encerradas, novas: r.dados.novas, pendencias: r.dados.pendencias },
+      });
+      setStep(3);
+      onGravado?.(r.dados);
+    } catch {
+      setError("O servidor não respondeu. Tente de novo.");
+    } finally {
+      setGravando(false);
+    }
   }
 
   const validFromField = (
@@ -333,7 +330,7 @@ export function PdfImportFlow({
   return (
     <SectionCard>
       <div className="grid gap-3.5 px-6 py-5">
-        <WizardSteps etapas={STEPS} atual={step === 4 ? 2 : step} />
+        <WizardSteps etapas={STEPS} atual={step === 4 ? 2 : step === 5 ? 3 : step === 3 ? 4 : step} />
 
         {error ? (
           <Notice tom="critico" titulo="A importação parou.">
@@ -530,7 +527,7 @@ export function PdfImportFlow({
             <div className="border-t pt-3">{validFromField}</div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" size="sm" disabled={withoutLevel.length > 0} onClick={() => void write(true)}>
+              <Button type="button" size="sm" disabled={gravando || withoutLevel.length > 0} onClick={() => void write(true)}>
                 {`Importar tudo (${totalLessons} aulas)`}
               </Button>
               {withoutLevel.length > 0 ? (
@@ -555,27 +552,6 @@ export function PdfImportFlow({
 
         {step === 3 && record ? (
           <div className="grid gap-3">
-            {persistenceNotice ? (
-              <Notice tom="atencao" titulo="Gravado só neste navegador.">
-                {persistenceNotice}
-              </Notice>
-            ) : null}
-            {refreshFailed ? (
-              <Notice tom="atencao" titulo="Gravado no banco, mas não deu para reler o horário do banco.">
-                <span className="block">
-                  A grade mostra o que foi enviado; as aulas que o banco não aceitou ainda aparecem.
-                </span>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="mt-2"
-                  onClick={async () => setRefreshFailed((await hydrateFromDatabase({ history: false })) === "falha")}
-                >
-                  Reler o horário do banco
-                </Button>
-              </Notice>
-            ) : null}
             <Notice tom="ok" titulo={`Versão ${record.versao} registrada.`}>
               {`${record.lessons} aulas de ${record.classes} turmas entraram na grade.`}
               {record.created.length
@@ -584,13 +560,11 @@ export function PdfImportFlow({
               {record.refusals.length ? ` Não foi possível: ${record.refusals.join("; ")}.` : ""}
             </Notice>
 
-            {record.summary ? (
-              <p className="text-sm">
-                {`Vale a partir de ${dateOnScreen(record.summary.inicio)} · ${record.summary.mantidas} mantidas · ${record.summary.encerradas} encerradas · ${record.summary.novas} novas`}
-              </p>
-            ) : null}
+            <p className="text-sm">
+              {`Vale a partir de ${dateOnScreen(record.summary.inicio)} · ${record.summary.mantidas} mantidas · ${record.summary.encerradas} encerradas · ${record.summary.novas} novas`}
+            </p>
 
-            {record.summary?.pendencias.length ? (
+            {record.summary.pendencias.length ? (
               <Notice
                 tom="atencao"
                 titulo={
@@ -651,6 +625,25 @@ export function PdfImportFlow({
             <div>
               <Button type="button" size="sm" onClick={onDescartar}>
                 Concluir
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
+        {step === 5 && preparada ? (
+          <div className="grid gap-3">
+            <Notice tom="info" titulo={`Prévia da versão ${preparada.resultado.versao}: nada foi gravado ainda.`}>
+              {`${preparada.lessons} aulas de ${preparada.classes} turmas.`}
+              {preparada.created.length ? ` Cursos que serão criados: ${preparada.created.join(", ")}.` : ""}
+              {preparada.refusals.length ? ` Fica de fora: ${preparada.refusals.join("; ")}.` : ""}
+            </Notice>
+            <VersionChanges resultado={preparada.resultado} titulo={`Versão ${preparada.resultado.versao} · vale a partir de ${dateOnScreen(preparada.resultado.inicio)}`} />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" size="sm" disabled={gravando} onClick={() => void confirmar()}>
+                Confirmar e gravar
+              </Button>
+              <Button type="button" variant="outline" size="sm" disabled={gravando} onClick={() => setStep(2)}>
+                Voltar ao plano
               </Button>
             </div>
           </div>
