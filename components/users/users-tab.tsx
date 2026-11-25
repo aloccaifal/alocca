@@ -21,8 +21,9 @@ import {
 
 import { faixaPaginacao, paginaDe } from "../shared/pagination-logic";
 
-import { iniciaisNome, type Usuario } from "./user-data";
-import { papeisDoUsuario, useUsuarios } from "./user-store";
+import type { administracao } from "@aloca/contracts";
+
+import { iniciaisNome } from "./user-data";
 import { compararTexto, proximaOrdem, type Ordem } from "./users-logic";
 
 const OPCOES_POR_PAGINA = [10, 25, 50];
@@ -45,14 +46,18 @@ function Avatar({ nome }: { nome: string }) {
   );
 }
 
+type Usuario = administracao.UsuarioDaLista;
+
+/** As contas do banco (UC48). */
 export function UsersTab({
+  usuarios,
   podeEditar,
-  onEditarPapeis,
+  onEditar,
 }: {
+  usuarios: Usuario[];
   podeEditar: boolean;
-  onEditarPapeis: (usuario: Usuario) => void;
+  onEditar: (usuario: Usuario) => void;
 }) {
-  const usuarios = useUsuarios();
   const [ordem, setOrdem] = useState<Ordem | null>({
     coluna: "nome",
     direcao: "asc",
@@ -66,9 +71,9 @@ export function UsersTab({
     const sinal = ordem.direcao === "asc" ? 1 : -1;
     return [...usuarios].sort((a, b) => {
       if (ordem.coluna === "ramal")
-        return compararTexto(a.ramal, b.ramal) * sinal;
+        return compararTexto(a.ramal ?? "", b.ramal ?? "") * sinal;
       if (ordem.coluna === "papeis")
-        return compararTexto(a.papeis.join(" "), b.papeis.join(" ")) * sinal;
+        return compararTexto(a.papeis.map((p) => p.nome).join(" "), b.papeis.map((p) => p.nome).join(" ")) * sinal;
       if (ordem.coluna === "situacao")
         return (
           ((a.ativo ? 0 : 1) - (b.ativo ? 0 : 1)) * sinal ||
@@ -141,7 +146,7 @@ export function UsersTab({
           </TableHeader>
           <TableBody>
             {paginaResultado.itens.map((u) => (
-              <TableRow key={u.login}>
+              <TableRow key={u.id}>
                 <TableCell>
                   <span className="flex items-center gap-2.5">
                     <Avatar nome={u.nome} />
@@ -159,8 +164,8 @@ export function UsersTab({
                 {!ocultas.papeis && (
                   <TableCell>
                     <span className="flex flex-wrap gap-1">
-                      {papeisDoUsuario(u).map((p) => (
-                        <StatusChip key={p.nome} tom={p.nome === "Administrador" ? "info" : "ok"}>
+                      {u.papeis.map((p) => (
+                        <StatusChip key={p.id} tom={p.nome === "Administrador" ? "info" : "ok"}>
                           {p.nome}
                         </StatusChip>
                       ))}
@@ -182,9 +187,9 @@ export function UsersTab({
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() => onEditarPapeis(u)}
+                      onClick={() => onEditar(u)}
                     >
-                      Editar papéis
+                      Editar
                     </Button>
                   ) : null}
                 </TableCell>

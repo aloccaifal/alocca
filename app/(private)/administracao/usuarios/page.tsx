@@ -7,7 +7,21 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { filtrosDoHistorico } from "@/components/users/history-filters"
 import { HistoryTab } from "@/components/users/history-tab"
 import { UsersPanel } from "@/components/users/users-panel"
+import { Notice } from "@/components/shared/notice"
+import { importarAction, previaDaImportacaoAction } from "@/lib/cadastros/actions"
 import { lerHistorico } from "@/lib/historico/dados"
+import {
+  alterarPapelAction,
+  alterarUsuarioAction,
+  definirPermissaoAction,
+  desativarUsuarioAction,
+  excluirPapelAction,
+  incluirPapelAction,
+  incluirUsuarioAction,
+  reativarUsuarioAction,
+  redefinirSenhaAction,
+} from "@/lib/usuarios/actions"
+import { lerUsuariosEPapeis } from "@/lib/usuarios/dados"
 import { paraResultado } from "@/lib/server/resultado"
 
 export const metadata: Metadata = {
@@ -15,6 +29,19 @@ export const metadata: Metadata = {
 }
 
 type Busca = Record<string, string | string[] | undefined>
+
+const acoes = {
+  incluirUsuario: incluirUsuarioAction,
+  alterarUsuario: alterarUsuarioAction,
+  desativarUsuario: desativarUsuarioAction,
+  reativarUsuario: reativarUsuarioAction,
+  redefinirSenha: redefinirSenhaAction,
+  incluirPapel: incluirPapelAction,
+  alterarPapel: alterarPapelAction,
+  excluirPapel: excluirPapelAction,
+  definirPermissao: definirPermissaoAction,
+  importacao: { previa: previaDaImportacaoAction, importar: importarAction },
+}
 
 export default function UsersPage({ searchParams }: { searchParams: Promise<Busca> }) {
   return (
@@ -24,20 +51,44 @@ export default function UsersPage({ searchParams }: { searchParams: Promise<Busc
          * O searchParams só chega na requisição. Até lá, o painel na aba padrão
          * segura o lugar, igual à tela aberta sem ?aba, para não piscar.
          */}
-        <Suspense fallback={<UsersPanel />}>
-          {searchParams.then((busca) => (
-            <UsersPanel
-              abaInicial={Array.isArray(busca.aba) ? busca.aba[0] : busca.aba}
-              historico={
-                <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando o histórico…</p>}>
-                  <Historico busca={busca} />
-                </Suspense>
-              }
-            />
-          ))}
+        <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando os usuários…</p>}>
+          <Usuarios searchParams={searchParams} />
         </Suspense>
       </TooltipProvider>
     </div>
+  )
+}
+
+/** Os usuários e os papéis vêm do banco; o histórico, também, num Suspense próprio. */
+async function Usuarios({ searchParams }: { searchParams: Promise<Busca> }) {
+  const busca = await searchParams
+  let dados: Awaited<ReturnType<typeof lerUsuariosEPapeis>> = null
+  let erro: string | undefined
+  try {
+    dados = await lerUsuariosEPapeis()
+  } catch (falha) {
+    // Sem sessão a leitura redireciona ao login lançando; isso não é falha de leitura.
+    unstable_rethrow(falha)
+    erro = paraResultado(falha).motivo
+  }
+  if (erro) {
+    return (
+      <Notice tom="critico" titulo="Não deu para abrir os usuários.">
+        {erro}
+      </Notice>
+    )
+  }
+  return (
+    <UsersPanel
+      abaInicial={Array.isArray(busca.aba) ? busca.aba[0] : busca.aba}
+      dados={dados}
+      acoes={acoes}
+      historico={
+        <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando o histórico…</p>}>
+          <Historico busca={busca} />
+        </Suspense>
+      }
+    />
   )
 }
 
