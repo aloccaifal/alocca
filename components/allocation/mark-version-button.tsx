@@ -17,7 +17,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { Resultado } from "@/lib/server/resultado";
 
-import { useTotalDaImportacao } from "../backlog/store";
 import { Recusa, useGravacao } from "../classes/class-data-dialogs";
 import type { ResumoDoMapa } from "../room-map/map-view";
 
@@ -58,7 +57,7 @@ export function MarcarVersaoButton({
   /** Registra a versão: devolve o motivo da recusa, por exemplo o mapa igual à última versão (RN42). */
   divulgar: (observacao: string) => Promise<Resultado<unknown>>;
 }) {
-  const pendenciasTotal = (totalDePendencias ?? 0) + useTotalDaImportacao();
+  const pendenciasTotal = totalDePendencias ?? 0;
   const [aberta, setAberta] = useState(false);
   const [observacao, setObservacao] = useState("");
   const { gravando, recusa, gravar, limpar } = useGravacao();

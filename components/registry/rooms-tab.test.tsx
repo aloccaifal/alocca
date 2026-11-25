@@ -44,6 +44,7 @@ const acoesFalsas = (): AcoesDeSalas => ({
   encerrarIndisponibilidade: vi.fn(async () => ({ ok: true as const, dados: sala("BXYZ-1-01") })),
   previaDaIndisponibilidade: vi.fn(async () => ({ ok: true as const, dados: { itens: [] } })),
   vistoriasDaSala: vi.fn(async () => ({ ok: true as const, dados: { itens: [], total: 0, pagina: 1, porPagina: 100 } })),
+  historicoDaSala: vi.fn(async () => ({ ok: true as const, dados: { itens: [], total: 0, pagina: 1, porPagina: 20 } })),
 })
 
 const periodo = { inicio: "2026-02-09", fim: "2026-07-10", hoje: "2026-05-04" }
@@ -150,6 +151,37 @@ describe("RoomsTab", () => {
     desenhar([sala("BXYZ-1-01", { id: 11 })], acoes)
     fireEvent.click(screen.getByRole("row", { name: /BXYZ-1-01/ }))
     expect(await screen.findByText("Sem permissão para consultar a vistoria.")).toBeTruthy()
+  })
+
+  it("a ficha mostra o histórico da sala que o banco registrou", async () => {
+    const acoes = acoesFalsas()
+    acoes.historicoDaSala = vi.fn(async () => ({
+      ok: true as const,
+      dados: {
+        total: 1,
+        pagina: 1,
+        porPagina: 20,
+        itens: [
+          {
+            id: 1,
+            em: "2026-03-10T17:05:00.000Z",
+            usuario: { id: 4, nome: "Bia Souza" },
+            acao: "alteracao" as const,
+            entidade: "sala",
+            rotulo: "Sala",
+            registroId: "11",
+            campos: [{ campo: "tipo", antes: "convencional", depois: "laboratorio" }],
+            detalhe: null,
+          },
+        ],
+      },
+    }))
+    desenhar([sala("BXYZ-1-01", { id: 11 })], acoes)
+    fireEvent.click(screen.getByRole("row", { name: /BXYZ-1-01/ }))
+    expect(await screen.findByText("Histórico (1)")).toBeTruthy()
+    expect(acoes.historicoDaSala).toHaveBeenCalledWith(11)
+    expect(screen.getByText(/tipo: convencional → laboratorio/)).toBeTruthy()
+    expect(screen.getByText(/Bia Souza · 10\/03\/2026/)).toBeTruthy()
   })
 
   it("Reativar chama reativarSala com o id", async () => {

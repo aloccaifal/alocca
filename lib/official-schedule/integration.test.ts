@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises"
 import { describe, expect, it } from "vitest"
 
 import { convertPages } from "../official-schedule/converter"
+import { contextoDeExemplo } from "./fixtures/contexto"
 import { fixturePath, fixtureAvailable } from "./fixtures/path"
 import { extractDocument } from "../official-schedule/extractor"
 
@@ -18,7 +19,7 @@ async function extract(pages = "todas") {
 describe.skipIf(!has)("ponta a ponta: extrator e conversor no recorte real", () => {
   it("converte o recorte em aulas do modelo, sem perder página", async () => {
     const extraction = await extract()
-    const result = convertPages(extraction.paginas)
+    const result = convertPages(extraction.paginas, contextoDeExemplo())
 
     expect(extraction.totalPages).toBe(6)
     expect(result.lessons.length).toBeGreaterThan(40)
@@ -50,14 +51,14 @@ describe.skipIf(!has)("ponta a ponta: extrator e conversor no recorte real", () 
 
   it("mantem os dois turnos da pagina que os tem, como turmas distintas", async () => {
     const extraction = await extract()
-    const result = convertPages(extraction.paginas)
+    const result = convertPages(extraction.paginas, contextoDeExemplo())
     const ofClass = result.lessons.filter((a) => a.lesson.codigo === "211C")
     expect(new Set(ofClass.map((a) => a.lesson.turno))).toEqual(new Set(["Manhã", "Tarde"]))
   }, 60_000)
 
   it("grava laboratorio no local e junta os dois grupos do mesmo slot", async () => {
     const extraction = await extract()
-    const result = convertPages(extraction.paginas)
+    const result = convertPages(extraction.paginas, contextoDeExemplo())
     const inLab = result.lessons.find((a) => a.lesson.local.startsWith("LAB."))
     expect(inLab?.lesson.disciplina).toBe("DESENHO ARQUITETÔNICO I")
     // o documento divide a célula em dois grupos: os dois professores têm de sobreviver
@@ -71,7 +72,7 @@ describe.skipIf(!has)("ponta a ponta: extrator e conversor no recorte real", () 
 
   it("nenhuma chave de slot se repete: o que a conferencia mostra e o que a store guarda", async () => {
     const extraction = await extract()
-    const result = convertPages(extraction.paginas)
+    const result = convertPages(extraction.paginas, contextoDeExemplo())
     const keys = result.lessons.map(
       (a) => `${a.lesson.codigo}|${a.lesson.turno}|${a.lesson.dia}|${a.lesson.faixa}`,
     )
@@ -82,6 +83,6 @@ describe.skipIf(!has)("ponta a ponta: extrator e conversor no recorte real", () 
     const extraction = await extract("2")
     expect(extraction.paginas.map((p) => p.pagina)).toEqual([2])
     expect(extraction.totalPages).toBe(6)
-    expect(convertPages(extraction.paginas).lessons.length).toBeGreaterThan(0)
+    expect(convertPages(extraction.paginas, contextoDeExemplo()).lessons.length).toBeGreaterThan(0)
   }, 60_000)
 })

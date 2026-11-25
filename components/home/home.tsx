@@ -5,7 +5,6 @@ import { Map } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import type { PendenciasDaTela } from "@/components/backlog/server-adapter"
-import { TotalDePendencias } from "@/components/backlog/store"
 import { Notice } from "@/components/shared/notice"
 import { hrefs, kpis } from "@/components/home/home-data"
 
@@ -34,7 +33,7 @@ export function Home({
   pendencias?: PendenciasDaTela
 }) {
   const lidas = pendencias && !pendencias.erroDeLeitura ? pendencias : null
-  const total = lidas ? <TotalDePendencias doServidor={lidas.pendencias.length} /> : null
+  const total = lidas ? lidas.pendencias.length : null
 
   return (
     <TooltipProvider delayDuration={200}>

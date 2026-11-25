@@ -8,11 +8,14 @@ import { SchedulePanel } from "@/components/schedule/schedule-panel"
 import { explicacoesHorario } from "@/components/schedule/schedule-data"
 import { lerSemestreDaTela } from "@/lib/server/contexto"
 import { paraResultado } from "@/lib/server/resultado"
-import { lerTurnosComFaixas } from "@/lib/turmas/dados"
+import { importarHorarioAction, lerPlanilhaDoHorarioAction, previaDaNovaVersaoAction } from "@/lib/official-schedule/actions"
+import { lerContextoDaConversao, lerVersoesDoHorario } from "@/lib/official-schedule/contexto"
 
 export const metadata: Metadata = {
   title: "Horário oficial",
 }
+
+const acoes = { previa: previaDaNovaVersaoAction, importar: importarHorarioAction, lerPlanilha: lerPlanilhaDoHorarioAction }
 
 export default function SchedulePage({
   searchParams,
@@ -39,40 +42,43 @@ export default function SchedulePage({
        * O searchParams só chega na requisição. Até lá, o painel na aba padrão
        * segura o lugar, igual à tela aberta sem ?aba, para não piscar.
        */}
-      <Suspense fallback={<SchedulePanel initialTab="importacao" />}>
+      <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando o horário oficial…</p>}>
         <Horario searchParams={searchParams} />
       </Suspense>
     </div>
   )
 }
 
-/**
- * As faixas do semestre dão o horário de cada aula da planilha modelo. Sem acesso a elas, ou com o banco
- * fora, a tela abre do mesmo jeito e só a planilha não grava.
- */
-async function lerFaixasParaPlanilha() {
+/** Uma leitura da página; sem permissão (ou sem semestre), só aquela parte fica de fora, com o motivo. */
+async function seDer<T>(ler: () => Promise<T>): Promise<{ dados: T | null; erro?: string }> {
   try {
-    return (await lerTurnosComFaixas()).map((t) => ({ nome: t.nome, faixas: t.faixas.map(({ ordem, inicio, fim }) => ({ ordem, inicio, fim })) }))
+    return { dados: await ler() }
   } catch (erro) {
+    // Sem sessão a leitura redireciona ao login lançando; isso não é falha de leitura.
     unstable_rethrow(erro)
-    if (!(erro instanceof SemPermissao)) paraResultado(erro)
-    return null
-  }
-}
-
-/** Sem semestre de trabalho a tela abre, e a importação diz que não tem onde gravar. */
-async function lerSemestreParaImportar() {
-  try {
-    const { codigo, inicio, fim } = await lerSemestreDaTela()
-    return { codigo, inicio, fim }
-  } catch (erro) {
-    unstable_rethrow(erro)
-    if (!(erro instanceof NaoEncontrado)) paraResultado(erro)
-    return null
+    if (erro instanceof NaoEncontrado || erro instanceof SemPermissao) return { dados: null, erro: erro.message }
+    return { dados: null, erro: paraResultado(erro).motivo }
   }
 }
 
 async function Horario({ searchParams }: { searchParams: Promise<{ aba?: string }> }) {
-  const [{ aba }, turnos, semestre] = await Promise.all([searchParams, lerFaixasParaPlanilha(), lerSemestreParaImportar()])
-  return <SchedulePanel initialTab={aba ?? "importacao"} turnos={turnos} semestre={semestre} />
+  const [{ aba }, semestre, contexto, versoes] = await Promise.all([
+    searchParams,
+    seDer(async () => {
+      const { codigo, inicio, fim } = await lerSemestreDaTela()
+      return { codigo, inicio, fim }
+    }),
+    seDer(lerContextoDaConversao),
+    seDer(lerVersoesDoHorario),
+  ])
+  return (
+    <SchedulePanel
+      initialTab={aba ?? "importacao"}
+      semestre={semestre.dados}
+      contexto={contexto.dados}
+      versoes={versoes.dados?.versoes ?? null}
+      erro={versoes.erro}
+      acoes={acoes}
+    />
+  )
 }

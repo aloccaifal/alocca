@@ -54,7 +54,7 @@ import {
 import type { AcoesDeSalas } from "./acoes-de-salas";
 import { blocosDaTela, salaDaTela } from "./room-adapter";
 import { explicacoesCadastro } from "./registry-data";
-import { historicoDe } from "./registry-store";
+import { RoomHistory } from "./room-history";
 import { RoomInspections } from "./room-inspections";
 
 const tamanhosPagina = [10, 25, 50];
@@ -519,7 +519,6 @@ function RoomDetailDialog({
   const [erro, setErro] = useState<string | null>(null);
   const [gravando, setGravando] = useState(false);
   const defeitos = defeitosDaSala(sala);
-  const historico = historicoDe(`sala:${sala.codigo}`);
 
   if (modo === "alterar") {
     return (
@@ -634,24 +633,7 @@ function RoomDetailDialog({
           </Notice>
         ) : null}
 
-        {historico.length ? (
-          <details className="rounded-xl border border-border px-4 py-3 text-[13px]">
-            <summary className="cursor-pointer font-semibold">
-              Histórico ({historico.length})
-            </summary>
-            <ul className="mt-2 grid gap-1 text-secondary-foreground">
-              {historico.map((entrada, i) => (
-                <li key={`${entrada.em}-${i}`}>
-                  <b>{entrada.acao}</b>
-                  {entrada.detalhe ? ` — ${entrada.detalhe}` : ""}
-                  <span className="ml-1 text-muted-foreground">
-                    · {entrada.em}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </details>
-        ) : null}
+        <RoomHistory salaId={sala.id} acoes={acoes} />
 
         <DialogFooter className="flex-wrap gap-2">
           <Button

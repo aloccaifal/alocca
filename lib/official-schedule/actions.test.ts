@@ -18,7 +18,7 @@ vi.mock("@/lib/server/contexto", () => ({
 }))
 vi.mock("next/cache", () => ({ refresh }))
 
-import { importarHorarioAction, lerHorarioDoBancoAction, lerPlanilhaDoHorarioAction, previaDaNovaVersaoAction } from "./actions"
+import { importarHorarioAction, lerPlanilhaDoHorarioAction, previaDaNovaVersaoAction } from "./actions"
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -53,16 +53,6 @@ describe("importarHorarioAction", () => {
   })
 })
 
-describe("lerHorarioDoBancoAction", () => {
-  it("lê o horário e as versões do semestre de trabalho, e não atualiza a tela", async () => {
-    servicos.lerHorarioOficial.mockResolvedValue({ versao: 3, lessons: [] })
-    servicos.listarVersoesDoHorario.mockResolvedValue([{ versionNumber: 3 }])
-    const r = await lerHorarioDoBancoAction()
-    expect(r).toEqual({ ok: true, dados: { horario: { versao: 3, lessons: [] }, versoes: [{ versionNumber: 3 }] } })
-    expect(servicos.lerHorarioOficial).toHaveBeenCalledWith({ usuario: 1 }, { semestre: "2026.2" })
-    expect(refresh).not.toHaveBeenCalled()
-  })
-})
 
 describe("previaDaNovaVersaoAction", () => {
   it("roda a importação sem gravar e não atualiza a tela", async () => {

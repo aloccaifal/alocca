@@ -1,15 +1,12 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
-import { act } from "@testing-library/react"
 
 import { BacklogPanel } from "./panel"
 import { pendenciasDeExemplo, turmasDeExemplo } from "./pendencias-de-exemplo"
-import { registrarPendenciasDaImportacao } from "./store"
 
 afterEach(() => {
   cleanup()
-  registrarPendenciasDaImportacao([])
 })
 
 const renderPainel = (pendencias = pendenciasDeExemplo) =>
@@ -182,20 +179,6 @@ describe("PainelPendencias", () => {
     )
     expect(chip("Turma sem sala (2)")).toBeTruthy()
     expect(chip("Todas (10)")).toBeTruthy()
-  })
-
-  it("aula do PDF que não entrou aparece como conflito com o horário", () => {
-    renderPainel()
-    act(() =>
-      registrarPendenciasDaImportacao([
-        { turma: "211C Manhã", disciplina: "Desenho", dia: "Segunda", faixas: [1, 2], motivo: "aula_manual", aulaManualId: 3 },
-      ]),
-    )
-    fireEvent.click(chip("Conflito com a nova versão do horário (1)"))
-    expect(linhas().length).toBe(1)
-    expect(screen.getByText(/Desenho, segunda-feira, 1ª e 2ª aula: não entrou/)).toBeTruthy()
-    expect(hrefDe(screen.getByRole("link", { name: "211C" }))).toBe("/alocacao/turmas/5-211c-manha")
-    expect(chip("Todas (12)")).toBeTruthy()
   })
 
   it("mostra o motivo quando o servidor não deu as pendências", () => {

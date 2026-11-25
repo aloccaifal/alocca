@@ -1,9 +1,9 @@
 "use server"
 
 import type { horario } from "@aloca/contracts"
-import { importarHorarioOficial, lerHorarioOficial, lerPlanilhaDoHorario, listarVersoesDoHorario, previaDaNovaVersao } from "@aloca/services"
+import { importarHorarioOficial, lerPlanilhaDoHorario, previaDaNovaVersao } from "@aloca/services"
 
-import { semestreDaTela, semestreDaTelaId } from "@/lib/server/contexto"
+import { semestreDaTelaId } from "@/lib/server/contexto"
 import { executarAcao } from "@/lib/server/resultado"
 
 /**
@@ -14,17 +14,6 @@ export async function importarHorarioAction(payload: horario.ImportacaoDoHorario
   return executarAcao((ctx) => importarHorarioOficial(ctx, payload))
 }
 
-/** O horário que vale hoje no semestre de trabalho, com as versões já importadas. É consulta: não atualiza a tela. */
-export async function lerHorarioDoBancoAction() {
-  return executarAcao(async (ctx) => {
-    const { codigo } = await semestreDaTela(ctx)
-    const [horario, versoes] = await Promise.all([
-      lerHorarioOficial(ctx, { semestre: codigo }),
-      listarVersoesDoHorario(ctx, { semestre: codigo }),
-    ])
-    return { horario, versoes }
-  }, () => {})
-}
 
 /** A mesma importação, sem gravar (RN43): as mudanças, os conflitos e as aulas que não entram. Consulta. */
 export async function previaDaNovaVersaoAction(payload: horario.ImportacaoDoHorario) {

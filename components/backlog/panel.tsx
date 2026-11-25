@@ -35,7 +35,6 @@ import {
   rotuloTotalPendencias,
   TODAS,
 } from "./logic"
-import { usePendencias } from "./store"
 import type { TurmaDoVinculo } from "./server-adapter"
 import {
   hrefTratar,
@@ -82,7 +81,6 @@ function TypeTag({ tipo }: { tipo: TipoPendenciaId }) {
 
 export function BacklogPanel({
   pendencias: doServidor,
-  turmas,
   erroDeLeitura,
 }: {
   /** As pendências calculadas pelo servidor; a tela soma as aulas do PDF que a importação não gravou. */
@@ -98,7 +96,7 @@ export function BacklogPanel({
   const [porPagina, setPorPagina] = useState(tamanhosPagina[0])
   const [pagina, setPagina] = useState(1)
 
-  const pendencias = usePendencias(doServidor, turmas)
+  const pendencias = doServidor
   const cursos = useMemo(
     () =>
       [...new Set(pendencias.map((p) => p.curso).filter((c): c is string => c !== null))].sort(

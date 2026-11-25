@@ -3,6 +3,7 @@ import { horariosPorTurno } from "@/components/classes/detail-data"
 import type { Curso } from "@/components/registry/registry-data"
 import type { ReadPage } from "./model"
 import { convertPages, type ConversionContext } from "../official-schedule/converter"
+import { contextoDeExemplo } from "./fixtures/contexto"
 
 const courses: Curso[] = [
   { sigla: "DS", nome: "Desenvolvimento de Sistemas", nivel: "Técnico integrado", bloco: "1", inativo: false },
@@ -354,10 +355,11 @@ describe("converterPaginas", () => {
     expect(r.problems).toHaveLength(1)
   })
 
-  it("usa as faixas do semestre em preparacao quando o contexto nao vem", () => {
-    const r = convertPages([
-      page({ pagina: 1, title: "QUÍMICA - 2º Período", blocks: [lesson({ dia: "Segunda" })] }),
-    ])
+  it("usa as faixas do cadastro de exemplo", () => {
+    const r = convertPages(
+      [page({ pagina: 1, title: "QUÍMICA - 2º Período", blocks: [lesson({ dia: "Segunda" })] })],
+      contextoDeExemplo(),
+    )
     expect(r.lessons[0].lesson.faixa).toBe(1)
     expect(r.lessons[0].lesson.curso).toBe("Química")
     // as faixas padrão do protótipo começam em 7h00 na manhã, igual ao PDF

@@ -7,19 +7,17 @@ import { Button } from "@/components/ui/button"
 import { rotuloDoTipo } from "@/components/backlog/backlog-data"
 import type { Pendencia } from "@/components/backlog/backlog-data"
 import type { TurmaDoVinculo } from "@/components/backlog/server-adapter"
-import { usePendencias } from "@/components/backlog/store"
 import { hrefs } from "@/components/home/home-data"
 
 const NA_INICIAL = 5
 
 export function BacklogList({
   pendencias: doServidor,
-  turmas,
 }: {
   pendencias: Pendencia[]
   turmas: TurmaDoVinculo[]
 }) {
-  const todas = usePendencias(doServidor, turmas)
+  const todas = doServidor
   const pendencias = todas.slice(0, NA_INICIAL).map((p) => ({
     id: p.id,
     turma: p.turma,

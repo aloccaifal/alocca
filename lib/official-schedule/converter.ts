@@ -1,9 +1,18 @@
-import { turmasAtuais } from "@/components/classes/store"
-import type { AulaDoHorario } from "@/components/classes/store"
 import type { Turno } from "@/components/classes/classes-data"
 import type { AulaNoTurno, Dia } from "@/components/classes/detail-data"
+
+/** Uma aula do horário como o leitor a monta, antes de virar o payload da importação. */
+export type AulaDoHorario = {
+  curso: string
+  codigo: string
+  turno: Turno
+  dia: Dia
+  faixa: number
+  disciplina: string
+  docente: string
+  local: string
+}
 import { normalizarTitulo } from "@/components/import/spreadsheet"
-import { cursosAtuais, disciplinasForaAtuais, faixasPreparacaoAtuais } from "@/components/registry/registry-store"
 import type { Curso, NivelCurso } from "@/components/registry/registry-data"
 import { courseWithoutLevel, type ParsedTitle, parseTitle } from "./title"
 import type { ReadBlock, ReadPage } from "./model"
@@ -80,15 +89,6 @@ export type ConversionContext = {
 const DAYS: readonly string[] = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta"]
 const CLASS_CODE = /^\d{3}[A-Z]$/
 
-export function currentContext(): ConversionContext {
-  return {
-    courses: cursosAtuais(),
-    classes: turmasAtuais().map((t) => ({ codigo: t.codigo, curso: t.curso, turno: t.turno })),
-    timeSlots: faixasPreparacaoAtuais(),
-    subjectsOutside: disciplinasForaAtuais(),
-  }
-}
-
 function clockTime(schedule: string): string | null {
   const m = schedule.match(/^(\d{1,2})h(\d{2})$/)
   return m ? `${m[1].padStart(2, "0")}:${m[2]}` : null
@@ -156,7 +156,7 @@ function joinParts(current: string, fresh: string): string {
 
 export function convertPages(
   pages: ReadPage[],
-  context: ConversionContext = currentContext(),
+  context: ConversionContext,
 ): ConversionResult {
   const ignored: IgnoredPage[] = []
   const problems: PageProblem[] = []

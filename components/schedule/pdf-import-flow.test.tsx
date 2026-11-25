@@ -2,10 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { ExtractionCancelled } from "@/lib/official-schedule/extractor"
-import { importarHorarioAction, lerHorarioDoBancoAction } from "@/lib/official-schedule/actions"
-import { resetarTurmas } from "../classes/store"
-import { cursosAtuais, resetarCadastro } from "../registry/registry-store"
-import { resetOfficialSchedule, latestVersion } from "./schedule-store"
+import type { ConversionContext } from "@/lib/official-schedule/converter"
+import { TooltipProvider } from "@/components/ui/tooltip"
 import { PdfImportFlow } from "./pdf-import-flow"
 
 const cell = (
@@ -52,11 +50,6 @@ const reading = vi.hoisted(() => ({
   failure: null as string | null,
 }))
 
-vi.mock("@/lib/official-schedule/actions", () => ({
-  importarHorarioAction: vi.fn(),
-  lerHorarioDoBancoAction: vi.fn(),
-}))
-
 vi.mock("@/lib/official-schedule/reading", () => ({
   readLocalPdf: async (
     _file: unknown,
@@ -100,8 +93,51 @@ const pdf = new File(["x"], "HORARIO_2026.pdf", { type: "application/pdf" })
 
 const semestre2026_2 = { codigo: "2026.2", inicio: "2026-08-03", fim: "2026-12-18" }
 
+/** O cadastro do banco, como a página o lê: os cursos, as turmas, as faixas e as disciplinas fora da sala. */
+const contexto: ConversionContext = {
+  courses: [
+    { sigla: "DS", nome: "Desenvolvimento de Sistemas", nivel: "Técnico integrado", bloco: null, inativo: false },
+    { sigla: "QUI", nome: "Química", nivel: "Técnico integrado", bloco: null, inativo: false },
+    { sigla: "EDI", nome: "Edificações", nivel: "Técnico integrado", bloco: null, inativo: false },
+    { sigla: "ELE", nome: "Eletrotécnica", nivel: "Técnico integrado", bloco: null, inativo: false },
+    { sigla: "LET", nome: "Letras", nivel: "Superior", bloco: null, inativo: false },
+  ],
+  classes: [],
+  timeSlots: {
+    Manhã: [1, 2, 3, 4, 5, 6].map((p) => ({ periodo: p, horario: ["7h00", "7h50", "8h40", "9h50", "10h40", "11h30"][p - 1] })),
+    Tarde: [1, 2, 3, 4, 5, 6].map((p) => ({ periodo: p, horario: ["13h30", "14h20", "15h10", "16h20", "17h10", "18h00"][p - 1] })),
+    Noite: [1, 2, 3, 4].map((p) => ({ periodo: p, horario: ["18h50", "19h40", "20h40", "21h30"][p - 1] })),
+  },
+  subjectsOutside: [],
+}
+
+const resultado = (extra: Record<string, unknown> = {}) => ({
+  versao: 7,
+  turmas: 5,
+  mantidas: 120,
+  encerradas: 3,
+  novas: 5,
+  inicio: "2026-09-01",
+  pendencias: [],
+  mudancas: [{ tipo: "incluida" as const, turma: { id: 1, nome: "914C Manhã" }, disciplina: "Matemática", antes: null, depois: "Segunda, 1ª aula", aulaId: null }],
+  eventualidadesSemOcorrencia: [],
+  ...extra,
+})
+
+const acoesFalsas = () => ({
+  previa: vi.fn<(payload: unknown) => Promise<unknown>>(async () => ({ ok: true as const, dados: resultado({ versao: 7 }) })),
+  importar: vi.fn<(payload: unknown) => Promise<unknown>>(async () => ({ ok: true as const, dados: resultado() })),
+})
+let acoes = acoesFalsas()
+const onGravado = vi.fn()
+
 function openFlow(semestre: typeof semestre2026_2 | null = semestre2026_2) {
-  render(<PdfImportFlow arquivo={pdf} onDiscard={vi.fn()} semestre={semestre} />)
+  acoes = acoesFalsas()
+  render(
+    <TooltipProvider>
+      <PdfImportFlow arquivo={pdf} onDiscard={vi.fn()} semestre={semestre} contexto={contexto} acoes={acoes as never} onGravado={onGravado} />
+    </TooltipProvider>,
+  )
 }
 
 async function upToPlan(semestre: typeof semestre2026_2 | null = semestre2026_2) {
@@ -110,14 +146,21 @@ async function upToPlan(semestre: typeof semestre2026_2 | null = semestre2026_2)
   await waitFor(() => expect(screen.getByRole("button", { name: /^Importar tudo/ })).toBeTruthy())
 }
 
+/** O payload que foi para a prévia: o mesmo que vai para a gravação. */
+const enviado = () => acoes.previa.mock.calls[0][0] as { escopo: string; valeAPartirDe?: string; semesterCode: string; lessons: { schoolClass: string; courseAcronym: string; courseName: string }[] }
+const turmasEnviadas = () => [...new Set(enviado().lessons.map((l) => l.schoolClass))].sort()
+
+/** Da prévia, confirma e espera a versão gravada. */
+async function confirmar() {
+  fireEvent.click(await screen.findByRole("button", { name: "Confirmar e gravar" }))
+  await waitFor(() => expect(screen.getByText(/Versão \d+ registrada/)).toBeTruthy())
+}
+
 const button = (name: string | RegExp) => screen.getByRole("button", { name })
 
 describe("ImportarPdfFluxo: ler", () => {
   afterEach(() => {
     cleanup()
-    resetarCadastro()
-    resetarTurmas()
-    resetOfficialSchedule()
     Object.assign(reading, { calls: 0, aborted: false, slow: false, failure: null })
   })
 
@@ -157,9 +200,6 @@ describe("ImportarPdfFluxo: ler", () => {
 describe("ImportarPdfFluxo: plano de importação", () => {
   afterEach(() => {
     cleanup()
-    resetarCadastro()
-    resetarTurmas()
-    resetOfficialSchedule()
     Object.assign(reading, { calls: 0, aborted: false, slow: false, failure: null })
   })
 
@@ -177,30 +217,25 @@ describe("ImportarPdfFluxo: plano de importação", () => {
     expect(screen.getByText(/1 turma anunciada sem nenhuma aula/)).toBeTruthy()
   })
 
-  it("importar tudo cria os cursos marcados e grava tudo que ficou com curso", async () => {
+  it("importar tudo manda o curso marcado para o serviço criar e todas as turmas que ficaram com curso", async () => {
     await upToPlan()
     fireEvent.click(button(/^Importar tudo/))
-    await waitFor(() => expect(screen.getByText(/Versão \d+ registrada/)).toBeTruthy())
-    expect(cursosAtuais().some((c) => c.sigla === "MECANICA")).toBe(true)
-    // O PDF escreve MECÂNICA; o cadastro guarda o nome como se escreve.
-    expect(cursosAtuais().find((c) => c.sigla === "MECANICA")?.nome).toBe("Mecânica")
-    // 914C, 431C, 512C já tinham curso; 311C ganhou o curso agora. 700C não tem grade.
-    expect([...new Set(latestVersion().mudancas.map((m) => m.turma))].sort()).toEqual([
-      "311C",
-      "431C",
-      "441C",
-      "512C",
-      "914C",
-    ])
+    await screen.findByRole("button", { name: "Confirmar e gravar" })
+    // O PDF escreve MECÂNICA; o curso vai com o nome como se escreve, e o serviço o cadastra junto.
+    expect(enviado().lessons.find((l) => l.schoolClass === "311C")).toMatchObject({ courseAcronym: "MECANICA", courseName: "Mecânica" })
+    // 914C, 431C, 512C já tinham curso; 311C ganhou o curso agora; 441C é a Eletrotécnica. 700C não tem grade.
+    expect(turmasEnviadas()).toEqual(["311C", "431C", "441C", "512C", "914C"])
+    expect(screen.getByText(/Cursos que serão criados: ELETROTE, MECANICA\./)).toBeTruthy()
+    expect(acoes.importar).not.toHaveBeenCalled()
   })
 
-  it("desmarcar um curso deixa as turmas dele fora da escrita, sem criar o curso", async () => {
+  it("desmarcar um curso deixa as turmas dele fora, sem criar o curso", async () => {
     await upToPlan()
     fireEvent.click(screen.getByRole("checkbox", { name: "cadastrar MECÂNICA" }))
     fireEvent.click(button(/^Importar tudo/))
-    await waitFor(() => expect(screen.getByText(/Versão \d+ registrada/)).toBeTruthy())
-    expect(cursosAtuais().some((c) => c.sigla === "MECANICA")).toBe(false)
-    expect(latestVersion().mudancas.map((m) => m.turma)).not.toContain("311C")
+    await screen.findByRole("button", { name: "Confirmar e gravar" })
+    expect(turmasEnviadas()).not.toContain("311C")
+    expect(enviado().lessons.some((l) => l.courseAcronym === "MECANICA")).toBe(false)
   })
 
   it("oferece o curso que já existe no cadastro, escrito de outro jeito no PDF", async () => {
@@ -213,16 +248,15 @@ describe("ImportarPdfFluxo: plano de importação", () => {
     await upToPlan()
     fireEvent.click(screen.getByRole("button", { name: "usar ELE" }))
     fireEvent.click(button(/^Importar tudo/))
-    await waitFor(() => expect(screen.getByText(/Versão \d+ registrada/)).toBeTruthy())
-    expect(cursosAtuais().some((c) => c.sigla === "ELETROTE")).toBe(false)
-    expect(latestVersion().mudancas.map((m) => m.turma)).toContain("441C")
-    expect(cursosAtuais().find((c) => c.sigla === "ELE")).toBeTruthy()
+    await screen.findByRole("button", { name: "Confirmar e gravar" })
+    expect(enviado().lessons.find((l) => l.schoolClass === "441C")?.courseAcronym).toBe("ELE")
+    expect(enviado().lessons.some((l) => l.courseAcronym === "ELETROTE")).toBe(false)
   })
 
   it("relatório lista como pendência só a célula ambígua, não o desacordo de relógio", async () => {
     await upToPlan()
     fireEvent.click(button(/^Importar tudo/))
-    await waitFor(() => expect(screen.getByText(/Versão \d+ registrada/)).toBeTruthy())
+    await confirmar()
     expect(screen.getByText(/turma tem célula que precisa ser conferida/)).toBeTruthy()
     expect(screen.getByRole("button", { name: "512C · Manhã" })).toBeTruthy()
     expect(screen.queryByRole("button", { name: /^431C/ })).toBeNull()
@@ -232,9 +266,6 @@ describe("ImportarPdfFluxo: plano de importação", () => {
 describe("ImportarPdfFluxo: revisar turma por turma", () => {
   afterEach(() => {
     cleanup()
-    resetarCadastro()
-    resetarTurmas()
-    resetOfficialSchedule()
     Object.assign(reading, { calls: 0, aborted: false, slow: false, failure: null })
   })
 
@@ -248,8 +279,8 @@ describe("ImportarPdfFluxo: revisar turma por turma", () => {
     await upToClasses()
     fireEvent.click(button("Aprovar turma"))
     fireEvent.click(button("Gravar só as aprovadas"))
-    await waitFor(() => expect(screen.getByText(/Versão \d+ registrada/)).toBeTruthy())
-    expect([...new Set(latestVersion().mudancas.map((m) => m.turma))]).toEqual(["914C"])
+    await screen.findByRole("button", { name: "Confirmar e gravar" })
+    expect(turmasEnviadas()).toEqual(["914C"])
   })
 
   it("turma pulada não volta aprovada no lote", async () => {
@@ -268,155 +299,93 @@ describe("ImportarPdfFluxo: revisar turma por turma", () => {
   })
 })
 
-describe("ImportarPdfFluxo: gravar no banco", () => {
-  type Call = { method: "POST" | "GET"; body: Record<string, unknown> | null }
-  let calls: Call[] = []
-
-  /** O que a action responde: 2xx é o resumo gravado, 4xx é recusa do serviço, 5xx é falha do banco. */
-  function resposta(answer: { status: number; body: Record<string, unknown> }) {
-    const { reason, ...dados } = answer.body
-    delete dados.ok
-    if (answer.status < 300) return { ok: true as const, dados }
-    const motivo = String(reason)
-    return answer.status < 500 ? { ok: false as const, motivo } : { ok: false as const, motivo, interna: true as const }
-  }
-
-  const horarioDoBanco = { horario: { versao: 7, lessons: [], classes: [], arquivo: null, importedAt: null }, versoes: [] }
-
-  function serve(post: { status: number; body: Record<string, unknown> }) {
-    calls = []
-    vi.mocked(importarHorarioAction).mockImplementation(async (payload) => {
-      calls.push({ method: "POST", body: payload as unknown as Record<string, unknown> })
-      return resposta(post) as never
-    })
-    vi.mocked(lerHorarioDoBancoAction).mockImplementation(async () => {
-      calls.push({ method: "GET", body: null })
-      return { ok: true, dados: horarioDoBanco } as never
-    })
-  }
-
-  const ok = (extra: Record<string, unknown> = {}) => ({
-    status: 200,
-    body: { ok: true, versao: 7, turmas: 5, mantidas: 120, encerradas: 3, novas: 5, inicio: "2026-09-01", pendencias: [], ...extra },
-  })
-  const post = () => calls.find((c) => c.method === "POST")!
-
+describe("ImportarPdfFluxo: prévia e gravação no banco", () => {
   afterEach(() => {
-    vi.resetAllMocks()
     cleanup()
-    resetarCadastro()
-    resetarTurmas()
-    resetOfficialSchedule()
+    onGravado.mockClear()
     Object.assign(reading, { calls: 0, aborted: false, slow: false, failure: null })
   })
 
-  it("manda escopo completo e a data no Importar tudo", async () => {
-    serve(ok())
+  it("manda escopo completo, a data e o semestre de trabalho no Importar tudo", async () => {
     await upToPlan()
     fireEvent.change(screen.getByLabelText("Vale a partir de"), { target: { value: "2026-09-01" } })
     fireEvent.click(button(/^Importar tudo/))
-    await waitFor(() => expect(screen.getByText("Versão 7 registrada.")).toBeTruthy())
-    expect(post().body).toMatchObject({ escopo: "completo", valeAPartirDe: "2026-09-01" })
+    await screen.findByRole("button", { name: "Confirmar e gravar" })
+    expect(enviado()).toMatchObject({ escopo: "completo", valeAPartirDe: "2026-09-01", semesterCode: "2026.2" })
   })
 
   it("sem data, deixa o servidor decidir", async () => {
-    serve(ok())
     await upToPlan()
     fireEvent.click(button(/^Importar tudo/))
-    await waitFor(() => expect(screen.getByText("Versão 7 registrada.")).toBeTruthy())
-    expect(post().body).not.toHaveProperty("valeAPartirDe")
+    await screen.findByRole("button", { name: "Confirmar e gravar" })
+    expect(enviado()).not.toHaveProperty("valeAPartirDe")
   })
 
   it("importar tudo que deixa turma de fora manda parcial, para não encerrar a turma", async () => {
-    serve(ok())
     await upToPlan()
     fireEvent.click(screen.getByRole("checkbox", { name: "cadastrar MECÂNICA" }))
     fireEvent.click(button(/^Importar tudo/))
-    await waitFor(() => expect(screen.getByText("Versão 7 registrada.")).toBeTruthy())
-    expect(post().body).toMatchObject({ escopo: "parcial" })
+    await screen.findByRole("button", { name: "Confirmar e gravar" })
+    expect(enviado()).toMatchObject({ escopo: "parcial" })
   })
 
-  it("gravar só as aprovadas manda escopo parcial", async () => {
-    serve(ok())
-    await upToPlan()
-    fireEvent.click(button("Revisar turma por turma"))
-    fireEvent.click(button("Aprovar turma"))
-    fireEvent.click(button("Gravar só as aprovadas"))
-    await waitFor(() => expect(screen.getByText("Versão 7 registrada.")).toBeTruthy())
-    expect(post().body).toMatchObject({ escopo: "parcial" })
-  })
-
-  it("mostra o resumo e as pendências", async () => {
-    serve(
-      ok({
-        pendencias: [
-          { turma: "914C Manhã", disciplina: "Física", dia: "Quarta", faixas: [1, 2], motivo: "aula_manual", aulaManualId: 9 },
-          { turma: "914C Manhã", disciplina: "Química", dia: "Quinta", faixas: [3], motivo: "choque_no_pdf", aulaManualId: null },
-        ],
-      }),
-    )
+  it("a prévia mostra as mudanças do serviço e nada é gravado antes de confirmar", async () => {
     await upToPlan()
     fireEvent.click(button(/^Importar tudo/))
-    await waitFor(() => expect(screen.getByText("Versão 7 registrada.")).toBeTruthy())
+    expect(await screen.findByText("Prévia da versão 7: nada foi gravado ainda.")).toBeTruthy()
+    expect(screen.getByRole("row", { name: /Matemática/ }).textContent).toContain("Segunda, 1ª aula")
+    expect(acoes.importar).not.toHaveBeenCalled()
+  })
+
+  it("confirmar grava o mesmo payload da prévia, mostra o resumo e avisa a tela", async () => {
+    await upToPlan()
+    fireEvent.click(button(/^Importar tudo/))
+    await confirmar()
+    expect(acoes.importar.mock.calls[0][0]).toEqual(acoes.previa.mock.calls[0][0])
     expect(screen.getByText("Vale a partir de 01/09/2026 · 120 mantidas · 3 encerradas · 5 novas")).toBeTruthy()
-    expect(screen.getByText("2 aulas do PDF não entraram.")).toBeTruthy()
-    expect(screen.getByText("914C Manhã · Física · Quarta 1ª–2ª: a turma tem aula feita à mão nesse horário ou nessa disciplina")).toBeTruthy()
-    expect(screen.getByText("914C Manhã · Química · Quinta 3ª: o PDF põe outra aula da turma nessa faixa")).toBeTruthy()
+    expect(onGravado).toHaveBeenCalledWith(expect.objectContaining({ versao: 7 }))
   })
 
-  it("recusa do servidor fica na etapa e mostra o motivo", async () => {
-    serve({ status: 422, body: { ok: false, reason: "A data fica depois do fim do semestre 2026.1." } })
+  it("mostra as pendências da versão gravada", async () => {
     await upToPlan()
-    const before = latestVersion()
+    acoes.importar.mockResolvedValueOnce({
+      ok: true,
+      dados: resultado({ pendencias: [{ turma: "914C Manhã", disciplina: "Física", dia: "Quarta", faixas: [1, 2], motivo: "aula_manual", aulaManualId: 9 }] }),
+    })
     fireEvent.click(button(/^Importar tudo/))
-    await waitFor(() => expect(screen.getByText("A data fica depois do fim do semestre 2026.1.")).toBeTruthy())
-    expect(screen.queryByText(/registrada/)).toBeNull()
+    await confirmar()
+    expect(screen.getByText("1 aula do PDF não entrou.")).toBeTruthy()
+  })
+
+  it("a recusa da prévia fica no plano, com o motivo", async () => {
+    await upToPlan()
+    acoes.previa.mockResolvedValueOnce({ ok: false, motivo: "A data fica depois do fim do semestre 2026.2." } as never)
+    fireEvent.click(button(/^Importar tudo/))
+    expect(await screen.findByText("A data fica depois do fim do semestre 2026.2.")).toBeTruthy()
     expect(button(/^Importar tudo/)).toBeTruthy()
-    expect(latestVersion()).toBe(before)
-    // O curso marcado para cadastrar não fica: a importação que o criaria foi recusada.
-    expect(cursosAtuais().some((c) => c.sigla === "MECANICA")).toBe(false)
   })
 
-  it("banco fora: segue só na memória e avisa que não gravou", async () => {
-    serve({ status: 500, body: { ok: false, reason: "Falha ao gravar no banco." } })
+  it("a recusa da gravação fica na prévia, com o motivo, e nada é registrado", async () => {
+    await upToPlan()
+    acoes.importar.mockResolvedValueOnce({ ok: false, motivo: "O semestre 2026.2 já foi encerrado." } as never)
+    fireEvent.click(button(/^Importar tudo/))
+    fireEvent.click(await screen.findByRole("button", { name: "Confirmar e gravar" }))
+    expect(await screen.findByText("O semestre 2026.2 já foi encerrado.")).toBeTruthy()
+    expect(screen.queryByText(/registrada/)).toBeNull()
+    expect(onGravado).not.toHaveBeenCalled()
+  })
+
+  it("voltar ao plano desiste da prévia", async () => {
     await upToPlan()
     fireEvent.click(button(/^Importar tudo/))
-    await waitFor(() => expect(screen.getByText(/Não gravou no banco \(Falha ao gravar no banco\.\)/)).toBeTruthy())
-    expect(calls.some((c) => c.method === "GET")).toBe(false)
+    fireEvent.click(await screen.findByRole("button", { name: "Voltar ao plano" }))
+    expect(button(/^Importar tudo/)).toBeTruthy()
   })
 
-  it("manda o semestre de trabalho que a página leu do banco", async () => {
-    serve(ok())
-    await upToPlan()
-    fireEvent.click(button(/^Importar tudo/))
-    await waitFor(() => expect(screen.getByText("Versão 7 registrada.")).toBeTruthy())
-    expect(post().body).toMatchObject({ semesterCode: "2026.2", semesterStart: "2026-08-03", semesterEnd: "2026-12-18" })
-  })
-
-  it("sem semestre de trabalho, não grava e diz onde marcar um", async () => {
-    serve(ok())
+  it("sem semestre de trabalho, não pede prévia e diz onde marcar um", async () => {
     await upToPlan(null)
     fireEvent.click(button(/^Importar tudo/))
     expect(await screen.findByText(/Nenhum semestre de trabalho/)).toBeTruthy()
-    expect(calls).toEqual([])
-  })
-
-  it("gravou mas não releu o banco: avisa e oferece reler", async () => {
-    serve(ok())
-    vi.mocked(lerHorarioDoBancoAction).mockResolvedValue({ ok: false, motivo: "Falha ao gravar no banco.", interna: true })
-    await upToPlan()
-    fireEvent.click(button(/^Importar tudo/))
-    await waitFor(() => expect(screen.getByText("Versão 7 registrada.")).toBeTruthy())
-    expect(screen.getByText(/não deu para reler o horário do banco/)).toBeTruthy()
-    expect(button("Reler o horário do banco")).toBeTruthy()
-  })
-
-  it("depois de gravar, relê o banco", async () => {
-    serve(ok())
-    await upToPlan()
-    fireEvent.click(button(/^Importar tudo/))
-    await waitFor(() => expect(screen.getByText("Versão 7 registrada.")).toBeTruthy())
-    const order = calls.map((c) => c.method)
-    expect(order.indexOf("GET")).toBeGreaterThan(order.indexOf("POST"))
+    expect(acoes.previa).not.toHaveBeenCalled()
   })
 })
