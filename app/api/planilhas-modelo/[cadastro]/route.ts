@@ -1,8 +1,8 @@
 import type { importacao } from "@aloca/contracts"
-import { ErroDoServico, planilhaModelo } from "@aloca/services"
+import { ErroDoServico, planilhaModelo, planilhaModeloDoHorario } from "@aloca/services"
 import { unstable_rethrow } from "next/navigation"
 
-import { contextoDoUsuario } from "@/lib/server/contexto"
+import { contextoDoUsuario, semestreDaTelaId } from "@/lib/server/contexto"
 import { paraResultado } from "@/lib/server/resultado"
 
 const STATUS: Record<string, number> = { sem_permissao: 403, entrada_invalida: 400, nao_encontrado: 404 }
@@ -15,10 +15,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ cada
   const { cadastro } = await params
   const semestre = new URL(request.url).searchParams.get("semestre")
   try {
-    const arquivo = await planilhaModelo(await contextoDoUsuario(), {
-      cadastro: cadastro as importacao.CadastroImportavel,
-      ...(semestre && /^\d+$/.test(semestre) ? { semestreId: Number(semestre) } : {}),
-    })
+    const ctx = await contextoDoUsuario()
+    // O horário oficial não é um cadastro da importação genérica: tem a planilha dele, do semestre da tela.
+    const arquivo =
+      cadastro === "horario-oficial"
+        ? await planilhaModeloDoHorario(ctx, { semestreId: await semestreDaTelaId(ctx) })
+        : await planilhaModelo(ctx, {
+            cadastro: cadastro as importacao.CadastroImportavel,
+            ...(semestre && /^\d+$/.test(semestre) ? { semestreId: Number(semestre) } : {}),
+          })
     return new Response(new Uint8Array(arquivo.conteudo), {
       headers: {
         "content-type": arquivo.tipo,

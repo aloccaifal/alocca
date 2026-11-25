@@ -1,9 +1,9 @@
 "use server"
 
 import type { horario } from "@aloca/contracts"
-import { importarHorarioOficial, lerHorarioOficial, listarVersoesDoHorario } from "@aloca/services"
+import { importarHorarioOficial, lerHorarioOficial, lerPlanilhaDoHorario, listarVersoesDoHorario, previaDaNovaVersao } from "@aloca/services"
 
-import { semestreDaTela } from "@/lib/server/contexto"
+import { semestreDaTela, semestreDaTelaId } from "@/lib/server/contexto"
 import { executarAcao } from "@/lib/server/resultado"
 
 /**
@@ -24,4 +24,17 @@ export async function lerHorarioDoBancoAction() {
     ])
     return { horario, versoes }
   }, () => {})
+}
+
+/** A mesma importação, sem gravar (RN43): as mudanças, os conflitos e as aulas que não entram. Consulta. */
+export async function previaDaNovaVersaoAction(payload: horario.ImportacaoDoHorario) {
+  return executarAcao((ctx) => previaDaNovaVersao(ctx, payload), () => {})
+}
+
+/**
+ * Lê a planilha do horário no servidor, como o leitor do PDF lê: as aulas que entram e as linhas com
+ * problema (RF025). Não grava; a importação vem depois da prévia.
+ */
+export async function lerPlanilhaDoHorarioAction(dados: FormData) {
+  return executarAcao(async (ctx) => lerPlanilhaDoHorario(ctx, { semestreId: await semestreDaTelaId(ctx), arquivo: dados.get("arquivo") as File }), () => {})
 }
