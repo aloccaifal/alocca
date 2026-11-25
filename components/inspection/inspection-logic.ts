@@ -1,8 +1,6 @@
 import type { Tom } from "@/components/shared/status-chip"
 
-import { defeitosDaSala } from "../allocation/logic"
-import type { MedicaoItem, Sala } from "../allocation/rooms-data"
-import type { RascunhoVistoria } from "../registry/registry-store"
+import type { MedicaoItem } from "../allocation/rooms-data"
 
 export type GrupoVistoria = "" | "rascunho" | "pendente" | "defeito" | "semcap"
 
@@ -88,50 +86,55 @@ export function situacaoItem(item: MedicaoItem): { rotulo: string; tom: Tom } {
   return { rotulo: "Todos em uso", tom: "ok" }
 }
 
-export function progressoPorBloco(salas: Sala[]): { sigla: string; ativas: number; feitas: number }[] {
-  const porBloco = new Map<string, { ativas: number; feitas: number }>()
-  for (const sala of salas) {
-    if (sala.situacao !== "Ativa") continue
-    const atual = porBloco.get(sala.bloco) ?? { ativas: 0, feitas: 0 }
-    atual.ativas += 1
-    if (sala.vistoria) atual.feitas += 1
-    porBloco.set(sala.bloco, atual)
-  }
-  return [...porBloco.entries()].map(([sigla, n]) => ({ sigla, ...n }))
+/** A sala como a lista de vistoria a mostra: o cadastro do banco e a situação da vistoria no semestre (UC25). */
+export type SalaDaVistoria = {
+  id: number
+  codigo: string
+  bloco: { id: number; sigla: string; nome: string }
+  capacidade: number | null
+  defeitos: string[]
+  ultimaVistoria: string | null
+  situacao: "concluida" | "rascunho" | "pendente"
 }
 
-const ativas = (salas: Sala[]) => salas.filter((s) => s.situacao === "Ativa")
+export function progressoPorBloco(salas: SalaDaVistoria[]): { sigla: string; ativas: number; feitas: number }[] {
+  const porBloco = new Map<string, { ativas: number; feitas: number }>()
+  for (const sala of salas) {
+    const atual = porBloco.get(sala.bloco.sigla) ?? { ativas: 0, feitas: 0 }
+    atual.ativas += 1
+    if (sala.situacao === "concluida") atual.feitas += 1
+    porBloco.set(sala.bloco.sigla, atual)
+  }
+  return [...porBloco.entries()].map(([sigla, n]) => ({ sigla, ...n })).sort((a, b) => a.sigla.localeCompare(b.sigla))
+}
 
-const noGrupo = (sala: Sala, rascunho: RascunhoVistoria | undefined, grupo: GrupoVistoria) => {
-  if (grupo === "rascunho") return Boolean(rascunho)
-  if (grupo === "pendente") return !sala.vistoria
-  if (grupo === "defeito") return defeitosDaSala(sala).length > 0
-  if (grupo === "semcap") return sala.cadeiras == null
+/** Como o serviço agrupa (`andamentoDaVistoria`): pendente é a sala sem vistoria concluída no semestre. */
+const noGrupo = (sala: SalaDaVistoria, grupo: GrupoVistoria) => {
+  if (grupo === "rascunho") return sala.situacao === "rascunho"
+  if (grupo === "pendente") return sala.situacao !== "concluida"
+  if (grupo === "defeito") return sala.defeitos.length > 0
+  if (grupo === "semcap") return sala.capacidade == null
   return true
 }
 
 export function salasParaVistoria(
-  salas: Sala[],
-  rascunhos: Record<string, RascunhoVistoria>,
+  salas: SalaDaVistoria[],
   { bloco, termo, grupo }: { bloco: string; termo: string; grupo: GrupoVistoria },
-): Sala[] {
+): SalaDaVistoria[] {
   const busca = termo.trim().toLowerCase()
-  return ativas(salas).filter(
+  return salas.filter(
     (sala) =>
-      (!bloco || sala.bloco === bloco) &&
+      (!bloco || sala.bloco.sigla === bloco) &&
       (!busca || sala.codigo.toLowerCase().includes(busca)) &&
-      noGrupo(sala, rascunhos[sala.codigo], grupo),
+      noGrupo(sala, grupo),
   )
 }
 
-export function gruposDeVistoria(
-  salas: Sala[],
-  rascunhos: Record<string, RascunhoVistoria>,
-): Record<GrupoVistoria, number> {
+export function gruposDeVistoria(salas: SalaDaVistoria[]): Record<GrupoVistoria, number> {
   const contados = Object.fromEntries(gruposRotulo.map((g) => [g.valor, 0])) as Record<GrupoVistoria, number>
-  for (const sala of ativas(salas)) {
+  for (const sala of salas) {
     for (const { valor } of gruposRotulo) {
-      if (noGrupo(sala, rascunhos[sala.codigo], valor)) contados[valor] += 1
+      if (noGrupo(sala, valor)) contados[valor] += 1
     }
   }
   return contados

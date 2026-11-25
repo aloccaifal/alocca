@@ -3,99 +3,87 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
 
-import { salas, blocos as blocosCadastro } from "../allocation/rooms-data";
-import {
-  resetarCadastro,
-  salvarRascunhoVistoria,
-} from "../registry/registry-store";
-
+import type { SalaDaVistoria } from "./inspection-logic";
 import { InspectionPanel } from "./inspection-panel";
 
-afterEach(() => {
-  cleanup();
-  resetarCadastro();
+afterEach(cleanup);
+
+const blocos = [
+  { id: 1, sigla: "BPRI", nome: "Bloco Principal" },
+  { id: 2, sigla: "BQUI", nome: "Bloco de Química" },
+];
+
+const sala = (id: number, codigo: string, extra: Partial<SalaDaVistoria> = {}): SalaDaVistoria => ({
+  id,
+  codigo,
+  bloco: blocos.find((b) => codigo.startsWith(b.sigla))!,
+  capacidade: 30,
+  defeitos: [],
+  ultimaVistoria: "2026-03-10",
+  situacao: "concluida",
+  ...extra,
 });
+
+const salas = [
+  sala(1, "BPRI-1-10"),
+  sala(2, "BPRI-1-11", { situacao: "rascunho" }),
+  sala(3, "BPRI-1-12", { situacao: "pendente", capacidade: null, ultimaVistoria: null }),
+  sala(4, "BQUI-1-01", { defeitos: ["Projetor"] }),
+];
 
 const renderPainel = () =>
   render(
     <TooltipProvider>
-      <InspectionPanel />
+      <InspectionPanel salas={salas} blocos={blocos} />
     </TooltipProvider>,
   );
 
-const chip = (nome: string | RegExp) => {
-  const botao = screen.getByRole("button", { name: nome });
-  fireEvent.mouseDown(botao, { button: 0 });
-  fireEvent.click(botao);
-  return botao;
-};
+const chip = (nome: string | RegExp) => fireEvent.click(screen.getByRole("button", { name: nome }));
 
 const codigosNaTabela = () =>
-  [...document.querySelectorAll("tbody tr td:first-child")].map(
-    (td) => td.textContent ?? "",
-  );
+  [...document.querySelectorAll("tbody tr td:first-child")].map((td) => td.textContent ?? "");
 
-/*
- * A lista embaixo mostra um bloco por vez; o card do bloco é o que escolhe qual.
- */
-const bloco = (sigla: string) => {
-  const cartao = screen.getByRole("button", {
-    name: new RegExp(`^${blocosCadastro[sigla]}`),
-  });
-  fireEvent.click(cartao);
-  return cartao;
-};
-
-describe("InspectionPanel", () => {
-  it("shows how far each block got", () => {
+describe("InspectionPanel: do banco", () => {
+  it("mostra o andamento de cada bloco no semestre", () => {
     renderPainel();
-    expect(document.body.textContent).toContain("de");
-    expect(document.body.textContent).toContain("Bloco Principal");
+    expect(screen.getByRole("button", { name: /^Bloco Principal/ }).textContent).toContain("1 de 3 salas");
+    expect(screen.getByRole("button", { name: /^Bloco de Química/ }).textContent).toContain("1 de 1 salas");
   });
 
-  it("lists only the rooms that were never measured under Pendentes", () => {
+  it("Pendentes mostra as salas sem vistoria concluída, inclusive a em andamento", () => {
     renderPainel();
     chip(/^Pendentes/);
-    const codigos = codigosNaTabela();
-    expect(codigos.length).toBeGreaterThan(0);
-    expect(
-      codigos.every((c) => !salas.find((s) => s.codigo === c)?.vistoria),
-    ).toBe(true);
+    expect(codigosNaTabela()).toEqual(["BPRI-1-11", "BPRI-1-12"]);
   });
 
-  it("asks for the inspection of a room that has no capacity yet", () => {
+  it("a sala sem cadeiras pede a vistoria", () => {
     renderPainel();
-    const pendente = salas.find(
-      (s) => s.cadeiras == null && s.situacao === "Ativa",
-    )!;
-    bloco(pendente.bloco);
     chip(/Sem cadeiras informadas/);
-    const linha = screen.getByRole("row", {
-      name: new RegExp(pendente.codigo),
-    });
+    const linha = screen.getByRole("row", { name: /BPRI-1-12/ });
     expect(linha.textContent).toContain("Vistoriar");
     expect(linha.textContent).toContain("não informada");
+    expect(linha.textContent).toContain("pendente");
   });
 
-  it("offers to continue a room whose draft was saved", () => {
-    salvarRascunhoVistoria("BPRI-1-11", {
-      cadeirasTotal: 40,
-      cadeirasProblema: 0,
-      observacoes: "",
-      itens: {},
-    });
+  it("a sala com rascunho oferece continuar, e a concluída, rever", () => {
     renderPainel();
     chip(/^Em andamento/);
     expect(codigosNaTabela()).toEqual(["BPRI-1-11"]);
-    expect(document.body.textContent).toContain("Continuar");
-    expect(document.body.textContent).toContain("rascunho de");
+    expect(screen.getByRole("link", { name: "Continuar" }).getAttribute("href")).toBe("/preparacao/vistoria/BPRI-1-11");
+    chip(/^Todas/);
+    expect(screen.getByRole("row", { name: /BPRI-1-10/ }).textContent).toContain("feita em 10/03/2026");
   });
 
-  it("finds a room by its code", () => {
+  it("o bloco escolhido mostra as salas dele, com os defeitos", () => {
     renderPainel();
-    fireEvent.change(screen.getByLabelText("Buscar sala pelo código"), {
-      target: { value: "bqui" },
-    });
-    expect(codigosNaTabela().every((c) => c.startsWith("BQUI"))).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /^Bloco de Química/ }));
+    expect(codigosNaTabela()).toEqual(["BQUI-1-01"]);
+    expect(screen.getByText("Projetor")).toBeTruthy();
+  });
+
+  it("acha a sala pelo código", () => {
+    renderPainel();
+    fireEvent.change(screen.getByLabelText("Buscar sala pelo código"), { target: { value: "1-12" } });
+    expect(codigosNaTabela()).toEqual(["BPRI-1-12"]);
   });
 });
