@@ -348,12 +348,21 @@ export const pendenciasDoSemestre = consulta({
       ctx.db.select({ id: schema.curso.id, sigla: schema.curso.sigla, nome: schema.curso.nome }).from(schema.curso),
       eventualidadesSemOcorrencia(ctx.db, semestreId),
     ])
+    // Por id, para não varrer as listas a cada turma e a cada aula.
+    const cursoPorId = new Map(cursos.map((x) => [x.id, x]))
+    const turmaPorId = new Map(turmas.map((t) => [t.id, t]))
+    const turnoPorId = new Map(turnos.map((x) => [x.id, x]))
+    const semSalaDaTurma = new Map<number, number>()
+    for (const a of semSala) {
+      if (a.motivo === "turma_sem_sala") semSalaDaTurma.set(a.turma.id, (semSalaDaTurma.get(a.turma.id) ?? 0) + 1)
+    }
+
     const itens: c.Pendencia[] = []
     for (const t of turmas) {
-      const base = { turma: { id: t.id, nome: t.nome }, curso: cursos.find((x) => x.id === t.curso.id)!, turno: t.turno.nome, aulaId: null, eventualidade: null }
-      const daTurma = semSala.filter((a) => a.turma.id === t.id && a.motivo === "turma_sem_sala")
-      if (daTurma.length) {
-        itens.push({ ...base, tipo: "turma_sem_sala", detalhe: `${daTurma.length} ${daTurma.length === 1 ? "aula espera" : "aulas esperam"} a sala de referência` })
+      const base = { turma: { id: t.id, nome: t.nome }, curso: cursoPorId.get(t.curso.id)!, turno: t.turno.nome, aulaId: null, eventualidade: null }
+      const daTurma = semSalaDaTurma.get(t.id) ?? 0
+      if (daTurma) {
+        itens.push({ ...base, tipo: "turma_sem_sala", detalhe: `${daTurma} ${daTurma === 1 ? "aula espera" : "aulas esperam"} a sala de referência` })
       }
       if (t.situacao === "acima_da_capacidade" && t.salaReferencia) {
         itens.push({
@@ -371,13 +380,13 @@ export const pendenciasDoSemestre = consulta({
       aulasSemSala.map((a) => ({ aulaId: a.aula.id, contraturno: a.motivo === "contraturno" })),
     )
     for (const a of aulasSemSala) {
-      const turma = turmas.find((t) => t.id === a.turma.id)!
+      const turma = turmaPorId.get(a.turma.id)!
       const conflito = daNovaVersao.has(a.aula.id)
       itens.push({
         tipo: conflito ? "conflito_nova_versao" : "aula_sem_sala",
         turma: a.turma,
         curso: { sigla: a.curso.sigla, nome: a.curso.nome },
-        turno: turnos.find((x) => x.id === a.aula.turnoId)?.nome ?? turma.turno.nome,
+        turno: turnoPorId.get(a.aula.turnoId)?.nome ?? turma.turno.nome,
         detalhe: conflito
           ? `${a.aula.disciplina}, ${a.aula.quando} (a sala que a aula tinha não está livre na nova faixa)`
           : `${a.aula.disciplina}, ${a.aula.quando} (${c.ROTULO_DO_MOTIVO_SEM_SALA[a.motivo].toLowerCase()})`,
@@ -387,12 +396,12 @@ export const pendenciasDoSemestre = consulta({
     }
     // A mudança no horário tirou a ocorrência: a eventualidade espera ser desfeita ou registrada de novo (RN57).
     for (const e of semOcorrencia) {
-      const turma = turmas.find((t) => t.id === e.turma.id)!
+      const turma = turmaPorId.get(e.turma.id)!
       const onde = e.disciplina ? `${e.disciplina}, ${faixasPorExtenso(e.faixas)}` : `${e.turno.nome.toLowerCase()} inteira`
       itens.push({
         tipo: "eventualidade_sem_ocorrencia",
         turma: e.turma,
-        curso: cursos.find((x) => x.id === turma.curso.id)!,
+        curso: cursoPorId.get(turma.curso.id)!,
         turno: e.turno.nome,
         detalhe: `${emBr(e.data)} · ${disponibilidade.ROTULO_DO_TIPO_DE_EVENTUALIDADE[e.tipo]}: ${onde} (${e.motivo})`,
         aulaId: null,

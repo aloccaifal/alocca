@@ -1,7 +1,7 @@
 import "server-only"
 
 import { banco } from "@aloca/database"
-import { papeisDoUsuario, type Permissoes, permissoesDoUsuario } from "@aloca/database/auth"
+import { papeisDoUsuario } from "@aloca/database/auth"
 import { headers } from "next/headers"
 import { redirect } from "next/navigation"
 import { cache } from "react"
@@ -43,10 +43,4 @@ export const usuarioAtual = cache(async (): Promise<UsuarioDaSessao> => {
     iniciais: iniciais(sessao.user.name),
     papeis: await papeisDoUsuario(banco(), id),
   }
-})
-
-/** Permissões de quem entrou, por área (RF099, RF100). */
-export const permissoesAtuais = cache(async (): Promise<Permissoes> => {
-  const usuario = await usuarioAtual()
-  return permissoesDoUsuario(banco(), usuario.id)
 })

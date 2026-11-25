@@ -66,9 +66,9 @@ export default async function DetalheTurmaPage({ params }: Props) {
   let turnos: cadastros.TurnoComFaixas[] = []
   let salas: SalaParaEscolha[] = []
   try {
-    turma = await lerTurmaDetalhada(id)
+    // Os turnos e as salas não dependem da turma: as três leituras vão juntas.
+    ;[turma, turnos, salas] = await Promise.all([lerTurmaDetalhada(id), lerTurnosComFaixas(), lerSalasParaEscolha()])
     if (turma) {
-      ;[turnos, salas] = await Promise.all([lerTurnosComFaixas(), lerSalasParaEscolha()])
       const turnoId = turma.turno.id
       faixas = turnos.find((t) => t.id === turnoId)?.faixas ?? []
     }

@@ -75,6 +75,10 @@ async function lerTurmasParaFiltrar() {
 async function Agenda({ searchParams }: { searchParams: Promise<Busca> }) {
   const url = filtrosDaUrl(await searchParams)
   const dataDeHoje = hoje()
+  // O resumo do mapa (para a grade exportada da semana) não depende das outras leituras: começa já.
+  // O catch evita a rejeição solta se a página sair antes; o erro volta no await lá embaixo.
+  const resumoPedido = url.modo === "dia" ? undefined : lerResumoDoMapa()
+  resumoPedido?.catch(() => {})
 
   let turnos: cadastros.TurnoComFaixas[]
   let blocos: Awaited<ReturnType<typeof lerBlocosComSala>>
@@ -135,9 +139,9 @@ async function Agenda({ searchParams }: { searchParams: Promise<Busca> }) {
 
   // A grade exportada leva a versão do mapa no rodapé, como a placa; só a semana da sala exporta.
   const exportarGrade =
-    url.modo === "dia"
+    resumoPedido === undefined
       ? undefined
-      : { semestre: semestre.codigo, versao: (await lerResumoDoMapa())?.versaoAtual ?? null, data: dataEmDia(dataDeHoje), gradesDasPlacas: gradesDasPlacasAction }
+      : { semestre: semestre.codigo, versao: (await resumoPedido)?.versaoAtual ?? null, data: dataEmDia(dataDeHoje), gradesDasPlacas: gradesDasPlacasAction }
 
   return (
     <SchedulePanel

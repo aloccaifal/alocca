@@ -58,6 +58,10 @@ export default async function AlocarTurmaPage({ params, searchParams }: Props) {
   const id = idDaRota(param)
   if (id === null) notFound()
   const filtros = filtrosDaBusca(await searchParams)
+  // As opções dos filtros não dependem da turma: começam já. O catch evita a rejeição solta
+  // se a página sair antes (404, redirect); o erro volta no await lá embaixo.
+  const opcoesPedidas = lerOpcoes()
+  opcoesPedidas.catch(() => {})
 
   let turma: alocacao.TurmaDetalhada | null
   try {
@@ -79,7 +83,7 @@ export default async function AlocarTurmaPage({ params, searchParams }: Props) {
   let sugestoes: alocacao.Sugestoes
   let opcoes: OpcoesDosFiltros
   try {
-    ;[sugestoes, opcoes] = await Promise.all([lerSugestoes(turma.id, undefined, filtros), lerOpcoes()])
+    ;[sugestoes, opcoes] = await Promise.all([lerSugestoes(turma.id, undefined, filtros), opcoesPedidas])
   } catch (erro) {
     unstable_rethrow(erro)
     return <Falha titulo="Não deu para ler as salas para a turma." erro={erro} />
