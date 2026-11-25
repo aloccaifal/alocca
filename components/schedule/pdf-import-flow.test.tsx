@@ -164,11 +164,12 @@ describe("ImportarPdfFluxo: ler", () => {
     Object.assign(reading, { calls: 0, aborted: false, slow: false, failure: null })
   })
 
-  it("não lê nada antes de a pessoa apertar Processar PDF", () => {
+  it("não lê nada antes de a pessoa apertar Processar PDF", async () => {
     openFlow()
     expect(reading.calls).toBe(0)
     fireEvent.click(button("Processar PDF"))
-    expect(reading.calls).toBe(1)
+    // O leitor (e o pdfjs) só carrega depois do clique.
+    await waitFor(() => expect(reading.calls).toBe(1))
   })
 
   it("mostra lidas sobre total enquanto lê", async () => {

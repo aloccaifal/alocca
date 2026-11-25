@@ -102,32 +102,22 @@ export default function RegistryPage({
 
 async function PainelDeCadastros({ searchParams }: { searchParams: Promise<{ aba?: string }> }) {
   const { aba } = await searchParams
-  let dados: Awaited<ReturnType<typeof lerCadastroDeSalas>> = { salas: [], blocos: [] }
-  let erroDeLeitura: string | undefined
-  let periodo: { inicio: string; fim: string; hoje: string } | null = null
-  try {
-    dados = await lerCadastroDeSalas()
-  } catch (erro) {
-    // Sem sessão a leitura redireciona ao login lançando; isso não é falha de leitura.
-    unstable_rethrow(erro)
-    erroDeLeitura = paraResultado(erro).motivo
-  }
-  try {
-    // Sem semestre de trabalho, os cadastros abrem do mesmo jeito; só a janela da indisponibilidade fica sem limite.
-    const { inicio, fim } = await lerSemestreDaTela()
-    periodo = { inicio, fim, hoje: hoje() }
-  } catch (erro) {
-    unstable_rethrow(erro)
-  }
+  // As três leituras não dependem uma da outra: vão juntas, e cada uma trata a própria falha.
+  const [salas, semestre, cadastrosGerais] = await Promise.all([
+    seDer(lerCadastroDeSalas),
+    seDer(lerSemestreDaTela),
+    seDer(lerCadastrosGerais),
+  ])
+
+  const dados = salas.ok ? salas.valor : { salas: [], blocos: [] }
+  const erroDeLeitura = salas.ok ? undefined : paraResultado(salas.erro).motivo
+  // Sem semestre de trabalho, os cadastros abrem do mesmo jeito; só a janela da indisponibilidade fica sem limite.
+  const periodo = semestre.ok ? { inicio: semestre.valor.inicio, fim: semestre.valor.fim, hoje: hoje() } : null
   // Cursos, faixas, disciplinas fora e catálogo: uma falha do banco aqui não derruba as salas.
-  let gerais: Awaited<ReturnType<typeof lerCadastrosGerais>> = { cursos: null, faixas: null, disciplinasFora: null, itensVistoria: null }
-  let erroDosGerais: string | undefined
-  try {
-    gerais = await lerCadastrosGerais()
-  } catch (erro) {
-    unstable_rethrow(erro)
-    erroDosGerais = paraResultado(erro).motivo
-  }
+  const gerais: Awaited<ReturnType<typeof lerCadastrosGerais>> = cadastrosGerais.ok
+    ? cadastrosGerais.valor
+    : { cursos: null, faixas: null, disciplinasFora: null, itensVistoria: null }
+  const erroDosGerais = cadastrosGerais.ok ? undefined : paraResultado(cadastrosGerais.erro).motivo
   return (
     <RegistryPanel
       abaInicial={aba}
@@ -141,4 +131,15 @@ async function PainelDeCadastros({ searchParams }: { searchParams: Promise<{ aba
       acoesGerais={acoesGerais}
     />
   )
+}
+
+/** A leitura com o erro devolvido, para as leituras irem juntas. O redirect e o notFound seguem lançando. */
+async function seDer<T>(ler: () => Promise<T>): Promise<{ ok: true; valor: T } | { ok: false; erro: unknown }> {
+  try {
+    return { ok: true, valor: await ler() }
+  } catch (erro) {
+    // Sem sessão a leitura redireciona ao login lançando; isso não é falha de leitura.
+    unstable_rethrow(erro)
+    return { ok: false, erro }
+  }
 }

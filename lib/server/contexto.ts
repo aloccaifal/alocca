@@ -9,11 +9,21 @@ import { type Contexto, criarContexto, listarSemestres, NaoEncontrado } from "@a
 
 import { usuarioAtual } from "@/lib/session"
 
-/** O contexto de quem está logado, para os serviços checarem a permissão. */
-export async function contextoDoUsuario(): Promise<Contexto> {
+/**
+ * O contexto de quem está logado, para os serviços checarem a permissão. Lido uma vez por
+ * requisição (`cache`): as permissões vêm do banco, e uma página chama vários loaders. Fora da
+ * renderização (nas actions) o `cache` não guarda nada, e cada chamada lê de novo.
+ */
+export const contextoDoUsuario = cache(async (): Promise<Contexto> => {
   const usuario = await usuarioAtual()
   return criarContexto(banco(), usuario.id)
-}
+})
+
+/**
+ * Os semestres do banco, uma vez por contexto: com o contexto da requisição (`contextoDoUsuario`), os
+ * loaders de uma mesma página leem a lista uma vez só.
+ */
+const semestresDoContexto = cache(async (ctx: Contexto) => (await listarSemestres(ctx, undefined)).itens)
 
 /** O cookie com o semestre que a pessoa escolheu no cabeçalho, pelo id do banco. */
 export const COOKIE_DO_SEMESTRE = "aloca-semestre"
@@ -39,7 +49,7 @@ const SEM_TRABALHO = "Nenhum semestre de trabalho. Em Semestres, torne um semest
  * escolhe qual é o de trabalho em Semestres.
  */
 export async function semestreDeTrabalho(ctx: Contexto): Promise<SemestreDaTela> {
-  const { itens } = await listarSemestres(ctx, undefined)
+  const itens = await semestresDoContexto(ctx)
   const semestre = itens.find((s) => s.situacao === "de_trabalho")
   if (!semestre) throw new NaoEncontrado(SEM_TRABALHO)
   return resumo(semestre)
@@ -51,8 +61,8 @@ export async function semestreDeTrabalho(ctx: Contexto): Promise<SemestreDaTela>
  * mudar: o semestre encerrado fica só para consulta.
  */
 export async function semestreDaTela(ctx: Contexto): Promise<SemestreDaTela> {
-  const { itens } = await listarSemestres(ctx, undefined)
-  const escolha = (await cookies()).get(COOKIE_DO_SEMESTRE)?.value
+  const [itens, cookie] = await Promise.all([semestresDoContexto(ctx), cookies()])
+  const escolha = cookie.get(COOKIE_DO_SEMESTRE)?.value
   const escolhido = escolha && /^\d+$/.test(escolha) ? itens.find((s) => s.id === Number(escolha)) : undefined
   const semestre = escolhido ?? itens.find((s) => s.situacao === "de_trabalho")
   if (!semestre) throw new NaoEncontrado(SEM_TRABALHO)
@@ -69,7 +79,7 @@ export const lerSemestreDaTela = cache(async (): Promise<SemestreDaTela> => seme
 
 /** Os semestres do banco para o seletor do cabeçalho, do mais novo para o mais antigo. */
 export const lerSemestresParaEscolher = cache(async () => {
-  const { itens } = await listarSemestres(await contextoDoUsuario(), undefined)
+  const itens = await semestresDoContexto(await contextoDoUsuario())
   return itens
     .map(({ id, codigo, situacao }) => ({ id, codigo, situacao }))
     .sort((a, b) => b.codigo.localeCompare(a.codigo))

@@ -2,6 +2,7 @@ import "server-only"
 
 import type { alocacao, cadastros } from "@aloca/contracts"
 import { detalharTurma, listarCursos, listarTurmas, listarTurnos, NaoEncontrado, sugestoesDeSala } from "@aloca/services"
+import { cache } from "react"
 
 import { contextoDoUsuario, semestreDaTelaId } from "@/lib/server/contexto"
 
@@ -16,8 +17,11 @@ export async function lerTurmasDoSemestre(): Promise<alocacao.TurmaDaLista[]> {
   return itens
 }
 
-/** A turma com as disciplinas e aulas; `null` se não existe (ou se o id nem caberia no banco). */
-export async function lerTurmaDetalhada(id: number): Promise<alocacao.TurmaDetalhada | null> {
+/**
+ * A turma com as disciplinas e aulas; `null` se não existe (ou se o id nem caberia no banco).
+ * Uma vez por requisição (`cache`): o título (generateMetadata) e a página leem a mesma turma.
+ */
+export const lerTurmaDetalhada = cache(async (id: number): Promise<alocacao.TurmaDetalhada | null> => {
   if (!Number.isInteger(id) || id < 1 || id > ID_MAXIMO) return null
   const ctx = await contextoDoUsuario()
   try {
@@ -26,7 +30,7 @@ export async function lerTurmaDetalhada(id: number): Promise<alocacao.TurmaDetal
     if (erro instanceof NaoEncontrado) return null
     throw erro
   }
-}
+})
 
 /**
  * As salas para a sala de referência da turma, na ordem e com os motivos do serviço (RN29),

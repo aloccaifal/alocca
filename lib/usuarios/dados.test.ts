@@ -4,9 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 vi.mock("server-only", () => ({}))
 const servicos = vi.hoisted(() => ({ listarUsuarios: vi.fn(), listarPapeis: vi.fn() }))
 vi.mock("@aloca/services", async (original) => ({ ...(await original<typeof import("@aloca/services")>()), ...servicos }))
-vi.mock("@/lib/server/contexto", () => ({ contextoDoUsuario: vi.fn(async () => ({ eu: 1 })) }))
 const sessao = vi.hoisted(() => ({ permissoes: { administracao: "consultar_e_alterar" } as Record<string, string> }))
-vi.mock("@/lib/session", () => ({ permissoesAtuais: vi.fn(async () => sessao.permissoes) }))
+vi.mock("@/lib/server/contexto", () => ({ contextoDoUsuario: vi.fn(async () => ({ eu: 1, permissoes: sessao.permissoes })) }))
 
 import { lerUsuariosEPapeis } from "./dados"
 

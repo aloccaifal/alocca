@@ -3,6 +3,7 @@ import type { TextItem } from "pdfjs-dist/types/src/display/api.js"
 import type { DocumentExtraction, ReadTimeSlot, ReadPage, ShiftName } from "./model"
 import { parseCell } from "../official-schedule/cell"
 import { selectPages } from "../official-schedule/file"
+import { ExtractionCancelled } from "./cancelled"
 
 // Este módulo é puro: pdfjs + geometria. Quem carrega o pdfjs (hoje, o navegador) é quem
 // configura GlobalWorkerOptions.workerSrc — ver `leitura.ts`. Assim a mesma extração roda em
@@ -207,7 +208,7 @@ export async function analyzePage(page: PDFPageProxy): Promise<ReadPage> {
   return base
 }
 
-export class ExtractionCancelled extends Error {}
+export { ExtractionCancelled }
 
 export type ExtractionOptions = {
   /** Chamado uma vez por página lida — é o que a barra de progresso mostra, nada simulado. */
