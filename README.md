@@ -71,7 +71,7 @@ O banco de desenvolvimento roda no Docker, com a mesma imagem da implantação (
 
    A senha é gerada e aparece uma vez só. Entre com ela e troque-a no Perfil (menu da conta, no canto de cima).
 
-   Por enquanto, só o administrador inicial entra. A tela Administração > Usuários ainda usa dados de exemplo e não grava no banco; ela é ligada na fase 7 do plano do banco, pelo `incluirUsuario` de `@aloca/database/auth`. Em desenvolvimento, cada pessoa da equipe cria o próprio administrador no seu banco local.
+   Depois de entrar, o administrador cadastra o resto da equipe em Administração > Usuários e papéis, que grava no banco. Em desenvolvimento, cada pessoa da equipe cria o próprio administrador no seu banco local.
 
 5. Opcional, só em desenvolvimento: grave os dados de exemplo do protótipo (salas, turmas, aulas, reservas e usuários de exemplo). A senha dos usuários de exemplo aparece uma vez só.
 

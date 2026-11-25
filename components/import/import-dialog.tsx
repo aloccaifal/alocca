@@ -202,25 +202,6 @@ export function ImportDialog<L>({
                 <Download />
                 Baixar planilha modelo
               </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setErro("");
-                  setArquivo("exemplo-cargado.csv");
-                  setLinhas(
-                    cfg.exemplo.map((bruta, i) => ({
-                      n: i + 2,
-                      bruta: Object.fromEntries(
-                        Object.entries(bruta).map(([chave, valor]) => [chave, String(valor ?? "")]),
-                      ),
-                    })),
-                  );
-                }}
-              >
-                Usar a planilha de exemplo
-              </Button>
             </div>
           </div>
         ) : (

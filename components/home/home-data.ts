@@ -10,17 +10,19 @@ import { explicacaoPendencias } from "@/components/backlog/backlog-data"
 
 export type Tom = "erro" | "alerta" | "ok"
 
+/** O que cada indicador da Início é. O número vem do banco (`PainelDaInicio`). */
 export type Kpi = {
-  id: string
-  valor: number
-
-  sufixo?: string
+  id: "salas-referencia" | "pendencias" | "acima-capacidade" | "sobra-cadeiras"
   rotulo: string
+  /** O tom quando há o que resolver; sem nada a resolver, o indicador fica `ok`. */
   tom: Tom
   icone: LucideIcon
 
   explicacao: string
 }
+
+/** O indicador com o número do banco; `valor` nulo é o que não deu para ler (sem permissão, banco fora). */
+export type KpiComValor = Kpi & { valor: number | null; sufixo?: string }
 
 export type Etapa = {
   rotulo: string
@@ -32,18 +34,29 @@ export type Etapa = {
   concluida?: boolean
 }
 
-export type Mudanca = {
-  sala: string
-  periodo: string
-  de: string
-  para: string
+/**
+ * A Início lida do banco, no semestre da tela. Cada parte é lida por conta própria: `null` é a parte que
+ * não deu para ler (quem não consulta a vistoria, por exemplo), e o resto da tela abre do mesmo jeito.
+ */
+export type PainelDaInicio = {
+  /** O motivo de não haver o que mostrar, como o banco sem semestre de trabalho; a tela o mostra no topo. */
+  aviso: string | null
+  turmas: { total: number; comSala: number; acimaDaCapacidade: number; sobraDeCadeiras: number } | null
+  /** A última versão do horário importada; `ultima` nula é o semestre ainda sem horário. */
+  horario: { ultima: { numero: number; em: string } | null } | null
+  vistoria: { feitas: number; total: number } | null
+  /** As aulas que vão para os encaixes (contraturno, sala ocupada) e quantas já têm sala. */
+  encaixes: { comSala: number; total: number } | null
+  mapa: {
+    ultimaVersao: { numero: number; divulgadaEm: string; divulgadaPor: string } | null
+    /** O que mudou desde a última versão divulgada; `null` sem versão, ou sem a cópia do mapa nela. */
+    mudancas: { sala: string; turno: string; antes: string | null; depois: string | null }[] | null
+  } | null
 }
 
 export const kpis: Kpi[] = [
   {
     id: "salas-referencia",
-    valor: 18,
-    sufixo: "de 21",
     rotulo: "turmas com sala de referência",
     tom: "erro",
     icone: LayoutGrid,
@@ -52,8 +65,6 @@ export const kpis: Kpi[] = [
   },
   {
     id: "pendencias",
-    // A home troca pelo total do servidor mais o da importação (TotalDePendencias).
-    valor: 0,
     rotulo: "pendências antes da divulgação",
     tom: "alerta",
     icone: TriangleAlert,
@@ -61,7 +72,6 @@ export const kpis: Kpi[] = [
   },
   {
     id: "acima-capacidade",
-    valor: 1,
     rotulo: "turmas acima da capacidade",
     tom: "erro",
     icone: Users,
@@ -70,7 +80,6 @@ export const kpis: Kpi[] = [
   },
   {
     id: "sobra-cadeiras",
-    valor: 2,
     rotulo: "turmas com sobra de cadeiras",
     tom: "ok",
     icone: Armchair,
@@ -79,40 +88,8 @@ export const kpis: Kpi[] = [
   },
 ]
 
-export const etapas: Etapa[] = [
-  {
-    rotulo: "Horário oficial importado",
-    valor: "versão 2 · 03/03/2026",
-    concluida: true,
-  },
-  {
-    rotulo: "Vistoria das salas",
-    valor: "22 de 25 salas vistoriadas",
-    atual: 22,
-    total: 25,
-  },
-  { rotulo: "Turmas com sala de referência", valor: "18 de 21", atual: 18, total: 21 },
-  { rotulo: "Aulas de encaixe", valor: "0 de 9 com sala", atual: 0, total: 9 },
-]
-
-export const mapa = {
-  versao: 3,
-  divulgadaEm: "02/03/2026",
-  divulgadaPor: "Marina Costa",
-  mudancasNaoDivulgadas: 4,
-  nota: "Quem recebeu a versão 3 ainda não vê essas mudanças.",
-  mudancas: [
-    { sala: "BPRI-1-07", periodo: "manhã", de: "411C", para: "sem turma" },
-    { sala: "BPRI-2-11", periodo: "manhã", de: "sem turma", para: "411C" },
-    { sala: "BINF-1-05", periodo: "tarde", de: "sem turma", para: "922C" },
-    {
-      sala: "BPRI-2-05",
-      periodo: "noite",
-      de: "sem turma",
-      para: "8º P de Letras",
-    },
-  ] satisfies Mudanca[],
-}
+/** Quantas mudanças ainda não divulgadas o card do mapa lista; o resto fica no Mapa de salas. */
+export const MUDANCAS_NO_CARD = 5
 
 export const hrefs = {
   verMapa: "/salas/mapa",

@@ -1,11 +1,11 @@
 import { cn } from "cn"
 
 import { Progress } from "@/components/ui/progress"
-import { etapas } from "@/components/home/home-data"
+import type { Etapa } from "@/components/home/home-data"
 
 import { progressoPct } from "./logic"
 
-export function Steps() {
+export function Steps({ etapas }: { etapas: Etapa[] }) {
   return (
     <ul className="flex flex-col gap-3.5">
       {etapas.map((etapa) => {

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest"
 
 import { pendenciasDeExemplo, turmasDeExemplo } from "@/components/backlog/pendencias-de-exemplo"
 import type { PendenciasDaTela } from "@/components/backlog/server-adapter"
+import type { PainelDaInicio } from "@/components/home/home-data"
 
 import { Greeting } from "./greeting"
 import { Home } from "./home"
@@ -13,14 +14,33 @@ afterEach(() => {
 
 const doServidor: PendenciasDaTela = { pendencias: pendenciasDeExemplo, turmas: turmasDeExemplo }
 
+const painelDoBanco: PainelDaInicio = {
+  aviso: null,
+  turmas: { total: 21, comSala: 18, acimaDaCapacidade: 1, sobraDeCadeiras: 2 },
+  horario: { ultima: { numero: 2, em: "2026-03-03T13:00:00.000Z" } },
+  vistoria: { feitas: 22, total: 25 },
+  encaixes: { comSala: 0, total: 9 },
+  mapa: {
+    ultimaVersao: { numero: 3, divulgadaEm: "2026-03-02T12:00:00.000Z", divulgadaPor: "Marina Costa" },
+    mudancas: [
+      { sala: "BPRI-1-07", turno: "Manhã", antes: "411C", depois: "livre" },
+      { sala: "BPRI-2-11", turno: "Manhã", antes: null, depois: "411C" },
+    ],
+  },
+}
+
 /** Sem argumento, as pendências do servidor; `undefined` é a leitura que ainda não chegou. */
 const renderHome = (...args: [PendenciasDaTela | undefined] | []) =>
   render(
     <Home
       saudacao={<Greeting nome="Paulo Henrique Lima" />}
       pendencias={args.length ? args[0] : doServidor}
+      painel={painelDoBanco}
     />,
   )
+
+const renderComPainel = (painel: PainelDaInicio | undefined) =>
+  render(<Home saudacao={<Greeting nome="Paulo Henrique Lima" />} pendencias={doServidor} painel={painel} />)
 
 const hrefDe = (el: HTMLElement | null) =>
   el?.closest("a")?.getAttribute("href") ?? el?.getAttribute("href") ?? null
@@ -46,7 +66,7 @@ describe("Home", () => {
     expect(screen.queryByRole("link", { name: /^Versões$/ })).toBeNull()
   })
 
-  it("shows every KPI value with its suffix", () => {
+  it("shows the KPI values read from the database, with the suffix", () => {
     renderHome()
     expect(screen.getByText("18").textContent).toBe("18")
     expect(screen.getByText("de 21").textContent).toBe("de 21")
@@ -71,11 +91,45 @@ describe("Home", () => {
 
   it("marks the old value of a map change as removed", () => {
     renderHome()
-    const removidos = [...document.querySelectorAll("del")].map(
-      (d) => d.textContent,
-    )
+    const removidos = [...document.querySelectorAll("del")].map((d) => d.textContent)
     expect(removidos).toContain("411C")
-    expect(removidos).toContain("sem turma")
+    // A sala que não estava no mapa.
+    expect(removidos).toContain("fora do mapa")
+  })
+
+  it("dates the map version and the schedule version from the database", () => {
+    renderHome()
+    expect(screen.getByText("Versão 3 divulgada em 02/03/2026 por Marina Costa")).toBeTruthy()
+    expect(screen.getByText("2 mudanças ainda não divulgadas")).toBeTruthy()
+    expect(screen.getByText("versão 2 · 03/03/2026")).toBeTruthy()
+  })
+
+  it("says the map is the same as the last version when nothing changed", () => {
+    renderComPainel({ ...painelDoBanco, mapa: { ...painelDoBanco.mapa!, mudancas: [] } })
+    expect(screen.getByText("O mapa está igual à versão 3.")).toBeTruthy()
+    expect(document.querySelectorAll("del").length).toBe(0)
+  })
+
+  it("without a working semester, says where to make one and invents no number", () => {
+    renderComPainel({
+      aviso: "Nenhum semestre de trabalho. Em Semestres, torne um semestre o de trabalho.",
+      turmas: null,
+      horario: null,
+      vistoria: null,
+      encaixes: null,
+      mapa: null,
+    })
+    expect(screen.getByText("Nenhum semestre de trabalho. Em Semestres, torne um semestre o de trabalho.")).toBeTruthy()
+    const kpi = screen.getByText("turmas com sala de referência").parentElement!.parentElement!
+    expect(kpi.textContent).toMatch(/^—turmas com sala de referência/)
+    expect(screen.getByText("Não deu para ler o mapa.")).toBeTruthy()
+  })
+
+  it("waits for the database numbers without inventing them", () => {
+    renderComPainel(undefined)
+    expect(screen.getByText("Carregando a preparação…")).toBeTruthy()
+    expect(screen.getByText("Carregando o mapa…")).toBeTruthy()
+    expect(screen.queryByText("de 21")).toBeNull()
   })
 
   it("points each Resolver at the class that has the pendência", () => {

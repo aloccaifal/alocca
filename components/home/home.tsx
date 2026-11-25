@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import type { PendenciasDaTela } from "@/components/backlog/server-adapter"
 import { Notice } from "@/components/shared/notice"
-import { hrefs, kpis } from "@/components/home/home-data"
+import { hrefs, type PainelDaInicio } from "@/components/home/home-data"
 
 import { SectionCard } from "@/components/shared/section-card"
 import { Steps } from "./steps"
@@ -14,6 +14,7 @@ import { KpiCard } from "./kpi-card"
 import { RoomMapCard } from "./room-map-card"
 import { Reasons } from "./reasons"
 import { BacklogList } from "./backlog-list"
+import { etapasDaInicio, kpisDaInicio } from "./logic"
 
 const TituloSecao =
   "text-base leading-5 font-semibold text-foreground"
@@ -23,14 +24,16 @@ const TituloMiudo =
 /**
  * `saudacao` é o título com o nome de quem entrou. Vem de fora porque lê a
  * sessão e chega depois do resto da página (ver app/(private)/page.tsx).
- * `pendencias` vem do servidor pelo mesmo motivo; enquanto não chega, `undefined`.
+ * `pendencias` e `painel` vêm do banco pelo mesmo motivo; enquanto não chegam, `undefined`.
  */
 export function Home({
   saudacao,
   pendencias,
+  painel,
 }: {
   saudacao: ReactNode
   pendencias?: PendenciasDaTela
+  painel?: PainelDaInicio
 }) {
   const lidas = pendencias && !pendencias.erroDeLeitura ? pendencias : null
   const total = lidas ? lidas.pendencias.length : null
@@ -49,13 +52,15 @@ export function Home({
           </Button>
         </div>
 
+        {painel?.aviso ? (
+          <Notice tom="atencao" titulo="Ainda não há o que mostrar na Início.">
+            {painel.aviso}
+          </Notice>
+        ) : null}
+
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          {kpis.map((kpi) => (
-            <KpiCard
-              key={kpi.id}
-              kpi={kpi}
-              valor={kpi.id === "pendencias" ? (total ?? "—") : undefined}
-            />
+          {kpisDaInicio(painel, total).map((kpi) => (
+            <KpiCard key={kpi.id} kpi={kpi} />
           ))}
         </div>
 
@@ -103,12 +108,20 @@ export function Home({
                 <h2 className={TituloSecao}>Preparação do semestre</h2>
               </div>
               <div className="border-t border-border px-6 py-5">
-                <Steps />
+                {painel ? (
+                  <Steps etapas={etapasDaInicio(painel)} />
+                ) : (
+                  <p className="text-sm text-muted-foreground">Carregando a preparação…</p>
+                )}
               </div>
             </SectionCard>
 
             <SectionCard>
-              <RoomMapCard />
+              {painel ? (
+                <RoomMapCard mapa={painel.mapa} />
+              ) : (
+                <p className="px-6 py-4 text-sm text-muted-foreground">Carregando o mapa…</p>
+              )}
             </SectionCard>
           </div>
         </div>
