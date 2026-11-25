@@ -20,10 +20,20 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-import { useBlocos, useCatalogo, useSalas } from "../registry/registry-store";
+import type { cadastros } from "@aloca/contracts";
 
-/** `semestre` é o código do semestre de trabalho, que a página lê do banco. */
-export function PrintFormButton({ semestre }: { semestre: string }) {
+type DadosDoFormulario = {
+  /** O código do semestre da tela, que a página lê do banco. */
+  semestre: string;
+  /** As salas ativas do cadastro. */
+  salas: cadastros.SalaDaLista[];
+  blocos: { id: number; sigla: string; nome: string }[];
+  /** Os nomes dos itens que estão no formulário, na ordem do catálogo. */
+  itens: string[];
+};
+
+/** O formulário de vistoria para imprimir, bloco por bloco, com os dados do banco. */
+export function PrintFormButton(dados: DadosDoFormulario) {
   const [aberto, setAberto] = useState(false);
 
   return (
@@ -32,23 +42,20 @@ export function PrintFormButton({ semestre }: { semestre: string }) {
         <Printer />
         Formulário para impressão
       </Button>
-      {aberto ? <PrintFormDialog semestre={semestre} onFechar={() => setAberto(false)} /> : null}
+      {aberto ? <PrintFormDialog {...dados} onFechar={() => setAberto(false)} /> : null}
     </>
   );
 }
 
-function PrintFormDialog({ semestre, onFechar }: { semestre: string; onFechar: () => void }) {
-  const salas = useSalas();
-  const blocos = useBlocos();
-  const catalogo = useCatalogo();
-  const siglas = Object.keys(blocos);
+function PrintFormDialog({ semestre, salas, blocos: blocosDoBanco, itens, onFechar }: DadosDoFormulario & { onFechar: () => void }) {
+  const blocos = Object.fromEntries(blocosDoBanco.map((b) => [b.sigla, b.nome]));
+  const siglas = blocosDoBanco.filter((b) => salas.some((s) => s.bloco.id === b.id)).map((b) => b.sigla);
   const [bloco, setBloco] = useState(siglas[0] ?? "");
 
-  const itens = catalogo.filter((i) => i.ativo).map((i) => i.nome);
   const doBloco = salas
-    .filter((s) => s.bloco === bloco && s.situacao === "Ativa")
+    .filter((s) => s.bloco.sigla === bloco)
     .sort((a, b) => (a.codigo < b.codigo ? -1 : 1));
-  const andares: string[] = [];
+  const andares: number[] = [];
   doBloco.forEach((s) => {
     if (!andares.includes(s.andar)) andares.push(s.andar);
   });
@@ -109,7 +116,7 @@ function PrintFormDialog({ semestre, onFechar }: { semestre: string; onFechar: (
           {andares.map((andar) => (
             <section key={andar} className="grid gap-3">
               <h3 className="text-[13px] font-semibold uppercase tracking-wide">
-                {andar}
+                {andar === 0 ? "Térreo" : `${andar}º andar`}
               </h3>
               {doBloco
                 .filter((s) => s.andar === andar)
@@ -119,7 +126,7 @@ function PrintFormDialog({ semestre, onFechar }: { semestre: string; onFechar: (
                       <tr className="border-b border-border text-left">
                         <th className="w-[34%] py-1 font-mono font-semibold">
                           {sala.codigo}
-                          {sala.tipo === "Laboratório" ? " · laboratório" : ""}
+                          {sala.tipo === "laboratorio" ? " · laboratório" : ""}
                         </th>
                         <th className="py-1 font-medium">Total presente</th>
                         <th className="py-1 font-medium">Com problema</th>
@@ -134,7 +141,7 @@ function PrintFormDialog({ semestre, onFechar }: { semestre: string; onFechar: (
                         <td className="py-1.5">
                           Cadeiras{" "}
                           <span className="text-muted-foreground">
-                            ({sala.cadeiras ?? "sem registro"})
+                            ({sala.capacidade ?? "sem registro"})
                           </span>
                         </td>
                         <td />
@@ -143,18 +150,12 @@ function PrintFormDialog({ semestre, onFechar }: { semestre: string; onFechar: (
                         <td />
                       </tr>
                       {itens.map((nome) => {
-                        const medida = sala.medicao[nome];
+                        const comDefeito = sala.defeitos.includes(nome);
                         return (
                           <tr key={nome} className="border-b border-border">
                             <td className="py-1.5">
-                              {nome}{" "}
-                              <span className="text-muted-foreground">
-                                (
-                                {medida
-                                  ? `${medida.total}${medida.problema ? `, com problema ${medida.problema}` : ""}`
-                                  : "não tinha"}
-                                )
-                              </span>
+                              {nome}
+                              {comDefeito ? <span className="text-muted-foreground"> (com defeito na última vistoria)</span> : null}
                             </td>
                             <td />
                             <td />

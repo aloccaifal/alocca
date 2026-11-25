@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest"
 
-import { salas } from "../allocation/rooms-data"
-
 import {
   avisoCapacidade,
   cadeirasEmUso,
@@ -10,7 +8,26 @@ import {
   progressoPorBloco,
   salasParaVistoria,
   situacaoItem,
+  type SalaDaVistoria,
 } from "./inspection-logic"
+
+const sala = (id: number, codigo: string, extra: Partial<SalaDaVistoria> = {}): SalaDaVistoria => ({
+  id,
+  codigo,
+  bloco: { id: codigo.startsWith("BPRI") ? 1 : 2, sigla: codigo.slice(0, 4), nome: codigo.slice(0, 4) },
+  capacidade: 30,
+  defeitos: [],
+  ultimaVistoria: null,
+  situacao: "concluida",
+  ...extra,
+})
+
+const salas = [
+  sala(1, "BPRI-1-10"),
+  sala(2, "BPRI-1-11", { situacao: "rascunho" }),
+  sala(3, "BPRI-1-12", { situacao: "pendente", capacidade: null }),
+  sala(4, "BEDI-1-01", { defeitos: ["Projetor"] }),
+]
 
 const medida = (total: number, problema = 0, naoVerificado = 0, observacao = "") => ({
   total,
@@ -100,44 +117,33 @@ describe("situacaoItem", () => {
 })
 
 describe("progressoPorBloco", () => {
-  it("counts the inspected rooms of each block over the active ones", () => {
-    const progresso = progressoPorBloco(salas)
-    const total = progresso.reduce((soma, b) => soma + b.ativas, 0)
-    expect(total).toBe(salas.filter((s) => s.situacao === "Ativa").length)
-    expect(progresso.every((b) => b.feitas <= b.ativas)).toBe(true)
+  it("conta as salas com vistoria concluída no semestre sobre as ativas de cada bloco", () => {
+    expect(progressoPorBloco(salas)).toEqual([
+      { sigla: "BEDI", ativas: 1, feitas: 1 },
+      { sigla: "BPRI", ativas: 3, feitas: 1 },
+    ])
   })
 })
 
 describe("salasParaVistoria", () => {
-  const rascunhos = {
-    "BPRI-1-11": {
-      cadeirasTotal: 30,
-      cadeirasProblema: 0,
-      observacoes: "",
-      itens: { Projetor: medida(1) },
-      em: "15/04/2026",
-    },
-  }
-
-  it("shows only the rooms of the block that was asked for", () => {
-    expect(salasParaVistoria(salas, rascunhos, { bloco: "BEDI", termo: "", grupo: "" }).every((s) => s.bloco === "BEDI")).toBe(true)
+  it("mostra só as salas do bloco pedido", () => {
+    expect(salasParaVistoria(salas, { bloco: "BEDI", termo: "", grupo: "" }).map((s) => s.codigo)).toEqual(["BEDI-1-01"])
   })
 
-  it("separates what is in progress from what was never measured", () => {
-    const emAndamento = salasParaVistoria(salas, rascunhos, { bloco: "", termo: "", grupo: "rascunho" })
-    expect(emAndamento.map((s) => s.codigo)).toEqual(["BPRI-1-11"])
-    expect(salasParaVistoria(salas, rascunhos, { bloco: "", termo: "", grupo: "pendente" }).every((s) => !s.vistoria)).toBe(true)
+  it("separa a em andamento da pendente, como o serviço: pendente é a sem vistoria concluída", () => {
+    expect(salasParaVistoria(salas, { bloco: "", termo: "", grupo: "rascunho" }).map((s) => s.codigo)).toEqual(["BPRI-1-11"])
+    expect(salasParaVistoria(salas, { bloco: "", termo: "", grupo: "pendente" }).map((s) => s.codigo)).toEqual(["BPRI-1-11", "BPRI-1-12"])
+    expect(salasParaVistoria(salas, { bloco: "", termo: "", grupo: "semcap" }).map((s) => s.codigo)).toEqual(["BPRI-1-12"])
+    expect(salasParaVistoria(salas, { bloco: "", termo: "", grupo: "defeito" }).map((s) => s.codigo)).toEqual(["BEDI-1-01"])
   })
 
-  it("finds a room by its code", () => {
-    expect(salasParaVistoria(salas, rascunhos, { bloco: "", termo: "bpri-1-1", grupo: "" }).map((s) => s.codigo)).toContain("BPRI-1-11")
+  it("acha a sala pelo código", () => {
+    expect(salasParaVistoria(salas, { bloco: "", termo: "bpri-1-1", grupo: "" })).toHaveLength(3)
   })
 })
 
 describe("gruposDeVistoria", () => {
-  it("counts each situation once, in the same block", () => {
-    const grupos = gruposDeVistoria(salas.filter((s) => s.bloco === "BPRI"), {})
-    expect(grupos[""]).toBe(salas.filter((s) => s.bloco === "BPRI" && s.situacao === "Ativa").length)
-    expect(grupos[""] ).toBeGreaterThanOrEqual(grupos["defeito"])
+  it("conta cada situação das salas dadas", () => {
+    expect(gruposDeVistoria(salas.filter((s) => s.bloco.sigla === "BPRI"))).toEqual({ "": 3, rascunho: 1, pendente: 2, defeito: 0, semcap: 1 })
   })
 })

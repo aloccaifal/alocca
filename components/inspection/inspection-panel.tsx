@@ -23,13 +23,8 @@ import {
 } from "@/components/ui/table";
 import { cn } from "cn";
 
-import { defeitosDaSala } from "../allocation/logic";
+import { rotuloData } from "../calendar/calendar-logic";
 import { faixaPaginacao, paginaDe } from "../shared/pagination-logic";
-import {
-  useBlocos,
-  useRascunhosVistoria,
-  useSalas,
-} from "../registry/registry-store";
 
 import {
   gruposDeVistoria,
@@ -37,6 +32,7 @@ import {
   progressoPorBloco,
   salasParaVistoria,
   type GrupoVistoria,
+  type SalaDaVistoria,
 } from "./inspection-logic";
 
 const tamanhosPagina = [10, 25, 50];
@@ -58,13 +54,18 @@ function proximaOrdem(atual: Ordem, coluna: Coluna): Ordem {
   return null;
 }
 
-export function InspectionPanel() {
-  const salas = useSalas();
-  const blocos = useBlocos();
-  const rascunhos = useRascunhosVistoria();
-
-  const siglas = Object.keys(blocos);
-  const [bloco, setBloco] = useState(siglas[0] ?? "");
+/** A vistoria do semestre da tela, sala por sala, como o banco a tem (UC25). */
+export function InspectionPanel({
+  salas,
+  blocos: blocosDoBanco,
+}: {
+  /** As salas ativas, com a situação da vistoria no semestre. */
+  salas: SalaDaVistoria[];
+  blocos: { id: number; sigla: string; nome: string }[];
+}) {
+  const blocos = Object.fromEntries(blocosDoBanco.map((b) => [b.sigla, b.nome]));
+  const progresso = progressoPorBloco(salas);
+  const [bloco, setBloco] = useState(progresso[0]?.sigla ?? "");
   const [termo, setTermo] = useState("");
   const [grupo, setGrupo] = useState<GrupoVistoria>("");
   const [ordem, setOrdem] = useState<Ordem>({ coluna: "sala", direcao: "asc" });
@@ -72,27 +73,20 @@ export function InspectionPanel() {
   const [porPagina, setPorPagina] = useState(tamanhosPagina[0]);
   const [pagina, setPagina] = useState(1);
 
-  const doBloco = salas.filter(
-    (s) => s.bloco === bloco && s.situacao === "Ativa",
-  );
-  const filtradas = salasParaVistoria(salas, rascunhos, {
-    bloco,
-    termo,
-    grupo,
-  });
-  const contagem = gruposDeVistoria(doBloco, rascunhos);
-  const progresso = progressoPorBloco(salas);
+  const doBloco = salas.filter((s) => s.bloco.sigla === bloco);
+  const filtradas = salasParaVistoria(salas, { bloco, termo, grupo });
+  const contagem = gruposDeVistoria(doBloco);
 
   const emOrdem = useMemo(() => {
     if (!ordem) return filtradas;
     const sinal = ordem.direcao === "asc" ? 1 : -1;
     return [...filtradas].sort((a, b) => {
       if (ordem.coluna === "cadeiras")
-        return ((a.cadeiras ?? -1) - (b.cadeiras ?? -1)) * sinal;
+        return ((a.capacidade ?? -1) - (b.capacidade ?? -1)) * sinal;
       if (ordem.coluna === "defeitos")
-        return (defeitosDaSala(a).length - defeitosDaSala(b).length) * sinal;
+        return (a.defeitos.length - b.defeitos.length) * sinal;
       if (ordem.coluna === "vistoria")
-        return comparador.compare(a.vistoria ?? "", b.vistoria ?? "") * sinal;
+        return comparador.compare(a.ultimaVistoria ?? "", b.ultimaVistoria ?? "") * sinal;
       return comparador.compare(a.codigo, b.codigo) * sinal;
     });
   }, [filtradas, ordem]);
@@ -250,16 +244,17 @@ export function InspectionPanel() {
             </TableHeader>
             <TableBody>
               {paginaResultado.itens.map((sala) => {
-                const defeitos = defeitosDaSala(sala);
-                const rascunho = rascunhos[sala.codigo];
+                const defeitos = sala.defeitos;
+                const rascunho = sala.situacao === "rascunho";
+                const concluida = sala.situacao === "concluida";
                 return (
-                  <TableRow key={sala.codigo}>
+                  <TableRow key={sala.id}>
                     <TableCell className="font-mono font-semibold">
                       {sala.codigo}
                     </TableCell>
                     {!ocultas.cadeiras && (
                       <TableCell className="text-right tabular-nums">
-                        {sala.cadeiras ?? (
+                        {sala.capacidade ?? (
                           <span className="text-muted-foreground">
                             não informada
                           </span>
@@ -279,15 +274,11 @@ export function InspectionPanel() {
                     )}
                     {!ocultas.vistoria && (
                       <TableCell>
-                        {rascunho ? (
-                          <StatusChip tom="info">
-                            rascunho de {rascunho.em}
-                          </StatusChip>
-                        ) : null}{" "}
-                        {sala.vistoria ? (
-                          <StatusChip tom="ok">
-                            feita em {sala.vistoria}
-                          </StatusChip>
+                        {rascunho ? <StatusChip tom="info">em andamento</StatusChip> : null}{" "}
+                        {concluida && sala.ultimaVistoria ? (
+                          <StatusChip tom="ok">feita em {rotuloData(sala.ultimaVistoria)}</StatusChip>
+                        ) : concluida ? (
+                          <StatusChip tom="ok">feita</StatusChip>
                         ) : (
                           <StatusChip tom="atencao">pendente</StatusChip>
                         )}
@@ -297,15 +288,11 @@ export function InspectionPanel() {
                       <Button
                         type="button"
                         size="sm"
-                        variant={sala.vistoria ? "outline" : "default"}
+                        variant={concluida ? "outline" : "default"}
                         asChild
                       >
                         <Link href={`/preparacao/vistoria/${sala.codigo}`}>
-                          {rascunho
-                            ? "Continuar"
-                            : sala.vistoria
-                              ? "Rever"
-                              : "Vistoriar"}
+                          {rascunho ? "Continuar" : concluida ? "Rever" : "Vistoriar"}
                         </Link>
                       </Button>
                     </TableCell>

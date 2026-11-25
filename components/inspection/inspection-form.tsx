@@ -21,16 +21,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-import type { Sala } from "../allocation/rooms-data";
-import {
-  registrarVistoriaSala,
-  salvarRascunhoVistoria,
-  useBlocos,
-  useCatalogo,
-  useRascunhosVistoria,
-  useSalas,
-} from "../registry/registry-store";
+import type { cadastros, vistoria } from "@aloca/contracts";
+import type { Resultado } from "@/lib/server/resultado";
 
+import { rotuloData } from "../calendar/calendar-logic";
 import {
   avisoCapacidade,
   cadeirasEmUso,
@@ -43,96 +37,134 @@ import { explicacoesVistoria } from "./inspection-data";
 const numero = (v: string): number | null =>
   v === "" ? null : Math.max(0, Number(v) || 0);
 
-/** `semestre`: o código do semestre de trabalho, lido do banco pela página; nulo enquanto carrega ou sem um. */
-export function RoomInspection({ slug, semestre = null }: { slug: string; semestre?: string | null }) {
-  const salas = useSalas();
-  const blocos = useBlocos();
-  const sala = salas.find((s) => s.codigo === slug.toUpperCase());
+/** A contagem da tela; o semestre é o da tela, que o servidor lê. */
+export type ContagemDaVistoria = {
+  salaId: number;
+  cadeirasPresentes: number | null;
+  cadeirasComProblema: number;
+  cadeirasNaoVerificadas: number;
+  observacoes: string;
+  itens: { itemVistoriaId: number; totalPresente: number; comProblema: number; naoVerificados: number; problema: string | null }[];
+};
 
-  if (!sala) {
-    return (
-      <div className="flex flex-col gap-4">
-        <Notice tom="atencao" titulo="Sala que não está cadastrada.">
-          {`Não há a sala ${slug} no cadastro. Vistoria se faz sala por sala — volte à lista e escolha uma sala.`}
-        </Notice>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="self-start"
-          asChild
-        >
-          <Link href="/preparacao/vistoria">Voltar à vistoria</Link>
-        </Button>
-      </div>
-    );
-  }
+export type AcoesDaVistoria = {
+  salvar: (contagem: ContagemDaVistoria) => Promise<Resultado<vistoria.Vistoria>>;
+  concluir: (contagem: ContagemDaVistoria) => Promise<Resultado<vistoria.VistoriaConcluida>>;
+  descartar: (salaId: number) => Promise<Resultado<void>>;
+};
 
+/** A vistoria da sala no semestre da tela, pelo serviço (UC24): rascunho, conclusão e descarte. */
+export function RoomInspection({
+  sala,
+  semestre,
+  formulario,
+  acoes,
+}: {
+  sala: cadastros.SalaDaLista;
+  semestre: string;
+  formulario: vistoria.FormularioDaVistoria;
+  acoes: AcoesDaVistoria;
+}) {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col">
           <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.24px] text-foreground">
-            Vistoria da {sala.codigo}{semestre ? ` · ${semestre}` : ""}
+            Vistoria da {sala.codigo} · {semestre}
           </h1>
           <p className="pt-1 text-sm text-muted-foreground">
-            {blocos[sala.bloco] ?? sala.bloco} · {sala.andar} ·{" "}
-            {sala.vistoria
-              ? `última concluída em ${sala.vistoria}`
-              : "ainda não vistoriada neste semestre"}
+            {sala.bloco.nome} · {sala.andar === 0 ? "Térreo" : `${sala.andar}º andar`} ·{" "}
+            {sala.ultimaVistoria ? `última concluída em ${rotuloData(sala.ultimaVistoria)}` : "nunca vistoriada"}
           </p>
         </div>
         <Button type="button" variant="outline" size="sm" asChild>
           <Link href="/preparacao/vistoria">Voltar</Link>
         </Button>
       </div>
-      <InspectionForm sala={sala} />
+      <InspectionForm sala={sala} formulario={formulario} acoes={acoes} />
     </div>
   );
 }
 
-export function InspectionForm({ sala }: { sala: Sala }) {
-  const router = useRouter();
-  const catalogo = useCatalogo().filter((i) => i.ativo);
-  const rascunho = useRascunhosVistoria()[sala.codigo];
-
-  const [medida, setMedida] = useState<MedidaParcial>(() => {
-    if (rascunho) {
-      return {
-        cadeirasTotal: rascunho.cadeirasTotal,
-        cadeirasProblema: rascunho.cadeirasProblema,
-        observacoes: rascunho.observacoes,
-        itens: rascunho.itens,
-      };
-    }
-    return {
-      cadeirasTotal: sala.cadeiras,
-      cadeirasProblema: 0,
-      observacoes: sala.observacoes,
-      itens: Object.fromEntries(
-        catalogo.map((item) => [
-          item.nome,
-          sala.medicao[item.nome] ?? {
-            total: 0,
-            problema: 0,
-            naoVerificado: 0,
-            observacao: "",
+/** A medida que o formulário abre: a vistoria do semestre, se houver; senão, a capacidade de hoje e nada contado. */
+function medidaInicial(formulario: vistoria.FormularioDaVistoria): MedidaParcial {
+  const salva = formulario.vistoria;
+  return {
+    cadeirasTotal: salva ? salva.cadeirasPresentes : formulario.capacidadeAtual,
+    cadeirasProblema: salva?.cadeirasComProblema ?? 0,
+    observacoes: salva?.observacoes ?? "",
+    itens: Object.fromEntries(
+      formulario.itens.map((item) => {
+        const contado = salva?.itens.find((i) => i.itemVistoriaId === item.id);
+        return [
+          String(item.id),
+          {
+            total: contado?.totalPresente ?? 0,
+            problema: contado?.comProblema ?? 0,
+            naoVerificado: contado?.naoVerificados ?? 0,
+            observacao: contado?.problema ?? "",
           },
-        ]),
-      ),
-    };
-  });
+        ];
+      }),
+    ),
+  };
+}
+
+function InspectionForm({
+  sala,
+  formulario,
+  acoes,
+}: {
+  sala: cadastros.SalaDaLista;
+  formulario: vistoria.FormularioDaVistoria;
+  acoes: AcoesDaVistoria;
+}) {
+  const router = useRouter();
+  const catalogo = formulario.itens;
+  const salva = formulario.vistoria;
+  const [medida, setMedida] = useState<MedidaParcial>(() => medidaInicial(formulario));
   const [aviso, setAviso] = useState<string | null>(null);
+  const [gravando, setGravando] = useState(false);
+
+  function contagem(): ContagemDaVistoria {
+    return {
+      salaId: sala.id,
+      cadeirasPresentes: medida.cadeirasTotal,
+      cadeirasComProblema: medida.cadeirasProblema,
+      cadeirasNaoVerificadas: 0,
+      observacoes: medida.observacoes,
+      itens: catalogo.map((item) => {
+        const m = medida.itens[String(item.id)];
+        return {
+          itemVistoriaId: item.id,
+          totalPresente: m?.total ?? 0,
+          comProblema: m?.problema ?? 0,
+          naoVerificados: m?.naoVerificado ?? 0,
+          problema: m?.problema ? m.observacao.trim() || null : null,
+        };
+      }),
+    };
+  }
+
+  async function gravar(fazer: () => Promise<Resultado<unknown>>) {
+    setGravando(true);
+    setAviso(null);
+    try {
+      const r = await fazer();
+      if (r.ok) router.push("/preparacao/vistoria");
+      else setAviso(r.motivo);
+    } catch {
+      setAviso("Falha ao gravar no banco.");
+    } finally {
+      setGravando(false);
+    }
+  }
 
   const conferencia = conferirVistoria(medida);
-  const capacidade = avisoCapacidade(
-    medida.cadeirasTotal,
-    medida.cadeirasProblema,
-    sala.cadeiras,
-  );
+  const capacidade = avisoCapacidade(medida.cadeirasTotal, medida.cadeirasProblema, formulario.capacidadeAtual);
 
   function escreverItem(
-    nome: string,
+    chave: string,
     campo: "total" | "problema" | "naoVerificado",
     valor: string,
   ) {
@@ -140,8 +172,8 @@ export function InspectionForm({ sala }: { sala: Sala }) {
       ...atual,
       itens: {
         ...atual.itens,
-        [nome]: {
-          ...(atual.itens[nome] ?? {
+        [chave]: {
+          ...(atual.itens[chave] ?? {
             total: 0,
             problema: 0,
             naoVerificado: 0,
@@ -155,9 +187,13 @@ export function InspectionForm({ sala }: { sala: Sala }) {
 
   return (
     <div className="flex flex-col gap-5">
-      {rascunho ? (
-        <Notice tom="info" titulo={`Rascunho salvo em ${rascunho.em}.`}>
+      {salva?.situacao === "rascunho" ? (
+        <Notice tom="info" titulo="Rascunho salvo.">
           {explicacoesVistoria.concluir}
+        </Notice>
+      ) : salva?.situacao === "concluida" ? (
+        <Notice tom="ok" titulo={salva.data ? `Vistoria concluída em ${rotuloData(salva.data)}.` : "Vistoria concluída."}>
+          Concluir de novo troca a contagem deste semestre.
         </Notice>
       ) : null}
 
@@ -265,7 +301,8 @@ export function InspectionForm({ sala }: { sala: Sala }) {
             </TableHeader>
             <TableBody>
               {catalogo.map((item) => {
-                const m = medida.itens[item.nome] ?? {
+                const chave = String(item.id);
+                const m = medida.itens[chave] ?? {
                   total: 0,
                   problema: 0,
                   naoVerificado: 0,
@@ -274,10 +311,10 @@ export function InspectionForm({ sala }: { sala: Sala }) {
                 const emUso = m.total - m.problema - m.naoVerificado;
                 const situacao = situacaoItem(m);
                 return (
-                  <Fragment key={item.nome}>
+                  <Fragment key={item.id}>
                     <TableRow
                       className={
-                        conferencia.erros.includes(item.nome)
+                        conferencia.erros.includes(chave)
                           ? "bg-destructive-bg/60"
                           : undefined
                       }
@@ -295,7 +332,7 @@ export function InspectionForm({ sala }: { sala: Sala }) {
                               value={m[campo]}
                               className="w-[86px] tabular-nums"
                               onChange={(e) =>
-                                escreverItem(item.nome, campo, e.target.value)
+                                escreverItem(chave, campo, e.target.value)
                               }
                             />
                           </TableCell>
@@ -314,13 +351,13 @@ export function InspectionForm({ sala }: { sala: Sala }) {
                       <TableRow>
                         <TableCell colSpan={6}>
                           <Label
-                            htmlFor={`obs-${item.nome}`}
+                            htmlFor={`obs-${item.id}`}
                             className="text-sm"
                           >
                             Problema observado em {item.nome.toLowerCase()}
                           </Label>
                           <Input
-                            id={`obs-${item.nome}`}
+                            id={`obs-${item.id}`}
                             value={m.observacao}
                             placeholder="Descreva o problema e qual unidade (ex.: a perto da porta)"
                             onChange={(e) =>
@@ -328,7 +365,7 @@ export function InspectionForm({ sala }: { sala: Sala }) {
                                 ...atual,
                                 itens: {
                                   ...atual.itens,
-                                  [item.nome]: {
+                                  [chave]: {
                                     ...m,
                                     observacao: e.target.value,
                                   },
@@ -376,26 +413,19 @@ export function InspectionForm({ sala }: { sala: Sala }) {
           <Button type="button" variant="outline" asChild>
             <Link href="/preparacao/vistoria">Cancelar</Link>
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              const r = salvarRascunhoVistoria(sala.codigo, medida);
-              if (r.ok) router.push("/preparacao/vistoria");
-              else setAviso(r.motivo);
-            }}
-          >
+          {salva?.situacao === "rascunho" ? (
+            <Button type="button" variant="ghost" disabled={gravando} onClick={() => void gravar(() => acoes.descartar(sala.id))}>
+              Descartar rascunho
+            </Button>
+          ) : null}
+          <Button type="button" variant="outline" disabled={gravando} onClick={() => void gravar(() => acoes.salvar(contagem()))}>
             Salvar rascunho
           </Button>
           <Button
             type="button"
-            disabled={Boolean(conferencia.bloqueio)}
+            disabled={gravando || Boolean(conferencia.bloqueio)}
             title={conferencia.bloqueio ?? undefined}
-            onClick={() => {
-              const r = registrarVistoriaSala(sala.codigo, medida);
-              if (r.ok) router.push("/preparacao/vistoria");
-              else setAviso(r.motivo);
-            }}
+            onClick={() => void gravar(() => acoes.concluir(contagem()))}
           >
             Concluir vistoria
           </Button>
