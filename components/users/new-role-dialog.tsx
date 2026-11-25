@@ -1,10 +1,21 @@
 "use client";
 
+import type { administracao } from "@aloca/contracts";
+
 import { EntityDialog } from "@/components/shared/entity-dialog";
 
-import { criarPapel, papeisAtuais } from "./user-store";
+import type { AcoesDePapeis } from "./roles-tab";
 
-export function NewRoleDialog({ onFechar }: { onFechar: () => void }) {
+/** O papel novo começa com as permissões escolhidas; depois ajusta-se na matriz (UC49). */
+export function NewRoleDialog({
+  papeis,
+  acoes,
+  onFechar,
+}: {
+  papeis: administracao.PapelDaLista[];
+  acoes: AcoesDePapeis;
+  onFechar: () => void;
+}) {
   return (
     <EntityDialog
       titulo="Novo papel"
@@ -12,34 +23,31 @@ export function NewRoleDialog({ onFechar }: { onFechar: () => void }) {
       botao="Criar papel"
       campos={[
         { id: "nome", rotulo: "Nome do papel", dica: "Ex.: consulta" },
-        {
-          id: "descricao",
-          rotulo: "Descrição",
-          opcional: true,
-          dica: "O que esse papel faz",
-        },
+        { id: "descricao", rotulo: "Descrição", opcional: true, dica: "O que esse papel faz" },
         {
           id: "base",
           rotulo: "Começar com as permissões de",
-          valor: "consulta",
+          valor: "consultar",
           tipo: "select",
           opcoes: [
-            { valor: "consulta", rotulo: "Só consulta, fora a Administração" },
+            { valor: "consultar", rotulo: "Só consulta, fora a Administração" },
             { valor: "nada", rotulo: "Nenhuma permissão" },
-            ...papeisAtuais().map((p) => ({
-              valor: `papel:${p.nome}`,
-              rotulo: p.nome,
-            })),
+            ...papeis.map((p) => ({ valor: `papel:${p.id}`, rotulo: p.nome })),
           ],
         },
       ]}
-      onSalvar={(v) => {
-        const r = criarPapel({
-          nome: v.nome,
-          descricao: v.descricao ?? "",
-          base: v.base ?? "consulta",
-        });
-        return r.motivo || null;
+      onSalvar={async (v) => {
+        const base: administracao.IncluirPapel["base"] = v.base?.startsWith("papel:")
+          ? { tipo: "copiar", papelId: Number(v.base.slice("papel:".length)) }
+          : v.base === "nada"
+            ? { tipo: "nada" }
+            : { tipo: "consultar" };
+        try {
+          const r = await acoes.incluirPapel({ nome: v.nome, descricao: v.descricao?.trim() || null, base });
+          return r.ok ? null : r.motivo;
+        } catch {
+          return "Falha ao gravar no banco.";
+        }
       }}
       onFechar={onFechar}
     />

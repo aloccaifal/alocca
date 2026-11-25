@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ShieldCheck } from "lucide-react";
+import { administracao, AREAS, type Area, type Nivel, NIVEIS, ROTULO_DA_AREA, ROTULO_DO_NIVEL } from "@aloca/contracts";
 
 import { EmptyState } from "@/components/shared/empty-state";
 import { Notice } from "@/components/shared/notice";
@@ -17,79 +18,47 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import type { Resultado } from "@/lib/server/resultado";
 
-import {
-  AREA_ADMIN,
-  AREAS,
-  PAPEL_ADMIN,
-  ROTULO_PERMISSAO,
-  celulaFixa,
-  explicacoesUsuarios,
-  qtd,
-  type NivelPermissao,
-  type Papel,
-} from "./user-data";
-import {
-  definirPermissao,
-  excluirPapel,
-  motivoNaoExcluirPapel,
-  usuariosComPapel,
-  usePapeis,
-  usePermissoes,
-  usePode,
-} from "./user-store";
+import { Recusa, useGravacao } from "../classes/class-data-dialogs";
+import { explicacoesUsuarios, qtd } from "./user-data";
 
-const NIVELS: NivelPermissao[] = ["", "C", "CA"];
+type Papel = administracao.PapelDaLista;
 
-const SEM_ACESSO = "nenhum";
-const valorNaLista = (n: NivelPermissao) => n || SEM_ACESSO;
-const nivelDaLista = (v: string): NivelPermissao =>
-  v === SEM_ACESSO ? "" : (v as NivelPermissao);
+export type AcoesDePapeis = {
+  incluirPapel: (pedido: administracao.IncluirPapel) => Promise<Resultado<Papel>>;
+  alterarPapel: (pedido: administracao.AlterarPapel) => Promise<Resultado<Papel>>;
+  excluirPapel: (id: number) => Promise<Resultado<void>>;
+  definirPermissao: (pedido: administracao.DefinirPermissao) => Promise<Resultado<Papel>>;
+};
 
-function tomDoNivel(nivel: NivelPermissao) {
-  return nivel === "CA" ? "ok" : nivel === "C" ? "info" : ("neutro" as const);
+function tomDoNivel(nivel: Nivel) {
+  return nivel === "consultar_e_alterar" ? "ok" : nivel === "consultar" ? "info" : ("neutro" as const);
 }
 
-function fundoDoNivel(nivel: NivelPermissao): string {
-  return nivel === "CA"
-    ? "bg-success-bg"
-    : nivel === "C"
-      ? "bg-info-bg"
-      : "bg-card";
+function fundoDoNivel(nivel: Nivel): string {
+  return nivel === "consultar_e_alterar" ? "bg-success-bg" : nivel === "consultar" ? "bg-info-bg" : "bg-card";
 }
 
-export function RolesTab() {
-  const papeis = usePapeis();
-  const permissoes = usePermissoes();
-  const podeEditar = usePode(AREA_ADMIN, "A");
-  const [confirmacao, setConfirmacao] = useState<{
-    papel: Papel;
-    gatilho: HTMLButtonElement;
-  } | null>(null);
+/** Os papéis do banco e o que cada um pode em cada área (UC49). Quem tem mais de um papel soma as permissões. */
+export function RolesTab({ papeis, podeEditar, acoes }: { papeis: Papel[]; podeEditar: boolean; acoes: AcoesDePapeis }) {
+  const [aExcluir, setAExcluir] = useState<Papel | null>(null);
+  const [recusa, setRecusa] = useState<string | null>(null);
+
+  async function definir(papelId: number, area: Area, nivel: Nivel) {
+    try {
+      const r = await acoes.definirPermissao({ papelId, area, nivel });
+      setRecusa(r.ok ? null : r.motivo);
+    } catch {
+      setRecusa("Falha ao gravar no banco.");
+    }
+  }
 
   return (
     <>
-      {!podeEditar ? (
-        <Notice tom="info">
-          Só quem tem permissão de alterar a Administração muda papéis e
-          permissões.
-        </Notice>
-      ) : null}
+      {!podeEditar ? <Notice tom="info">Só quem tem permissão de alterar a Administração muda papéis e permissões.</Notice> : null}
 
       <SectionCard>
         <SectionTitle
@@ -97,21 +66,14 @@ export function RolesTab() {
           descricao="Escolha, para cada área, se o papel pode consultar ou também alterar. Quem tem mais de um papel soma as permissões."
           info={{ assunto: "matriz de permissões", texto: explicacoesUsuarios.matriz }}
         />
-
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead>Área</TableHead>
               {papeis.map((p) => (
-                <TableHead key={p.nome} className="text-center font-medium">
+                <TableHead key={p.id} className="text-center font-medium">
                   {p.nome}
-                  <span className="block text-[11.5px] font-medium text-muted-foreground">
-                    {qtd(
-                      usuariosComPapel(p.nome).length,
-                      "usuário",
-                      "usuários",
-                    )}
-                  </span>
+                  <span className="block text-[11.5px] font-medium text-muted-foreground">{qtd(p.usuarios.length, "usuário", "usuários")}</span>
                 </TableHead>
               ))}
             </TableRow>
@@ -119,45 +81,27 @@ export function RolesTab() {
           <TableBody>
             {AREAS.map((area) => (
               <TableRow key={area}>
-                <TableCell className="font-semibold">{area}</TableCell>
+                <TableCell className="font-semibold">{ROTULO_DA_AREA[area]}</TableCell>
                 {papeis.map((p) => {
-                  const nivel = permissoes[area]?.[p.nome] ?? "";
-                  const fixa = celulaFixa(area, p.nome);
+                  const nivel = p.permissoes[area];
+                  const fixa = administracao.celulaFixa(p.nome, area);
                   if (fixa || !podeEditar)
                     return (
-                      <TableCell key={p.nome} className="text-center">
-                        <StatusChip tom={tomDoNivel(nivel)}>
-                          {ROTULO_PERMISSAO[nivel]}
-                        </StatusChip>
-                        {fixa ? (
-                          <span className="mt-0.5 block text-[11.5px] text-muted-foreground">
-                            fixo, para ninguém perder o acesso
-                          </span>
-                        ) : null}
+                      <TableCell key={p.id} className="text-center">
+                        <StatusChip tom={tomDoNivel(nivel)}>{ROTULO_DO_NIVEL[nivel]}</StatusChip>
+                        {fixa ? <span className="mt-0.5 block text-[11.5px] text-muted-foreground">fixo, para ninguém perder o acesso</span> : null}
                       </TableCell>
                     );
                   return (
-                    <TableCell key={p.nome} className="text-center">
-                      <Select
-                        value={valorNaLista(nivel)}
-                        onValueChange={(v) =>
-                          definirPermissao(area, p.nome, nivelDaLista(v))
-                        }
-                      >
-                        <SelectTrigger
-                          size="sm"
-                          aria-label={`${p.nome}, ${area}`}
-                          className={`w-[168px] ${fundoDoNivel(nivel)}`}
-                        >
+                    <TableCell key={p.id} className="text-center">
+                      <Select value={nivel} onValueChange={(v) => void definir(p.id, area, v as Nivel)}>
+                        <SelectTrigger size="sm" aria-label={`${p.nome}, ${ROTULO_DA_AREA[area]}`} className={`w-[168px] ${fundoDoNivel(nivel)}`}>
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          {NIVELS.map((n) => (
-                            <SelectItem
-                              key={valorNaLista(n)}
-                              value={valorNaLista(n)}
-                            >
-                              {ROTULO_PERMISSAO[n]}
+                          {NIVEIS.map((n) => (
+                            <SelectItem key={n} value={n}>
+                              {ROTULO_DO_NIVEL[n]}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -169,6 +113,11 @@ export function RolesTab() {
             ))}
           </TableBody>
         </Table>
+        {recusa ? (
+          <div className="px-4 pb-4">
+            <Recusa>{recusa}</Recusa>
+          </div>
+        ) : null}
       </SectionCard>
 
       <SectionCard>
@@ -178,11 +127,7 @@ export function RolesTab() {
           info={{ assunto: "papel", texto: explicacoesUsuarios.papel }}
         />
         {papeis.length === 0 ? (
-          <EmptyState
-            titulo="Nenhum papel cadastrado"
-            texto="Crie o primeiro papel para poder dar acesso a alguém."
-            icone={ShieldCheck}
-          />
+          <EmptyState titulo="Nenhum papel cadastrado" texto="Crie o primeiro papel para poder dar acesso a alguém." icone={ShieldCheck} />
         ) : (
           <Table>
             <TableHeader>
@@ -196,104 +141,61 @@ export function RolesTab() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {papeis.map((p) => {
-                const comOPapel = usuariosComPapel(p.nome);
-                return (
-                  <TableRow key={p.nome}>
-                    <TableCell className="font-semibold">{p.nome}</TableCell>
-                    <TableCell className="text-muted-foreground">
-                      {p.descricao}
-                    </TableCell>
-                    <TableCell>
-                      {comOPapel.length ? (
-                        comOPapel.map((u) => u.nome.split(" ")[0]).join(", ")
-                      ) : (
-                        <span className="text-muted-foreground">nenhum</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {podeEditar && p.nome !== PAPEL_ADMIN ? (
-                        <Button
-                          type="button"
-                          variant="destructive"
-                          size="sm"
-                          onClick={(e) =>
-                            setConfirmacao({ papel: p, gatilho: e.currentTarget })
-                          }
-                        >
-                          Excluir
-                        </Button>
-                      ) : null}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
+              {papeis.map((p) => (
+                <TableRow key={p.id}>
+                  <TableCell className="font-semibold">{p.nome}</TableCell>
+                  <TableCell className="text-muted-foreground">{p.descricao}</TableCell>
+                  <TableCell>
+                    {p.usuarios.length ? p.usuarios.map((u) => u.nome.split(" ")[0]).join(", ") : <span className="text-muted-foreground">nenhum</span>}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {podeEditar && !p.fixo ? (
+                      <Button type="button" variant="destructive" size="sm" onClick={() => setAExcluir(p)}>
+                        Excluir
+                      </Button>
+                    ) : null}
+                  </TableCell>
+                </TableRow>
+              ))}
             </TableBody>
           </Table>
         )}
       </SectionCard>
 
-      {confirmacao ? (
-        <ConfirmarExclusao
-          papel={confirmacao.papel}
-          gatilho={confirmacao.gatilho}
-          onFechar={() => setConfirmacao(null)}
-        />
-      ) : null}
+      {aExcluir ? <ConfirmarExclusao papel={aExcluir} acoes={acoes} onFechar={() => setAExcluir(null)} /> : null}
     </>
   );
 }
 
-function ConfirmarExclusao({
-  papel,
-  gatilho,
-  onFechar,
-}: {
-  papel: Papel;
-  gatilho: HTMLButtonElement;
-  onFechar: () => void;
-}) {
-  const bloqueio = motivoNaoExcluirPapel(papel.nome);
-
+function ConfirmarExclusao({ papel, acoes, onFechar }: { papel: Papel; acoes: AcoesDePapeis; onFechar: () => void }) {
+  const { gravando, recusa, gravar } = useGravacao();
   return (
     <Dialog open onOpenChange={(aberto) => !aberto && onFechar()}>
-      <DialogContent
-        onCloseAutoFocus={(e) => {
-          e.preventDefault();
-          gatilho.focus();
-        }}
-      >
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>Excluir o papel {papel.nome}?</DialogTitle>
           <DialogDescription>
-            {bloqueio
-              ? "Ainda há o que resolver antes de excluir."
+            {papel.usuarios.length
+              ? `${qtd(papel.usuarios.length, "usuário tem", "usuários têm")} esse papel: tire o papel deles antes.`
               : "Nenhum usuário tem esse papel. A exclusão não pode ser desfeita."}
           </DialogDescription>
         </DialogHeader>
-
-        {bloqueio ? (
-          <Notice tom="critico" titulo="Não dá para excluir.">
-            {bloqueio}
-          </Notice>
-        ) : null}
-
+        {recusa ? <Recusa>{recusa.motivo}</Recusa> : null}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onFechar}>
             Voltar
           </Button>
-          {!bloqueio ? (
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={() => {
-                excluirPapel(papel.nome);
-                onFechar();
-              }}
-            >
-              Excluir papel
-            </Button>
-          ) : null}
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={gravando}
+            onClick={async () => {
+              const r = await gravar(() => acoes.excluirPapel(papel.id));
+              if (r.ok) onFechar();
+            }}
+          >
+            Excluir papel
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
