@@ -32,18 +32,21 @@ import {
 
 import type { AcoesDeSalas } from "./acoes-de-salas";
 import { explicacoesCadastro } from "./registry-data";
-import { useCursos } from "./registry-store";
 
 export function BlocksTab({
   blocos,
   salas,
+  cursos,
   acoes,
+  onImportar,
 }: {
   blocos: cadastros.BlocoDaLista[];
   salas: cadastros.SalaDaLista[];
+  /** Os cursos do banco: o bloco mostra os que o têm como referência. */
+  cursos: cadastros.CursoDaLista[];
   acoes: AcoesDeSalas;
+  onImportar?: () => void;
 }) {
-  const cursos = useCursos();
   const [edicao, setEdicao] = useState<string | null | "novo">(null);
   const [recusa, setRecusa] = useState<string | null>(null);
   // Excluir apaga do banco, e "Descartar as mudanças desta sessão" não volta: pergunta antes.
@@ -64,10 +67,7 @@ export function BlocksTab({
           info={{ assunto: "blocos", texto: explicacoesCadastro.blocos }}
           acao={
             <div className="flex items-center gap-2">
-              <span className="text-[12.5px] text-muted-foreground">
-                A importação volta quando gravar no banco.
-              </span>
-              <Button type="button" variant="outline" size="sm" disabled>
+              <Button type="button" variant="outline" size="sm" disabled={!onImportar} onClick={onImportar}>
                 <Upload />
                 Importar blocos e salas
               </Button>
@@ -95,7 +95,7 @@ export function BlocksTab({
             {blocos.map(({ id, sigla, nome }) => {
               const ativas = salas.filter((s) => s.bloco.sigla === sigla && s.situacao !== "desativada");
               const cadeiras = ativas.reduce((total, s) => total + (s.capacidade ?? 0), 0);
-              const cursosDoBloco = cursos.filter((c) => c.bloco === sigla);
+              const cursosDoBloco = cursos.filter((c) => c.blocoReferencia?.id === id);
               return (
                 <TableRow key={id}>
                   <TableCell className="font-mono font-semibold">{sigla}</TableCell>

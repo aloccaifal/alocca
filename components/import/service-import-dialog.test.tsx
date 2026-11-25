@@ -1,5 +1,5 @@
 import type { importacao } from "@aloca/contracts"
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { ServiceImportDialog } from "./service-import-dialog"
@@ -25,11 +25,11 @@ const previa: importacao.PreviaDaImportacao = {
 
 function desenhar(props: Partial<React.ComponentProps<typeof ServiceImportDialog>> = {}) {
   const acoes = {
-    previa: vi.fn(async (_: FormData) => ({ ok: true as const, dados: previa })),
-    importar: vi.fn(async (_: FormData) => ({ ok: true as const, dados: { totais: { inclui: 1, atualiza: 1, sem_mudanca: 0 }, recusadas: [], senhas: [] } })),
+    previa: vi.fn<(dados: FormData) => Promise<unknown>>(async () => ({ ok: true as const, dados: previa })),
+    importar: vi.fn<(dados: FormData) => Promise<unknown>>(async () => ({ ok: true as const, dados: { totais: { inclui: 1, atualiza: 1, sem_mudanca: 0 }, recusadas: [], senhas: [] } })),
   }
   const onFechar = vi.fn()
-  render(<ServiceImportDialog cadastro="cursos" acoes={acoes} onFechar={onFechar} {...props} />)
+  render(<ServiceImportDialog cadastro="cursos" acoes={acoes as never} onFechar={onFechar} {...props} />)
   return { acoes, onFechar }
 }
 
@@ -80,7 +80,7 @@ describe("ServiceImportDialog", () => {
 
   it("as linhas recusadas na gravação ficam listadas", async () => {
     const { acoes } = desenhar()
-    acoes.importar.mockResolvedValueOnce({ ok: true, dados: { totais: { inclui: 1, atualiza: 0, sem_mudanca: 0 }, recusadas: [{ linha: 3, problema: "O curso foi desativado." }], senhas: [] } })
+    acoes.importar.mockResolvedValueOnce({ ok: true, dados: { totais: { inclui: 1, atualiza: 0, sem_mudanca: 0 }, recusadas: [{ linha: 3, problema: "O curso foi desativado." }], senhas: [] } } as never)
     enviar()
     fireEvent.click(await screen.findByRole("button", { name: "Gravar 2 linhas" }))
     expect(await screen.findByText("Linha 3: O curso foi desativado.")).toBeTruthy()

@@ -22,14 +22,45 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-import { useSalas } from "./registry-store";
-import { explicacoesCadastro } from "./registry-data";
-import { alternarItemVistoria, criarItemVistoria, renomearItemVistoria, useCatalogo } from "./registry-store";
+import type { vistoria } from "@aloca/contracts";
+import { Notice } from "@/components/shared/notice";
+import type { Resultado } from "@/lib/server/resultado";
 
-export function CatalogTab({ onImportar }: { onImportar: () => void }) {
-  const catalogo = useCatalogo();
-  const salas = useSalas();
-  const [edicao, setEdicao] = useState<string | null | "novo">(null);
+import { explicacoesCadastro } from "./registry-data";
+
+type Item = vistoria.ItemDoCatalogo;
+
+export type AcoesDoCatalogo = {
+  incluir: (nome: string) => Promise<Resultado<Item>>;
+  renomear: (pedido: { id: number; nome: string }) => Promise<Resultado<Item>>;
+  tirar: (id: number) => Promise<Resultado<Item>>;
+  devolver: (id: number) => Promise<Resultado<Item>>;
+};
+
+/** O catálogo de vistoria do banco: tirar um item do formulário mantém o que as vistorias anteriores contaram. */
+export function CatalogTab({
+  itens,
+  salasComDefeito,
+  acoes,
+  onImportar,
+}: {
+  itens: Item[];
+  /** Quantas salas têm o item com defeito na última vistoria, pelo nome do item. */
+  salasComDefeito: Record<string, number>;
+  acoes: AcoesDoCatalogo;
+  onImportar: () => void;
+}) {
+  const [edicao, setEdicao] = useState<Item | "novo" | null>(null);
+  const [recusa, setRecusa] = useState<string | null>(null);
+
+  async function alternar(item: Item) {
+    try {
+      const r = await (item.noFormulario ? acoes.tirar(item.id) : acoes.devolver(item.id));
+      setRecusa(r.ok ? null : r.motivo);
+    } catch {
+      setRecusa("Falha ao gravar no banco.");
+    }
+  }
 
   return (
     <>
@@ -55,8 +86,7 @@ export function CatalogTab({ onImportar }: { onImportar: () => void }) {
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead>Item de vistoria</TableHead>
-              <TableHead className="w-[14%] text-right">Salas com o item</TableHead>
-              <TableHead className="w-[12%] text-right">Com defeito</TableHead>
+              <TableHead className="w-[16%] text-right">Salas com defeito</TableHead>
               <TableHead className="w-[18%]">Situação</TableHead>
               <TableHead className="w-[200px]">
                 <span className="sr-only">Ações</span>
@@ -64,23 +94,17 @@ export function CatalogTab({ onImportar }: { onImportar: () => void }) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {catalogo.map((item) => {
-              const com = salas.filter((s) => s.itens[item.nome] !== undefined);
-              const comDefeito = com.filter((s) => s.itens[item.nome] === false);
+            {itens.map((item) => {
+              const comDefeito = salasComDefeito[item.nome] ?? 0;
               return (
-                <TableRow key={item.nome}>
+                <TableRow key={item.id}>
                   <TableCell className="font-semibold">{item.nome}</TableCell>
-                  <TableCell className="text-right tabular-nums">{com.length}</TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {comDefeito.length ? (
-                      <span className="font-semibold text-warning">{comDefeito.length}</span>
-                    ) : (
-                      0
-                    )}
+                    {comDefeito ? <span className="font-semibold text-warning">{comDefeito}</span> : 0}
                   </TableCell>
                   <TableCell>
-                    <StatusChip tom={item.ativo ? "ok" : "neutro"}>
-                      {item.ativo ? "No formulário" : "Fora do formulário"}
+                    <StatusChip tom={item.noFormulario ? "ok" : "neutro"}>
+                      {item.noFormulario ? "No formulário" : "Fora do formulário"}
                     </StatusChip>
                   </TableCell>
                   <TableCell>
@@ -88,14 +112,14 @@ export function CatalogTab({ onImportar }: { onImportar: () => void }) {
                       rotulo={`Ações do item ${item.nome}`}
                       itens={
                         <>
-                          <DropdownMenuItem onSelect={() => setEdicao(item.nome)}>
+                          <DropdownMenuItem onSelect={() => setEdicao(item)}>
                             <Pencil aria-hidden />
                             Renomear
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
-                          <DropdownMenuItem onSelect={() => alternarItemVistoria(item.nome)}>
-                            {item.ativo ? <X aria-hidden /> : <Undo2 aria-hidden />}
-                            {item.ativo ? "Tirar do formulário" : "Voltar ao formulário"}
+                          <DropdownMenuItem onSelect={() => void alternar(item)}>
+                            {item.noFormulario ? <X aria-hidden /> : <Undo2 aria-hidden />}
+                            {item.noFormulario ? "Tirar do formulário" : "Voltar ao formulário"}
                           </DropdownMenuItem>
                         </>
                       }
@@ -108,21 +132,30 @@ export function CatalogTab({ onImportar }: { onImportar: () => void }) {
         </Table>
       </SectionCard>
 
-      {edicao !== null ? <ItemDialog nome={edicao === "novo" ? null : edicao} onFechar={() => setEdicao(null)} /> : null}
+      {recusa ? (
+        <Notice tom="atencao" titulo="O item não mudou.">
+          {recusa}
+        </Notice>
+      ) : null}
+      {edicao !== null ? <ItemDialog item={edicao === "novo" ? null : edicao} acoes={acoes} onFechar={() => setEdicao(null)} /> : null}
     </>
   );
 }
 
-function ItemDialog({ nome, onFechar }: { nome: string | null; onFechar: () => void }) {
+function ItemDialog({ item, acoes, onFechar }: { item: Item | null; acoes: AcoesDoCatalogo; onFechar: () => void }) {
   return (
     <EntityDialog
-      titulo={nome ? `Renomear ${nome}` : "Novo item de vistoria"}
-      descricao={nome ? "O novo nome vale também nas vistorias já registradas." : "O item passa a aparecer no formulário de vistoria."}
-      botao={nome ? "Salvar" : "Cadastrar item"}
-      campos={[{ id: "nome", rotulo: "Nome do item", valor: nome ?? "", dica: "Ex.: Caixa de som" }]}
-      onSalvar={(v) => {
-        const resultado = nome ? renomearItemVistoria(nome, v.nome) : criarItemVistoria(v.nome);
-        return resultado.ok ? null : resultado.motivo;
+      titulo={item ? `Renomear ${item.nome}` : "Novo item de vistoria"}
+      descricao={item ? "O novo nome vale também nas vistorias já registradas." : "O item passa a aparecer no formulário de vistoria."}
+      botao={item ? "Salvar" : "Cadastrar item"}
+      campos={[{ id: "nome", rotulo: "Nome do item", valor: item?.nome ?? "", dica: "Ex.: Caixa de som" }]}
+      onSalvar={async (v) => {
+        try {
+          const resultado = item ? await acoes.renomear({ id: item.id, nome: v.nome }) : await acoes.incluir(v.nome);
+          return resultado.ok ? null : resultado.motivo;
+        } catch {
+          return "Falha ao gravar no banco.";
+        }
       }}
       onFechar={onFechar}
     />

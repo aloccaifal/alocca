@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import type { cadastros } from "@aloca/contracts"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -6,11 +6,25 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 
 import type { AcoesDeSalas } from "./acoes-de-salas"
 import { RegistryPanel } from "./registry-panel"
-import { catalogoAtual, resetarCadastro, salasAtuais } from "./registry-store"
 
-afterEach(() => {
-  cleanup()
-  resetarCadastro()
+afterEach(cleanup)
+
+const gerais = {
+  cursos: {
+    itens: [{ id: 3, sigla: "DS", nome: "Desenvolvimento de Sistemas", nivel: "tecnico_integrado" as const, ativo: true, blocoReferencia: { id: 1, sigla: "BXYZ", nome: "Bloco XYZ" } }],
+    turmasPorCurso: { 3: 2 },
+  },
+  faixas: [],
+  disciplinasFora: [{ id: 4, nome: "Educação Física" }],
+  itensVistoria: [{ id: 5, nome: "Projetor", noFormulario: true, ordem: 1 }],
+}
+
+const acoesGerais = () => ({
+  cursos: { incluir: vi.fn(), alterar: vi.fn(), desativar: vi.fn(), reativar: vi.fn() },
+  faixas: { salvarFaixas: vi.fn() },
+  fora: { incluir: vi.fn(), remover: vi.fn() },
+  catalogo: { incluir: vi.fn(), renomear: vi.fn(), tirar: vi.fn(), devolver: vi.fn() },
+  importacao: { previa: vi.fn(), importar: vi.fn() },
 })
 
 const bloco: cadastros.BlocoDaLista = { id: 1, sigla: "BXYZ", nome: "Bloco XYZ", salas: 2 }
@@ -46,6 +60,8 @@ const renderPainel = (props: Partial<Parameters<typeof RegistryPanel>[0]> = {}) 
         salas={[sala(1, "BXYZ-1-01"), sala(2, "BXYZ-1-02")]}
         blocos={[bloco]}
         acoes={acoesFalsas()}
+        gerais={gerais}
+        acoesGerais={acoesGerais() as never}
         {...props}
       />
     </TooltipProvider>,
@@ -108,10 +124,17 @@ describe("RegistryPanel", () => {
     expect(acoes.excluirBloco).toHaveBeenCalledWith(1)
   })
 
-  it("does not offer the spreadsheet import for rooms until it writes to the database", () => {
+  it("a importação de blocos e salas abre a importação do serviço", () => {
     renderPainel()
-    const botao = screen.getByRole("button", { name: /Importar blocos e salas/ }) as HTMLButtonElement
-    expect(botao.disabled).toBe(true)
+    fireEvent.click(screen.getByRole("button", { name: /Importar blocos e salas/ }))
+    expect(screen.getByRole("heading", { name: "Importar blocos e salas" })).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Baixar planilha modelo" }).getAttribute("href")).toBe("/api/planilhas-modelo/salas")
+  })
+
+  it("o bloco mostra os cursos que o têm como referência, do banco", () => {
+    renderPainel()
+    aba("Blocos")
+    expect(screen.getByRole("row", { name: /BXYZ/ }).textContent).toContain("Desenvolvimento de Sistemas")
   })
 
   it("counts the active rooms a block holds", () => {
@@ -122,29 +145,22 @@ describe("RegistryPanel", () => {
     expect(linha.textContent).toContain("60")
   })
 
-  it("renames a catalog item without losing what the rooms already recorded", () => {
+  it("as outras abas mostram o que a página leu do banco, e a importação de cada uma vai ao serviço", () => {
     renderPainel()
+    aba("Cursos")
+    expect(screen.getByText("Desenvolvimento de Sistemas")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Importar cursos" }))
+    expect(screen.getByRole("link", { name: "Baixar planilha modelo" }).getAttribute("href")).toBe("/api/planilhas-modelo/cursos")
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }))
+    aba("Disciplinas fora da sala")
+    expect(screen.getByText("Educação Física")).toBeTruthy()
     aba("Catálogo de vistoria")
-    const item = catalogoAtual()[0].nome
-    const salaComItem = salasAtuais().find((s) => s.itens[item] !== undefined)!
-
-    const linha = screen.getByRole("row", { name: new RegExp(item) })
-    abrirAcoes(
-      within(linha).getByRole("button", { name: `Ações do item ${item}` }),
-    )
-    fireEvent.click(screen.getByRole("menuitem", { name: "Renomear" }))
-    fireEvent.change(screen.getByLabelText("Nome do item"), { target: { value: `${item} novo` } })
-    fireEvent.click(screen.getByRole("button", { name: "Salvar" }))
-
-    const depois = salasAtuais().find((s) => s.codigo === salaComItem.codigo)!
-    expect(depois.itens[`${item} novo`]).toBeDefined()
-    expect(depois.itens[item]).toBeUndefined()
+    expect(screen.getByText("Projetor")).toBeTruthy()
   })
 
-  it("keeps the working semester's time slots and shows the one in preparation", () => {
-    renderPainel()
-    aba("Turnos e faixas de horário")
-    expect(screen.getAllByText("2026.1 (semestre de trabalho)").length).toBe(3)
-    expect(screen.getAllByText("2026.2 (em preparação)").length).toBe(3)
+  it("uma aba sem permissão diz isso no lugar da lista", () => {
+    renderPainel({ gerais: { ...gerais, itensVistoria: null } })
+    aba("Catálogo de vistoria")
+    expect(screen.getByText("Sem permissão para consultar esta parte dos cadastros.")).toBeTruthy()
   })
 })
