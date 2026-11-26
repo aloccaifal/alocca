@@ -11,13 +11,15 @@ ARG NODE=node:24.22.1-bookworm-slim
 # --- Dependências: muda só quando o lockfile muda, e o Docker reaproveita a camada. ---
 FROM ${NODE} AS dependencias
 WORKDIR /aloca
-RUN npm install -g pnpm@11.28.13
+# Sem scripts de instalação: o pnpm não tem nenhum, e nada de fora roda na imagem ao instalar.
+RUN npm install -g --ignore-scripts pnpm@11.28.13
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/database/package.json packages/database/
 COPY packages/documents/package.json packages/documents/
 COPY packages/services/package.json packages/services/
-RUN pnpm install --frozen-lockfile
+# Os builds de dependência já ficam bloqueados (allowBuilds, no pnpm-workspace.yaml); aqui fica explícito.
+RUN pnpm install --frozen-lockfile --ignore-scripts
 
 # --- O código e o build do Next. O build não precisa do banco. ---
 FROM dependencias AS ferramentas
