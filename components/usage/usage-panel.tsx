@@ -21,12 +21,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { hrefDaTurma } from "@/lib/turmas/url";
 import { cn } from "cn";
 
@@ -34,6 +29,7 @@ import { codigoDaTurma } from "../classes/logic";
 import { TODAS } from "../shared/filter-neutral";
 import { faixaPaginacao, paginaDe } from "../shared/pagination-logic";
 import { explicacoesUso } from "./usage-data";
+import { baixarCsvDoUso, csvDoUso, nomeDoCsvDoUso } from "./usage-export";
 import { buscaDosFiltros, type FiltrosDoUso, type TipoDeSalaNoUso } from "./usage-filters";
 
 const TIPOS: { valor: TipoDeSalaNoUso; rotulo: string }[] = [
@@ -236,18 +232,20 @@ export function UsagePanel({
                       Atualizando…
                     </span>
                   ) : null}
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button type="button" variant="outline" aria-disabled>
-                        <Download />
-                        Exportar planilha
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom" className="max-w-64 text-[13px]">
-                      Ainda não existe exportação de planilha no sistema: sem o serviço
-                      de arquivos, exportar fica desativado.
-                    </TooltipContent>
-                  </Tooltip>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={salas.length === 0 && sobra.length === 0}
+                    onClick={() =>
+                      baixarCsvDoUso(
+                        nomeDoCsvDoUso(uso.semestre.codigo, filtros, opcoes.blocos),
+                        csvDoUso(uso, ordenadas),
+                      )
+                    }
+                  >
+                    <Download />
+                    Exportar planilha
+                  </Button>
                 </div>
               }
             />
