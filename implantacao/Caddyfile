@@ -1,0 +1,20 @@
+# O endereço vem do implantacao/.env (ALOCA_ENDERECO):
+#   aloca.exemplo.ifal.edu.br  domínio público: HTTPS automático (Let's Encrypt), HTTP vira HTTPS
+#   :80                        rede interna, em HTTP; o HTTPS fica com o proxy da TI, se houver
+{$ALOCA_ENDERECO}
+
+encode zstd gzip
+
+# Os anexos das reservas passam pelo app; o limite acompanha o das ações de servidor (5 MB) com folga.
+request_body {
+	max_size 10MB
+}
+
+header {
+	X-Content-Type-Options nosniff
+	Referrer-Policy strict-origin-when-cross-origin
+	X-Frame-Options DENY
+	-Server
+}
+
+reverse_proxy app:3000

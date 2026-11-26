@@ -1,0 +1,108 @@
+# Implantação
+
+O Aloca roda num servidor Linux com Docker, num `docker compose` só:
+
+| Serviço | O que é | Exposto |
+|---|---|---|
+| `proxy` | Caddy: recebe o acesso, faz o HTTPS e repassa ao app | portas 80 e 443 |
+| `app` | O Next em produção (`node server.js`), com os anexos no volume `arquivos` | não |
+| `banco` | PostgreSQL 18, com os dados no volume `banco-dados` | não |
+| `gotenberg` | Gera os PDFs do mapa, das placas e do formulário de vistoria | não |
+| `migrar` | Roda e sai: aplica as migrações novas e a semente de referência antes de o app subir | não |
+
+As imagens saem do `Dockerfile` da raiz: `app` (só o que o servidor usa) e `ferramentas` (o repositório com as dependências, para as migrações e os scripts do banco).
+
+## Requisitos do servidor
+
+- Linux com Docker 24 ou mais novo e o plugin `docker compose`.
+- 2 GB de RAM e 20 GB de disco livres. O build das imagens sozinho usa uns 8 GB; depois de pronto, `docker builder prune` devolve a maior parte.
+- Para HTTPS automático: um domínio apontando para o servidor, com as portas 80 e 443 abertas para a internet. Sem isso, use a rede interna (abaixo).
+
+## Primeira vez
+
+1. Clone o repositório no servidor e entre na pasta.
+2. Crie o `.env` da implantação e preencha:
+
+   ```bash
+   cp implantacao/.env.example implantacao/.env
+   ```
+
+   - `ALOCA_URL`: o endereço que as pessoas abrem, com `https://` (ou `http://` na rede interna). O login confere a origem por ele: se não bater, a entrada recusa.
+   - `ALOCA_ENDERECO`: o domínio sem `https://`, para o HTTPS automático, ou `:80` na rede interna.
+   - `BETTER_AUTH_SECRET` e `POSTGRES_PASSWORD`: gere cada um com
+     `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`
+     (ou `openssl rand -base64 32`).
+
+3. Construa e suba:
+
+   ```bash
+   docker compose -f implantacao/docker-compose.yml --env-file implantacao/.env up -d --build
+   ```
+
+   O `migrar` cria as tabelas e os papéis; o app só sobe depois que ele termina sem erro.
+
+4. Crie o administrador inicial (a senha aparece uma vez só):
+
+   ```bash
+   docker compose -f implantacao/docker-compose.yml --env-file implantacao/.env run --rm migrar \
+     pnpm db:administrador --nome "Nome Completo" --login nome.sobrenome --email nome.sobrenome@ifal.edu.br
+   ```
+
+5. Abra o `ALOCA_URL`, entre e troque a senha no Perfil. O resto da equipe entra pelo administrador, em Administração > Usuários e papéis.
+
+Para não repetir os dois `-f`/`--env-file`, crie um apelido na sessão:
+
+```bash
+alias aloca='docker compose -f implantacao/docker-compose.yml --env-file implantacao/.env'
+```
+
+Os exemplos abaixo usam esse apelido.
+
+## Rede interna, sem domínio
+
+Com `ALOCA_ENDERECO=:80` e `ALOCA_URL=http://<nome-ou-ip-do-servidor>`, o Caddy atende em HTTP. Se a TI do campus tem um proxy com certificado na frente, aponte-o para a porta 80 do servidor e use em `ALOCA_URL` o endereço `https://` que as pessoas abrem.
+
+Fora do HTTPS, o navegador manda a senha e o cookie da sessão sem criptografia: use HTTP só em rede fechada, e por pouco tempo.
+
+## Atualizar
+
+```bash
+git pull
+aloca up -d --build
+```
+
+O `migrar` roda de novo e aplica só as migrações novas. Depois, `docker builder prune -f` libera o espaço do build.
+
+## Cópia de segurança
+
+O banco tem tudo, menos os anexos das reservas, que ficam no volume `arquivos`.
+
+```bash
+# Banco, num arquivo com a data
+aloca exec -T banco sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > aloca-$(date +%F).dump
+
+# Anexos
+docker run --rm -v aloca_arquivos:/dados -v "$PWD":/copia alpine tar czf /copia/arquivos-$(date +%F).tgz -C /dados .
+```
+
+Guarde as cópias fora do servidor. Para agendar, um `cron` diário com as duas linhas serve.
+
+Para restaurar o banco num servidor novo, suba só o banco, restaure e depois suba o resto:
+
+```bash
+aloca up -d banco
+aloca exec -T banco sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists' < aloca-AAAA-MM-DD.dump
+aloca up -d
+```
+
+## No dia a dia
+
+| Comando | O que faz |
+|---|---|
+| `aloca ps` | O estado de cada serviço (o app fica `healthy` quando responde e o banco está no ar) |
+| `aloca logs -f app` | Os logs do app |
+| `aloca restart app` | Reinicia o app |
+| `aloca down` | Para tudo, sem apagar os dados (os volumes ficam) |
+| `curl -fsS <ALOCA_URL>/api/saude` | `{"ok":true}` com o app e o banco no ar |
+
+**Nunca** rode `aloca down -v` em produção: o `-v` apaga os volumes, com o banco e os anexos.

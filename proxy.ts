@@ -2,7 +2,7 @@ import { getSessionCookie } from "better-auth/cookies"
 import { type NextRequest, NextResponse } from "next/server"
 
 /** Páginas abertas a quem não entrou. */
-const PUBLICAS = ["/login", "/recuperar-senha"]
+const PUBLICAS = ["/login"]
 
 /**
  * Conferência rápida antes de cada página: quem não tem o cookie da sessão vai

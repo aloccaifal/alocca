@@ -1,0 +1,47 @@
+name: Implantação
+# Constrói as imagens e sobe o compose da implantação como num servidor: migrações, app, banco,
+# Gotenberg e proxy. Confere que o app responde pelo proxy e que o administrador inicial é criado.
+on:
+  push:
+    branches: [ main, dev ]
+  pull_request:
+    branches: [ main, dev ]
+jobs:
+  implantacao:
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    env:
+      COMPOSE: docker compose -f implantacao/docker-compose.yml --env-file implantacao/.env
+    steps:
+    - uses: actions/checkout@v4
+    - name: .env da implantação (rede interna, em HTTP)
+      run: |
+        {
+          echo "ALOCA_URL=http://localhost"
+          echo "ALOCA_ENDERECO=:80"
+          echo "BETTER_AUTH_SECRET=$(openssl rand -base64 32)"
+          echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)"
+        } > implantacao/.env
+    - name: Construir e subir
+      run: $COMPOSE up -d --build
+    - name: O app responde pelo proxy, com o banco no ar
+      run: |
+        # O migrar roda e sai antes do app; o proxy sobe quando o app fica saudável.
+        for i in $(seq 60); do curl -fsS http://localhost/api/saude && break; sleep 5; done
+        curl -fsS http://localhost/api/saude | grep -q '"ok":true'
+        # Sem sessão, as páginas vão para o login; o login abre.
+        test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/)" = "307"
+        test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/login)" = "200"
+    - name: O banco e o Gotenberg não ficam expostos
+      run: |
+        # Com `set -e`, um `! curl` no meio não reprova o passo: a conferência é explícita.
+        if curl -s --max-time 3 -o /dev/null http://localhost:3001/health; then echo "Gotenberg exposto"; exit 1; fi
+        if (exec 3<>/dev/tcp/127.0.0.1/5432) 2>/dev/null; then echo "Banco exposto"; exit 1; fi
+    - name: Administrador inicial
+      run: $COMPOSE run --rm migrar pnpm db:administrador --nome "Administrador Teste" --login admin.teste --email admin.teste@exemplo.org
+    - name: Logs, se falhou
+      if: failure()
+      run: $COMPOSE logs --no-color
+    - name: Derrubar
+      if: always()
+      run: $COMPOSE down -v

@@ -154,6 +154,10 @@ pnpm db:migrar
 - **Porta 5432 ocupada:** outro PostgreSQL está rodando na máquina. Pare esse outro ou troque a porta em `docker-compose.yml` e em `DATABASE_URL`, no `.env`.
 - **"Alteração em … sem usuário: informe app.usuario_id":** o gatilho de histórico exige o autor de cada gravação. Grave pelo `comAutor` (camada de acesso a dados, em construção) ou, num teste, use `criarAutor` e `definirAutor` de `packages/database/test/support.ts`.
 
+## Implantação
+
+Num servidor com Docker, o `implantacao/docker-compose.yml` sobe o app, o banco, o gerador de PDF e um proxy com HTTPS. O passo a passo, a atualização e a cópia de segurança estão em [`implantacao/README.md`](implantacao/README.md).
+
 ## Testes
 
 | Comando | O que roda |
@@ -178,6 +182,7 @@ Como usar o banco no código (ler, gravar com autor, validar e traduzir as recus
   - a conferência de que o schema não tem migração pendente;
   - `pnpm test:banco`;
   - `pnpm test:servicos`.
+- a implantação (`.github/workflows/implantacao.yml`): constrói as imagens, sobe o compose e confere o app pelo proxy.
 
 ## Onde está cada coisa
 
@@ -195,4 +200,5 @@ Como usar o banco no código (ler, gravar com autor, validar e traduzir as recus
 | `arquivos/` | Anexos das reservas em desenvolvimento (`ALOCA_ARQUIVOS` vazia). Fica fora do git |
 | `tests/` | Testes do Playwright |
 | `docker-compose.yml` | Banco de desenvolvimento e gerador de PDF (Gotenberg) |
+| `Dockerfile`, `implantacao/` | Imagens e compose da implantação, com o passo a passo |
 | `.env.example` | Variáveis de ambiente, com explicação |
