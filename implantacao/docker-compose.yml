@@ -1,0 +1,90 @@
+# A implantação do Aloca num servidor com Docker (ver implantacao/README.md).
+#
+#   cp implantacao/.env.example implantacao/.env   # e preencha
+#   docker compose -f implantacao/docker-compose.yml --env-file implantacao/.env up -d --build
+#
+# Só o proxy fica exposto (80 e 443). O banco e o Gotenberg ficam na rede interna do compose.
+name: aloca
+
+services:
+  banco:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-aloca}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no implantacao/.env}
+      POSTGRES_DB: ${POSTGRES_DB:-aloca}
+      TZ: America/Maceio
+      PGTZ: America/Maceio
+    volumes:
+      # No PostgreSQL 18, o volume vai em /var/lib/postgresql (e não mais em .../data).
+      - banco-dados:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Converte em PDF o mapa, as placas e o formulário de vistoria. Não pede senha: fica fora da rede pública.
+  gotenberg:
+    image: gotenberg/gotenberg:8
+    restart: unless-stopped
+    environment:
+      TZ: America/Maceio
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  # Roda e sai: aplica as migrações novas antes de o app subir.
+  migrar:
+    build: { context: .., target: ferramentas }
+    image: aloca-ferramentas
+    environment:
+      NODE_ENV: production
+      # A senha vai à parte, no PGPASSWORD, que o node-postgres usa quando a URL não tem senha: assim
+      # ela não precisa ser codificada para caber na URL, nem aparece nela.
+      DATABASE_URL: postgres://${POSTGRES_USER:-aloca}@banco:5432/${POSTGRES_DB:-aloca}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    depends_on:
+      banco: { condition: service_healthy }
+    restart: "no"
+
+  app:
+    build: { context: .., target: app }
+    image: aloca-app
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-aloca}@banco:5432/${POSTGRES_DB:-aloca}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Defina BETTER_AUTH_SECRET no implantacao/.env}
+      BETTER_AUTH_URL: ${ALOCA_URL:?Defina ALOCA_URL no implantacao/.env}
+      GOTENBERG_URL: http://gotenberg:3000
+    volumes:
+      - arquivos:/dados/arquivos
+    depends_on:
+      banco: { condition: service_healthy }
+      gotenberg: { condition: service_healthy }
+      migrar: { condition: service_completed_successfully }
+
+  # Recebe o acesso e repassa ao app. Com um domínio público, o Caddy tira e renova o certificado
+  # sozinho; na rede interna (ALOCA_ENDERECO=:80), atende em HTTP e o HTTPS fica com o proxy da TI.
+  proxy:
+    image: caddy:2.10
+    restart: unless-stopped
+    environment:
+      ALOCA_ENDERECO: ${ALOCA_ENDERECO:-:80}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-dados:/data
+    depends_on:
+      app: { condition: service_healthy }
+
+volumes:
+  banco-dados:
+  arquivos:
+  caddy-dados:

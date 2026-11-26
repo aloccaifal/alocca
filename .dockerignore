@@ -1,0 +1,17 @@
+# O que não entra na imagem: dependências e builds locais, segredos, anexos e testes de navegador.
+**/node_modules
+.next
+.git
+.github
+.env*
+!.env.example
+arquivos
+coverage
+playwright-report
+test-results
+tests
+docs
+*.tsbuildinfo
+docker-compose.override.local.yml
+implantacao/.env
+implantacao/copias

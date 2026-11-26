@@ -66,3 +66,4 @@ docker-compose.override.local.yml
 
 # Arquivos enviados em desenvolvimento (ALOCA_ARQUIVOS vazia): anexos das reservas
 /arquivos/
+implantacao/copias/

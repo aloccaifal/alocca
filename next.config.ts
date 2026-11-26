@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // A imagem Docker da implantação leva só o .next/standalone (server.js e o que ele usa).
+  output: "standalone",
   // O pdfjs resolve o próprio worker por caminho de arquivo. Empacotado pelo bundler do
   // Next, o import vira um chunk inexistente e a rota falha em runtime (funciona no Node
   // dos testes, falha no servidor). Assim ele continua resolvendo de node_modules.
