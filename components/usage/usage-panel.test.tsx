@@ -130,9 +130,27 @@ describe("UsagePanel: do banco", () => {
     expect(screen.getByText("Nenhuma sala")).toBeTruthy()
   })
 
-  it("a exportação de planilha continua desativada", () => {
-    desenhar()
-    expect(screen.getByRole("button", { name: /Exportar planilha/ }).getAttribute("aria-disabled")).toBe("true")
+  it("exporta todas as salas do recorte, na ordem da tela, com o nome do semestre e do filtro", async () => {
+    const criado: Blob[] = []
+    const createObjectURL = vi.fn((b: Blob) => (criado.push(b), "blob:uso"))
+    Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() })
+    const clique = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      expect(this.download).toBe("uso_salas_2026.1_salas_convencionais_bpri.csv")
+    })
+    desenhar({ filtros: { tipo: "convencional", blocoId: 1 } })
+    fireEvent.click(screen.getByRole("button", { name: "Sala" }))
+    fireEvent.click(screen.getByRole("button", { name: /Exportar planilha/ }))
+    expect(clique).toHaveBeenCalledOnce()
+    const texto = await criado[0].text()
+    // A ordem escolhida na tabela (sala, da maior para a menor) vale para a planilha.
+    expect(texto.split("\r\n").slice(1, 4).map((l) => l.split(";")[0])).toEqual(["BPRI-1-03", "BPRI-1-02", "BPRI-1-01"])
+    expect(texto).toContain("912C;30;BPRI-1-24;80")
+    clique.mockRestore()
+  })
+
+  it("sem sala nem turma com sobra, não há o que exportar", () => {
+    desenhar({ u: uso({ salas: [], turmasComSobra: [] }) })
+    expect((screen.getByRole("button", { name: /Exportar planilha/ }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it("com erro ao ler, mostra o motivo em vez de zeros", () => {
