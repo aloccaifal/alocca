@@ -8,7 +8,7 @@ O Aloca roda num servidor Linux com Docker, num `docker compose` só:
 | `app` | O Next em produção (`node server.js`), com os anexos no volume `arquivos` | não |
 | `banco` | PostgreSQL 18, com os dados no volume `banco-dados` | não |
 | `gotenberg` | Gera os PDFs do mapa, das placas e do formulário de vistoria | não |
-| `migrar` | Roda e sai: aplica as migrações novas e a semente de referência antes de o app subir | não |
+| `migrar` | Roda e sai: aplica as migrações novas antes de o app subir | não |
 
 As imagens saem do `Dockerfile` da raiz: `app` (só o que o servidor usa) e `ferramentas` (o repositório com as dependências, para as migrações e os scripts do banco).
 
@@ -39,9 +39,9 @@ As imagens saem do `Dockerfile` da raiz: `app` (só o que o servidor usa) e `fer
    docker compose -f implantacao/docker-compose.yml --env-file implantacao/.env up -d --build
    ```
 
-   O `migrar` cria as tabelas e os papéis; o app só sobe depois que ele termina sem erro.
+   O `migrar` cria as tabelas; o app só sobe depois que ele termina sem erro.
 
-4. Crie o administrador inicial (a senha aparece uma vez só):
+4. Crie o administrador inicial. Ele já grava os papéis e as permissões de referência. A senha aparece uma vez só:
 
    ```bash
    docker compose -f implantacao/docker-compose.yml --env-file implantacao/.env run --rm migrar \
@@ -71,7 +71,13 @@ git pull
 aloca up -d --build
 ```
 
-O `migrar` roda de novo e aplica só as migrações novas. Depois, `docker builder prune -f` libera o espaço do build.
+O `migrar` roda de novo e aplica só as migrações novas. Se a versão trouxer papéis ou permissões de referência novos, grave os que faltam (só inclui o que não existe):
+
+```bash
+aloca run --rm migrar pnpm db:semente:referencia
+```
+
+Depois, `docker builder prune -f` libera o espaço do build.
 
 ## Cópia de segurança
 

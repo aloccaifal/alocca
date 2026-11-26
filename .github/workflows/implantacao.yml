@@ -37,8 +37,10 @@ jobs:
         # Com `set -e`, um `! curl` no meio não reprova o passo: a conferência é explícita.
         if curl -s --max-time 3 -o /dev/null http://localhost:3001/health; then echo "Gotenberg exposto"; exit 1; fi
         if (exec 3<>/dev/tcp/127.0.0.1/5432) 2>/dev/null; then echo "Banco exposto"; exit 1; fi
-    - name: Administrador inicial
-      run: $COMPOSE run --rm migrar pnpm db:administrador --nome "Administrador Teste" --login admin.teste --email admin.teste@exemplo.org
+    - name: Administrador inicial e semente de referência
+      run: |
+        $COMPOSE run --rm migrar pnpm db:administrador --nome "Administrador Teste" --login admin.teste --email admin.teste@exemplo.org
+        $COMPOSE run --rm migrar pnpm db:semente:referencia
     - name: Logs, se falhou
       if: failure()
       run: $COMPOSE logs --no-color

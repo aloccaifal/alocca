@@ -25,8 +25,9 @@ COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1 TZ=America/Maceio
 # O build não lê o banco nem o Better Auth: as variáveis só chegam quando o app roda.
 RUN pnpm build
-# O padrão é migrar e gravar a semente de referência (papéis e permissões); as duas só incluem o que falta.
-CMD ["sh", "-c", "pnpm db:migrar && pnpm db:semente:referencia"]
+# O padrão é aplicar as migrações novas. Os papéis de referência entram com o administrador inicial
+# (pnpm db:administrador), e a semente de referência só roda depois dele (ela grava com autor).
+CMD ["pnpm", "db:migrar"]
 
 # --- O app: só o que o server.js usa. ---
 FROM ${NODE} AS app

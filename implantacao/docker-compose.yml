@@ -37,7 +37,7 @@ services:
       timeout: 3s
       retries: 10
 
-  # Roda e sai: aplica as migrações novas e a semente de referência antes de o app subir.
+  # Roda e sai: aplica as migrações novas antes de o app subir.
   migrar:
     build: { context: .., target: ferramentas }
     image: aloca-ferramentas
