@@ -2,7 +2,6 @@
 
 import { useState, useTransition } from "react"
 import { Eye, EyeOff, Loader2 } from "lucide-react"
-import Link from "next/link"
 import { useRouter } from "next/navigation"
 
 import { authCliente } from "@/lib/auth-client"
@@ -143,12 +142,10 @@ export function LoginForm() {
             </InputGroupButton>
           </InputGroupAddon>
         </InputGroup>
-        <Link
-            href="/recuperar-senha"
-            className="block w-full text-right  text-[13px] text-primary underline-offset-4 hover:underline"
-          >
-            Esqueci minha senha
-          </Link>
+        {/* O sistema não envia e-mail: a senha nova sai do administrador, em Usuários e papéis. */}
+        <p className="w-full text-right text-[13px] text-muted-foreground">
+          Esqueceu a senha? Peça uma nova ao administrador do sistema.
+        </p>
       </Field>
 
       {erro ? (

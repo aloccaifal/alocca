@@ -68,11 +68,10 @@ describe("LoginForm", () => {
     ).toBe("button")
   })
 
-  it("links to the password recovery page", () => {
+  it("sends a forgotten password to the administrator, with no link to a page that does not exist", () => {
     render(<LoginForm />)
-    expect(
-      screen.getByRole("link", { name: "Esqueci minha senha" }).getAttribute("href"),
-    ).toBe("/recuperar-senha")
+    expect(screen.getByText(/Peça uma nova ao administrador/)).toBeTruthy()
+    expect(screen.queryByRole("link")).toBeNull()
   })
 
   it("never mentions the prototype in the copy", () => {
