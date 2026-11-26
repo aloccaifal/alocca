@@ -14,3 +14,4 @@ docs
 *.tsbuildinfo
 docker-compose.override.local.yml
 implantacao/.env
+implantacao/copias

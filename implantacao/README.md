@@ -29,9 +29,10 @@ As imagens saem do `Dockerfile` da raiz: `app` (só o que o servidor usa) e `fer
 
    - `ALOCA_URL`: o endereço que as pessoas abrem, com `https://` (ou `http://` na rede interna). O login confere a origem por ele: se não bater, a entrada recusa.
    - `ALOCA_ENDERECO`: o domínio sem `https://`, para o HTTPS automático, ou `:80` na rede interna.
-   - `BETTER_AUTH_SECRET` e `POSTGRES_PASSWORD`: gere cada um com
-     `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`
-     (ou `openssl rand -base64 32`).
+   - `BETTER_AUTH_SECRET`: gere com `openssl rand -base64 32`
+     (ou `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`).
+   - `POSTGRES_PASSWORD`: gere em hexadecimal, com `openssl rand -hex 32`. Só com 0-9 e a-f, a senha
+     não tem caractere que precise de cuidado em nenhum lugar.
 
 3. Construa e suba:
 
@@ -81,24 +82,35 @@ Depois, `docker builder prune -f` libera o espaço do build.
 
 ## Cópia de segurança
 
-O banco tem tudo, menos os anexos das reservas, que ficam no volume `arquivos`.
+O banco tem tudo, menos os anexos das reservas, que ficam no volume `arquivos`. O script grava os dois, com a data no nome:
 
 ```bash
-# Banco, num arquivo com a data
-aloca exec -T banco sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > aloca-$(date +%F).dump
-
-# Anexos
-docker run --rm -v aloca_arquivos:/dados -v "$PWD":/copia alpine tar czf /copia/arquivos-$(date +%F).tgz -C /dados .
+implantacao/copia-de-seguranca.sh            # em implantacao/copias/
+implantacao/copia-de-seguranca.sh /backup    # ou numa pasta escolhida
 ```
 
-Guarde as cópias fora do servidor. Para agendar, um `cron` diário com as duas linhas serve.
+Ele usa o caminho completo do compose, sem depender do apelido nem da pasta atual. Para agendar, chame o script pelo caminho absoluto no `cron` (`crontab -e`), por exemplo todo dia às 2h:
 
-Para restaurar o banco num servidor novo, suba só o banco, restaure e depois suba o resto:
+```cron
+0 2 * * * /opt/aloca/implantacao/copia-de-seguranca.sh /backup/aloca >> /var/log/aloca-copia.log 2>&1
+```
+
+Troque `/opt/aloca` pela pasta do repositório. O usuário do `cron` precisa poder rodar o `docker`. Guarde as cópias também fora do servidor.
+
+### Restaurar
+
+Num servidor novo, suba só o banco e espere ele ficar pronto (`--wait` espera a conferência de saúde dele). Restaure e, só se a restauração terminar sem erro, suba o resto:
 
 ```bash
-aloca up -d banco
-aloca exec -T banco sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists' < aloca-AAAA-MM-DD.dump
-aloca up -d
+aloca up -d --wait banco
+aloca exec -T banco sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --exit-on-error' < aloca-AAAA-MM-DD.dump \
+  && aloca up -d
+```
+
+Os anexos voltam para o volume com:
+
+```bash
+docker run --rm -v aloca_arquivos:/dados -v "$PWD":/copia alpine:3.22 tar xzf /copia/arquivos-AAAA-MM-DD.tgz -C /dados
 ```
 
 ## No dia a dia

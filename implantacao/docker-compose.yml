@@ -43,7 +43,10 @@ services:
     image: aloca-ferramentas
     environment:
       NODE_ENV: production
-      DATABASE_URL: postgres://${POSTGRES_USER:-aloca}:${POSTGRES_PASSWORD}@banco:5432/${POSTGRES_DB:-aloca}
+      # A senha vai à parte, no PGPASSWORD, que o node-postgres usa quando a URL não tem senha: assim
+      # ela não precisa ser codificada para caber na URL, nem aparece nela.
+      DATABASE_URL: postgres://${POSTGRES_USER:-aloca}@banco:5432/${POSTGRES_DB:-aloca}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
     depends_on:
       banco: { condition: service_healthy }
     restart: "no"
@@ -53,7 +56,8 @@ services:
     image: aloca-app
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER:-aloca}:${POSTGRES_PASSWORD}@banco:5432/${POSTGRES_DB:-aloca}
+      DATABASE_URL: postgres://${POSTGRES_USER:-aloca}@banco:5432/${POSTGRES_DB:-aloca}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Defina BETTER_AUTH_SECRET no implantacao/.env}
       BETTER_AUTH_URL: ${ALOCA_URL:?Defina ALOCA_URL no implantacao/.env}
       GOTENBERG_URL: http://gotenberg:3000

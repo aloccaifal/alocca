@@ -6,6 +6,8 @@ on:
     branches: [ main, dev ]
   pull_request:
     branches: [ main, dev ]
+permissions:
+  contents: read
 jobs:
   implantacao:
     timeout-minutes: 30
@@ -13,7 +15,7 @@ jobs:
     env:
       COMPOSE: docker compose -f implantacao/docker-compose.yml --env-file implantacao/.env
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
     - name: .env da implantação (rede interna, em HTTP)
       run: |
         {
@@ -41,6 +43,13 @@ jobs:
       run: |
         $COMPOSE run --rm migrar pnpm db:administrador --nome "Administrador Teste" --login admin.teste --email admin.teste@exemplo.org
         $COMPOSE run --rm migrar pnpm db:semente:referencia
+    - name: Cópia de segurança
+      run: |
+        implantacao/copia-de-seguranca.sh "$RUNNER_TEMP/copias"
+        test -s "$RUNNER_TEMP/copias/aloca-$(date +%F).dump"
+        test -s "$RUNNER_TEMP/copias/arquivos-$(date +%F).tgz"
+        # O dump abre no pg_restore e tem o usuário criado acima.
+        $COMPOSE exec -T banco pg_restore --list < "$RUNNER_TEMP/copias/aloca-$(date +%F).dump" | grep -q "TABLE DATA public usuario"
     - name: Logs, se falhou
       if: failure()
       run: $COMPOSE logs --no-color
