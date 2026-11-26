@@ -30,7 +30,10 @@ export function iniciais(nome: string) {
  * Components). O `cache` evita ler a sessão duas vezes na mesma requisição.
  */
 export const usuarioAtual = cache(async (): Promise<UsuarioDaSessao> => {
-  const sessao = await autenticacao().api.getSession({ headers: await headers() })
+  // Os headers primeiro: é a leitura da requisição que tira a página do pré-render do build.
+  // Na ordem inversa, o build criava a conexão com o banco antes, e sem DATABASE_URL quebrava.
+  const cabecalhos = await headers()
+  const sessao = await autenticacao().api.getSession({ headers: cabecalhos })
   // A sessão de usuário desativado não vale, mesmo que tenha sido criada no instante
   // em que ele era desativado (RN46). O `ativo` vem do banco a cada requisição.
   if (!sessao || !sessao.user.ativo) redirect("/login")
