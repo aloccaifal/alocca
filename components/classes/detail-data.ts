@@ -147,12 +147,3 @@ export const explicacaoDetalheTurma =
 
 export const explicacaoEstimativa =
   "Contagem que a secretaria trouxe da chamada, com a data em que foi alterada. Antes dela, o que existe é a estimativa de ingresso."
-
-export const motivosAcao = {
-  historico:
-    "O histórico de versões do mapa ainda não existe; a tela mostra a versão atual.",
-  alterarDados:
-    "Alterar curso, turno ou nível é cadastro de turma, que ainda não tem rota.",
-  excluir:
-    "Excluir turma depende do histórico e das aulas vinculadas; ainda não há serviço para isso.",
-}

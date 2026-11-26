@@ -4,6 +4,7 @@ import { notFound, redirect, unstable_rethrow } from "next/navigation"
 
 import type { AcoesDaTurma } from "@/components/classes/acoes"
 import { ClassDetail } from "@/components/classes/class-detail"
+import type { CursoParaEscolha } from "@/components/classes/class-admin-dialogs"
 import type { SalaParaEscolha } from "@/components/classes/class-data-dialogs"
 import { codigoDaTurma } from "@/components/classes/logic"
 import { Notice } from "@/components/shared/notice"
@@ -11,12 +12,15 @@ import { lerCadastroDeSalas } from "@/lib/salas/dados"
 import {
   ajustarSalaDaDisciplinaAction,
   alterarDisciplinaAction,
+  alterarTurmaAction,
   excluirAulaAction,
   excluirDisciplinaAction,
+  excluirTurmaAction,
+  historicoDaTurmaAction,
   registrarEstimativaAction,
   salvarAulaAction,
 } from "@/lib/turmas/actions"
-import { lerTurmaDetalhada, lerTurnosComFaixas } from "@/lib/turmas/dados"
+import { lerCursos, lerTurmaDetalhada, lerTurnosComFaixas } from "@/lib/turmas/dados"
 import { idDaRota, resolverRota } from "@/lib/turmas/url"
 import { paraResultado } from "@/lib/server/resultado"
 
@@ -29,6 +33,9 @@ const acoes: AcoesDaTurma = {
   excluirAula: excluirAulaAction,
   alterarDisciplina: alterarDisciplinaAction,
   excluirDisciplina: excluirDisciplinaAction,
+  alterarTurma: alterarTurmaAction,
+  excluirTurma: excluirTurmaAction,
+  historicoDaTurma: historicoDaTurmaAction,
 }
 
 /** As salas ativas, só com o que os diálogos da turma usam. */
@@ -65,9 +72,15 @@ export default async function DetalheTurmaPage({ params }: Props) {
   let faixas: cadastros.FaixaDoTurno[] = []
   let turnos: cadastros.TurnoComFaixas[] = []
   let salas: SalaParaEscolha[] = []
+  let cursos: CursoParaEscolha[] = []
   try {
-    // Os turnos e as salas não dependem da turma: as três leituras vão juntas.
-    ;[turma, turnos, salas] = await Promise.all([lerTurmaDetalhada(id), lerTurnosComFaixas(), lerSalasParaEscolha()])
+    // Os turnos, as salas e os cursos não dependem da turma: as leituras vão juntas.
+    ;[turma, turnos, salas, cursos] = await Promise.all([
+      lerTurmaDetalhada(id),
+      lerTurnosComFaixas(),
+      lerSalasParaEscolha(),
+      lerCursos(),
+    ])
     if (turma) {
       const turnoId = turma.turno.id
       faixas = turnos.find((t) => t.id === turnoId)?.faixas ?? []
@@ -91,7 +104,7 @@ export default async function DetalheTurmaPage({ params }: Props) {
 
   return (
     <div className="flex flex-1 flex-col px-7 py-6">
-      <ClassDetail turma={turma} faixas={faixas} turnos={turnos} salas={salas} acoes={acoes} />
+      <ClassDetail turma={turma} faixas={faixas} turnos={turnos} salas={salas} cursos={cursos} acoes={acoes} />
     </div>
   )
 }

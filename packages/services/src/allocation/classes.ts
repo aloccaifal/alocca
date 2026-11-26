@@ -134,6 +134,12 @@ export const alterarTurma = alteracao({
   async executar(ctx, { id, nome, cursoId, reoferta }): Promise<c.TurmaDetalhada> {
     const turma = await lerTurma(ctx.db, id)
     exigirSemestreAberto(await lerSemestre(ctx.db, turma.semestreId))
+    // A nova versão do horário acha a turma pelo nome (sem caixa): renomear criaria outra turma na próxima importação.
+    if (turma.origemCadastro !== "manual" && nome.toLowerCase() !== turma.nome.toLowerCase()) {
+      throw new RegraRecusada(
+        `A ${turma.nome} veio do horário oficial, e é pelo nome que a próxima versão do horário a encontra. O nome não muda aqui.`,
+      )
+    }
     if (cursoId !== turma.cursoId) await conferirCurso(ctx.db, cursoId)
     await conferirNome(ctx.db, turma.semestreId, nome, id)
     await comAutor(ctx.db, ctx.usuario.id, async (tx) => {

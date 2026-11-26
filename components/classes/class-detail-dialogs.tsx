@@ -4,6 +4,12 @@ import type { alocacao, cadastros } from "@aloca/contracts";
 
 import type { AcoesDaTurma } from "./acoes";
 import {
+  ClassDataDialog,
+  ClassHistoryDialog,
+  type CursoParaEscolha,
+  DeleteClassDialog,
+} from "./class-admin-dialogs";
+import {
   EstimateDialog,
   RoomAdjustDialog,
   SubjectDialog,
@@ -17,7 +23,10 @@ export type DialogoDaTurma =
   | { tipo: "estimativa" }
   | { tipo: "aula"; aula: AulaGrade | null }
   | { tipo: "sala"; disciplinaTurmaId: number }
-  | { tipo: "disciplina"; disciplinaTurmaId: number };
+  | { tipo: "disciplina"; disciplinaTurmaId: number }
+  | { tipo: "dados" }
+  | { tipo: "excluir" }
+  | { tipo: "historico" };
 
 /**
  * Liga o diálogo aberto à ação da página que ele grava. Fecha com a mensagem para a
@@ -28,6 +37,7 @@ export function DialogosDaTurma({
   turma,
   turnos,
   salas,
+  cursos,
   acoes,
   onFechar,
 }: {
@@ -35,12 +45,27 @@ export function DialogosDaTurma({
   turma: alocacao.TurmaDetalhada;
   turnos: cadastros.TurnoComFaixas[];
   salas: SalaParaEscolha[];
+  cursos: CursoParaEscolha[];
   acoes: AcoesDaTurma;
   onFechar: (aviso?: string) => void;
 }) {
   if (!dialogo) return null;
 
   switch (dialogo.tipo) {
+    case "dados":
+      return <ClassDataDialog turma={turma} cursos={cursos} alterar={acoes.alterarTurma} onFechar={() => onFechar()} />;
+    case "excluir":
+      return <DeleteClassDialog turma={turma} excluir={acoes.excluirTurma} onFechar={() => onFechar()} />;
+    case "historico":
+      return (
+        <ClassHistoryDialog
+          turma={turma}
+          cursos={cursos}
+          salas={salas}
+          ler={acoes.historicoDaTurma}
+          onFechar={() => onFechar()}
+        />
+      );
     case "estimativa":
       return (
         <EstimateDialog

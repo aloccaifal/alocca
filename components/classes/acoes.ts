@@ -1,4 +1,4 @@
-import type { alocacao } from "@aloca/contracts"
+import type { alocacao, historico, ListaPaginada } from "@aloca/contracts"
 
 import type { Resultado } from "@/lib/server/resultado"
 
@@ -28,4 +28,9 @@ export type AcoesDaTurma = {
   excluirAula: (aulaId: number) => Promise<Resultado<void>>
   alterarDisciplina: (e: alocacao.AlterarDisciplina) => Promise<Resultado<alocacao.TurmaDetalhada>>
   excluirDisciplina: (id: number) => Promise<Resultado<alocacao.TurmaDetalhada>>
+  /** Devolve o endereço da turma, que muda com o nome. */
+  alterarTurma: (e: alocacao.AlterarTurma) => Promise<Resultado<{ href: string }>>
+  /** Deu certo, a tela segue para a lista de turmas. */
+  excluirTurma: (id: number) => Promise<Resultado<void>>
+  historicoDaTurma: (id: number) => Promise<Resultado<ListaPaginada<historico.EntradaDoHistorico>>>
 }
