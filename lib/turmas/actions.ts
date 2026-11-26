@@ -1,16 +1,19 @@
 "use server"
 
-import type { alocacao } from "@aloca/contracts"
+import type { alocacao, historico, ListaPaginada } from "@aloca/contracts"
 import {
   ajustarSalaDaDisciplina,
   alocarSalaDeReferencia,
   alterarAula,
   alterarDisciplina,
+  alterarTurma,
   type Contexto,
   detalharTurma,
   excluirAula,
   excluirDisciplina,
   excluirDisciplinaVazia,
+  excluirTurma,
+  historicoDoRegistro,
   incluirAula,
   incluirDisciplina,
   incluirTurma,
@@ -40,6 +43,25 @@ export async function incluirTurmaAction(
     const turma = await incluirTurma(ctx, { ...entrada, semestreId })
     return { href: hrefDaTurma(turma) }
   })
+}
+
+/** Nome, curso e reoferta da turma. O turno e o semestre não mudam: as aulas estão nas faixas deles. */
+export async function alterarTurmaAction(e: alocacao.AlterarTurma): Promise<Resultado<{ href: string }>> {
+  // O nome está no endereço: a tela segue para o endereço novo.
+  return executarAcao(async (ctx) => ({ href: hrefDaTurma(await alterarTurma(ctx, e)) }))
+}
+
+/**
+ * Exclui a turma incluída à mão. Sem o `refresh`: a página da turma excluída não tem mais o
+ * que ler; a tela segue para a lista, que é lida de novo na chegada.
+ */
+export async function excluirTurmaAction(id: number): Promise<Resultado<void>> {
+  return executarAcao((ctx) => excluirTurma(ctx, { id }), () => {})
+}
+
+/** As últimas alterações da turma, como o histórico do banco as registrou (UC47). É consulta. */
+export async function historicoDaTurmaAction(id: number): Promise<Resultado<ListaPaginada<historico.EntradaDoHistorico>>> {
+  return executarAcao((ctx) => historicoDoRegistro(ctx, { entidade: "turma", registroId: String(id), pagina: 1, porPagina: 50 }), () => {})
 }
 
 export async function registrarEstimativaAction(e: alocacao.RegistrarEstimativa): Promise<Resultado<alocacao.TurmaDetalhada>> {

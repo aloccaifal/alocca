@@ -6,7 +6,13 @@ import { ClassDetail } from "./class-detail"
 import type { SalaParaEscolha } from "./class-data-dialogs"
 import { aulaDaTurma, faixasDaManha, faixasDaTarde, turmaDetalhada, turnosComFaixas } from "./fixture-turmas"
 
-afterEach(cleanup)
+const replace = vi.fn()
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }))
+
+afterEach(() => {
+  cleanup()
+  replace.mockReset()
+})
 
 beforeAll(() => {
   // O Select do Radix usa o que o jsdom não tem.
@@ -33,12 +39,23 @@ function acoesFalsas(parcial: Partial<AcoesDaTurma> = {}): AcoesDaTurma {
     excluirAula: vi.fn(async () => ok(undefined)),
     alterarDisciplina: vi.fn(async () => ok(turmaDetalhada())),
     excluirDisciplina: vi.fn(async () => ok(turmaDetalhada())),
+    alterarTurma: vi.fn(async () => ok({ href: "/alocacao/turmas/12-211d-manha" })),
+    excluirTurma: vi.fn(async () => ok(undefined)),
+    historicoDaTurma: vi.fn(async () => ok({ itens: [], total: 0, pagina: 1, porPagina: 50 })),
     ...parcial,
   }
 }
 
+/** Os cursos ativos como a página os lê. */
+const cursos = [
+  { id: 1, sigla: "DS", nome: "Desenvolvimento de Sistemas" },
+  { id: 2, sigla: "EDI", nome: "Edificações" },
+]
+
 const renderDetalhe = (turma = turmaDetalhada(), acoes = acoesFalsas()) =>
-  render(<ClassDetail turma={turma} faixas={faixasDaManha} turnos={turnosComFaixas} salas={salas} acoes={acoes} />)
+  render(
+    <ClassDetail turma={turma} faixas={faixasDaManha} turnos={turnosComFaixas} salas={salas} cursos={cursos} acoes={acoes} />,
+  )
 
 const dialogo = () => screen.getByRole("dialog")
 
@@ -524,6 +541,93 @@ describe("DetalheTurma grava pelas ações", () => {
       fireEvent.click(within(dialogo()).getByRole("button", { name: /1ª · 13h00/ }))
       fireEvent.click(within(dialogo()).getByRole("button", { name: "Incluir aula" }))
       await waitFor(() => expect(acoes.salvarAula).toHaveBeenCalledWith(expect.objectContaining({ disciplinaTurmaId: 10, diaSemana: 1, faixaIds: [51] })))
+    })
+  })
+
+  describe("dados, exclusão e histórico da turma", () => {
+    it("renames a class created by hand, changes the course and follows the new address", async () => {
+      const acoes = acoesFalsas()
+      renderDetalhe(turmaDetalhada({ origemCadastro: "manual" }), acoes)
+      fireEvent.click(screen.getByRole("button", { name: "Alterar dados" }))
+      fireEvent.change(within(dialogo()).getByLabelText("Nome da turma"), { target: { value: "211D Manhã" } })
+      fireEvent.click(within(dialogo()).getByLabelText("Reoferta"))
+      fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
+      await waitFor(() =>
+        expect(acoes.alterarTurma).toHaveBeenCalledWith({ id: 12, nome: "211D Manhã", cursoId: 1, reoferta: true }),
+      )
+      await waitFor(() => expect(replace).toHaveBeenCalledWith("/alocacao/turmas/12-211d-manha"))
+    })
+
+    it("keeps the name of a class from the official timetable, which the next version finds it by", () => {
+      renderDetalhe(turmaDetalhada())
+      fireEvent.click(screen.getByRole("button", { name: "Alterar dados" }))
+      expect((within(dialogo()).getByLabelText("Nome da turma") as HTMLInputElement).disabled).toBe(true)
+      // Sem mudança, não há o que salvar.
+      expect((within(dialogo()).getByRole("button", { name: "Salvar" }) as HTMLButtonElement).disabled).toBe(true)
+    })
+
+    it("shows the refusal and stays on the dialog", async () => {
+      const acoes = acoesFalsas({ alterarTurma: vi.fn(async () => ({ ok: false as const, motivo: "O curso Edificações está desativado." })) })
+      renderDetalhe(turmaDetalhada({ origemCadastro: "manual" }), acoes)
+      fireEvent.click(screen.getByRole("button", { name: "Alterar dados" }))
+      fireEvent.click(within(dialogo()).getByLabelText("Reoferta"))
+      fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
+      expect(await within(dialogo()).findByRole("alert")).toHaveProperty("textContent", "O curso Edificações está desativado.")
+      expect(replace).not.toHaveBeenCalled()
+    })
+
+    it("deletes a class created by hand after confirming, and goes back to the list", async () => {
+      const acoes = acoesFalsas()
+      renderDetalhe(turmaDetalhada({ origemCadastro: "manual" }), acoes)
+      fireEvent.pointerDown(screen.getByRole("button", { name: "Mais ações" }), { button: 0, ctrlKey: false })
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Excluir turma" }))
+      expect(within(dialogo()).getByText(/Não tem volta/)).toBeTruthy()
+      expect(acoes.excluirTurma).not.toHaveBeenCalled()
+      fireEvent.click(within(dialogo()).getByRole("button", { name: "Excluir turma" }))
+      await waitFor(() => expect(acoes.excluirTurma).toHaveBeenCalledWith(12))
+      await waitFor(() => expect(replace).toHaveBeenCalledWith("/alocacao/turmas"))
+    })
+
+    it("does not delete a class from the official timetable, and says why", async () => {
+      renderDetalhe(turmaDetalhada())
+      fireEvent.pointerDown(screen.getByRole("button", { name: "Mais ações" }), { button: 0, ctrlKey: false })
+      const item = await screen.findByRole("menuitem", { name: /Excluir turma/ })
+      expect(item.getAttribute("aria-disabled")).toBe("true")
+      expect(item.textContent).toContain("veio do horário oficial")
+    })
+
+    it("lists the history of the class with course names instead of ids", async () => {
+      const acoes = acoesFalsas({
+        historicoDaTurma: vi.fn(async () =>
+          ok({
+            itens: [
+              {
+                id: 1,
+                em: "2026-03-02T13:00:00-03:00",
+                usuario: { id: 5, nome: "Paulo Lima" },
+                acao: "alteracao" as const,
+                entidade: "turma",
+                rotulo: "Turma",
+                registroId: "12",
+                campos: [
+                  { campo: "curso_id", antes: 1, depois: 2 },
+                  { campo: "reoferta", antes: false, depois: true },
+                ],
+                detalhe: null,
+              },
+            ],
+            total: 1,
+            pagina: 1,
+            porPagina: 50,
+          }),
+        ),
+      })
+      renderDetalhe(turmaDetalhada(), acoes)
+      fireEvent.click(screen.getByRole("button", { name: "Histórico" }))
+      expect(await within(dialogo()).findByText("Curso: DS → EDI")).toBeTruthy()
+      expect(within(dialogo()).getByText("Reoferta: não → sim")).toBeTruthy()
+      expect(within(dialogo()).getByText(/Paulo Lima/)).toBeTruthy()
+      expect(acoes.historicoDaTurma).toHaveBeenCalledWith(12)
     })
   })
 })

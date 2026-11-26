@@ -112,8 +112,15 @@ describe("turmas (UC09)", () => {
       expect((await alterarTurma(ctx, { id: turma.id, nome: "931D", cursoId: turma.curso.id, reoferta: false })).nome).toBe("931D")
       await excluirTurma(ctx, { id: turma.id })
       await recusa(detalharTurma(ctx, { id: turma.id }), "nao_encontrado")
-      const erro = await recusa(excluirTurma(ctx, { id: await id(db, "turma", "912C") }), "regra")
+      const oficial = await id(db, "turma", "912C")
+      const erro = await recusa(excluirTurma(ctx, { id: oficial }), "regra")
       expect(erro.message).toContain("veio do horário oficial")
+
+      // O nome é o que casa a turma com a próxima versão do horário; o resto dos dados muda.
+      const { cursoId } = (await db.select().from(schema.turma).where(eq(schema.turma.id, oficial)))[0]
+      const renomear = await recusa(alterarTurma(ctx, { id: oficial, nome: "912X", cursoId, reoferta: false }), "regra")
+      expect(renomear.message).toContain("é pelo nome que a próxima versão do horário a encontra")
+      expect((await alterarTurma(ctx, { id: oficial, nome: "912c", cursoId, reoferta: true })).reoferta).toBe(true)
     })
   })
 

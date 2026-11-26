@@ -2,8 +2,9 @@ import type { alocacao } from "@aloca/contracts"
 import type { ReactElement } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-const { lerTurmaDetalhada, lerTurnosComFaixas, notFound, redirect } = vi.hoisted(() => ({
+const { lerTurmaDetalhada, lerTurnosComFaixas, lerCursos, notFound, redirect } = vi.hoisted(() => ({
   lerTurmaDetalhada: vi.fn(),
+  lerCursos: vi.fn(async () => [{ id: 1, sigla: "DS", nome: "Desenvolvimento de Sistemas" }]),
   lerTurnosComFaixas: vi.fn(async () => [
     { id: 1, nome: "Manhã", faixas: [{ id: 41, ordem: 1, inicio: "07:00", fim: "07:50" }] },
     { id: 2, nome: "Tarde", faixas: [{ id: 51, ordem: 1, inicio: "13:00", fim: "13:50" }] },
@@ -16,7 +17,7 @@ const { lerTurmaDetalhada, lerTurnosComFaixas, notFound, redirect } = vi.hoisted
     throw new Error(`NEXT_REDIRECT;${para}`)
   }),
 }))
-vi.mock("@/lib/turmas/dados", () => ({ lerTurmaDetalhada, lerTurnosComFaixas }))
+vi.mock("@/lib/turmas/dados", () => ({ lerTurmaDetalhada, lerTurnosComFaixas, lerCursos }))
 const lerCadastroDeSalas = vi.hoisted(() =>
   vi.fn(async () => ({
     salas: [
@@ -35,6 +36,9 @@ vi.mock("@/lib/turmas/actions", () => ({
   excluirAulaAction: vi.fn(),
   alterarDisciplinaAction: vi.fn(),
   excluirDisciplinaAction: vi.fn(),
+  alterarTurmaAction: vi.fn(),
+  excluirTurmaAction: vi.fn(),
+  historicoDaTurmaAction: vi.fn(),
 }))
 vi.mock("next/navigation", () => ({ notFound, redirect, unstable_rethrow: vi.fn() }))
 
@@ -75,11 +79,12 @@ describe("rota de detalhe da turma", () => {
     expect(lerTurnosComFaixas).toHaveBeenCalled()
   })
 
-  it("dá ao detalhe as faixas, os turnos, as salas ativas e as seis ações da turma", async () => {
+  it("dá ao detalhe as faixas, os turnos, as salas ativas, os cursos e as ações da turma", async () => {
     lerTurmaDetalhada.mockResolvedValue(turma("211C Manhã"))
     const elemento = (await DetalheTurmaPage({ params: params("12-211c-manha") })) as ReactElement<{ children: ReactElement }>
     const props = elemento.props.children.props as {
       salas: { id: number }[]
+      cursos: { id: number }[]
       acoes: Record<string, unknown>
       faixas: { id: number }[]
       turnos: { id: number }[]
@@ -88,9 +93,18 @@ describe("rota de detalhe da turma", () => {
     expect(props.faixas.map((f) => f.id)).toEqual([41])
     expect(props.turnos.map((t) => t.id)).toEqual([1, 2])
     expect(props.salas).toEqual([{ id: 1, codigo: "BPRI-1-24", capacidade: 40, tipo: "convencional", nomeNoHorario: null }])
-    expect(Object.keys(props.acoes).sort()).toEqual(
-      ["ajustarSalaDaDisciplina", "alterarDisciplina", "excluirAula", "excluirDisciplina", "registrarEstimativa", "salvarAula"],
-    )
+    expect(props.cursos.map((c) => c.id)).toEqual([1])
+    expect(Object.keys(props.acoes).sort()).toEqual([
+      "ajustarSalaDaDisciplina",
+      "alterarDisciplina",
+      "alterarTurma",
+      "excluirAula",
+      "excluirDisciplina",
+      "excluirTurma",
+      "historicoDaTurma",
+      "registrarEstimativa",
+      "salvarAula",
+    ])
     for (const acao of Object.values(props.acoes)) expect(typeof acao).toBe("function")
   })
 

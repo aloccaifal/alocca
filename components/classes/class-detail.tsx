@@ -5,10 +5,12 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
+  History,
   MoreHorizontal,
   Pencil,
   Plus,
   Shuffle,
+  Trash2,
 } from "lucide-react";
 import { cn } from "cn";
 
@@ -32,18 +34,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { TooltipProvider } from "@/components/ui/tooltip";
 
 import type { alocacao, cadastros } from "@aloca/contracts";
 import { hrefDaTurma } from "@/lib/turmas/url";
 
 import type { AcoesDaTurma } from "./acoes";
 import { avisoSemEstimativa, type SalaParaEscolha } from "./class-data-dialogs";
+import { type CursoParaEscolha, motivoNaoExclui } from "./class-admin-dialogs";
 import { DialogosDaTurma, type DialogoDaTurma } from "./class-detail-dialogs";
 import type { AulaGrade } from "./detail-logic";
 import {
@@ -58,7 +56,6 @@ import {
   dias,
   explicacaoDetalheTurma,
   explicacaoEstimativa,
-  motivosAcao,
 } from "./detail-data";
 import {
   explicacaoQuantidade,
@@ -79,46 +76,6 @@ const tomDaCelula: Record<Exclude<AulaGrade["tipo"], "referencia">, string> = {
   fora: "bg-grade-fora text-info-foreground",
   vaga: "bg-grade-vaga text-warning-foreground",
 };
-
-function UnavailableAction({
-  rotulo,
-  motivo,
-  icone: Icone,
-  variante = "outline",
-  tamanho = "default",
-  compacta = false,
-}: {
-  rotulo: string;
-  motivo: string;
-  icone?: typeof ArrowLeft;
-  variante?: "default" | "outline" | "ghost";
-  tamanho?: "default" | "sm";
-  compacta?: boolean;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          type="button"
-          aria-disabled
-          variant={variante}
-          size={tamanho}
-          className={cn(
-            "aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-primary",
-            compacta &&
-              "h-auto bg-transparent p-0 text-[11px] font-normal text-warning-foreground underline-offset-2 hover:bg-transparent hover:underline hover:text-warning-foreground",
-          )}
-        >
-          {Icone ? <Icone className="size-4" /> : null}
-          {rotulo}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" className="max-w-64 text-[13px]">
-        {motivo}
-      </TooltipContent>
-    </Tooltip>
-  );
-}
 
 function DetailField({
   rotulo,
@@ -204,6 +161,7 @@ export function ClassDetail({
   faixas,
   turnos,
   salas,
+  cursos,
   acoes,
 }: {
   turma: alocacao.TurmaDetalhada;
@@ -213,6 +171,8 @@ export function ClassDetail({
   turnos: cadastros.TurnoComFaixas[];
   /** As salas ativas do cadastro, para o ajuste de sala e o laboratório da aula. */
   salas: SalaParaEscolha[];
+  /** Os cursos ativos, para trocar o curso da turma. */
+  cursos: CursoParaEscolha[];
   /** As Server Actions da página, que os diálogos chamam. */
   acoes: AcoesDaTurma;
 }) {
@@ -265,15 +225,14 @@ export function ClassDetail({
               <ArrowLeft className="size-4" />
               Voltar
             </Link>
-            <UnavailableAction
-              rotulo="Histórico"
-              motivo={motivosAcao.historico}
-            />
-            <UnavailableAction
-              rotulo="Alterar dados"
-              motivo={motivosAcao.alterarDados}
-              icone={Pencil}
-            />
+            <Button type="button" variant="outline" onClick={() => abrir({ tipo: "historico" })}>
+              <History className="size-4" />
+              Histórico
+            </Button>
+            <Button type="button" variant="outline" onClick={() => abrir({ tipo: "dados" })}>
+              <Pencil className="size-4" />
+              Alterar dados
+            </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon" aria-label="Mais ações">
@@ -281,13 +240,20 @@ export function ClassDetail({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-
-                <DropdownMenuItem disabled className="flex-col items-start gap-0.5">
-                  <span>Excluir turma</span>
-                  <span className="text-xs text-muted-foreground">
-                    {motivosAcao.excluir}
-                  </span>
-                </DropdownMenuItem>
+                {turma.origemCadastro === "manual" ? (
+                  <DropdownMenuItem
+                    className="text-destructive"
+                    onSelect={() => abrir({ tipo: "excluir" })}
+                  >
+                    <Trash2 className="size-4" />
+                    Excluir turma
+                  </DropdownMenuItem>
+                ) : (
+                  <DropdownMenuItem disabled className="flex-col items-start gap-0.5">
+                    <span>Excluir turma</span>
+                    <span className="text-xs text-muted-foreground">{motivoNaoExclui}</span>
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
 
@@ -624,6 +590,7 @@ export function ClassDetail({
           turma={turma}
           turnos={turnos}
           salas={salas}
+          cursos={cursos}
           acoes={acoes}
           onFechar={(mensagem) => {
             setDialogo(null);
