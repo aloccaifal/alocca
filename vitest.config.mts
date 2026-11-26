@@ -19,7 +19,8 @@ export default defineConfig({
           include: ['**/*.test.ts', '**/*.test.tsx'],
           // Each package under packages/ runs as its own project (its own vitest.config.ts).
           // lib/ and app/ need Node: pdfjs-dist and node:crypto do not exist under jsdom.
-          exclude: [...configDefaults.exclude, 'packages/**', 'lib/**', 'app/**'],
+          // The forms under app/ (*.test.tsx) are screens too and stay here.
+          exclude: [...configDefaults.exclude, 'packages/**', 'lib/**', 'app/**/*.test.ts'],
           setupFiles: ['./vitest.setup.ts'],
         },
       },

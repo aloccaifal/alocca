@@ -4,7 +4,7 @@ Sistema de Salas do D.A.A do IFAL Campus Maceió: mapeamento, alocação e reser
 
 Next.js 16 com as telas e o servidor no mesmo app, e o banco no pacote `packages/database` (PostgreSQL 18, Drizzle e Better Auth).
 
-> **Situação:** a entrada no sistema já é de verdade, com os usuários do banco. As telas de dados ainda usam dados de exemplo; elas passam a ler do banco depois, área por área. Para entrar, o banco precisa estar de pé e ter um usuário (seção [Banco de dados](#banco-de-dados), passo a passo da primeira vez).
+> **Situação:** a entrada no sistema e todas as telas leem e gravam no banco. Para entrar, o banco precisa estar de pé e ter um usuário (seção [Banco de dados](#banco-de-dados), passo a passo da primeira vez). O sistema não envia e-mail: quem esquece a senha recebe uma nova do administrador, em Administração > Usuários e papéis.
 
 ## Requisitos
 
