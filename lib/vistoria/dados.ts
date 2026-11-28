@@ -49,10 +49,15 @@ export async function lerVistoriasDoSemestre(): Promise<{
 /** A sala pelo código da URL e o formulário da vistoria dela no semestre da tela (UC24); nulo se a sala não existe. */
 export async function lerFormularioDaSala(
   codigo: string,
-): Promise<{ sala: cadastros.SalaDaLista; semestre: string; formulario: vistoria.FormularioDaVistoria } | null> {
+): Promise<{ sala: cadastros.SalaDaLista; semestre: string; formulario: vistoria.FormularioDaVistoria; podeAlterar: boolean } | null> {
   const ctx = await contextoDoUsuario()
   const [semestre, salas] = await Promise.all([semestreDaTela(ctx), listarSalas(ctx, {})])
   const sala = salas.itens.find((s: cadastros.SalaDaLista) => s.codigo === codigo.toUpperCase())
   if (!sala) return null
-  return { sala, semestre: semestre.codigo, formulario: await formularioDaVistoria(ctx, { salaId: sala.id, semestreId: semestre.id }) }
+  return {
+    sala,
+    semestre: semestre.codigo,
+    formulario: await formularioDaVistoria(ctx, { salaId: sala.id, semestreId: semestre.id }),
+    podeAlterar: ctx.permissoes.vistoria === "consultar_e_alterar",
+  }
 }

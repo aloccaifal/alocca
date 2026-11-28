@@ -5,6 +5,7 @@ import { AppSidebar } from "@/components/layout/app-sidebar"
 import { SessionHeader } from "@/components/layout/session-header"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { lerTotalDePendencias } from "@/lib/pendencias/dados"
+import { contextoDoUsuario } from "@/lib/server/contexto"
 
 export default function PrivateLayout({ children }: { children: ReactNode }) {
   return (
@@ -35,5 +36,7 @@ export default function PrivateLayout({ children }: { children: ReactNode }) {
 }
 
 async function MenuComPendencias() {
-  return <AppSidebar totalDePendencias={await lerTotalDePendencias()} />
+  const [totalDePendencias, ctx] = await Promise.all([lerTotalDePendencias(), contextoDoUsuario()])
+  // Só as permissões vão ao menu (cliente): os itens têm ícones, que não passam do servidor ao cliente.
+  return <AppSidebar permissoes={ctx.permissoes} totalDePendencias={totalDePendencias} />
 }

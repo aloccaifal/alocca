@@ -37,6 +37,23 @@ describe("AppSidebar", () => {
     expect(buttons().length).toBe(15)
   })
 
+  it("leaves out the screens of the areas the roles cannot access", () => {
+    path.value = "/"
+    const permissoes = {
+      semestres: "consultar",
+      cadastros: "consultar_e_alterar",
+      vistoria: "consultar",
+      horario_oficial: "consultar",
+      alocacao: "consultar_e_alterar",
+      disponibilidade_e_reservas: "consultar_e_alterar",
+      mapa_de_salas: "consultar_e_alterar",
+      administracao: "sem_acesso",
+    } as const
+    renderSidebar(<AppSidebar permissoes={permissoes} />)
+    expect(buttons().length).toBe(14)
+    expect(buttons().some((b) => b.textContent?.includes("Usuários e papéis"))).toBe(false)
+  })
+
   it("marks Início active on /", () => {
     path.value = "/"
     renderSidebar(<AppSidebar />)

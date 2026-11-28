@@ -16,6 +16,8 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
+import type { Area, Permissoes } from "@aloca/contracts"
+
 import { codigoDaTurma } from "../classes/classes-data"
 
 /** A contagem da insígnia vem das turmas da tela: o menu a calcula ao desenhar. */
@@ -25,6 +27,8 @@ export type NavItem = {
   label: string
   href: string
   icon: LucideIcon
+  /** A área do sistema da tela: sem acesso a ela, o item sai do menu (RN45). */
+  area?: Area
 
   badge?: number
 }
@@ -53,13 +57,15 @@ export const navGroups: NavGroup[] = [
         label: "Pendências",
         href: PENDENCIAS_HREF,
         icon: TriangleAlert,
+        area: "alocacao",
       },
-      { label: "Turmas", href: "/alocacao/turmas", icon: LayoutGrid },
-      { label: "Encaixes", href: "/alocacao/encaixes", icon: ArrowLeftRight },
+      { label: "Turmas", href: "/alocacao/turmas", icon: LayoutGrid, area: "alocacao" },
+      { label: "Encaixes", href: "/alocacao/encaixes", icon: ArrowLeftRight, area: "alocacao" },
       {
         label: "Usos fixos e destinações",
         href: "/alocacao/usos-fixos",
         icon: Layers,
+        area: "alocacao",
       },
     ],
   },
@@ -67,11 +73,11 @@ export const navGroups: NavGroup[] = [
     label: "Salas",
     slug: "salas",
     items: [
-      { label: "Agenda acadêmica", href: "/salas/agenda", icon: Calendar },
-      { label: "Salas livres", href: "/salas/salas-livres", icon: Search },
-      { label: "Reservas", href: "/salas/reservas", icon: CalendarCheck },
-      { label: "Mapa de salas", href: "/salas/mapa", icon: Map },
-      { label: "Uso e aproveitamento", href: "/salas/uso", icon: UsersRound },
+      { label: "Agenda acadêmica", href: "/salas/agenda", icon: Calendar, area: "disponibilidade_e_reservas" },
+      { label: "Salas livres", href: "/salas/salas-livres", icon: Search, area: "disponibilidade_e_reservas" },
+      { label: "Reservas", href: "/salas/reservas", icon: CalendarCheck, area: "disponibilidade_e_reservas" },
+      { label: "Mapa de salas", href: "/salas/mapa", icon: Map, area: "mapa_de_salas" },
+      { label: "Uso e aproveitamento", href: "/salas/uso", icon: UsersRound, area: "disponibilidade_e_reservas" },
     ],
   },
   {
@@ -82,20 +88,28 @@ export const navGroups: NavGroup[] = [
         label: "Horário oficial",
         href: "/preparacao/horario-oficial",
         icon: Clock,
+        area: "horario_oficial",
       },
-      { label: "Vistoria", href: "/preparacao/vistoria", icon: ClipboardCheck },
-      { label: "Cadastros", href: "/preparacao/cadastros", icon: Building },
-      { label: "Semestres", href: "/preparacao/semestres", icon: Calendar },
+      { label: "Vistoria", href: "/preparacao/vistoria", icon: ClipboardCheck, area: "vistoria" },
+      { label: "Cadastros", href: "/preparacao/cadastros", icon: Building, area: "cadastros" },
+      { label: "Semestres", href: "/preparacao/semestres", icon: Calendar, area: "semestres" },
     ],
   },
   {
     label: "Administração",
     slug: "administracao",
     items: [
-      { label: "Usuários e papéis", href: "/administracao/usuarios", icon: Users },
+      { label: "Usuários e papéis", href: "/administracao/usuarios", icon: Users, area: "administracao" },
     ],
   },
 ]
+
+/** O menu de quem entrou: sem as telas das áreas a que os papéis dele não têm acesso, e sem grupo vazio. */
+export function gruposDoUsuario(permissoes: Permissoes, groups: NavGroup[] = navGroups): NavGroup[] {
+  return groups
+    .map((g) => ({ ...g, items: g.items.filter((i) => !i.area || permissoes[i.area] !== "sem_acesso") }))
+    .filter((g) => g.items.length > 0)
+}
 
 export function isActiveNav(href: string, pathname: string): boolean {
   if (href === "/") return pathname === "/"

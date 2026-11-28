@@ -3,6 +3,7 @@
 import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
+import type { Permissoes } from "@aloca/contracts"
 
 import {
   Sidebar,
@@ -18,7 +19,7 @@ import {
 } from "@/components/ui/sidebar"
 
 import { BrandLockup } from "./brand-lockup"
-import { isActiveNav, navGroups, navTop, PENDENCIAS_HREF, type NavGroup } from "./nav-model"
+import { gruposDoUsuario, isActiveNav, navGroups, navTop, PENDENCIAS_HREF, type NavGroup } from "./nav-model"
 
 const ITEM =
   "relative h-10 rounded-xl pl-4 group-data-[collapsible=icon]:rounded-md data-[active=true]:bg-linear-to-r data-[active=true]:from-brand-on-dark-soft/20 data-[active=true]:to-brand-on-dark-soft/5 data-[active=true]:font-bold data-[active=true]:text-sidebar-accent-foreground"
@@ -42,12 +43,16 @@ function MarcaAtiva() {
  * permissão), o menu não mostra número. Com ela, somam as aulas do PDF que a importação não gravou.
  */
 export function AppSidebar({
-  groups = navGroups,
+  groups: todos = navGroups,
+  permissoes,
   totalDePendencias,
 }: {
   groups?: NavGroup[]
+  /** As permissões de quem entrou: sem acesso a uma área, as telas dela saem do menu. Sem elas (ainda chegando), o menu inteiro. */
+  permissoes?: Permissoes
   totalDePendencias?: number
 }) {
+  const groups = permissoes ? gruposDoUsuario(permissoes, todos) : todos
   const insignia = totalDePendencias
   const pathname = usePathname()
   const { isMobile, setOpenMobile } = useSidebar()

@@ -40,7 +40,7 @@ async function Vistoria({ params }: Props) {
     unstable_rethrow(falha)
     erro = paraResultado(falha).motivo
   }
-  if (dados) return <RoomInspection sala={dados.sala} semestre={dados.semestre} formulario={dados.formulario} acoes={acoes} />
+  if (dados) return <RoomInspection sala={dados.sala} semestre={dados.semestre} formulario={dados.formulario} acoes={acoes} somenteLeitura={!dados.podeAlterar} />
   return (
     <div className="flex flex-col gap-4">
       <Notice tom={erro ? "critico" : "atencao"} titulo={erro ? "Não deu para abrir a vistoria." : "Sala que não está cadastrada."}>
