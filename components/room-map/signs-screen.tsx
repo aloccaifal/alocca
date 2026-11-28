@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { ArrowLeft, Download, Search } from "lucide-react"
@@ -68,6 +68,13 @@ export function PlacasTela({
   const [baixandoPlaca, setBaixandoPlaca] = useState(false)
   // Cada exportação tem um número; fechar o diálogo invalida a que está no ar, e ela não fecha o seguinte.
   const exportacao = useRef(0)
+  // Sair da tela com o arquivo vindo também cancela: ele não baixa depois.
+  useEffect(
+    () => () => {
+      exportacao.current += 1
+    },
+    [],
+  )
 
   const bloco = blocos.find((b) => b.id === blocoId) ?? blocos[0]
   const doBloco = useMemo(() => salas.filter((s) => s.bloco.id === bloco?.id), [salas, bloco])

@@ -25,6 +25,21 @@ function desenhar() {
 }
 
 describe("ExportarGradeSemanal", () => {
+  it("sair da tela com o PDF vindo cancela o download", async () => {
+    let deveBaixar: (() => boolean) | undefined
+    baixar.baixarDocumento.mockImplementation((...args: unknown[]) => {
+      deveBaixar = args[2] as () => boolean
+      return new Promise(() => {})
+    })
+    const { unmount } = render(<ExportarGradeSemanal salaId={11} salas={salas} semestre="2026.1" />)
+    fireEvent.click(screen.getByRole("button", { name: "Exportar grade semanal" }))
+    fireEvent.click(screen.getByRole("button", { name: "Exportar PDF" }))
+    await waitFor(() => expect(deveBaixar).toBeDefined())
+    expect(deveBaixar!()).toBe(true)
+    unmount()
+    expect(deveBaixar!()).toBe(false)
+  })
+
   it("oferece só a sala ou todas as do bloco, e o nome do arquivo acompanha", () => {
     desenhar()
     expect(screen.getByRole("radio", { name: "Só a BPRI-1-01" })).toBeTruthy()

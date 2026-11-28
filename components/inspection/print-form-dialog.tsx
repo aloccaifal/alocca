@@ -56,14 +56,15 @@ function PrintFormDialog({ semestre, salas, blocos: blocosDoBanco, itens, onFech
   const [bloco, setBloco] = useState(siglas[0] ?? "");
   const [baixando, setBaixando] = useState(false);
   const [recusa, setRecusa] = useState<string | null>(null);
-  // Fechado o diálogo enquanto o PDF vinha, ele não baixa.
+  // Fechado o diálogo enquanto o PDF vinha, ele não baixa. A montagem volta a ref para true: em
+  // desenvolvimento, o Strict Mode monta, desmonta e monta de novo, e ela ficaria false.
   const aberto = useRef(true);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    aberto.current = true;
+    return () => {
       aberto.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
 
   // O PDF sai do servidor, pelo Gotenberg (A6), com o mesmo conteúdo da prévia.
   async function baixar() {

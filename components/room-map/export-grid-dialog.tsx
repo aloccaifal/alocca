@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Download } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -40,6 +40,13 @@ export function ExportarGradeSemanal({
   const [recusa, setRecusa] = useState<string | null>(null)
   // Fechar o diálogo invalida a exportação que está no ar: ela não fecha o diálogo seguinte.
   const exportacao = useRef(0)
+  // Sair da tela com o arquivo vindo também cancela: ele não baixa depois.
+  useEffect(
+    () => () => {
+      exportacao.current += 1
+    },
+    [],
+  )
 
   const sala = salas.find((s) => s.id === salaId)
   if (!sala) return null
