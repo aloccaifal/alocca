@@ -5,8 +5,9 @@ import { describe, expect, it } from "vitest"
 import { incluirTurma, detalharTurma } from "../../src/allocation/classes"
 import { pendenciasDoSemestre } from "../../src/allocation/fits"
 import { incluirAula } from "../../src/allocation/lessons"
+import { alocarAulasDoLaboratorio } from "../../src/allocation/room-use"
 import { incluirDisciplina } from "../../src/allocation/subjects"
-import { alterarSala, incluirSala } from "../../src/registry/rooms"
+import { alterarSala, desativarSala, incluirSala, reativarSala } from "../../src/registry/rooms"
 import { fixarHoje, usarBancoDeDemonstracao } from "../support"
 
 const { emTransacao, contextoDe } = usarBancoDeDemonstracao()
@@ -133,6 +134,60 @@ describe("laboratório do horário sem sala (UC07)", () => {
       const aula = (await detalharTurma(ctx, { id: turmaId })).disciplinas[0].aulas.find((a) => a.id === aulaId)!
       expect(aula.sala).toMatchObject({ codigo: "BQUI-T-09", origem: "horario_oficial" })
       expect((await pendenciasDoSemestre(ctx, { semestreId })).itens.find((p) => p.aulaId === aulaId)).toBeUndefined()
+    })
+  })
+
+  it("na turma dividida, o segundo laboratório preenche só as lacunas do trecho, sem mexer no que já tem", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const b = await id(db, "sala", "BINF-1-04")
+      await alterarSala(ctx, { id: await id(db, "sala", "BINF-1-03"), tipo: "laboratorio", nomeNoHorario: "LAB. ROBÓTICA" })
+      await alterarSala(ctx, { id: b, tipo: "laboratorio", nomeNoHorario: "LAB. ELETRÔNICA" })
+      const { aulaId } = await turmaComLaboratorio(db, "LAB. ROBÓTICA / LAB. ELETRÔNICA")
+      // O segundo laboratório cobre só o começo do trecho do primeiro.
+      await comAutor(db, ctx.usuario.id, (tx) =>
+        tx.update(schema.alocacao).set({ vigenteAte: "2026-09-30" }).where(and(eq(schema.alocacao.aulaId, aulaId), eq(schema.alocacao.salaId, b))),
+      )
+      await comAutor(db, ctx.usuario.id, (tx) => alocarAulasDoLaboratorio(tx, { id: b, codigo: "BINF-1-04", nomeNoHorario: "LAB. ELETRÔNICA" }, ctx.usuario.id))
+      const dela = await db
+        .select({ de: schema.alocacao.vigenteDesde, ate: schema.alocacao.vigenteAte })
+        .from(schema.alocacao)
+        .where(and(eq(schema.alocacao.aulaId, aulaId), eq(schema.alocacao.salaId, b)))
+        .orderBy(schema.alocacao.vigenteDesde)
+      expect(dela).toEqual([
+        { de: "2026-08-03", ate: "2026-09-30" },
+        { de: "2026-10-01", ate: null },
+      ])
+    })
+  })
+
+  it("a sala desativada não recebe aula pelo nome no horário, e recebe ao ser reativada", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "paulo.lima")
+      const salaId = await id(db, "sala", "BINF-1-03")
+      const salasDaAula = async (aulaId: number) =>
+        (await db.select({ id: schema.alocacao.salaId }).from(schema.alocacao).where(eq(schema.alocacao.aulaId, aulaId))).map((x) => x.id)
+      await desativarSala(ctx, { id: salaId })
+      const { aulaId } = await turmaComLaboratorio(db, "LAB. ROBÓTICA")
+      await alterarSala(ctx, { id: salaId, tipo: "laboratorio", nomeNoHorario: "LAB. ROBÓTICA" })
+      expect(await salasDaAula(aulaId)).toEqual([])
+      await reativarSala(ctx, { id: salaId })
+      expect(await salasDaAula(aulaId)).toEqual([salaId])
+    })
+  })
+
+  it("o texto que é nome de outra sala cita aquela sala, mesmo igual ao código de uma sala nova", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const a = await id(db, "sala", "BINF-1-03")
+      await alterarSala(ctx, { id: a, tipo: "laboratorio", nomeNoHorario: "BQUI-T-09" })
+      const { aulaId } = await turmaComLaboratorio(db, "BQUI-T-09 / LAB. ELETRÔNICA")
+      await alterarSala(ctx, { id: await id(db, "sala", "BINF-1-04"), tipo: "laboratorio", nomeNoHorario: "LAB. ELETRÔNICA" })
+      const [bloco] = await db.select({ id: schema.bloco.id }).from(schema.bloco).where(eq(schema.bloco.sigla, "BQUI"))
+      const nova = await incluirSala(ctx, { blocoId: bloco.id, andar: 0, numero: "09", tipo: "laboratorio", nomeNoHorario: null })
+      const salas = (await db.select({ id: schema.alocacao.salaId }).from(schema.alocacao).where(eq(schema.alocacao.aulaId, aulaId))).map((x) => x.id)
+      expect(salas).toContain(a)
+      expect(salas).not.toContain(nova.id)
     })
   })
 })

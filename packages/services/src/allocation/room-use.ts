@@ -7,7 +7,7 @@
  */
 import { type Executor, type Transacao, travarSalas, type UsoDaSala, usosDaSala, schema } from "@aloca/database"
 import type { alocacao as c } from "@aloca/contracts"
-import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm"
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm"
 
 import { hoje, somarDias } from "../common"
 import { vespera } from "./periods"
@@ -348,9 +348,23 @@ export async function alocarAulasDoLaboratorio(
   usuarioId: number,
 ): Promise<number> {
   const { semestre, turma, disciplinaTurma, aula, aulaFaixa } = schema
+  // Como em `destinoDaAula`: só a sala ativa recebe aula.
+  const [atual] = await tx.select({ situacao: schema.sala.situacao }).from(schema.sala).where(eq(schema.sala.id, sala.id))
+  if (atual?.situacao !== "ativa") return 0
   const dia = hoje()
   const chave = sala.nomeNoHorario?.trim().toLowerCase() ?? null
-  const citaASala = (laboratorio: string) => laboratorio.toLowerCase() === chave || laboratorio.toUpperCase() === sala.codigo
+  // Também como em `destinoDaAula`, o nome no horário vem antes do código: o texto que é nome de outra
+  // sala ativa cita aquela sala, e não esta, mesmo que seja igual ao código desta.
+  const nomesDeOutras = new Set(
+    (
+      await tx
+        .select({ nome: schema.sala.nomeNoHorario })
+        .from(schema.sala)
+        .where(and(eq(schema.sala.situacao, "ativa"), isNotNull(schema.sala.nomeNoHorario), ne(schema.sala.id, sala.id)))
+    ).map((x) => x.nome!.toLowerCase()),
+  )
+  const citaASala = (laboratorio: string) =>
+    laboratorio.toLowerCase() === chave || (laboratorio.toUpperCase() === sala.codigo && !nomesDeOutras.has(laboratorio.toLowerCase()))
   const semestres = await tx
     .select()
     .from(semestre)
@@ -386,8 +400,8 @@ export async function alocarAulasDoLaboratorio(
 /**
  * Na turma dividida em dois laboratórios (RF021), a aula pode ter recebido só a sala do laboratório
  * que já estava associado. Quando o outro é associado, ele entra nos mesmos trechos em que a aula está
- * no primeiro (origem `horario_oficial`), se estiver livre neles. Os trechos em que a aula já tem essa
- * sala, e as salas ajustadas ou encaixadas à mão, ficam como estão.
+ * no primeiro (origem `horario_oficial`), se estiver livre neles. Só as lacunas: os pedaços em que a
+ * aula já tem essa sala, e as salas ajustadas ou encaixadas à mão, ficam como estão.
  */
 async function completarLaboratorios(
   tx: Transacao,
@@ -407,10 +421,13 @@ async function completarLaboratorios(
       const de = outro.de > periodo.de ? outro.de : periodo.de
       const ate = outro.ate !== null && outro.ate < periodo.ate ? outro.ate : periodo.ate
       if (de > ate) continue
-      const jaTem = doPeriodo.some((x) => x.salaId === salaId && x.de <= ate && (x.ate === null || x.ate >= de))
-      if (jaTem) continue
-      // O mesmo fim do trecho do outro laboratório: aberto, se o dele é aberto.
-      await alocarSeLivre(tx, aula, { salaId, origem: "horario_oficial" }, { de, ate }, usuarioId, outro.ate === null ? null : ate)
+      // Os pedaços do trecho em que a aula ainda não tem esta sala: ela pode já cobrir parte dele.
+      const dela = doPeriodo.filter((x) => x.salaId === salaId)
+      for (const janela of janelasLivres({ de, ate }, dela)) {
+        // O fim da última lacuna acompanha o trecho do outro laboratório: aberto, se o dele é aberto.
+        const fim = janela.fim === null && outro.ate === null ? null : janela.ate
+        await alocarSeLivre(tx, aula, { salaId, origem: "horario_oficial" }, { de: janela.de, ate: janela.ate }, usuarioId, fim)
+      }
     }
   }
 }
