@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Info } from "lucide-react";
@@ -47,6 +47,8 @@ export function PreparationWizard({
   const router = useRouter();
   const { gravando, recusa, gravar } = useGravacao();
   const [etapa, setEtapa] = useState(0);
+  // Trocar a origem recarrega a prévia: até ela chegar, avançar ou confirmar usaria a origem anterior.
+  const [trocandoOrigem, iniciarTroca] = useTransition();
   const [inicio, setInicio] = useState(destino.inicio);
   const [fim, setFim] = useState(destino.fim);
   const [erroDasDatas, setErroDasDatas] = useState<string | null>(null);
@@ -131,7 +133,11 @@ export function PreparationWizard({
                 <select
                   id="prep-origem"
                   value={previa.origem.id}
-                  onChange={(e) => router.replace(`?origem=${e.target.value}`, { scroll: false })}
+                  disabled={trocandoOrigem}
+                  onChange={(e) => {
+                    const origem = e.target.value;
+                    iniciarTroca(() => router.replace(`?origem=${origem}`, { scroll: false }));
+                  }}
                   className="h-9 rounded-md border border-input bg-background px-2 text-sm"
                 >
                   {previa.origens.map((s) => (
@@ -250,11 +256,11 @@ export function PreparationWizard({
             </Button>
           ) : null}
           {etapa < 2 ? (
-            <Button type="button" onClick={avancar}>
-              Avançar
+            <Button type="button" disabled={trocandoOrigem} onClick={avancar}>
+              {trocandoOrigem ? "Lendo a origem…" : "Avançar"}
             </Button>
           ) : (
-            <Button type="button" disabled={gravando} onClick={() => void confirmar()}>
+            <Button type="button" disabled={gravando || trocandoOrigem} onClick={() => void confirmar()}>
               Confirmar preparação
             </Button>
           )}

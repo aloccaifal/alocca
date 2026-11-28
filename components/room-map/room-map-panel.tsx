@@ -348,7 +348,8 @@ export function RoomMapPanel({
               </p>
             )}
 
-            {pagina.totalPaginas > 1 ? (
+            {/* Pelo total de salas, e não pelas páginas de agora: com 50 por página, o seletor some se só sobra uma. */}
+            {linhas.length > tamanhosPagina[0] ? (
               <Pagination
                 porPagina={porPagina}
                 opcoes={tamanhosPagina}

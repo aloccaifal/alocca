@@ -76,7 +76,8 @@ export function ExportarMapaDialog({
     setErro(null);
     const minha = ++operacao.current;
     setGerando(true);
-    const motivo = await baixarDocumento(urlDoMapa(formato, escopo === "filtro" ? filtrosDaUrl : {}), arquivo);
+    // Cancelado enquanto o arquivo vinha, ele não baixa.
+    const motivo = await baixarDocumento(urlDoMapa(formato, escopo === "filtro" ? filtrosDaUrl : {}), arquivo, () => minha === operacao.current);
     if (minha !== operacao.current) return;
     setGerando(false);
     if (motivo) setErro(motivo);

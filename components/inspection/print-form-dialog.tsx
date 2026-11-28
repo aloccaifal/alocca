@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Download, Printer } from "lucide-react";
 
 import { Notice } from "@/components/shared/notice";
@@ -56,13 +56,27 @@ function PrintFormDialog({ semestre, salas, blocos: blocosDoBanco, itens, onFech
   const [bloco, setBloco] = useState(siglas[0] ?? "");
   const [baixando, setBaixando] = useState(false);
   const [recusa, setRecusa] = useState<string | null>(null);
+  // Fechado o diálogo enquanto o PDF vinha, ele não baixa.
+  const aberto = useRef(true);
+  useEffect(
+    () => () => {
+      aberto.current = false;
+    },
+    [],
+  );
 
   // O PDF sai do servidor, pelo Gotenberg (A6), com o mesmo conteúdo da prévia.
   async function baixar() {
     const blocoId = blocosDoBanco.find((b) => b.sigla === bloco)?.id;
     if (blocoId === undefined) return;
     setBaixando(true);
-    setRecusa(await baixarDocumento(`/api/documentos/vistoria?bloco=${blocoId}`, `formulario_vistoria_${bloco.toLowerCase()}_${semestre}.pdf`));
+    const motivo = await baixarDocumento(
+      `/api/documentos/vistoria?bloco=${blocoId}`,
+      `formulario_vistoria_${bloco.toLowerCase()}_${semestre}.pdf`,
+      () => aberto.current,
+    );
+    if (!aberto.current) return;
+    setRecusa(motivo);
     setBaixando(false);
   }
 

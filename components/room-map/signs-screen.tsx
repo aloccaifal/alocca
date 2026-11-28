@@ -94,7 +94,8 @@ export function PlacasTela({
     setBuscando(true)
     setRecusa(null)
     const url = urlDasPlacas({ ...(escopo === "bloco" && bloco ? { blocoId: bloco.id } : {}), soComUso: !semAula })
-    const motivo = await baixarDocumento(url, arquivoDasPlacas)
+    // Cancelado enquanto o arquivo vinha, ele não baixa.
+    const motivo = await baixarDocumento(url, arquivoDasPlacas, () => minha === exportacao.current)
     if (minha !== exportacao.current) return
     setBuscando(false)
     if (!motivo) return setExportando(false)

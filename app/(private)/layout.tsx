@@ -16,7 +16,8 @@ export default function PrivateLayout({ children }: { children: ReactNode }) {
        * sem número espera a requisição, e o Suspense de fora segura esse caso (Cache Components).
        */}
       <Suspense fallback={null}>
-        <Suspense fallback={<AppSidebar />}>
+        {/* Enquanto as permissões não chegam, o menu fica só com o Início: sem elas, ele mostraria áreas sem acesso. */}
+        <Suspense fallback={<AppSidebar groups={[]} />}>
           <MenuComPendencias />
         </Suspense>
       </Suspense>

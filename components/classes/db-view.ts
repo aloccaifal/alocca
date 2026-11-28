@@ -164,12 +164,12 @@ const rotuloOrigem: Record<TipoAula, string> = {
  * a disciplina ajustada para outra sala aparecia como "Sala de referência".
  */
 function origemDaDisciplina(d: alocacao.DisciplinaDaTurma): string {
-  const primeira = d.aulas[0]
-  if (!primeira) return ""
-  const origens = new Set(d.aulas.flatMap((a) => (a.sala ? [a.sala.origem] : [])))
-  if (origens.has("ajuste_disciplina")) return "Ajuste da disciplina"
-  if (origens.has("encaixe") && origens.size === 1) return "Encaixe"
-  return rotuloOrigem[tipoDaAula(primeira)]
+  // A mesma aula que dá a sala mostrada dá a origem: com versões da aula misturadas, as duas não se separam.
+  const daSala = d.aulas.find((a) => a.sala) ?? d.aulas[0]
+  if (!daSala) return ""
+  if (daSala.sala?.origem === "ajuste_disciplina") return "Ajuste da disciplina"
+  if (daSala.sala?.origem === "encaixe") return "Encaixe"
+  return rotuloOrigem[tipoDaAula(daSala)]
 }
 
 export function disciplinasDoBanco(t: alocacao.TurmaDetalhada): (DisciplinaDaTurma & { id: number })[] {

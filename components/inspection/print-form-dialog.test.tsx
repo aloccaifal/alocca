@@ -29,7 +29,7 @@ describe("PrintFormButton", () => {
     abrir()
     expect(screen.getByText("BQUI-1-08")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Baixar PDF" }))
-    await waitFor(() => expect(baixar.baixarDocumento).toHaveBeenCalledWith("/api/documentos/vistoria?bloco=4", "formulario_vistoria_bqui_2026.1.pdf"))
+    await waitFor(() => expect(baixar.baixarDocumento).toHaveBeenCalledWith("/api/documentos/vistoria?bloco=4", "formulario_vistoria_bqui_2026.1.pdf", expect.any(Function)))
   })
 
   it("a recusa do servidor aparece no diálogo", async () => {

@@ -57,7 +57,12 @@ export function ExportarGradeSemanal({
     const minha = ++exportacao.current
     setBuscando(true)
     setRecusa(null)
-    const motivo = await baixarDocumento(urlDasPlacas(escopo === "sala" ? { salaId: sala!.id } : { blocoId: sala!.bloco.id }), arquivo)
+    // Cancelado enquanto o arquivo vinha, ele não baixa.
+    const motivo = await baixarDocumento(
+      urlDasPlacas(escopo === "sala" ? { salaId: sala!.id } : { blocoId: sala!.bloco.id }),
+      arquivo,
+      () => minha === exportacao.current,
+    )
     if (minha !== exportacao.current) return
     setBuscando(false)
     if (motivo) setRecusa(motivo)

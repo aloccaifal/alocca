@@ -237,4 +237,16 @@ describe("RoomMapPanel: paginação", () => {
     expect(screen.getByText("BTST-1-26")).toBeTruthy()
     expect(screen.getByText("26 salas no escopo")).toBeTruthy()
   })
+
+  it("com mais salas por página, o seletor continua para voltar", async () => {
+    const linhas = Array.from({ length: 26 }, (_, i) => ({
+      sala: { id: 100 + i, codigo: `BTST-1-${String(i + 1).padStart(2, "0")}`, tipo: "convencional" as const, capacidade: 40 },
+      celulas: [celula(MANHA), celula(TARDE)],
+    }))
+    desenhar({ m: mapaDoSemestre({ blocos: [{ bloco: { id: 9, sigla: "BTST", nome: "Bloco de Teste" }, andares: [{ andar: 1, linhas }] }] }) })
+    fireEvent.click(screen.getByRole("combobox", { name: "Linhas por página" }))
+    fireEvent.click(await screen.findByRole("option", { name: "50" }))
+    expect(screen.getByText("BTST-1-26")).toBeTruthy()
+    expect(screen.getByRole("combobox", { name: "Linhas por página" })).toBeTruthy()
+  })
 })

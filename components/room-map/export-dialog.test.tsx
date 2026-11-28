@@ -45,26 +45,26 @@ describe("ExportarMapaDialog", () => {
     const onFechar = desenhar()
     exportar()
     await waitFor(() => expect(onFechar).toHaveBeenCalled())
-    expect(baixar.baixarDocumento).toHaveBeenCalledWith("/api/documentos/mapa?formato=pdf", "mapa_salas_2026.1.pdf")
+    expect(baixar.baixarDocumento).toHaveBeenCalledWith("/api/documentos/mapa?formato=pdf", "mapa_salas_2026.1.pdf", expect.any(Function))
   })
 
   it("a planilha sai em XLSX ou CSV, pelo mesmo caminho", async () => {
     desenhar()
     fireEvent.click(screen.getByRole("radio", { name: "Planilha (XLSX)" }))
     exportar()
-    await waitFor(() => expect(baixar.baixarDocumento).toHaveBeenCalledWith("/api/documentos/mapa?formato=xlsx", "mapa_salas_2026.1.xlsx"))
+    await waitFor(() => expect(baixar.baixarDocumento).toHaveBeenCalledWith("/api/documentos/mapa?formato=xlsx", "mapa_salas_2026.1.xlsx", expect.any(Function)))
   })
 
   it("com filtro, o mapa completo vai sem filtro e só o filtro atual leva os ids", async () => {
     desenhar({ filtros: { bloco: "Bloco Principal" }, filtrosDaUrl: { blocoId: 1 } })
     exportar()
-    await waitFor(() => expect(baixar.baixarDocumento).toHaveBeenLastCalledWith("/api/documentos/mapa?formato=pdf", "mapa_salas_2026.1.pdf"))
+    await waitFor(() => expect(baixar.baixarDocumento).toHaveBeenLastCalledWith("/api/documentos/mapa?formato=pdf", "mapa_salas_2026.1.pdf", expect.any(Function)))
     cleanup()
     desenhar({ filtros: { bloco: "Bloco Principal" }, filtrosDaUrl: { blocoId: 1 } })
     fireEvent.click(screen.getByRole("radio", { name: /Só o filtro atual/ }))
     exportar()
     await waitFor(() =>
-      expect(baixar.baixarDocumento).toHaveBeenLastCalledWith("/api/documentos/mapa?formato=pdf&bloco=1", "mapa_salas_2026.1_bloco_principal.pdf"),
+      expect(baixar.baixarDocumento).toHaveBeenLastCalledWith("/api/documentos/mapa?formato=pdf&bloco=1", "mapa_salas_2026.1_bloco_principal.pdf", expect.any(Function)),
     )
   })
 

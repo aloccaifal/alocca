@@ -37,14 +37,14 @@ describe("ExportarGradeSemanal", () => {
     desenhar()
     fireEvent.click(screen.getByRole("button", { name: "Exportar PDF" }))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-    expect(baixar.baixarDocumento).toHaveBeenCalledWith("/api/documentos/placas?sala=11", "grade_BPRI-1-01_2026.1.pdf")
+    expect(baixar.baixarDocumento).toHaveBeenCalledWith("/api/documentos/placas?sala=11", "grade_BPRI-1-01_2026.1.pdf", expect.any(Function))
   })
 
   it("exporta o bloco inteiro pelo id do bloco", async () => {
     desenhar()
     fireEvent.click(screen.getByRole("radio", { name: /Todas as salas do Bloco Principal/ }))
     fireEvent.click(screen.getByRole("button", { name: "Exportar PDF" }))
-    await waitFor(() => expect(baixar.baixarDocumento).toHaveBeenCalledWith("/api/documentos/placas?bloco=1", "grade_BPRI_2026.1.pdf"))
+    await waitFor(() => expect(baixar.baixarDocumento).toHaveBeenCalledWith("/api/documentos/placas?bloco=1", "grade_BPRI_2026.1.pdf", expect.any(Function)))
   })
 
   it("a recusa do servidor fica no diálogo", async () => {

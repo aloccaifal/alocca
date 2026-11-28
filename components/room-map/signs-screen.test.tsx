@@ -107,7 +107,7 @@ describe("PlacasTela", () => {
     expect(within(dialogo).getByText("placas_2026.1_BPRI.pdf")).toBeTruthy()
     fireEvent.click(within(dialogo).getByRole("button", { name: "Exportar PDF" }))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-    expect(baixar.baixarDocumento).toHaveBeenCalledWith("/api/documentos/placas?bloco=1&soComUso=1", "placas_2026.1_BPRI.pdf")
+    expect(baixar.baixarDocumento).toHaveBeenCalledWith("/api/documentos/placas?bloco=1&soComUso=1", "placas_2026.1_BPRI.pdf", expect.any(Function))
   })
 
   it("incluir as salas sem aula e exportar todas as do campus", async () => {
@@ -118,7 +118,7 @@ describe("PlacasTela", () => {
     fireEvent.click(within(dialogo).getByRole("checkbox", { name: "Incluir salas sem aulas no semestre" }))
     expect(within(dialogo).getByText("placas_2026.1.pdf")).toBeTruthy()
     fireEvent.click(within(dialogo).getByRole("button", { name: "Exportar PDF" }))
-    await waitFor(() => expect(baixar.baixarDocumento).toHaveBeenCalledWith("/api/documentos/placas", "placas_2026.1.pdf"))
+    await waitFor(() => expect(baixar.baixarDocumento).toHaveBeenCalledWith("/api/documentos/placas", "placas_2026.1.pdf", expect.any(Function)))
   })
 
   it("a recusa do servidor fica no diálogo", async () => {
