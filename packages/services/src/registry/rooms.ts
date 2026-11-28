@@ -96,7 +96,8 @@ export const incluirSala = alteracao({
         .insert(schema.sala)
         .values({ blocoId: bloco.id, codigo, andar: dados.andar, tipo: dados.tipo, nomeNoHorario: nome })
         .returning({ id: schema.sala.id })
-      if (nome) await alocarAulasDoLaboratorio(tx, nome, ctx.usuario.id)
+      // A aula pode citar a sala pelo código (planilha modelo, RF025), mesmo sem nome no horário.
+      await alocarAulasDoLaboratorio(tx, { id: nova.id, codigo, nomeNoHorario: nome }, ctx.usuario.id)
       return nova.id
     })
     return lerSala(ctx.db, id)
@@ -129,7 +130,7 @@ export const alterarSala = alteracao({
       // Compara como a associação compara (sem distinguir maiúsculas, mas com acento): corrigir "Física" para
       // "Fisica" pode casar com aulas novas e também dispara.
       const mudou = nome?.trim().toLowerCase() !== (sala.nomeNoHorario ?? "").trim().toLowerCase()
-      if (nome && mudou) await alocarAulasDoLaboratorio(tx, nome, ctx.usuario.id)
+      if (nome && mudou) await alocarAulasDoLaboratorio(tx, { id, codigo: sala.codigo, nomeNoHorario: nome }, ctx.usuario.id)
     })
     return lerSala(ctx.db, id)
   },

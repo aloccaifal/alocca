@@ -6,10 +6,12 @@ import { incluirTurma, detalharTurma } from "../../src/allocation/classes"
 import { pendenciasDoSemestre } from "../../src/allocation/fits"
 import { incluirAula } from "../../src/allocation/lessons"
 import { incluirDisciplina } from "../../src/allocation/subjects"
-import { alterarSala } from "../../src/registry/rooms"
-import { usarBancoDeDemonstracao } from "../support"
+import { alterarSala, incluirSala } from "../../src/registry/rooms"
+import { fixarHoje, usarBancoDeDemonstracao } from "../support"
 
 const { emTransacao, contextoDe } = usarBancoDeDemonstracao()
+// Dentro do 2026.2 (em preparação na semente): a propagação só olha os semestres que não terminaram.
+fixarHoje("2026-09-01")
 
 async function id(db: Executor, tabela: "semestre" | "curso" | "sala", valor: string) {
   const t = schema[tabela]
@@ -27,7 +29,7 @@ async function faixas(db: Executor, semestre: string, turnoId: number, ordens: n
 }
 
 /** Uma turma de DS no 2026.2, de manhã, com uma aula no laboratório `laboratorio` do horário. */
-async function turmaComLaboratorio(db: Executor, laboratorio: string) {
+async function turmaComLaboratorio(db: Executor, laboratorio: string, aPartirDe?: string) {
   const ctx = await contextoDe(db, "marina.costa")
   const semestreId = await id(db, "semestre", "2026.2")
   const turma = await incluirTurma(ctx, { semestreId, cursoId: await id(db, "curso", "DS"), turnoId: 1, nome: "941C" })
@@ -38,7 +40,7 @@ async function turmaComLaboratorio(db: Executor, laboratorio: string) {
   })
   const comDisciplina = await incluirDisciplina(ctx, { turmaId: turma.id, nome: "Robótica" })
   const dt = comDisciplina.disciplinas[0].id
-  const { aula } = await incluirAula(ctx, { disciplinaTurmaId: dt, diaSemana: 5, faixaIds: await faixas(db, "2026.2", 1, [5, 6]), laboratorioNoHorario: laboratorio })
+  const { aula } = await incluirAula(ctx, { disciplinaTurmaId: dt, diaSemana: 5, faixaIds: await faixas(db, "2026.2", 1, [5, 6]), laboratorioNoHorario: laboratorio, ...(aPartirDe ? { aPartirDe } : {}) })
   return { ctx, semestreId, turmaId: turma.id, aulaId: aula.id }
 }
 
@@ -108,6 +110,29 @@ describe("laboratório do horário sem sala (UC07)", () => {
       await alterarSala(ctx, { id: salaId, tipo: "laboratorio", nomeNoHorario: "LAB. FÍSICA" })
       const aula = (await detalharTurma(ctx, { id: turmaId })).disciplinas[0].aulas.find((a) => a.id === aulaId)!
       expect(aula.sala).toMatchObject({ codigo: "BINF-1-03" })
+    })
+  })
+
+  it("a aula que só começa depois, com o laboratório alocado desde o início dela, não vira pendência", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      await alterarSala(ctx, { id: await id(db, "sala", "BINF-1-03"), tipo: "laboratorio", nomeNoHorario: "LAB. ROBÓTICA" })
+      const { semestreId, aulaId } = await turmaComLaboratorio(db, "LAB. ROBÓTICA", "2026-10-05")
+      const turma = (await pendenciasDoSemestre(ctx, { semestreId })).itens.find((p) => p.aulaId === aulaId)
+      expect(turma).toBeUndefined()
+    })
+  })
+
+  it("a aula que cita o laboratório pelo código da sala recebe a sala quando ela é cadastrada", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const { semestreId, turmaId, aulaId } = await turmaComLaboratorio(db, "BQUI-T-09")
+      expect((await pendenciasDoSemestre(ctx, { semestreId })).itens.find((p) => p.aulaId === aulaId)).toMatchObject({ tipo: "laboratorio_sem_sala" })
+      const [bloco] = await db.select({ id: schema.bloco.id }).from(schema.bloco).where(eq(schema.bloco.sigla, "BQUI"))
+      await incluirSala(ctx, { blocoId: bloco.id, andar: 0, numero: "09", tipo: "laboratorio", nomeNoHorario: null })
+      const aula = (await detalharTurma(ctx, { id: turmaId })).disciplinas[0].aulas.find((a) => a.id === aulaId)!
+      expect(aula.sala).toMatchObject({ codigo: "BQUI-T-09", origem: "horario_oficial" })
+      expect((await pendenciasDoSemestre(ctx, { semestreId })).itens.find((p) => p.aulaId === aulaId)).toBeUndefined()
     })
   })
 })

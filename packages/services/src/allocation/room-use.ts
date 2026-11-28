@@ -336,26 +336,27 @@ export async function darSalaAAula(
 }
 
 /**
- * Dá a sala do laboratório `nome` às aulas que o têm no horário e ainda estão sem sala, nos semestres
- * que não terminaram (UC07, RN21). Roda quando o nome no horário é associado a uma sala depois da
- * importação: sem isso, só uma nova importação levaria a sala às aulas já gravadas. As datas passadas
+ * Dá a sala às aulas que a citam no horário e ainda estão sem ela, nos semestres que não terminaram
+ * (UC07, RN21). A aula cita o laboratório pelo nome no horário (o PDF) ou pelo código da sala (a
+ * planilha modelo, RF025), como em `destinoDaAula`. Roda quando a sala é incluída ou ganha outro nome
+ * no horário: sem isso, só uma nova importação levaria a sala às aulas já gravadas. As datas passadas
  * do semestre de trabalho ficam como foram (RN56). Devolve quantas aulas receberam sala.
  */
-export async function alocarAulasDoLaboratorio(tx: Transacao, nome: string, usuarioId: number): Promise<number> {
+export async function alocarAulasDoLaboratorio(
+  tx: Transacao,
+  sala: { id: number; codigo: string; nomeNoHorario: string | null },
+  usuarioId: number,
+): Promise<number> {
   const { semestre, turma, disciplinaTurma, aula, aulaFaixa } = schema
   const dia = hoje()
-  const chave = nome.trim().toLowerCase()
+  const chave = sala.nomeNoHorario?.trim().toLowerCase() ?? null
+  const citaASala = (laboratorio: string) => laboratorio.toLowerCase() === chave || laboratorio.toUpperCase() === sala.codigo
   const semestres = await tx
     .select()
     .from(semestre)
     .where(and(inArray(semestre.situacao, ["em_preparacao", "de_trabalho"]), gte(semestre.fim, dia)))
-  // As salas com esse nome no horário: na turma dividida, a aula pode já ter a do outro laboratório.
-  const salasDoNome = (
-    await tx
-      .select({ id: schema.sala.id })
-      .from(schema.sala)
-      .where(and(eq(schema.sala.situacao, "ativa"), sql`lower(${schema.sala.nomeNoHorario}) = ${chave}`))
-  ).map((x) => x.id)
+  // Na turma dividida, a aula pode já ter a sala do outro laboratório: esta entra junto.
+  const salasDoNome = [sala.id]
   let comSala = 0
   for (const s of semestres) {
     const inicio = s.situacao === "de_trabalho" && dia > s.inicio ? dia : s.inicio
@@ -366,7 +367,7 @@ export async function alocarAulasDoLaboratorio(tx: Transacao, nome: string, usua
       .innerJoin(turma, eq(turma.id, disciplinaTurma.turmaId))
       .where(and(eq(turma.semestreId, s.id), isNotNull(aula.laboratorioNoHorario), or(isNull(aula.vigenteAte), gte(aula.vigenteAte, inicio))))
     for (const { aula: a, turma: t } of aulas) {
-      if (!laboratoriosDaAula(a.laboratorioNoHorario).some((l) => l.toLowerCase() === chave)) continue
+      if (!laboratoriosDaAula(a.laboratorioNoHorario).some(citaASala)) continue
       const de = a.vigenteDesde > inicio ? a.vigenteDesde : inicio
       const ate = a.vigenteAte !== null && a.vigenteAte < s.fim ? a.vigenteAte : s.fim
       if (de > ate) continue

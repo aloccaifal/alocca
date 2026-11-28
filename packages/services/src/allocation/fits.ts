@@ -19,7 +19,7 @@ import { eventualidadesSemOcorrencia } from "../availability/eventualities-read"
 import { avaliarSalas, capacidadeDaPrevia, conflitosDaAula, mensagemDeCapacidade, quandoDaAula, usosParaAsAulas } from "./candidates"
 import { lerAulas, lerTurmas } from "./classes-read"
 import { lerTurma, travarTurma } from "./classes"
-import { inicioDasMudancas, lerSemestre, type Semestre } from "./periods"
+import { diaDeReferencia, inicioDasMudancas, lerSemestre, type Semestre } from "./periods"
 import { encerrarAlocacoes, lerSala } from "./reference-room"
 import { laboratoriosDaAula } from "./room-use"
 import { lerDisciplinaDaTurma } from "./subjects"
@@ -64,20 +64,17 @@ export async function lerLaboratoriosSemSala(db: Executor, semestre: Semestre) {
     .where(eq(schema.sala.situacao, "ativa"))
   const salaDo = (nome: string) =>
     associados.find((s) => s.nome?.toLowerCase() === nome.toLowerCase()) ?? associados.find((s) => s.codigo === nome.toUpperCase())
-  // As salas que cada aula tem no dia em que se olha a grade: na turma dividida, podem ser duas.
-  const dia = diaDoSemestre(semestre)
+  // As salas que cada aula tem no dia de referência dela, como `lerAulas` olha a sala: a aula de uma
+  // versão que só começa depois é vista no primeiro dia. Na turma dividida, podem ser duas salas.
   const { alocacao } = schema
+  const diaDa = new Map(linhas.map((l) => [l.aula.id, diaDeReferencia(l.aula.vigenteDesde, l.aula.vigenteAte, semestre.fim)]))
   const salasDaAula = new Map<number, Set<number>>()
   for (const al of await db
-    .select({ aulaId: alocacao.aulaId, salaId: alocacao.salaId })
+    .select({ aulaId: alocacao.aulaId, salaId: alocacao.salaId, de: alocacao.vigenteDesde, ate: alocacao.vigenteAte })
     .from(alocacao)
-    .where(
-      and(
-        inArray(alocacao.aulaId, linhas.map((l) => l.aula.id)),
-        lte(alocacao.vigenteDesde, dia),
-        or(isNull(alocacao.vigenteAte), gte(alocacao.vigenteAte, dia)),
-      ),
-    )) {
+    .where(inArray(alocacao.aulaId, linhas.map((l) => l.aula.id)))) {
+    const dia = diaDa.get(al.aulaId)!
+    if (al.de > dia || (al.ate !== null && al.ate < dia)) continue
     salasDaAula.set(al.aulaId, (salasDaAula.get(al.aulaId) ?? new Set()).add(al.salaId))
   }
   return linhas.flatMap((l) => {
