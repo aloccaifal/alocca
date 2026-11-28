@@ -204,6 +204,10 @@ export function HistoryTab({
                   </TableCell>
                   <TableCell>
                     {e.rotulo} {e.identificacao}
+                    {/* A busca por registro é pela chave do banco: ela aparece quando o nome não é ela. */}
+                    {e.identificacao !== e.registroId ? (
+                      <span className="block text-xs text-muted-foreground">chave {e.registroId}</span>
+                    ) : null}
                   </TableCell>
                 </TableRow>
               ))}

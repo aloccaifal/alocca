@@ -135,5 +135,9 @@ describe("rótulos do histórico", () => {
     expect(textoDoValor("dia_semana", 1, nomes)).toBe("segunda-feira")
     expect(textoDoValor("reoferta", false, nomes)).toBe("não")
     expect(textoDoValor("detalhe", "Importação do horário oficial", nomes)).toBe("Importação do horário oficial")
+    // Texto livre que parece código sai como foi escrito: só as colunas de enum viram texto.
+    expect(textoDoValor("nome_no_horario", "aula_extra", nomes)).toBe("aula_extra")
+    expect(textoDoValor("atividade", "laboratorio", nomes)).toBe("laboratorio")
+    expect(textoDoValor("finalidade", "aula_extra", nomes)).toBe("aula extra")
   })
 })

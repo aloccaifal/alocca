@@ -45,7 +45,9 @@ describe("HistoryTab", () => {
     expect(within(linha).getByText("Alteração")).toBeTruthy()
     expect(within(linha).getByText("Capacidade: 30 → 28")).toBeTruthy()
     // O registro pelo código, como a tela o conhece, e não pelo id do banco.
-    expect(within(linha).getByText("Sala BPRI-1-12")).toBeTruthy()
+    expect(within(linha).getByText(/Sala BPRI-1-12/)).toBeTruthy()
+    // A chave que a busca por registro aceita continua na linha.
+    expect(within(linha).getByText("chave 12")).toBeTruthy()
     expect(screen.getByText("1 alteração")).toBeTruthy()
   })
 

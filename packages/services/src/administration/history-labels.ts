@@ -110,6 +110,9 @@ const VALORES: Record<string, string> = {
   aula_extra: "aula extra",
 }
 
+/** As colunas de enum do schema: só nelas o valor é um código ("em_preparacao") a escrever como texto. */
+const COLUNAS_DE_ENUM = new Set(["acao", "area", "situacao", "tipo", "finalidade", "formato", "nivel", "origem", "origem_cadastro"])
+
 /** O nome de cada id já lido, por tabela. */
 export type Nomes = Map<Tabela, Map<number, string>>
 
@@ -122,9 +125,9 @@ export function textoDoValor(campo: string, v: unknown, nomes: Nomes): string {
   if (campo === "dia_semana" && typeof v === "number") return alocacao.ROTULO_DO_DIA[v] ?? String(v)
   if (typeof v === "string") {
     if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v.split("-").reverse().join("/")
-    if (VALORES[v]) return VALORES[v]
-    if (/^[a-z]+(_[a-z]+)+$/.test(v) || /^[a-z]+$/.test(v)) return comAcentos(v.replaceAll("_", " "))
-    return v
+    // O texto livre (nome no horário, motivo, atividade) sai como foi escrito.
+    if (!COLUNAS_DE_ENUM.has(campo)) return v
+    return VALORES[v] ?? comAcentos(v.replaceAll("_", " "))
   }
   if (typeof v === "number") return String(v)
   return JSON.stringify(v)
