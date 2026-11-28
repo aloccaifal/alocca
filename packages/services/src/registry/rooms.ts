@@ -163,11 +163,16 @@ export const reativarSala = alteracao({
   area: "cadastros",
   entrada: c.daSala,
   async executar(ctx, { id }): Promise<c.SalaDaLista> {
-    const sala = await lerSala(ctx.db, id)
     await comAutor(ctx.db, ctx.usuario.id, async (tx) => {
-      await tx.update(schema.sala).set({ situacao: "ativa" }).where(eq(schema.sala.id, id))
+      // O código e o nome vêm da própria reativação: um nome trocado antes dela já vale aqui.
+      const [sala] = await tx
+        .update(schema.sala)
+        .set({ situacao: "ativa" })
+        .where(eq(schema.sala.id, id))
+        .returning({ codigo: schema.sala.codigo, nomeNoHorario: schema.sala.nomeNoHorario })
+      if (!sala) throw new NaoEncontrado("Sala não encontrada. Atualize a tela e tente de novo.")
       // De volta ao uso, a sala vai para as aulas que a citam no horário e ficaram sem sala (UC07).
-      await alocarAulasDoLaboratorio(tx, { id, codigo: sala.codigo, nomeNoHorario: sala.nomeNoHorario }, ctx.usuario.id)
+      await alocarAulasDoLaboratorio(tx, { id, ...sala }, ctx.usuario.id)
     })
     return lerSala(ctx.db, id)
   },

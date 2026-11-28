@@ -161,6 +161,25 @@ describe("laboratório do horário sem sala (UC07)", () => {
     })
   })
 
+  it("na turma dividida, a sala ajustada à mão fica como está quando o segundo laboratório é associado", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const a = await id(db, "sala", "BINF-1-03")
+      await alterarSala(ctx, { id: a, tipo: "laboratorio", nomeNoHorario: "LAB. ROBÓTICA" })
+      const { aulaId } = await turmaComLaboratorio(db, "LAB. ROBÓTICA / LAB. ELETRÔNICA")
+      // A aula foi ajustada à mão para a sala do primeiro laboratório: não é mais do horário oficial.
+      await comAutor(db, ctx.usuario.id, (tx) =>
+        tx.update(schema.alocacao).set({ origem: "ajuste_disciplina" }).where(eq(schema.alocacao.aulaId, aulaId)),
+      )
+      await alterarSala(ctx, { id: await id(db, "sala", "BINF-1-04"), tipo: "laboratorio", nomeNoHorario: "LAB. ELETRÔNICA" })
+      const alocacoes = await db
+        .select({ salaId: schema.alocacao.salaId, origem: schema.alocacao.origem, de: schema.alocacao.vigenteDesde, ate: schema.alocacao.vigenteAte })
+        .from(schema.alocacao)
+        .where(eq(schema.alocacao.aulaId, aulaId))
+      expect(alocacoes).toEqual([{ salaId: a, origem: "ajuste_disciplina", de: "2026-08-03", ate: null }])
+    })
+  })
+
   it("a sala desativada não recebe aula pelo nome no horário, e recebe ao ser reativada", async () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "paulo.lima")
