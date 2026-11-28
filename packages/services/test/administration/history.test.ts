@@ -1,9 +1,10 @@
-import { type Executor, FUSO, schema } from "@aloca/database"
+import { comAutor, type Executor, FUSO, schema } from "@aloca/database"
 import { eq } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 
 import { EntradaInvalida } from "../../src/errors"
 import { camposDaAlteracao, historico, historicoDoRegistro } from "../../src/administration/history"
+import { type Nomes, rotuloDoCampo, textoDoValor } from "../../src/administration/history-labels"
 import { alterarUsuario } from "../../src/administration/users"
 import { recusa, usarBancoDeDemonstracao } from "../support"
 
@@ -37,6 +38,25 @@ describe("historico (UC50, RF124)", () => {
       campos: [{ campo: "ramal", antes: "2134", depois: "2199" }],
     })
     expect(Date.parse(ultima.em)).not.toBeNaN()
+  })
+
+  it("speaks the language of the screen: field names, the room code instead of its id, dates and enums", async () => {
+    const pagina = await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "paulo.lima")
+      const [sala] = await db.select({ id: schema.sala.id }).from(schema.sala).where(eq(schema.sala.codigo, "BPRI-1-03"))
+      await comAutor(db, ctx.usuario.id, (tx) =>
+        tx.update(schema.sala).set({ tipo: "laboratorio", nomeNoHorario: "LAB. TESTE" }).where(eq(schema.sala.id, sala.id)),
+      )
+      return historico(ctx, { entidade: "sala", registroId: String(sala.id) })
+    })
+    const [ultima] = pagina.itens
+    expect(ultima.identificacao).toBe("BPRI-1-03")
+    expect(ultima.campos).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ campo: "nome_no_horario", rotulo: "Nome no horário", antesTexto: "vazio", depoisTexto: "LAB. TESTE" }),
+        expect.objectContaining({ campo: "tipo", rotulo: "Tipo", antesTexto: "sala convencional", depoisTexto: "laboratório" }),
+      ]),
+    )
   })
 
   it("pages through the changes, newest first", async () => {
@@ -99,5 +119,21 @@ describe("camposDaAlteracao", () => {
       { campo: "id", antes: null, depois: 1 },
       { campo: "nome", antes: null, depois: "BPRI" },
     ])
+  })
+})
+
+describe("rótulos do histórico", () => {
+  it("names the columns and writes the values as the screen does", () => {
+    const nomes: Nomes = new Map([["sala", new Map([[27, "BTST-T-01"]])]])
+    expect(rotuloDoCampo("sala_id")).toBe("Sala")
+    expect(rotuloDoCampo("situacao")).toBe("Situação")
+    expect(rotuloDoCampo("vigente_ate")).toBe("Vale até")
+    expect(textoDoValor("sala_id", 27, nomes)).toBe("BTST-T-01")
+    expect(textoDoValor("sala_id", 99, nomes)).toBe("sala 99")
+    expect(textoDoValor("vigente_desde", "2027-03-01", nomes)).toBe("01/03/2027")
+    expect(textoDoValor("situacao", "em_preparacao", nomes)).toBe("em preparação")
+    expect(textoDoValor("dia_semana", 1, nomes)).toBe("segunda-feira")
+    expect(textoDoValor("reoferta", false, nomes)).toBe("não")
+    expect(textoDoValor("detalhe", "Importação do horário oficial", nomes)).toBe("Importação do horário oficial")
   })
 })

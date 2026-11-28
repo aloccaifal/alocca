@@ -31,17 +31,12 @@ const TIPOS = (Object.entries(historico.ENTIDADES) as [historico.Entidade, { rot
   a.rotulo.localeCompare(b.rotulo, "pt-BR"),
 );
 
-function valor(v: unknown): string {
-  if (v === null || v === undefined || v === "") return "vazio";
-  if (typeof v === "boolean") return v ? "sim" : "não";
-  if (typeof v === "string" || typeof v === "number") return String(v);
-  return JSON.stringify(v);
-}
-
 /** O antes e o depois de cada campo, como o serviço os devolve. Os três primeiros bastam para reconhecer o registro. */
 function resumoDosCampos(entrada: historico.EntradaDoHistorico): string[] {
-  const campos = entrada.campos.slice(0, 3).map((c) => `${c.campo}: ${valor(c.antes)} → ${valor(c.depois)}`);
-  if (entrada.campos.length > 3) campos.push(`e mais ${entrada.campos.length - 3}`);
+  // O id do registro já está na coluna Registro, pelo nome; repetido aqui, só ocupa linha.
+  const todos = entrada.campos.filter((c) => c.campo !== "id");
+  const campos = todos.slice(0, 3).map((c) => `${c.rotulo}: ${c.antesTexto} → ${c.depoisTexto}`);
+  if (todos.length > 3) campos.push(`e mais ${todos.length - 3}`);
   return campos;
 }
 
@@ -208,7 +203,7 @@ export function HistoryTab({
                     </div>
                   </TableCell>
                   <TableCell>
-                    {e.rotulo} {e.registroId}
+                    {e.rotulo} {e.identificacao}
                   </TableCell>
                 </TableRow>
               ))}

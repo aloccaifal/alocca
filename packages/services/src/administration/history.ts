@@ -6,8 +6,9 @@
  * - `historicoDoRegistro`: as alterações de um registro, para quem consulta a
  *   área dele, como a Sala para quem consulta Cadastros (UC47).
  *
- * Os campos vêm como o gatilho gravou, com os nomes das colunas do banco. Os
- * campos técnicos (`criado_em`, `atualizado_em`) ficam de fora.
+ * Os campos vêm como o gatilho gravou, com os nomes das colunas do banco, e
+ * também na língua da tela (`history-labels.ts`). Os campos técnicos
+ * (`criado_em`, `atualizado_em`) ficam de fora.
  */
 import { FUSO, schema } from "@aloca/database"
 import { historico as c, type ListaPaginada } from "@aloca/contracts"
@@ -15,6 +16,7 @@ import { and, count, desc, eq, gte, lt, type SQL, sql } from "drizzle-orm"
 
 import type { Contexto } from "../context"
 import { consulta, daSessao, exigir } from "../operation"
+import { identificacaoDoRegistro, lerNomes, rotuloDoCampo, textoDoValor } from "./history-labels"
 
 const CAMPOS_TECNICOS = new Set(["criado_em", "atualizado_em"])
 
@@ -25,7 +27,7 @@ function iguais(a: unknown, b: unknown) {
 }
 
 /** Na alteração, os campos que mudaram; na inclusão e na exclusão, todos. */
-export function camposDaAlteracao(acao: c.Acao, antes: Linha, depois: Linha): c.CampoAlterado[] {
+export function camposDaAlteracao(acao: c.Acao, antes: Linha, depois: Linha): Pick<c.CampoAlterado, "campo" | "antes" | "depois">[] {
   const nomes = [...new Set([...Object.keys(antes ?? {}), ...Object.keys(depois ?? {})])].filter(
     (campo) => !CAMPOS_TECNICOS.has(campo),
   )
@@ -61,6 +63,7 @@ async function buscar(
     .orderBy(desc(h.em), desc(h.id))
     .limit(porPagina)
     .offset((pagina - 1) * porPagina)
+  const nomes = await lerNomes(ctx.db, linhas)
 
   return {
     total,
@@ -74,7 +77,13 @@ async function buscar(
       entidade: l.entidade,
       rotulo: c.ENTIDADES[l.entidade as c.Entidade]?.rotulo ?? l.entidade,
       registroId: l.registroId,
-      campos: camposDaAlteracao(l.acao, l.antes, l.depois),
+      identificacao: identificacaoDoRegistro(l.entidade, l.registroId, nomes),
+      campos: camposDaAlteracao(l.acao, l.antes, l.depois).map((campo) => ({
+        ...campo,
+        rotulo: rotuloDoCampo(campo.campo),
+        antesTexto: textoDoValor(campo.campo, campo.antes, nomes),
+        depoisTexto: textoDoValor(campo.campo, campo.depois, nomes),
+      })),
       detalhe: l.detalhe,
     })),
   }
