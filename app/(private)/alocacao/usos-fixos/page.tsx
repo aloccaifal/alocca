@@ -4,6 +4,7 @@ import { Suspense } from "react"
 
 import type { AcoesDeUsos } from "@/components/uses/acoes"
 import { type DadosDosUsos, FixedUsesPanel } from "@/components/uses/uses-panel"
+import { importarAction, previaDaImportacaoAction } from "@/lib/cadastros/actions"
 import { lerCadastroDeSalas } from "@/lib/salas/dados"
 import { paraResultado } from "@/lib/server/resultado"
 import { lerCursos, lerTurnos } from "@/lib/turmas/dados"
@@ -19,6 +20,7 @@ const acoes: AcoesDeUsos = {
   destinar: destinarSalaAction,
   removerUso: removerUsoFixoAction,
   removerDestinacao: removerDestinacaoAction,
+  importacao: { previa: previaDaImportacaoAction, importar: importarAction },
 }
 
 export default function FixedUsesPage() {
@@ -47,13 +49,13 @@ export default function FixedUsesPage() {
 async function Usos() {
   let dados: DadosDosUsos
   try {
-    const [{ usos, destinacoes }, { salas }, cursos, turnos] = await Promise.all([lerUsosEDestinacoes(), lerCadastroDeSalas(), lerCursos(), lerTurnos()])
+    const [{ semestreId, usos, destinacoes }, { salas }, cursos, turnos] = await Promise.all([lerUsosEDestinacoes(), lerCadastroDeSalas(), lerCursos(), lerTurnos()])
     const ativas = salas.filter((s) => s.situacao !== "desativada").map(({ id, codigo, bloco }) => ({ id, codigo, bloco }))
-    dados = { usos, destinacoes, salas: ativas, cursos, turnos }
+    dados = { semestreId, usos, destinacoes, salas: ativas, cursos, turnos }
   } catch (erro) {
     // Sem sessão a leitura redireciona ao login lançando; isso não é falha de leitura.
     unstable_rethrow(erro)
-    return <FixedUsesPanel dados={{ usos: [], destinacoes: [], salas: [], cursos: [], turnos: [] }} acoes={acoes} erroDeLeitura={paraResultado(erro).motivo} />
+    return <FixedUsesPanel dados={{ semestreId: null, usos: [], destinacoes: [], salas: [], cursos: [], turnos: [] }} acoes={acoes} erroDeLeitura={paraResultado(erro).motivo} />
   }
   return <FixedUsesPanel dados={dados} acoes={acoes} />
 }

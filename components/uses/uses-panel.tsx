@@ -9,6 +9,7 @@ import { SectionTitle } from "@/components/shared/section-title";
 import { FilterSelect } from "@/components/shared/filter-select";
 import { Pagination } from "@/components/shared/pagination";
 import { Notice } from "@/components/shared/notice";
+import { ServiceImportDialog } from "@/components/import/service-import-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -45,6 +46,8 @@ import type { AcoesDeUsos } from "./acoes";
 
 /** O que a página lê do banco para a tela: os registros do semestre e as opções dos diálogos. */
 export type DadosDosUsos = {
+  /** O semestre da tela; `null` quando a leitura falhou. A importação grava nele. */
+  semestreId: number | null;
   usos: alocacao.UsoFixo[];
   destinacoes: alocacao.Destinacao[];
   /** As salas ativas, com o bloco, para escolher a sala. */
@@ -320,7 +323,7 @@ function NewUseDialog({
 
           {erro ? <Recusa>{erro}</Recusa> : null}
           {recusa ? (
-            <Notice tom="critico" titulo="A sala não pode ser reservada.">
+            <Notice tom="critico" titulo={tipo === "uso" ? "O uso fixo não foi gravado." : "A destinação não foi gravada."}>
               {recusa.motivo}
             </Notice>
           ) : null}
@@ -353,6 +356,7 @@ export function FixedUsesPanel({
   const [turno, setTurno] = useState<string>(TODAS);
   const [bloco, setBloco] = useState<string>(TODAS);
   const [novo, setNovo] = useState<"uso" | "destinacao" | null>(null);
+  const [importando, setImportando] = useState(false);
   const [erroDeRemocao, setErroDeRemocao] = useState<string | null>(null);
   const [removendo, setRemovendo] = useState(false);
 
@@ -440,9 +444,9 @@ export function FixedUsesPanel({
 
           <div className="ml-auto flex flex-wrap items-center gap-2.5">
             <span className="text-[12.5px] text-muted-foreground">
-              {semSalas ? "Cadastre salas ativas para registrar. " : ""}A importação volta quando gravar no banco.
+              {semSalas ? "Cadastre salas ativas para registrar." : ""}
             </span>
-            <Button type="button" variant="outline" disabled>
+            <Button type="button" variant="outline" disabled={dados.semestreId === null} onClick={() => setImportando(true)}>
               <Upload />
               Importar planilha
             </Button>
@@ -487,6 +491,9 @@ export function FixedUsesPanel({
         </div>
 
         {novo && !semSalas ? <NewUseDialog tipo={novo} dados={dados} acoes={acoes} onFechar={() => setNovo(null)} /> : null}
+        {importando && dados.semestreId !== null ? (
+          <ServiceImportDialog cadastro="usos-fixos" semestreId={dados.semestreId} acoes={acoes.importacao} onFechar={() => setImportando(false)} />
+        ) : null}
       </div>
     </TooltipProvider>
   );

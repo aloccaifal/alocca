@@ -18,6 +18,7 @@ const MANHA = { id: 1, nome: "Manhã" }
 const TARDE = { id: 2, nome: "Tarde" }
 
 const dados: DadosDosUsos = {
+  semestreId: 1,
   usos: [
     { id: 10, sala: { id: 1, codigo: "BPRI-1-21" }, turno: MANHA, atividade: "Sala de projetos e monitoria" },
     { id: 11, sala: { id: 2, codigo: "BINF-1-01" }, turno: TARDE, atividade: "Ensaios do coral do campus" },
@@ -42,6 +43,7 @@ const acoesFalsas = (): AcoesDeUsos => ({
   destinar: vi.fn(async () => ok({} as alocacao.Destinacao)),
   removerUso: vi.fn(async () => ok(undefined)),
   removerDestinacao: vi.fn(async () => ok(undefined)),
+  importacao: { previa: vi.fn(), importar: vi.fn() },
 })
 
 const desenhar = (parcial: Partial<DadosDosUsos> = {}, acoes = acoesFalsas()) => {
@@ -160,8 +162,16 @@ describe("FixedUsesPanel: do banco", () => {
     expect(screen.getByText(/Cadastre salas/)).toBeTruthy()
   })
 
-  it("a importação por planilha fica desativada até gravar no banco", () => {
+  it("a importação por planilha abre o diálogo com a planilha modelo do semestre da tela", () => {
     desenhar()
+    fireEvent.click(screen.getByRole("button", { name: /Importar planilha/ }))
+    const dialogo = screen.getByRole("dialog")
+    expect(dialogo.textContent).toContain("Importar usos fixos e destinações")
+    expect(screen.getByRole("link", { name: /Baixar planilha modelo/ }).getAttribute("href")).toBe("/api/planilhas-modelo/usos-fixos?semestre=1")
+  })
+
+  it("sem semestre lido, a importação fica desativada", () => {
+    desenhar({ semestreId: null })
     expect((screen.getByRole("button", { name: /Importar planilha/ }) as HTMLButtonElement).disabled).toBe(true)
   })
 
