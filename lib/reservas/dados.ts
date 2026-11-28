@@ -3,16 +3,19 @@ import "server-only"
 import type { cadastros, disponibilidade } from "@aloca/contracts"
 import { detalharReserva, listarReservas, NaoEncontrado, SemPermissao } from "@aloca/services"
 
-import { contextoDoUsuario } from "@/lib/server/contexto"
+import { contextoDoUsuario, semestreDaTelaId } from "@/lib/server/contexto"
 import { lerTurnosComFaixas } from "@/lib/turmas/dados"
 import { lerCadastroDeSalas } from "@/lib/salas/dados"
 
 const ID_MAXIMO = 2_147_483_647
 
-/** As reservas com os filtros e a página pedidos (RF080). */
-export async function lerReservas(filtros: disponibilidade.FiltrosDasReservas): Promise<disponibilidade.ListaDeReservas> {
+/** As reservas do semestre da tela, com os filtros e a página pedidos (RF080). */
+export async function lerReservas(
+  filtros: Omit<disponibilidade.FiltrosDasReservas, "semestreId">,
+): Promise<disponibilidade.ListaDeReservas> {
   const ctx = await contextoDoUsuario()
-  return listarReservas(ctx, filtros)
+  const semestreId = await semestreDaTelaId(ctx)
+  return listarReservas(ctx, { ...filtros, semestreId })
 }
 
 /** A reserva com as outras datas da série; `null` se não existe (ou se o id nem caberia no banco). */

@@ -1,12 +1,13 @@
-import { SemPermissao } from "@aloca/services"
+import { listarReservas, SemPermissao } from "@aloca/services"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const turmas = vi.hoisted(() => ({ lerTurnosComFaixas: vi.fn() }))
 vi.mock("@/lib/turmas/dados", () => turmas)
 vi.mock("@/lib/server/contexto", () => ({ contextoDoUsuario: vi.fn(async () => ({})), semestreDaTelaId: vi.fn(async () => 1) }))
 vi.mock("@/lib/salas/dados", () => ({ lerCadastroDeSalas: vi.fn() }))
+vi.mock("@aloca/services", async (original) => ({ ...(await original<typeof import("@aloca/services")>()), listarReservas: vi.fn(async () => ({ itens: [] })) }))
 
-import { lerTurnosParaReservar } from "./dados"
+import { lerReservas, lerTurnosParaReservar } from "./dados"
 
 beforeEach(() => vi.clearAllMocks())
 
@@ -25,5 +26,12 @@ describe("lerTurnosParaReservar", () => {
   it("outra falha segue adiante, para a página mostrar", async () => {
     turmas.lerTurnosComFaixas.mockRejectedValue(new Error("banco fora"))
     await expect(lerTurnosParaReservar()).rejects.toThrow("banco fora")
+  })
+})
+
+describe("lerReservas", () => {
+  it("lista só as reservas do semestre da tela", async () => {
+    await lerReservas({ pagina: 1, porPagina: 10 })
+    expect(listarReservas).toHaveBeenCalledWith({}, { pagina: 1, porPagina: 10, semestreId: 1 })
   })
 })
