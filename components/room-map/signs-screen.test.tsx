@@ -97,7 +97,7 @@ describe("PlacasTela", () => {
   it("exportar esta placa baixa do servidor só a que está na prévia", async () => {
     desenhar()
     fireEvent.click(screen.getByRole("button", { name: "Exportar esta placa" }))
-    await waitFor(() => expect(baixar.baixarDocumento).toHaveBeenCalledWith("/api/documentos/placas?sala=1", "placa_BPRI-1-01_2026.1.pdf"))
+    await waitFor(() => expect(baixar.baixarDocumento).toHaveBeenCalledWith("/api/documentos/placas?sala=1", "placa_BPRI-1-01_2026.1.pdf", expect.any(Function)))
   })
 
   it("o diálogo nomeia o arquivo e exporta o bloco, sem as salas sem aula", async () => {
@@ -136,6 +136,20 @@ describe("PlacasTela", () => {
     fireEvent.click(screen.getByRole("button", { name: "Exportar todas as placas" }))
     fireEvent.click(screen.getByRole("button", { name: "Exportar PDF" }))
     expect(await screen.findByText(/Marque “Incluir salas sem aulas”/)).toBeTruthy()
+  })
+
+  it("sair da tela com a placa vindo cancela o download dela", async () => {
+    let deveBaixar: (() => boolean) | undefined
+    baixar.baixarDocumento.mockImplementation((...args: unknown[]) => {
+      deveBaixar = args[2] as () => boolean
+      return new Promise(() => {})
+    })
+    const { unmount } = render(<PlacasTela blocos={blocos} salas={salas} blocoId={1} grade={grade(1, "BPRI-1-01")} semestre="2026.1" versao={3} data="15/11/2026" />)
+    fireEvent.click(screen.getByRole("button", { name: "Exportar esta placa" }))
+    await waitFor(() => expect(deveBaixar).toBeDefined())
+    expect(deveBaixar!()).toBe(true)
+    unmount()
+    expect(deveBaixar!()).toBe(false)
   })
 
   it("a recusa ao baixar esta placa aparece na tela", async () => {

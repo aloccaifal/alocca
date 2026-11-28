@@ -68,10 +68,13 @@ export function PlacasTela({
   const [baixandoPlaca, setBaixandoPlaca] = useState(false)
   // Cada exportação tem um número; fechar o diálogo invalida a que está no ar, e ela não fecha o seguinte.
   const exportacao = useRef(0)
+  // A placa avulsa tem o próprio número: fechar o diálogo de várias não a cancela.
+  const placaPedida = useRef(0)
   // Sair da tela com o arquivo vindo também cancela: ele não baixa depois.
   useEffect(
     () => () => {
       exportacao.current += 1
+      placaPedida.current += 1
     },
     [],
   )
@@ -112,8 +115,15 @@ export function PlacasTela({
 
   async function exportarEstaPlaca() {
     if (!grade) return
+    const minha = ++placaPedida.current
     setBaixandoPlaca(true)
-    setRecusaDaPlaca(await baixarDocumento(urlDasPlacas({ salaId: grade.sala.id }), nomeDoArquivoDaPlaca(grade.sala.codigo, semestre)))
+    const motivo = await baixarDocumento(
+      urlDasPlacas({ salaId: grade.sala.id }),
+      nomeDoArquivoDaPlaca(grade.sala.codigo, semestre),
+      () => minha === placaPedida.current,
+    )
+    if (minha !== placaPedida.current) return
+    setRecusaDaPlaca(motivo)
     setBaixandoPlaca(false)
   }
 

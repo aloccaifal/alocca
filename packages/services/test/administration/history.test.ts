@@ -138,6 +138,7 @@ describe("rótulos do histórico", () => {
     // Texto livre que parece código sai como foi escrito: só as colunas de enum viram texto.
     expect(textoDoValor("nome_no_horario", "aula_extra", nomes)).toBe("aula_extra")
     expect(textoDoValor("atividade", "laboratorio", nomes)).toBe("laboratorio")
+    expect(textoDoValor("atividade", "2027-03-01", nomes)).toBe("2027-03-01")
     expect(textoDoValor("finalidade", "aula_extra", nomes)).toBe("aula extra")
   })
 })

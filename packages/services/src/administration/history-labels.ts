@@ -113,6 +113,9 @@ const VALORES: Record<string, string> = {
 /** As colunas de enum do schema: só nelas o valor é um código ("em_preparacao") a escrever como texto. */
 const COLUNAS_DE_ENUM = new Set(["acao", "area", "situacao", "tipo", "finalidade", "formato", "nivel", "origem", "origem_cadastro"])
 
+/** As colunas de data do schema: só nelas "2027-03-01" vira dd/mm/aaaa. */
+const COLUNAS_DE_DATA = new Set(["data", "data_destino", "de", "ate", "inicio", "fim", "vigente_desde", "vigente_ate"])
+
 /** O nome de cada id já lido, por tabela. */
 export type Nomes = Map<Tabela, Map<number, string>>
 
@@ -124,8 +127,8 @@ export function textoDoValor(campo: string, v: unknown, nomes: Nomes): string {
   if (tabela && typeof v === "number") return nomes.get(tabela)?.get(v) ?? `${rotuloDoCampo(campo).toLowerCase()} ${v}`
   if (campo === "dia_semana" && typeof v === "number") return alocacao.ROTULO_DO_DIA[v] ?? String(v)
   if (typeof v === "string") {
-    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v.split("-").reverse().join("/")
-    // O texto livre (nome no horário, motivo, atividade) sai como foi escrito.
+    if (COLUNAS_DE_DATA.has(campo) && /^\d{4}-\d{2}-\d{2}$/.test(v)) return v.split("-").reverse().join("/")
+    // O texto livre (nome no horário, motivo, atividade) sai como foi escrito, mesmo com cara de data.
     if (!COLUNAS_DE_ENUM.has(campo)) return v
     return VALORES[v] ?? comAcentos(v.replaceAll("_", " "))
   }
