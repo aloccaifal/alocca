@@ -460,6 +460,9 @@ export const soltarAula = z.object({ aulaId: id, aPartirDe: data.optional() })
 // Pendências (UC19, RF027, RF037, RF051)
 
 /**
+ * `laboratorio_sem_sala`: a aula de laboratório sem a sala de um dos laboratórios dela, porque o nome
+ * do horário ainda não foi associado a uma sala em Cadastros ou porque o laboratório está ocupado.
+ *
  * `conflito_nova_versao`: a aula que uma nova versão do horário alterou ficou sem sala, porque a
  * sala que ela tinha está ocupada na nova faixa (RF027). É a aula sem sala com esse motivo.
  */
@@ -467,6 +470,7 @@ export const TIPOS_DE_PENDENCIA = [
   "turma_sem_sala",
   "acima_da_capacidade",
   "aula_sem_sala",
+  "laboratorio_sem_sala",
   "conflito_nova_versao",
   "sem_estimativa",
   "eventualidade_sem_ocorrencia",
@@ -477,6 +481,7 @@ export const ROTULO_DA_PENDENCIA: Readonly<Record<TipoDePendencia, string>> = {
   turma_sem_sala: "Turma sem sala",
   acima_da_capacidade: "Acima da capacidade",
   aula_sem_sala: "Aula sem sala",
+  laboratorio_sem_sala: "Laboratório sem sala",
   conflito_nova_versao: "Conflito com a nova versão do horário",
   sem_estimativa: "Sem estimativa de alunos",
   eventualidade_sem_ocorrencia: "Eventualidade sem ocorrência",

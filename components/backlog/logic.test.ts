@@ -18,6 +18,7 @@ describe("contarPorTipo", () => {
       "turma-sem-sala": 3,
       "acima-capacidade": 1,
       "aula-sem-sala": 7,
+      "laboratorio-sem-sala": 0,
       "conflito-horario": 2,
       "eventualidade-sem-ocorrencia": 1,
       "sem-estimativa": 1,

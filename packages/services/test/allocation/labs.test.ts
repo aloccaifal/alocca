@@ -1,0 +1,81 @@
+import { comAutor, type Executor, schema } from "@aloca/database"
+import { and, eq } from "drizzle-orm"
+import { describe, expect, it } from "vitest"
+
+import { incluirTurma, detalharTurma } from "../../src/allocation/classes"
+import { pendenciasDoSemestre } from "../../src/allocation/fits"
+import { incluirAula } from "../../src/allocation/lessons"
+import { incluirDisciplina } from "../../src/allocation/subjects"
+import { alterarSala } from "../../src/registry/rooms"
+import { usarBancoDeDemonstracao } from "../support"
+
+const { emTransacao, contextoDe } = usarBancoDeDemonstracao()
+
+async function id(db: Executor, tabela: "semestre" | "curso" | "sala", valor: string) {
+  const t = schema[tabela]
+  const coluna = tabela === "semestre" ? schema.semestre.codigo : tabela === "curso" ? schema.curso.sigla : schema.sala.codigo
+  const [linha] = await db.select({ id: t.id }).from(t).where(eq(coluna, valor))
+  return linha.id
+}
+
+async function faixas(db: Executor, semestre: string, turnoId: number, ordens: number[]) {
+  const linhas = await db
+    .select({ id: schema.faixaHorario.id, ordem: schema.faixaHorario.ordem })
+    .from(schema.faixaHorario)
+    .where(and(eq(schema.faixaHorario.semestreId, await id(db, "semestre", semestre)), eq(schema.faixaHorario.turnoId, turnoId)))
+  return ordens.map((o) => linhas.find((l) => l.ordem === o)!.id)
+}
+
+/** Uma turma de DS no 2026.2, de manhã, com uma aula no laboratório `laboratorio` do horário. */
+async function turmaComLaboratorio(db: Executor, laboratorio: string) {
+  const ctx = await contextoDe(db, "marina.costa")
+  const semestreId = await id(db, "semestre", "2026.2")
+  const turma = await incluirTurma(ctx, { semestreId, cursoId: await id(db, "curso", "DS"), turnoId: 1, nome: "941C" })
+  const salaId = await id(db, "sala", "BPRI-1-03")
+  await comAutor(db, ctx.usuario.id, async (tx) => {
+    await tx.update(schema.turma).set({ salaReferenciaId: salaId }).where(eq(schema.turma.id, turma.id))
+    await tx.insert(schema.turmaSalaReferencia).values({ turmaId: turma.id, salaId, vigenteDesde: "2026-08-03" })
+  })
+  const comDisciplina = await incluirDisciplina(ctx, { turmaId: turma.id, nome: "Robótica" })
+  const dt = comDisciplina.disciplinas[0].id
+  const { aula } = await incluirAula(ctx, { disciplinaTurmaId: dt, diaSemana: 5, faixaIds: await faixas(db, "2026.2", 1, [5, 6]), laboratorioNoHorario: laboratorio })
+  return { ctx, semestreId, turmaId: turma.id, aulaId: aula.id }
+}
+
+describe("laboratório do horário sem sala (UC07)", () => {
+  it("a aula de laboratório sem sala associada vira pendência, e sai dela quando o laboratório é associado", async () => {
+    await emTransacao(async (db) => {
+      const { ctx, semestreId, turmaId, aulaId } = await turmaComLaboratorio(db, "LAB. ROBÓTICA")
+      const antes = (await pendenciasDoSemestre(ctx, { semestreId })).itens.filter((p) => p.tipo === "laboratorio_sem_sala")
+      expect(antes).toEqual([
+        expect.objectContaining({ aulaId, turma: { id: turmaId, nome: "941C" }, detalhe: expect.stringContaining("LAB. ROBÓTICA sem sala associada") }),
+      ])
+
+      // Associar o nome do horário a uma sala depois da importação leva a sala às aulas já gravadas.
+      await alterarSala(ctx, { id: await id(db, "sala", "BINF-1-03"), tipo: "laboratorio", nomeNoHorario: "lab. robótica" })
+      const turma = await detalharTurma(ctx, { id: turmaId })
+      const aula = turma.disciplinas[0].aulas.find((a) => a.id === aulaId)!
+      expect(aula.sala).toMatchObject({ codigo: "BINF-1-03", origem: "horario_oficial" })
+      const depois = (await pendenciasDoSemestre(ctx, { semestreId })).itens.filter((p) => p.tipo === "laboratorio_sem_sala")
+      expect(depois).toEqual([])
+    })
+  })
+
+  it("o laboratório associado e ocupado nas faixas da aula continua como pendência", async () => {
+    await emTransacao(async (db) => {
+      const { ctx, semestreId, aulaId } = await turmaComLaboratorio(db, "LAB. ROBÓTICA")
+      // Outra aula no BINF-1-03 nas mesmas faixas, encaixada antes da associação.
+      const outra = await incluirTurma(ctx, { semestreId, cursoId: await id(db, "curso", "DS"), turnoId: 1, nome: "942C" })
+      const comDisciplina = await incluirDisciplina(ctx, { turmaId: outra.id, nome: "Física" })
+      await incluirAula(ctx, {
+        disciplinaTurmaId: comDisciplina.disciplinas[0].id,
+        diaSemana: 5,
+        faixaIds: await faixas(db, "2026.2", 1, [5, 6]),
+        laboratorioNoHorario: "BINF-1-03",
+      })
+      await alterarSala(ctx, { id: await id(db, "sala", "BINF-1-03"), tipo: "laboratorio", nomeNoHorario: "LAB. ROBÓTICA" })
+      const pendencia = (await pendenciasDoSemestre(ctx, { semestreId })).itens.find((p) => p.aulaId === aulaId)
+      expect(pendencia).toMatchObject({ tipo: "laboratorio_sem_sala", detalhe: expect.stringContaining("está ocupada nessas faixas") })
+    })
+  })
+})

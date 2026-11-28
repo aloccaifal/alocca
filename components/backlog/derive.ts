@@ -48,7 +48,7 @@ export function pendenciasDaImportacao(lista: PendenciaDaImportacao[], turmas: T
   })
 }
 
-const ordemDosTipos: TipoPendenciaId[] = ["turma-sem-sala", "acima-capacidade", "aula-sem-sala", "conflito-horario", "eventualidade-sem-ocorrencia", "sem-estimativa"]
+const ordemDosTipos: TipoPendenciaId[] = ["turma-sem-sala", "acima-capacidade", "aula-sem-sala", "laboratorio-sem-sala", "conflito-horario", "eventualidade-sem-ocorrencia", "sem-estimativa"]
 
 /** As do servidor e as da importação juntas, agrupadas por tipo na ordem do protótipo. */
 export function juntarPendencias(doServidor: Pendencia[], daImportacao: Pendencia[]): Pendencia[] {

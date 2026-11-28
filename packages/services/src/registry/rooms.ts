@@ -6,6 +6,7 @@ import { cadastros as c, type Lista } from "@aloca/contracts"
 import { and, asc, eq, gte, inArray } from "drizzle-orm"
 
 import { chaveDoNome, hoje, somarDias } from "../common"
+import { alocarAulasDoLaboratorio } from "../allocation/room-use"
 import { NaoEncontrado, RegraRecusada } from "../errors"
 import { alteracao, consulta } from "../operation"
 import { itensDaUltimaVistoria, lerSalas, turmasDeReferencia } from "./rooms-read"
@@ -95,6 +96,7 @@ export const incluirSala = alteracao({
         .insert(schema.sala)
         .values({ blocoId: bloco.id, codigo, andar: dados.andar, tipo: dados.tipo, nomeNoHorario: nome })
         .returning({ id: schema.sala.id })
+      if (nome) await alocarAulasDoLaboratorio(tx, nome, ctx.usuario.id)
       return nova.id
     })
     return lerSala(ctx.db, id)
@@ -121,9 +123,11 @@ export const alterarSala = alteracao({
     }
     const nome = nomeNoHorario(tipo, nomeInformado)
     await conferirNomeNoHorario(ctx.db, nome, id)
-    await comAutor(ctx.db, ctx.usuario.id, (tx) =>
-      tx.update(schema.sala).set({ tipo, nomeNoHorario: nome }).where(eq(schema.sala.id, id)),
-    )
+    await comAutor(ctx.db, ctx.usuario.id, async (tx) => {
+      await tx.update(schema.sala).set({ tipo, nomeNoHorario: nome }).where(eq(schema.sala.id, id))
+      // O laboratório associado depois da importação: as aulas dele que estavam sem sala a recebem (UC07).
+      if (nome && chaveDoNome(nome) !== chaveDoNome(sala.nomeNoHorario ?? "")) await alocarAulasDoLaboratorio(tx, nome, ctx.usuario.id)
+    })
     return lerSala(ctx.db, id)
   },
 })

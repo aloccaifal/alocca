@@ -7,9 +7,9 @@
  */
 import { type Executor, type Transacao, travarSalas, type UsoDaSala, usosDaSala, schema } from "@aloca/database"
 import type { alocacao as c } from "@aloca/contracts"
-import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm"
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm"
 
-import { somarDias } from "../common"
+import { hoje, somarDias } from "../common"
 import { vespera } from "./periods"
 
 /** Dia da semana de uma data `aaaa-mm-dd`: 1 é segunda, 7 é domingo. */
@@ -333,4 +333,42 @@ export async function darSalaAAula(
     }
   }
   return motivos.find((m) => m === "sala_ocupada") ?? motivos.find((m) => m !== null) ?? null
+}
+
+/**
+ * Dá a sala do laboratório `nome` às aulas que o têm no horário e ainda estão sem sala, nos semestres
+ * que não terminaram (UC07, RN21). Roda quando o nome no horário é associado a uma sala depois da
+ * importação: sem isso, só uma nova importação levaria a sala às aulas já gravadas. As datas passadas
+ * do semestre de trabalho ficam como foram (RN56). Devolve quantas aulas receberam sala.
+ */
+export async function alocarAulasDoLaboratorio(tx: Transacao, nome: string, usuarioId: number): Promise<number> {
+  const { semestre, turma, disciplinaTurma, aula, aulaFaixa } = schema
+  const dia = hoje()
+  const chave = nome.trim().toLowerCase()
+  const semestres = await tx
+    .select()
+    .from(semestre)
+    .where(and(inArray(semestre.situacao, ["em_preparacao", "de_trabalho"]), gte(semestre.fim, dia)))
+  let comSala = 0
+  for (const s of semestres) {
+    const inicio = s.situacao === "de_trabalho" && dia > s.inicio ? dia : s.inicio
+    const aulas = await tx
+      .select({ aula, turma: { id: turma.id, turnoId: turma.turnoId } })
+      .from(aula)
+      .innerJoin(disciplinaTurma, eq(disciplinaTurma.id, aula.disciplinaTurmaId))
+      .innerJoin(turma, eq(turma.id, disciplinaTurma.turmaId))
+      .where(and(eq(turma.semestreId, s.id), isNotNull(aula.laboratorioNoHorario), or(isNull(aula.vigenteAte), gte(aula.vigenteAte, inicio))))
+    for (const { aula: a, turma: t } of aulas) {
+      if (!laboratoriosDaAula(a.laboratorioNoHorario).some((l) => l.toLowerCase() === chave)) continue
+      const de = a.vigenteDesde > inicio ? a.vigenteDesde : inicio
+      const ate = a.vigenteAte !== null && a.vigenteAte < s.fim ? a.vigenteAte : s.fim
+      if (de > ate) continue
+      const faixaIds = (await tx.select({ id: aulaFaixa.faixaHorarioId }).from(aulaFaixa).where(eq(aulaFaixa.aulaId, a.id))).map((f) => f.id)
+      const antes = await tx.select({ id: schema.alocacao.id }).from(schema.alocacao).where(eq(schema.alocacao.aulaId, a.id))
+      await darSalaAAula(tx, { id: a.id, diaSemana: a.diaSemana, faixaIds, laboratorioNoHorario: a.laboratorioNoHorario, turma: t }, { de, ate }, usuarioId)
+      const depois = await tx.select({ id: schema.alocacao.id }).from(schema.alocacao).where(eq(schema.alocacao.aulaId, a.id))
+      if (depois.length > antes.length) comSala += 1
+    }
+  }
+  return comSala
 }
