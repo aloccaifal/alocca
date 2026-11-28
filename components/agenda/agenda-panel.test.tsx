@@ -183,14 +183,14 @@ describe("SchedulePanel: semana da sala", () => {
       semana: dias,
       dia: null,
       salas: [{ id: 1, codigo: "BPRI-1-01", bloco }, { id: 2, codigo: "BPRI-1-02", bloco }],
-      exportarGrade: { semestre: "2026.1", versao: 3, data: "15/11/2026", gradesDasPlacas: vi.fn() },
+      exportarGrade: { semestre: "2026.1" },
     })
     fireEvent.click(screen.getByRole("button", { name: "Exportar grade semanal" }))
     expect(screen.getByRole("radio", { name: "Só a BPRI-1-01" })).toBeTruthy()
   })
 
   it("na visão do dia, não há grade semanal para exportar", () => {
-    desenhar({ exportarGrade: { semestre: "2026.1", versao: 3, data: "15/11/2026", gradesDasPlacas: vi.fn() } })
+    desenhar({ exportarGrade: { semestre: "2026.1" } })
     expect(screen.queryByRole("button", { name: "Exportar grade semanal" })).toBeNull()
   })
 })
@@ -344,9 +344,9 @@ describe("OccurrenceDialog", () => {
   it("a turma fora diz no rodapé que vale o turno inteiro, e a aula que não ocorre, só a faixa", () => {
     desenhar()
     fireEvent.click(screen.getByRole("button", { name: "BPRI-1-01, 1ª aula: 912C, Física" }))
-    expect(screen.getByText(/vale só 1ª aula de/)).toBeTruthy()
+    expect(screen.getByText(/vale só na 1ª aula de/)).toBeTruthy()
     fireEvent.click(screen.getByRole("radio", { name: "A turma estará fora da sala o turno todo" }))
-    expect(screen.queryByText(/vale só 1ª aula de/)).toBeNull()
+    expect(screen.queryByText(/vale só na 1ª aula de/)).toBeNull()
     expect(screen.getByText(/vale o turno da Manhã inteiro/)).toBeTruthy()
   })
 

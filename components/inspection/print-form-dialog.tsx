@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Printer } from "lucide-react";
+import { Download, Printer } from "lucide-react";
 
+import { Notice } from "@/components/shared/notice";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -21,6 +22,8 @@ import {
 } from "@/components/ui/select";
 
 import type { cadastros } from "@aloca/contracts";
+
+import { baixarDocumento } from "../shared/download";
 
 type DadosDoFormulario = {
   /** O código do semestre da tela, que a página lê do banco. */
@@ -51,6 +54,17 @@ function PrintFormDialog({ semestre, salas, blocos: blocosDoBanco, itens, onFech
   const blocos = Object.fromEntries(blocosDoBanco.map((b) => [b.sigla, b.nome]));
   const siglas = blocosDoBanco.filter((b) => salas.some((s) => s.bloco.id === b.id)).map((b) => b.sigla);
   const [bloco, setBloco] = useState(siglas[0] ?? "");
+  const [baixando, setBaixando] = useState(false);
+  const [recusa, setRecusa] = useState<string | null>(null);
+
+  // O PDF sai do servidor, pelo Gotenberg (A6), com o mesmo conteúdo da prévia.
+  async function baixar() {
+    const blocoId = blocosDoBanco.find((b) => b.sigla === bloco)?.id;
+    if (blocoId === undefined) return;
+    setBaixando(true);
+    setRecusa(await baixarDocumento(`/api/documentos/vistoria?bloco=${blocoId}`, `formulario_vistoria_${bloco.toLowerCase()}_${semestre}.pdf`));
+    setBaixando(false);
+  }
 
   const doBloco = salas
     .filter((s) => s.bloco.sigla === bloco)
@@ -91,7 +105,6 @@ function PrintFormDialog({ semestre, salas, blocos: blocosDoBanco, itens, onFech
         </div>
 
         <div
-          data-print-form
           className="grid gap-4 overflow-y-auto rounded-xl border border-border bg-card p-6 text-[12.5px] text-foreground"
         >
           <div className="flex flex-wrap items-end justify-between gap-3 border-b-2 border-foreground pb-2">
@@ -177,13 +190,19 @@ function PrintFormDialog({ semestre, salas, blocos: blocosDoBanco, itens, onFech
           ) : null}
         </div>
 
+        {recusa ? (
+          <Notice tom="critico" titulo="Não deu para gerar o PDF.">
+            {recusa}
+          </Notice>
+        ) : null}
+
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onFechar}>
             Fechar
           </Button>
-          <Button type="button" onClick={() => window.print()}>
-            <Printer />
-            Imprimir
+          <Button type="button" disabled={baixando || doBloco.length === 0} onClick={() => void baixar()}>
+            <Download />
+            {baixando ? "Gerando…" : "Baixar PDF"}
           </Button>
         </DialogFooter>
       </DialogContent>

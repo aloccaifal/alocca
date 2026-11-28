@@ -1,9 +1,9 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { ArrowLeft, Download, Printer, Search } from "lucide-react"
+import { ArrowLeft, Download, Search } from "lucide-react"
 import type { disponibilidade } from "@aloca/contracts"
 
 import { Button } from "@/components/ui/button"
@@ -20,19 +20,17 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Notice } from "@/components/shared/notice"
 import { SectionCard } from "@/components/shared/section-card"
 import { SectionTitle } from "@/components/shared/section-title"
-import type { Resultado } from "@/lib/server/resultado"
 
+import { baixarDocumento } from "../shared/download"
 import { PlacaDaSala } from "./sign"
-import { nomeDoArquivoDaPlaca, nomeDoArquivoDasPlacas, temUso } from "./sign-logic"
+import { nomeDoArquivoDaPlaca, nomeDoArquivoDasPlacas, urlDasPlacas } from "./sign-logic"
 
 type Bloco = { id: number; sigla: string; nome: string }
 type SalaDaLista = { id: number; codigo: string; tipo: "convencional" | "laboratorio"; capacidade: number | null; bloco: Bloco }
 
-const FALHA = "Falha ao buscar as placas."
-
 /**
  * As placas das salas para imprimir: a prévia é a semana típica da sala escolhida, como o serviço a devolve.
- * O bloco e a sala moram na URL; para exportar várias, as grades vêm do serviço na hora de imprimir.
+ * O bloco e a sala moram na URL. O PDF sai do servidor (A6), pelo Gotenberg, uma placa por página.
  */
 export function PlacasTela({
   blocos,
@@ -43,7 +41,6 @@ export function PlacasTela({
   semestre,
   versao,
   data,
-  gradesDasPlacas,
 }: {
   blocos: Bloco[]
   /** As salas ativas. */
@@ -57,7 +54,6 @@ export function PlacasTela({
   versao: number | null
   /** Hoje, como sai na placa. */
   data: string
-  gradesDasPlacas: (salaIds: number[]) => Promise<Resultado<disponibilidade.GradeDaSala[]>>
 }) {
   const router = useRouter()
   const pathname = usePathname()
@@ -67,8 +63,10 @@ export function PlacasTela({
   const [semAula, setSemAula] = useState(false)
   const [buscando, setBuscando] = useState(false)
   const [recusa, setRecusa] = useState<string | null>(null)
-  const [impressao, setImpressao] = useState<disponibilidade.GradeDaSala[] | null>(null)
-  // Cada exportação tem um número; fechar o diálogo invalida a que está no ar, e ela não imprime.
+  // A recusa ao baixar só a placa da sala escolhida, fora do diálogo.
+  const [recusaDaPlaca, setRecusaDaPlaca] = useState<string | null>(null)
+  const [baixandoPlaca, setBaixandoPlaca] = useState(false)
+  // Cada exportação tem um número; fechar o diálogo invalida a que está no ar, e ela não fecha o seguinte.
   const exportacao = useRef(0)
 
   const bloco = blocos.find((b) => b.id === blocoId) ?? blocos[0]
@@ -76,14 +74,6 @@ export function PlacasTela({
   const filtradas = doBloco.filter((s) => s.codigo.toLowerCase().includes(busca.trim().toLowerCase()))
   const noEscopo = escopo === "todas" ? salas : doBloco
   const arquivoDasPlacas = nomeDoArquivoDasPlacas(semestre, escopo === "bloco" ? bloco?.sigla : undefined)
-
-  useEffect(() => {
-    if (!impressao) return
-    const aoTerminar = () => setImpressao(null)
-    window.addEventListener("afterprint", aoTerminar)
-    window.print()
-    return () => window.removeEventListener("afterprint", aoTerminar)
-  }, [impressao])
 
   function ir(proximos: { bloco?: number; sala?: number }) {
     const url = new URLSearchParams()
@@ -103,21 +93,20 @@ export function PlacasTela({
     const minha = ++exportacao.current
     setBuscando(true)
     setRecusa(null)
-    try {
-      const resultado = await gradesDasPlacas(noEscopo.map((s) => s.id))
-      if (minha !== exportacao.current) return
-      if (!resultado.ok) return setRecusa(resultado.motivo)
-      const lista = resultado.dados.filter((g) => semAula || temUso(g))
-      if (!lista.length) return setRecusa("Nenhuma sala com aula nesse escopo. Marque “Incluir salas sem aulas” para imprimi-las mesmo assim.")
-      setExportando(false)
-      setRecusa(null)
-      setImpressao(lista)
-    } catch (falha) {
-      console.error(falha)
-      if (minha === exportacao.current) setRecusa(FALHA)
-    } finally {
-      if (minha === exportacao.current) setBuscando(false)
-    }
+    const url = urlDasPlacas({ ...(escopo === "bloco" && bloco ? { blocoId: bloco.id } : {}), soComUso: !semAula })
+    const motivo = await baixarDocumento(url, arquivoDasPlacas)
+    if (minha !== exportacao.current) return
+    setBuscando(false)
+    if (!motivo) return setExportando(false)
+    // Sem sala com uso no escopo, a saída é incluir as salas sem aula.
+    setRecusa(!semAula && motivo.startsWith("Nenhuma sala") ? `${motivo} Marque “Incluir salas sem aulas” para gerar as placas mesmo assim.` : motivo)
+  }
+
+  async function exportarEstaPlaca() {
+    if (!grade) return
+    setBaixandoPlaca(true)
+    setRecusaDaPlaca(await baixarDocumento(urlDasPlacas({ salaId: grade.sala.id }), nomeDoArquivoDaPlaca(grade.sala.codigo, semestre)))
+    setBaixandoPlaca(false)
   }
 
   const nomeDoBloco = (id: number) => blocos.find((b) => b.id === id)?.nome ?? ""
@@ -143,12 +132,18 @@ export function PlacasTela({
             <Download />
             Exportar todas as placas
           </Button>
-          <Button size="sm" onClick={() => grade && setImpressao([grade])} disabled={!grade}>
+          <Button size="sm" onClick={() => void exportarEstaPlaca()} disabled={!grade || baixandoPlaca}>
             <Download />
-            Exportar esta placa
+            {baixandoPlaca ? "Gerando…" : "Exportar esta placa"}
           </Button>
         </div>
       </div>
+
+      {recusaDaPlaca ? (
+        <Notice tom="critico" titulo="Não deu para gerar a placa.">
+          {recusaDaPlaca}
+        </Notice>
+      ) : null}
 
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(240px,300px)_minmax(0,1fr)]">
         <SectionCard>
@@ -263,10 +258,6 @@ export function PlacasTela({
                 Arquivo: <b className="font-mono">{arquivoDasPlacas}</b>
               </Notice>
 
-              <Notice tom="atencao" titulo="O PDF sai do navegador">
-                Escolha “Salvar como PDF” na janela de impressão, em paisagem e em preto e branco.
-              </Notice>
-
               {recusa ? (
                 <p role="alert" className="text-[13px] text-destructive">
                   {recusa}
@@ -279,21 +270,14 @@ export function PlacasTela({
                 Cancelar
               </Button>
               <Button type="button" disabled={buscando || noEscopo.length === 0} onClick={exportar}>
-                <Printer />
-                Exportar PDF
+                <Download />
+                {buscando ? "Gerando…" : "Exportar PDF"}
               </Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
       ) : null}
 
-      {impressao ? (
-        <div data-print-placa className="hidden print:block">
-          {impressao.map((g) => (
-            <PlacaDaSala key={g.sala.id} grade={g} blocoNome={nomeDoBloco(g.sala.bloco.id)} semestre={semestre} versao={versao} data={data} />
-          ))}
-        </div>
-      ) : null}
     </div>
   )
 }

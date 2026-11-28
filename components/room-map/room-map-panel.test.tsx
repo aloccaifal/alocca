@@ -89,8 +89,6 @@ const opcoes = {
   turnos: [MANHA, TARDE],
 }
 
-const ok = <T,>(dados: T) => ({ ok: true as const, dados })
-
 function desenhar({
   m = mapaDoSemestre(),
   filtros = {},
@@ -104,7 +102,6 @@ function desenhar({
       filtros={filtros}
       opcoes={semOpcoes ? null : opcoes}
       resumo={resumoDoMapa(m)}
-      obterMapa={vi.fn(async () => ok(m))}
       marcarVersao={marcarVersao}
     />,
   )
@@ -224,5 +221,20 @@ describe("RoomMapPanel: do banco", () => {
     expect(screen.getByText(/Os filtros precisam de acesso aos cadastros/)).toBeTruthy()
     expect(screen.queryByRole("combobox", { name: "Bloco" })).toBeNull()
     expect(screen.queryByRole("group", { name: "Turno" })).toBeNull()
+  })
+})
+
+describe("RoomMapPanel: paginação", () => {
+  it("as salas além da primeira página continuam ao alcance", () => {
+    const linhas = Array.from({ length: 26 }, (_, i) => ({
+      sala: { id: 100 + i, codigo: `BTST-1-${String(i + 1).padStart(2, "0")}`, tipo: "convencional" as const, capacidade: 40 },
+      celulas: [celula(MANHA), celula(TARDE)],
+    }))
+    desenhar({ m: mapaDoSemestre({ blocos: [{ bloco: { id: 9, sigla: "BTST", nome: "Bloco de Teste" }, andares: [{ andar: 1, linhas }] }] }) })
+    expect(screen.queryByText("BTST-1-26")).toBeNull()
+    expect(screen.getByText("1–25 de 26")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Próxima página" }))
+    expect(screen.getByText("BTST-1-26")).toBeTruthy()
+    expect(screen.getByText("26 salas no escopo")).toBeTruthy()
   })
 })

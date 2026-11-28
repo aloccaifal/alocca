@@ -14,70 +14,56 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import type { Resultado } from "@/lib/server/resultado";
 
-import {
-  abrirJanelaDeImpressao,
-  baixarCsv,
-  csvDoMapa,
-  htmlDoDocumento,
-  imprimirNaJanela,
-  nomeDoArquivo,
-  tabelaDoMapa,
-  type EscopoExporte,
-  type FiltrosMapa,
-  type FormatoExporte,
-} from "./export-logic";
-import { escopoDoMapa, linhasDoMapaDoBanco, type MapaDoBanco } from "./map-view";
-
-function dataDeHoje(): string {
-  return new Date().toLocaleDateString("pt-BR");
-}
+import { baixarDocumento } from "../shared/download";
+import { nomeDoArquivo, urlDoMapa, type EscopoExporte, type FiltrosMapa, type FormatoExporte } from "./export-logic";
+import { escopoDoMapa, type FiltrosDaUrl, linhasDoMapaDoBanco, type MapaDoBanco } from "./map-view";
 
 const OPCAO =
   "flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-sm has-[[aria-checked=true]]:border-primary has-[[aria-checked=true]]:bg-secondary/60";
 
+const FORMATOS: { valor: FormatoExporte; titulo: string }[] = [
+  { valor: "pdf", titulo: "PDF, no formato enviado à D.E" },
+  { valor: "xlsx", titulo: "Planilha (XLSX)" },
+  { valor: "csv", titulo: "CSV" },
+];
+
 /**
- * Exporta o mapa como a D.E o recebe. O texto das células vem do serviço. O mapa da tela é o do filtro;
- * o completo, com filtro aplicado, vem do servidor na hora de exportar (`obterMapa`).
+ * Exporta o mapa como a D.E o recebe. O servidor gera o arquivo do semestre da tela (A6): o PDF pelo
+ * Gotenberg, com o leiaute do D.A.A, e a planilha em XLSX ou CSV, com os mesmos filtros da tela.
  */
 export function ExportarMapaDialog({
   mapa,
   filtros,
+  filtrosDaUrl,
   versao,
-  obterMapa,
   onFechar,
 }: {
   /** O mapa que a tela mostra, com os filtros aplicados. */
   mapa: MapaDoBanco;
   /** Os filtros pelo nome, para o nome do arquivo e o texto do escopo. */
   filtros: FiltrosMapa;
+  /** Os mesmos filtros, pelos ids do banco, para pedir o arquivo ao servidor. */
+  filtrosDaUrl: FiltrosDaUrl;
   /** A última versão divulgada; `null` sem versão. */
   versao: number | null;
-  /** O mapa sem filtro: o serviço o lê; só se pede quando há filtro e o conteúdo é o completo. */
-  obterMapa: () => Promise<Resultado<MapaDoBanco>>;
   onFechar: () => void;
 }) {
   const [formato, setFormato] = useState<FormatoExporte>("pdf");
   const [escopo, setEscopo] = useState<EscopoExporte>("completo");
   const [erro, setErro] = useState<string | null>(null);
   const [gerando, setGerando] = useState(false);
-  // Cada exportação tem um número; sair do diálogo (Cancelar, fechar ou desmontar) invalida a que
-  // está no ar, e ela não gera arquivo nem fecha o diálogo que abrir em seguida.
+  // Sair do diálogo enquanto o arquivo vem invalida o pedido: ele não fecha o diálogo seguinte.
   const operacao = useRef(0);
-  const janelaReservada = useRef<Window | null>(null);
   useEffect(
     () => () => {
       operacao.current += 1;
-      janelaReservada.current?.close();
     },
     [],
   );
 
   function sair() {
     operacao.current += 1;
-    janelaReservada.current?.close();
-    janelaReservada.current = null;
     onFechar();
   }
 
@@ -89,63 +75,12 @@ export function ExportarMapaDialog({
   async function confirmar() {
     setErro(null);
     const minha = ++operacao.current;
-    // O PDF imprime numa janela, e o navegador só a deixa abrir logo depois do clique: abre-se já,
-    // antes de esperar o mapa completo, e se preenche depois.
-    let janela: Window | null = null;
-    if (formato === "pdf") {
-      janela = abrirJanelaDeImpressao();
-      if (!janela) {
-        setErro("O navegador bloqueou a janela de impressão. Libere pop-ups para gerar o arquivo.");
-        return;
-      }
-      janelaReservada.current = janela;
-    }
-    const desistir = () => {
-      janela?.close();
-      if (janelaReservada.current === janela) janelaReservada.current = null;
-    };
-
     setGerando(true);
-    try {
-      let escolhido = mapa;
-      // O mapa completo com filtro aplicado: o da tela é só o recorte, então o servidor dá o inteiro.
-      if (escopo === "completo" && temFiltro) {
-        const resultado = await obterMapa();
-        if (minha !== operacao.current) return;
-        if (!resultado.ok) {
-          desistir();
-          setErro(resultado.motivo);
-          return;
-        }
-        escolhido = resultado.dados;
-      }
-      const porTurno = escopo === "filtro" && Boolean(filtros.turno);
-      const tabela = tabelaDoMapa({ linhas: linhasDoMapaDoBanco(escolhido), turnos: escolhido.turnos, porTurno });
-
-      if (janela) {
-        imprimirNaJanela(
-          janela,
-          htmlDoDocumento({
-            titulo: escolhido.titulo,
-            escopo: (escopo === "filtro" ? resumo : "todos os blocos, todos os cursos, todos os turnos").toUpperCase(),
-            versao,
-            geradaEm: dataDeHoje(),
-            tabela,
-          }),
-        );
-        janelaReservada.current = null;
-      } else {
-        baixarCsv(arquivo, csvDoMapa(tabela));
-      }
-      onFechar();
-    } catch (falha) {
-      console.error(falha);
-      if (minha !== operacao.current) return;
-      desistir();
-      setErro("Falha ao gerar o arquivo.");
-    } finally {
-      if (minha === operacao.current) setGerando(false);
-    }
+    const motivo = await baixarDocumento(urlDoMapa(formato, escopo === "filtro" ? filtrosDaUrl : {}), arquivo);
+    if (minha !== operacao.current) return;
+    setGerando(false);
+    if (motivo) setErro(motivo);
+    else onFechar();
   }
 
   return (
@@ -162,12 +97,7 @@ export function ExportarMapaDialog({
           <fieldset className="grid gap-2">
             <legend className="text-[12.5px] text-muted-foreground">Formato</legend>
             <RadioGroup value={formato} onValueChange={(v) => setFormato(v as FormatoExporte)} className="grid gap-2">
-              {(
-                [
-                  { valor: "pdf", titulo: "PDF, no formato enviado à D.E" },
-                  { valor: "csv", titulo: "Planilha" },
-                ] as const
-              ).map((opcao) => (
+              {FORMATOS.map((opcao) => (
                 <label key={opcao.valor} className={OPCAO}>
                   <RadioGroupItem value={opcao.valor} aria-label={opcao.titulo} />
                   <span>{opcao.titulo}</span>
@@ -215,7 +145,7 @@ export function ExportarMapaDialog({
           </Button>
           <Button type="button" disabled={gerando} onClick={confirmar}>
             <Download />
-            Exportar
+            {gerando ? "Gerando…" : "Exportar"}
           </Button>
         </DialogFooter>
       </DialogContent>

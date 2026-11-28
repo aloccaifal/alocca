@@ -10,7 +10,7 @@ import { eq } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 
 import { incluirBloco } from "../../src/registry/blocks"
-import { desativarSala } from "../../src/registry/rooms"
+import { desativarSala, incluirSala } from "../../src/registry/rooms"
 import { exportarMapa, gerarPlacas, montarPlacas } from "../../src/map/documents"
 import { divulgarMapa } from "../../src/map/map"
 import { registrarUsoFixo } from "../../src/allocation/fixed-uses"
@@ -202,6 +202,24 @@ describe("placas das salas (UC43; RF066)", () => {
       const ativas = await db.select({ id: schema.sala.id }).from(schema.sala).where(eq(schema.sala.situacao, "ativa"))
       expect(todas.placas.placas).toHaveLength(ativas.length)
       expect(todas.placas.placas[0].sala.codigo).toBe("BEDI-T-06")
+    })
+  })
+
+  it("leaves out the rooms without lessons or fixed uses when asked, but never the room asked by id", async () => {
+    await emTransacao(async (db) => {
+      const ctx = comArquivos(await contextoDe(db, "paulo.lima"))
+      const semestreId = await idDe(db, "semestre", "2026.1")
+      const temUso = (p: { turnos: { faixas: { usos: unknown[][] }[] }[] }) => p.turnos.some((t) => t.faixas.some((f) => f.usos.some((u) => u.length > 0)))
+      const todas = await montarPlacas(db, { semestreId })
+      const filtradas = await montarPlacas(db, { semestreId, soComUso: true })
+      expect(filtradas.placas.placas.map((p) => p.sala.codigo)).toEqual(todas.placas.placas.filter(temUso).map((p) => p.sala.codigo))
+
+      // Um bloco novo, com uma sala sem aula nenhuma.
+      const bloco = await incluirBloco(ctx, { sigla: "BNOV", nome: "Bloco Novo" })
+      const sala = await incluirSala(ctx, { blocoId: bloco.id, andar: 0, numero: "01", tipo: "convencional", nomeNoHorario: null })
+      const erro = await recusa(gerarPlacas(ctx, { semestreId, blocoId: bloco.id, soComUso: true }), "regra")
+      expect(erro.message).toBe("Nenhuma sala com aula ou uso fixo nesse escopo.")
+      expect((await montarPlacas(db, { semestreId, salaId: sala.id, soComUso: true })).placas.placas).toHaveLength(1)
     })
   })
 

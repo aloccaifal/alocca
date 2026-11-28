@@ -1,7 +1,7 @@
 "use server"
 
 import type { mapa } from "@aloca/contracts"
-import { divulgarMapa, mapaDoSemestre } from "@aloca/services"
+import { divulgarMapa } from "@aloca/services"
 
 import { semestreDaTelaId } from "@/lib/server/contexto"
 import { executarAcao, type Resultado } from "@/lib/server/resultado"
@@ -12,9 +12,4 @@ import { executarAcao, type Resultado } from "@/lib/server/resultado"
  */
 export async function divulgarMapaAction(observacao: string): Promise<Resultado<mapa.VersaoDoMapa>> {
   return executarAcao(async (ctx) => divulgarMapa(ctx, { semestreId: await semestreDaTelaId(ctx), observacao }))
-}
-
-/** O mapa para a exportação: o completo, ou o do filtro. É consulta, então não atualiza a tela. */
-export async function mapaParaExportarAction(filtros: Omit<mapa.FiltrosDoMapa, "semestreId"> = {}): Promise<Resultado<mapa.MapaDoSemestre>> {
-  return executarAcao(async (ctx) => mapaDoSemestre(ctx, { semestreId: await semestreDaTelaId(ctx), ...filtros }), () => {})
 }

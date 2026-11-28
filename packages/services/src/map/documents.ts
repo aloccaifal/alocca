@@ -92,7 +92,7 @@ export const gerarPlacas = consulta({
 /** As placas pedidas, com o nome do arquivo, sem gerar o PDF. */
 export async function montarPlacas(
   db: Executor,
-  { semestreId, salaId, blocoId }: { semestreId: number; salaId?: number; blocoId?: number },
+  { semestreId, salaId, blocoId, soComUso }: { semestreId: number; salaId?: number; blocoId?: number; soComUso?: boolean },
 ): Promise<{ placas: d.PlacasParaImprimir; nome: string }> {
   const semestre = await lerSemestre(db, semestreId)
   const bloco = blocoId === undefined ? null : await nomeDoBloco(db, blocoId)
@@ -109,6 +109,10 @@ export async function montarPlacas(
   }
 
   const grade = await gradesDasSalas(db, semestre, diaDoMapa(semestre), salas.map((s) => s.id))
+  if (soComUso && salaId === undefined) {
+    salas = salas.filter((s) => grade.celulas.get(s.id)!.some((c) => c.usos.length > 0))
+    if (!salas.length) throw new RegraRecusada("Nenhuma sala com aula ou uso fixo nesse escopo.")
+  }
   const aulaIds = [...grade.celulas.values()].flatMap((celulas) => celulas.flatMap((c) => c.usos.flatMap((u) => (u.tipo === "aula" ? [u.aulaId] : []))))
   const [docentes, versoes] = await Promise.all([docentesDasAulas(db, [...new Set(aulaIds)]), lerVersoes(db, semestreId)])
   const turnos = turnosDasFaixas(grade.faixas)

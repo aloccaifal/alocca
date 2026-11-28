@@ -9,7 +9,7 @@ import { RoomMapPanel, type OpcoesDoMapa } from "@/components/room-map/room-map-
 import { filtrosDaBusca, resumoDoMapa } from "@/components/room-map/map-view"
 import { InfoNote } from "@/components/shared/info-note"
 import { Notice } from "@/components/shared/notice"
-import { divulgarMapaAction, mapaParaExportarAction } from "@/lib/mapa/actions"
+import { divulgarMapaAction } from "@/lib/mapa/actions"
 import { lerMapa, lerVersoesDoMapa } from "@/lib/mapa/dados"
 import { lerTotalDePendencias } from "@/lib/pendencias/dados"
 import { paraResultado } from "@/lib/server/resultado"
@@ -73,7 +73,6 @@ async function Mapa({ searchParams }: { searchParams: Promise<Busca> }) {
       filtros={filtros}
       opcoes={opcoes}
       resumo={resumo}
-      obterMapa={mapaParaExportarAction}
       marcarVersao={
         // A contagem das pendências vem do banco, por requisição: o botão chega antes dela.
         <Suspense fallback={<MarcarVersaoButton resumo={resumo} divulgar={divulgarMapaAction} />}>

@@ -113,7 +113,13 @@ export interface MapaParaExportar {
 
 /** Uma sala, ou todas as salas ativas (de um bloco, se pedido), uma placa por página. */
 export const gerarPlacas = z
-  .object({ semestreId: id, salaId: id.optional(), blocoId: id.optional() })
+  .object({
+    semestreId: id,
+    salaId: id.optional(),
+    blocoId: id.optional(),
+    /** Várias salas: só as que têm aula ou uso fixo na semana. A sala pedida pelo id sai sempre. */
+    soComUso: z.boolean().optional(),
+  })
   .refine((p) => p.salaId === undefined || p.blocoId === undefined, {
     message: "Escolha uma sala ou um bloco, não os dois.",
     path: ["blocoId"],
