@@ -94,7 +94,8 @@ export function BookingForm({
   const [vinculo, setVinculo] = useState(reserva?.responsavel.vinculo ?? "");
   const [contato, setContato] = useState(reserva?.responsavel.contato ?? "");
   const [finalidade, setFinalidade] = useState<disponibilidade.Finalidade>(reserva?.finalidade ?? disponibilidade.FINALIDADES[0]);
-  const [participantes, setParticipantes] = useState(String(reserva?.participantesPrevistos ?? 30));
+  // Sem número sugerido: um padrão como 30 disparava o aviso de capacidade nas salas menores.
+  const [participantes, setParticipantes] = useState(reserva ? String(reserva.participantesPrevistos) : "");
   const [confirmou, setConfirmou] = useState(false);
   const [escolhidas, setEscolhidas] = useState<Record<string, DecisaoDaData>>({});
   const [erro, setErro] = useState<string | null>(null);
@@ -152,7 +153,7 @@ export function BookingForm({
   async function salvar() {
     if (!nome.trim()) return setErro("Diga quem pediu a reserva: a pessoa ou o setor.");
     if (!vinculo.trim()) return setErro("Diga o vínculo do responsável, como docente ou setor do campus.");
-    if (convidados === undefined) return setErro("Informe um número maior que zero.");
+    if (convidados === undefined) return setErro("Informe quantos participantes são esperados, um número maior que zero.");
     if (!salaId || !pedido || !pode) return;
     setErro(null);
     const dados = {

@@ -121,6 +121,13 @@ describe("dadosDoBanco e disciplinasDoBanco", () => {
     expect(d[0]).toMatchObject({ id: 10, disciplina: "Biologia", docente: "Ana / Bia", ajustaSala: true })
     expect(d[1]).toMatchObject({ alunos: 32, ajustaSala: false })
   })
+  it("a origem vem da alocação: a disciplina ajustada para outra sala não aparece como sala de referência", () => {
+    const t = turma(sala)
+    expect(disciplinasDoBanco(t)[0].origem).toBe("Sala de referência")
+    t.disciplinas[0].aulas = t.disciplinas[0].aulas.map((a) => ({ ...a, sala: { id: 9, codigo: "B-202", origem: "ajuste_disciplina" as const } }))
+    expect(disciplinasDoBanco(t)[0]).toMatchObject({ sala: "B-202", origem: "Ajuste da disciplina" })
+    expect(disciplinasDoBanco(t)[1].origem).toBe("Horário oficial")
+  })
   it("fora da sala só para a disciplina cadastrada como fora da sala; a que só não tem sala não", () => {
     const d = disciplinasDoBanco(turma(sala))
     expect(d[2]).toMatchObject({ disciplina: "Educação Física", sala: null, foraDaSala: true })

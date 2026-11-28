@@ -274,7 +274,9 @@ export function PdfImportFlow({
       const r = await acoes.previa(payload);
       if (!r.ok) return setError(r.motivo);
       setError("");
-      setPreparada({ payload, resultado: r.dados, lessons: lessons.length, classes: writable.length, created, refusals });
+      // Uma entrada por turma e turno: a turma com aulas no contraturno aparece duas vezes, mas é uma turma só.
+      const turmas = new Set(writable.map((t) => `${t.courseAcronym ?? t.courseInPdf}|${t.codigo}`)).size;
+      setPreparada({ payload, resultado: r.dados, lessons: lessons.length, classes: turmas, created, refusals });
       setStep(5);
     } catch {
       setError("O servidor não respondeu. Tente de novo.");
@@ -389,7 +391,10 @@ export function PdfImportFlow({
               </p>
               {plan.missingCourses.length ? (
                 <p>
-                  <b>{plan.missingCourses.length}</b> cursos do PDF ainda não estão no cadastro.
+                  <b>{plan.missingCourses.length}</b>{" "}
+                  {plan.missingCourses.length === 1
+                    ? "curso do PDF ainda não está no cadastro."
+                    : "cursos do PDF ainda não estão no cadastro."}
                   Sem eles,{" "}
                   <b>
                     {plan.missingCourses.reduce((s, c) => s + c.lessons, 0)} aulas{" "}
@@ -402,8 +407,9 @@ export function PdfImportFlow({
               {plan.withoutGrid.length ? (
                 <p className="text-muted-foreground">
                   {plan.withoutGrid.length}{" "}
-                  {plan.withoutGrid.length === 1 ? "turma anunciada" : "turmas anunciadas"} sem nenhuma
-                  aula no PDF ficam de fora — não vale cadastrar curso por elas.
+                  {plan.withoutGrid.length === 1
+                    ? "turma anunciada sem nenhuma aula no PDF fica de fora — não vale cadastrar curso por ela."
+                    : "turmas anunciadas sem nenhuma aula no PDF ficam de fora — não vale cadastrar curso por elas."}
                 </p>
               ) : null}
               {plan.ambiguous.length ? (
@@ -555,7 +561,7 @@ export function PdfImportFlow({
         {step === 3 && record ? (
           <div className="grid gap-3">
             <Notice tom="ok" titulo={`Versão ${record.versao} registrada.`}>
-              {`${record.lessons} aulas de ${record.classes} turmas entraram na grade.`}
+              {`${record.lessons} ${record.lessons === 1 ? "aula" : "aulas"} de ${record.classes} ${record.classes === 1 ? "turma" : "turmas"} ${record.lessons === 1 ? "entrou" : "entraram"} na grade.`}
               {record.created.length
                 ? ` Cursos criados: ${record.created.join(", ")}.`
                 : ""}
@@ -635,7 +641,7 @@ export function PdfImportFlow({
         {step === 5 && preparada ? (
           <div className="grid gap-3">
             <Notice tom="info" titulo={`Prévia da versão ${preparada.resultado.versao}: nada foi gravado ainda.`}>
-              {`${preparada.lessons} aulas de ${preparada.classes} turmas.`}
+              {`${preparada.lessons} ${preparada.lessons === 1 ? "aula" : "aulas"} de ${preparada.classes} ${preparada.classes === 1 ? "turma" : "turmas"}.`}
               {preparada.created.length ? ` Cursos que serão criados: ${preparada.created.join(", ")}.` : ""}
               {preparada.refusals.length ? ` Fica de fora: ${preparada.refusals.join("; ")}.` : ""}
             </Notice>

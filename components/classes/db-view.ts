@@ -1,5 +1,7 @@
 import type { alocacao, cadastros } from "@aloca/contracts"
 
+import { dataNoCampus } from "../shared/date-text"
+
 import type { Situacao } from "./classes-data"
 import { dias, type Dia } from "./detail-data"
 import type { AulaGrade, AulaSemSala, DadosTurma, DisciplinaDaTurma, TipoAula } from "./detail-logic"
@@ -146,7 +148,7 @@ export function dadosDoBanco(t: alocacao.TurmaDetalhada): DadosTurma {
     aulasNaSemana: t.disciplinas.reduce((total, d) => total + d.aulas.length, 0),
     origem: t.origemCadastro === "horario_oficial" ? "horário oficial" : "inclusão manual",
     turmaOrigem: t.turmaOrigem?.nome ?? null,
-    estimativaAlteradaEm: t.estimativaAlteradaEm,
+    estimativaAlteradaEm: t.estimativaAlteradaEm ? dataNoCampus(t.estimativaAlteradaEm) : null,
   }
 }
 
@@ -157,16 +159,28 @@ const rotuloOrigem: Record<TipoAula, string> = {
   vaga: "",
 }
 
+/**
+ * De onde vem a sala da disciplina: a origem gravada na alocação vale mais que o tipo da aula. Sem isso,
+ * a disciplina ajustada para outra sala aparecia como "Sala de referência".
+ */
+function origemDaDisciplina(d: alocacao.DisciplinaDaTurma): string {
+  const primeira = d.aulas[0]
+  if (!primeira) return ""
+  const origens = new Set(d.aulas.flatMap((a) => (a.sala ? [a.sala.origem] : [])))
+  if (origens.has("ajuste_disciplina")) return "Ajuste da disciplina"
+  if (origens.has("encaixe") && origens.size === 1) return "Encaixe"
+  return rotuloOrigem[tipoDaAula(primeira)]
+}
+
 export function disciplinasDoBanco(t: alocacao.TurmaDetalhada): (DisciplinaDaTurma & { id: number })[] {
   return t.disciplinas.map((d) => {
-    const primeira = d.aulas[0]
     return {
       id: d.id,
       disciplina: d.disciplina.nome,
       docente: docentesDaDisciplina(d) ?? "—",
       alunos: d.quantidadeAlunos ?? t.quantidadeConsiderada,
       sala: d.aulas.find((a) => a.sala)?.sala?.codigo ?? null,
-      origem: primeira ? rotuloOrigem[tipoDaAula(primeira)] : "",
+      origem: origemDaDisciplina(d),
       ajustaSala: d.aulas.some((a) => a.foraDaSala === null),
       foraDaSala: d.aulas.length > 0 && d.aulas.every((a) => a.foraDaSala === "disciplina_fora_da_sala"),
     }

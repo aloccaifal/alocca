@@ -43,6 +43,7 @@ import {
 import { defeitosDaSala } from "../allocation/logic";
 import type { Sala } from "../allocation/rooms-data";
 import { rotuloData, rotuloDataCurta } from "../calendar/calendar-logic";
+import { dataNoCampus } from "../shared/date-text";
 import { TODAS } from "../shared/filter-neutral";
 import { faixaPaginacao, paginaDe } from "../shared/pagination-logic";
 import { cn } from "cn";
@@ -590,7 +591,7 @@ function RoomDetailDialog({
             <Dado rotulo="Situação" valor={<ChipSituacao sala={sala} />} />
             <Dado
               rotulo="Vistoria"
-              valor={sala.vistoria ? `feita em ${sala.vistoria}` : "pendente"}
+              valor={sala.vistoria ? `feita em ${dataNoCampus(sala.vistoria)}` : "pendente"}
             />
             <Dado
               rotulo="Itens com defeito"
