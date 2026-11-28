@@ -329,6 +329,19 @@ describe("herança do semestre anterior (UC02, RF060, RF061)", () => {
     })
   })
 
+  it("inherits from another earlier semester when asked, and refuses a later one", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const destino = await semestreId(db, "2026.2")
+      const padrao = await previaDaHeranca(ctx, { semestreId: destino })
+      expect(padrao.origens.map((s) => s.codigo)).toEqual(["2026.1", "2025.2", "2025.1"])
+      const escolhida = await previaDaHeranca(ctx, { semestreId: destino, origemId: await semestreId(db, "2025.2") })
+      expect(escolhida.origem.codigo).toBe("2025.2")
+      const erro = await recusa(previaDaHeranca(ctx, { semestreId: destino, origemId: destino }), "regra")
+      expect(erro.message).toBe("A herança vem de um semestre anterior ao 2026.2.")
+    })
+  })
+
   it("is only for the semester in preparation", async () => {
     await emTransacao(async (db) =>
       recusa(previaDaHeranca(await contextoDe(db, "marina.costa"), { semestreId: await semestreId(db, "2026.1") }), "regra"),
