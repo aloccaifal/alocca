@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
-const servicos = vi.hoisted(() => ({ andamentoDaVistoria: vi.fn(), listarSalas: vi.fn(), listarBlocos: vi.fn(), formularioDaVistoria: vi.fn(), listarItensVistoria: vi.fn() }))
+const servicos = vi.hoisted(() => ({ andamentoDaVistoria: vi.fn(), salasDaVistoria: vi.fn(), formularioDaVistoria: vi.fn(), listarItensVistoria: vi.fn() }))
 vi.mock("@aloca/services", async (original) => ({ ...(await original<typeof import("@aloca/services")>()), ...servicos }))
 const ctx = vi.hoisted(() => ({ eu: 1, permissoes: { vistoria: "consultar" } }))
 vi.mock("@/lib/server/contexto", () => ({
@@ -25,8 +25,7 @@ const sala = (id: number, codigo: string, extra = {}) => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
-  servicos.listarSalas.mockResolvedValue({ itens: [sala(11, "BPRI-1-01"), sala(12, "BPRI-1-02", { situacao: "desativada" })] })
-  servicos.listarBlocos.mockResolvedValue({ itens: [{ id: 1, sigla: "BPRI", nome: "Bloco Principal", salas: 1 }] })
+  servicos.salasDaVistoria.mockResolvedValue({ itens: [sala(11, "BPRI-1-01"), sala(12, "BPRI-1-02", { situacao: "desativada" })] })
   servicos.andamentoDaVistoria.mockResolvedValue({ porBloco: [], grupos: {}, salas: [{ salaId: 11, codigo: "BPRI-1-01", bloco: "BPRI", situacao: "rascunho", capacidade: 30, defeitos: 0 }] })
   servicos.listarItensVistoria.mockResolvedValue({ itens: [{ id: 5, nome: "Projetor", noFormulario: true, ordem: 1 }] })
 })

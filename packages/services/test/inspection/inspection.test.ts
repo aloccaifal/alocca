@@ -16,6 +16,7 @@ import {
   descartarRascunho,
   detalharVistoria,
   formularioDaVistoria,
+  salasDaVistoria,
   salvarRascunho,
   vistoriasDaSala,
 } from "../../src/inspection/inspections"
@@ -66,6 +67,23 @@ describe("catálogo (UC23)", () => {
 
   it("is only changed by whoever can change the Vistoria", async () => {
     await emTransacao(async (db) => recusa(incluirItemVistoria(await contextoDe(db, "marina.costa"), { nome: "Cortina" }), "sem_permissao"))
+  })
+})
+
+describe("salas da vistoria (RN45)", () => {
+  it("quem consulta a vistoria e não os cadastros abre as salas e o formulário da sala", async () => {
+    await emTransacao(async (db) => {
+      const base = await contextoDe(db, "joana.prado")
+      // Um papel só de vistoria: sem acesso aos cadastros.
+      const ctx = { ...base, permissoes: { ...base.permissoes, cadastros: "sem_acesso" as const, vistoria: "consultar" as const } }
+      await recusa(listarSalas(ctx, {}), "sem_permissao")
+      const { itens } = await salasDaVistoria(ctx, undefined)
+      expect(itens.length).toBeGreaterThan(0)
+      expect(itens.every((s) => s.situacao !== "desativada")).toBe(true)
+      const [semestre] = await db.select({ id: schema.semestre.id }).from(schema.semestre).where(eq(schema.semestre.codigo, "2026.1"))
+      const formulario = await formularioDaVistoria(ctx, { salaId: itens[0].id, semestreId: semestre.id })
+      expect(formulario.itens.length).toBeGreaterThan(0)
+    })
   })
 })
 
