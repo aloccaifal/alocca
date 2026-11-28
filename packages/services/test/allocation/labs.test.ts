@@ -78,4 +78,36 @@ describe("laboratório do horário sem sala (UC07)", () => {
       expect(pendencia).toMatchObject({ tipo: "laboratorio_sem_sala", detalhe: expect.stringContaining("está ocupada nessas faixas") })
     })
   })
+
+  it("na turma dividida, o segundo laboratório associado depois entra junto do primeiro, e a pendência só sai com os dois", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      // Só o LAB. ROBÓTICA está associado quando a aula entra: ela recebe a sala dele, sozinha.
+      await alterarSala(ctx, { id: await id(db, "sala", "BINF-1-03"), tipo: "laboratorio", nomeNoHorario: "LAB. ROBÓTICA" })
+      const { semestreId, turmaId, aulaId } = await turmaComLaboratorio(db, "LAB. ROBÓTICA / LAB. ELETRÔNICA")
+      const salasDaAula = async () =>
+        (await db.select({ sala: schema.sala.codigo }).from(schema.alocacao).innerJoin(schema.sala, eq(schema.sala.id, schema.alocacao.salaId)).where(eq(schema.alocacao.aulaId, aulaId)))
+          .map((x) => x.sala)
+          .sort()
+      expect(await salasDaAula()).toEqual(["BINF-1-03"])
+      const antes = (await pendenciasDoSemestre(ctx, { semestreId })).itens.find((p) => p.aulaId === aulaId)
+      expect(antes).toMatchObject({ tipo: "laboratorio_sem_sala", turma: { id: turmaId }, detalhe: expect.stringContaining("LAB. ELETRÔNICA sem sala associada") })
+
+      await alterarSala(ctx, { id: await id(db, "sala", "BINF-1-04"), tipo: "laboratorio", nomeNoHorario: "LAB. ELETRÔNICA" })
+      expect(await salasDaAula()).toEqual(["BINF-1-03", "BINF-1-04"])
+      expect((await pendenciasDoSemestre(ctx, { semestreId })).itens.find((p) => p.aulaId === aulaId)).toBeUndefined()
+    })
+  })
+
+  it("corrigir só o acento do nome no horário também leva a sala às aulas", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const salaId = await id(db, "sala", "BINF-1-03")
+      await alterarSala(ctx, { id: salaId, tipo: "laboratorio", nomeNoHorario: "LAB. FISICA" })
+      const { turmaId, aulaId } = await turmaComLaboratorio(db, "LAB. FÍSICA")
+      await alterarSala(ctx, { id: salaId, tipo: "laboratorio", nomeNoHorario: "LAB. FÍSICA" })
+      const aula = (await detalharTurma(ctx, { id: turmaId })).disciplinas[0].aulas.find((a) => a.id === aulaId)!
+      expect(aula.sala).toMatchObject({ codigo: "BINF-1-03" })
+    })
+  })
 })

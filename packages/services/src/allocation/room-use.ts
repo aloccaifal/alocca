@@ -349,6 +349,13 @@ export async function alocarAulasDoLaboratorio(tx: Transacao, nome: string, usua
     .select()
     .from(semestre)
     .where(and(inArray(semestre.situacao, ["em_preparacao", "de_trabalho"]), gte(semestre.fim, dia)))
+  // As salas com esse nome no horário: na turma dividida, a aula pode já ter a do outro laboratório.
+  const salasDoNome = (
+    await tx
+      .select({ id: schema.sala.id })
+      .from(schema.sala)
+      .where(and(eq(schema.sala.situacao, "ativa"), sql`lower(${schema.sala.nomeNoHorario}) = ${chave}`))
+  ).map((x) => x.id)
   let comSala = 0
   for (const s of semestres) {
     const inicio = s.situacao === "de_trabalho" && dia > s.inicio ? dia : s.inicio
@@ -365,10 +372,44 @@ export async function alocarAulasDoLaboratorio(tx: Transacao, nome: string, usua
       if (de > ate) continue
       const faixaIds = (await tx.select({ id: aulaFaixa.faixaHorarioId }).from(aulaFaixa).where(eq(aulaFaixa.aulaId, a.id))).map((f) => f.id)
       const antes = await tx.select({ id: schema.alocacao.id }).from(schema.alocacao).where(eq(schema.alocacao.aulaId, a.id))
-      await darSalaAAula(tx, { id: a.id, diaSemana: a.diaSemana, faixaIds, laboratorioNoHorario: a.laboratorioNoHorario, turma: t }, { de, ate }, usuarioId)
+      const paraAlocar = { id: a.id, diaSemana: a.diaSemana, faixaIds, laboratorioNoHorario: a.laboratorioNoHorario, turma: t }
+      await darSalaAAula(tx, paraAlocar, { de, ate }, usuarioId)
+      await completarLaboratorios(tx, paraAlocar, salasDoNome, { de, ate }, usuarioId)
       const depois = await tx.select({ id: schema.alocacao.id }).from(schema.alocacao).where(eq(schema.alocacao.aulaId, a.id))
       if (depois.length > antes.length) comSala += 1
     }
   }
   return comSala
+}
+
+/**
+ * Na turma dividida em dois laboratórios (RF021), a aula pode ter recebido só a sala do laboratório
+ * que já estava associado. Quando o outro é associado, ele entra nos mesmos trechos em que a aula está
+ * no primeiro (origem `horario_oficial`), se estiver livre neles. Os trechos em que a aula já tem essa
+ * sala, e as salas ajustadas ou encaixadas à mão, ficam como estão.
+ */
+async function completarLaboratorios(
+  tx: Transacao,
+  aula: AulaParaAlocar,
+  salaIds: number[],
+  periodo: { de: string; ate: string },
+  usuarioId: number,
+) {
+  if (!salaIds.length || laboratoriosDaAula(aula.laboratorioNoHorario).length < 2) return
+  const { alocacao } = schema
+  const doPeriodo = await tx
+    .select({ salaId: alocacao.salaId, origem: alocacao.origem, de: alocacao.vigenteDesde, ate: alocacao.vigenteAte })
+    .from(alocacao)
+    .where(and(eq(alocacao.aulaId, aula.id), lte(alocacao.vigenteDesde, periodo.ate), or(isNull(alocacao.vigenteAte), gte(alocacao.vigenteAte, periodo.de))))
+  for (const salaId of salaIds) {
+    for (const outro of doPeriodo.filter((x) => x.origem === "horario_oficial" && x.salaId !== salaId)) {
+      const de = outro.de > periodo.de ? outro.de : periodo.de
+      const ate = outro.ate !== null && outro.ate < periodo.ate ? outro.ate : periodo.ate
+      if (de > ate) continue
+      const jaTem = doPeriodo.some((x) => x.salaId === salaId && x.de <= ate && (x.ate === null || x.ate >= de))
+      if (jaTem) continue
+      // O mesmo fim do trecho do outro laboratório: aberto, se o dele é aberto.
+      await alocarSeLivre(tx, aula, { salaId, origem: "horario_oficial" }, { de, ate }, usuarioId, outro.ate === null ? null : ate)
+    }
+  }
 }

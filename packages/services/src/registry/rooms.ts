@@ -126,7 +126,10 @@ export const alterarSala = alteracao({
     await comAutor(ctx.db, ctx.usuario.id, async (tx) => {
       await tx.update(schema.sala).set({ tipo, nomeNoHorario: nome }).where(eq(schema.sala.id, id))
       // O laboratório associado depois da importação: as aulas dele que estavam sem sala a recebem (UC07).
-      if (nome && chaveDoNome(nome) !== chaveDoNome(sala.nomeNoHorario ?? "")) await alocarAulasDoLaboratorio(tx, nome, ctx.usuario.id)
+      // Compara como a associação compara (sem distinguir maiúsculas, mas com acento): corrigir "Física" para
+      // "Fisica" pode casar com aulas novas e também dispara.
+      const mudou = nome?.trim().toLowerCase() !== (sala.nomeNoHorario ?? "").trim().toLowerCase()
+      if (nome && mudou) await alocarAulasDoLaboratorio(tx, nome, ctx.usuario.id)
     })
     return lerSala(ctx.db, id)
   },

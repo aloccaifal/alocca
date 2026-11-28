@@ -59,16 +59,39 @@ export async function lerLaboratoriosSemSala(db: Executor, semestre: Semestre) {
   if (linhas.length === 0) return []
   const lidas = await lerAulas(db, linhas.map((l) => l.aula), semestre.fim)
   const associados = await db
-    .select({ nome: schema.sala.nomeNoHorario, codigo: schema.sala.codigo })
+    .select({ id: schema.sala.id, nome: schema.sala.nomeNoHorario, codigo: schema.sala.codigo })
     .from(schema.sala)
     .where(eq(schema.sala.situacao, "ativa"))
-  const temSala = (nome: string) =>
-    associados.some((s) => s.nome?.toLowerCase() === nome.toLowerCase() || s.codigo === nome.toUpperCase())
+  const salaDo = (nome: string) =>
+    associados.find((s) => s.nome?.toLowerCase() === nome.toLowerCase()) ?? associados.find((s) => s.codigo === nome.toUpperCase())
+  // As salas que cada aula tem no dia em que se olha a grade: na turma dividida, podem ser duas.
+  const dia = diaDoSemestre(semestre)
+  const { alocacao } = schema
+  const salasDaAula = new Map<number, Set<number>>()
+  for (const al of await db
+    .select({ aulaId: alocacao.aulaId, salaId: alocacao.salaId })
+    .from(alocacao)
+    .where(
+      and(
+        inArray(alocacao.aulaId, linhas.map((l) => l.aula.id)),
+        lte(alocacao.vigenteDesde, dia),
+        or(isNull(alocacao.vigenteAte), gte(alocacao.vigenteAte, dia)),
+      ),
+    )) {
+    salasDaAula.set(al.aulaId, (salasDaAula.get(al.aulaId) ?? new Set()).add(al.salaId))
+  }
   return linhas.flatMap((l) => {
     const lida = lidas.get(l.aula.id)!
     if (lida.foraDaSala !== "laboratorio") return []
-    const semAssociacao = laboratoriosDaAula(l.aula.laboratorioNoHorario).filter((nome) => !temSala(nome))
-    if (lida.sala && semAssociacao.length === 0) return []
+    const nomes = laboratoriosDaAula(l.aula.laboratorioNoHorario)
+    const semAssociacao = nomes.filter((nome) => !salaDo(nome))
+    // Cada laboratório associado precisa da sala dele na aula; uma sala só não basta na turma dividida.
+    const tem = salasDaAula.get(l.aula.id) ?? new Set<number>()
+    const faltaSala = nomes.some((nome) => {
+      const sala = salaDo(nome)
+      return sala !== undefined && !tem.has(sala.id)
+    })
+    if (semAssociacao.length === 0 && !faltaSala) return []
     return [
       {
         aula: { id: l.aula.id, disciplina: l.disciplina, quando: quandoDaAula(lida), turno: lida.faixas[0]?.turno ?? null },
