@@ -1,7 +1,8 @@
 import { comAutor, type Executor, schema } from "@aloca/database"
-import { and, eq } from "drizzle-orm"
+import { and, eq, isNull } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 
+import { ajustarSalaDaDisciplina, previaDoAjuste } from "../../src/allocation/adjustments"
 import { incluirTurma, detalharTurma } from "../../src/allocation/classes"
 import { pendenciasDoSemestre } from "../../src/allocation/fits"
 import { incluirAula } from "../../src/allocation/lessons"
@@ -177,6 +178,38 @@ describe("laboratório do horário sem sala (UC07)", () => {
         .from(schema.alocacao)
         .where(eq(schema.alocacao.aulaId, aulaId))
       expect(alocacoes).toEqual([{ salaId: a, origem: "ajuste_disciplina", de: "2026-08-03", ate: null }])
+    })
+  })
+
+  it("na volta da disciplina às salas, cada laboratório da turma dividida volta à sua sala, se estiver livre", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const robotica = await id(db, "sala", "BINF-1-03")
+      const eletronica = await id(db, "sala", "BINF-1-04")
+      await alterarSala(ctx, { id: robotica, tipo: "laboratorio", nomeNoHorario: "LAB. ROBÓTICA" })
+      await alterarSala(ctx, { id: eletronica, tipo: "laboratorio", nomeNoHorario: "LAB. ELETRÔNICA" })
+      const { semestreId, turmaId, aulaId } = await turmaComLaboratorio(db, "LAB. ROBÓTICA / LAB. ELETRÔNICA")
+      const disciplinaTurmaId = (await detalharTurma(ctx, { id: turmaId })).disciplinas[0].id
+      await ajustarSalaDaDisciplina(ctx, { disciplinaTurmaId, salaId: await id(db, "sala", "BPRI-1-03"), confirmarCapacidade: true })
+      // Com a disciplina fora dos laboratórios, outra turma passa a usar o LAB. ELETRÔNICA na mesma faixa.
+      const outra = await incluirTurma(ctx, { semestreId, cursoId: await id(db, "curso", "DS"), turnoId: 1, nome: "942C" })
+      const dt = (await incluirDisciplina(ctx, { turmaId: outra.id, nome: "Eletrônica" })).disciplinas[0].id
+      const { aula: daOutra } = await incluirAula(ctx, { disciplinaTurmaId: dt, diaSemana: 5, faixaIds: await faixas(db, "2026.2", 1, [5, 6]), laboratorioNoHorario: "LAB. ELETRÔNICA" })
+      expect((await db.select({ id: schema.alocacao.salaId }).from(schema.alocacao).where(eq(schema.alocacao.aulaId, daOutra.id))).map((x) => x.id)).toEqual([eletronica])
+
+      const volta = await previaDoAjuste(ctx, { disciplinaTurmaId, salaId: null })
+      expect(volta.mantidas).toEqual([expect.objectContaining({ id: aulaId, sala: "BINF-1-03", origem: "horario_oficial" })])
+      expect(volta.semSala).toEqual([expect.objectContaining({ id: aulaId, conflitos: expect.arrayContaining([expect.objectContaining({ tipo: "aula" })]) })])
+
+      const gravada = await ajustarSalaDaDisciplina(ctx, { disciplinaTurmaId, salaId: null, confirmarCapacidade: true })
+      expect(gravada.semSala.map((a) => a.id)).toEqual([aulaId])
+      const agora = await db
+        .select({ salaId: schema.alocacao.salaId, origem: schema.alocacao.origem })
+        .from(schema.alocacao)
+        .where(and(eq(schema.alocacao.aulaId, aulaId), isNull(schema.alocacao.vigenteAte)))
+      expect(agora).toEqual([{ salaId: robotica, origem: "horario_oficial" }])
+      const pendencia = (await pendenciasDoSemestre(ctx, { semestreId })).itens.find((p) => p.aulaId === aulaId)
+      expect(pendencia).toMatchObject({ tipo: "laboratorio_sem_sala" })
     })
   })
 

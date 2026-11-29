@@ -108,12 +108,18 @@ async function previaDaVolta(db: Executor, turma: Turma, aulas: AulaDaDisciplina
     )
     if (destino.tipo === "contraturno") semSala.push(comConflitos(aula.resumo, []))
     else if (destino.tipo === "laboratorio" && destino.salaIds.length) {
-      // A turma dividida volta aos dois laboratórios (RF021).
+      // Cada laboratório da turma dividida volta à sua sala, se ela estiver livre (RF021): com um
+      // ocupado, a aula fica no outro e aparece também sem sala, com o conflito do ocupado.
       const laboratorios = await Promise.all(destino.salaIds.map((id) => lerSala(db, id)))
       const conflitos = []
-      for (const laboratorio of laboratorios) conflitos.push(...conflitosDaAula(await usosParaAsAulas(db, laboratorio.id, [periodo]), periodo))
+      const livres: string[] = []
+      for (const laboratorio of laboratorios) {
+        const doLaboratorio = conflitosDaAula(await usosParaAsAulas(db, laboratorio.id, [periodo]), periodo)
+        if (doLaboratorio.length) conflitos.push(...doLaboratorio)
+        else livres.push(laboratorio.codigo)
+      }
+      if (livres.length) mantidas.push({ ...aula.resumo, sala: livres.join(" / "), origem: "horario_oficial" })
       if (conflitos.length) semSala.push(comConflitos(aula.resumo, conflitos))
-      else mantidas.push({ ...aula.resumo, sala: laboratorios.map((l) => l.codigo).join(" / "), origem: "horario_oficial" })
     } else if (destino.tipo === "sala_referencia") {
       if (destino.trechos.length === 0) {
         semReferencia = true
