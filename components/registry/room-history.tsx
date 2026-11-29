@@ -7,8 +7,6 @@ import type { AcoesDeSalas } from "./acoes-de-salas";
 
 const dia = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Maceio", dateStyle: "short" });
 
-const valor = (v: unknown) => (v === null || v === undefined || v === "" ? "vazio" : typeof v === "object" ? JSON.stringify(v) : String(v));
-
 /** O histórico da sala como o banco o registrou (UC47): quem, quando e o que mudou. */
 export function RoomHistory({ salaId, acoes }: { salaId: number; acoes: Pick<AcoesDeSalas, "historicoDaSala"> }) {
   const [entradas, setEntradas] = useState<{ salaId: number; itens: historico.EntradaDoHistorico[]; total: number } | null>(null);
@@ -37,7 +35,7 @@ export function RoomHistory({ salaId, acoes }: { salaId: number; acoes: Pick<Aco
           <li key={e.id}>
             <b>{historico.ROTULO_DA_ACAO[e.acao]}</b>
             {e.detalhe ? ` — ${e.detalhe}` : ""}
-            {e.acao === "alteracao" && e.campos.length ? ` — ${e.campos.map((c) => `${c.campo}: ${valor(c.antes)} → ${valor(c.depois)}`).join("; ")}` : ""}
+            {e.acao === "alteracao" && e.campos.length ? ` — ${e.campos.map((c) => `${c.rotulo}: ${c.antesTexto} → ${c.depoisTexto}`).join("; ")}` : ""}
             <span className="ml-1 text-muted-foreground">
               · {e.usuario.nome} · {dia.format(new Date(e.em))}
             </span>

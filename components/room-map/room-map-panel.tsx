@@ -23,13 +23,14 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import type { Resultado } from "@/lib/server/resultado";
 import { hrefDaTurma } from "@/lib/turmas/url";
 import { cn } from "cn";
 
 import { codigoDaTurma } from "../classes/logic";
 import { explicacoesSalas } from "../calendar/calendar-data";
 import { TODAS } from "../shared/filter-neutral";
+import { Pagination } from "../shared/pagination";
+import { faixaPaginacao, paginaDe } from "../shared/pagination-logic";
 import {
   alunosDaCelula,
   buscaDosFiltros,
@@ -76,7 +77,6 @@ export function RoomMapPanel({
   filtros,
   opcoes,
   resumo,
-  obterMapa,
   marcarVersao,
 }: {
   mapa: MapaDoBanco;
@@ -85,14 +85,13 @@ export function RoomMapPanel({
   /** Os blocos, cursos e turnos dos filtros; `null` quando quem vê o mapa não consulta os cadastros. */
   opcoes: OpcoesDoMapa | null;
   resumo?: ResumoDoMapa;
-  /** O mapa sem filtro, para a exportação do mapa completo. */
-  obterMapa: () => Promise<Resultado<MapaDoBanco>>;
   marcarVersao: ReactNode;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const [atualizando, startTransition] = useTransition();
   const [porPagina, setPorPagina] = useState(tamanhosPagina[0]);
+  const [paginaPedida, setPaginaPedida] = useState(1);
   const [exportando, setExportando] = useState(false);
 
   // Os filtros já pedidos, mesmo que a URL ainda não os tenha: as props só mudam ao terminar a navegação.
@@ -114,7 +113,9 @@ export function RoomMapPanel({
   const porTurno = filtros.turnoId !== undefined && mapa.turnos.length === 1;
 
   const linhas = useMemo(() => linhasDoMapaDoBanco(mapa), [mapa]);
-  const visiveis = linhas.slice(0, porPagina);
+  // Página por página: as salas além da primeira página continuam ao alcance (o mapa de verdade passa de 100).
+  const pagina = useMemo(() => paginaDe(linhas, paginaPedida, porPagina), [linhas, paginaPedida, porPagina]);
+  const visiveis = pagina.itens;
   const colunasDeTurno = mapa.turnos.length;
 
   const linhasRender = useMemo(() => {
@@ -165,8 +166,8 @@ export function RoomMapPanel({
           <ExportarMapaDialog
             mapa={mapa}
             filtros={{ bloco: nomeDoBloco, curso: nomeDoCurso, turno: nomeDoTurno }}
+            filtrosDaUrl={filtros}
             versao={ultima?.numero ?? null}
-            obterMapa={obterMapa}
             onFechar={() => setExportando(false)}
           />
         ) : null}
@@ -239,13 +240,6 @@ export function RoomMapPanel({
                 Os filtros precisam de acesso aos cadastros, que este perfil não tem.
               </span>
             )}
-            <FilterSelect
-              rotulo="Salas por página"
-              legenda="Salas por página"
-              valor={String(porPagina)}
-              opcoes={tamanhosPagina.map(String)}
-              onChange={(v) => setPorPagina(Number(v))}
-            />
             {atualizando ? (
               <span role="status" className="text-[13px] text-muted-foreground">
                 Atualizando o mapa…
@@ -353,6 +347,22 @@ export function RoomMapPanel({
                 Nenhuma sala com esses filtros. Mude o bloco, o curso ou o turno.
               </p>
             )}
+
+            {/* Pelo total de salas, e não pelas páginas de agora: com 50 por página, o seletor some se só sobra uma. */}
+            {linhas.length > tamanhosPagina[0] ? (
+              <Pagination
+                porPagina={porPagina}
+                opcoes={tamanhosPagina}
+                onPorPagina={(quantidade) => {
+                  setPorPagina(quantidade);
+                  setPaginaPedida(1);
+                }}
+                onPagina={setPaginaPedida}
+                paginaAtual={pagina.paginaAtual}
+                totalPaginas={pagina.totalPaginas}
+                faixa={faixaPaginacao(pagina)}
+              />
+            ) : null}
 
             <p className="pt-3 text-right text-[12px] text-muted-foreground">
               {linhas.length} {linhas.length === 1 ? "sala" : "salas"} no escopo

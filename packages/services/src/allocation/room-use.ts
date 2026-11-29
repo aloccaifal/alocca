@@ -7,9 +7,9 @@
  */
 import { type Executor, type Transacao, travarSalas, type UsoDaSala, usosDaSala, schema } from "@aloca/database"
 import type { alocacao as c } from "@aloca/contracts"
-import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm"
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm"
 
-import { somarDias } from "../common"
+import { hoje, somarDias } from "../common"
 import { vespera } from "./periods"
 
 /** Dia da semana de uma data `aaaa-mm-dd`: 1 é segunda, 7 é domingo. */
@@ -333,4 +333,101 @@ export async function darSalaAAula(
     }
   }
   return motivos.find((m) => m === "sala_ocupada") ?? motivos.find((m) => m !== null) ?? null
+}
+
+/**
+ * Dá a sala às aulas que a citam no horário e ainda estão sem ela, nos semestres que não terminaram
+ * (UC07, RN21). A aula cita o laboratório pelo nome no horário (o PDF) ou pelo código da sala (a
+ * planilha modelo, RF025), como em `destinoDaAula`. Roda quando a sala é incluída ou ganha outro nome
+ * no horário: sem isso, só uma nova importação levaria a sala às aulas já gravadas. As datas passadas
+ * do semestre de trabalho ficam como foram (RN56). Devolve quantas aulas receberam sala.
+ */
+export async function alocarAulasDoLaboratorio(
+  tx: Transacao,
+  sala: { id: number; codigo: string; nomeNoHorario: string | null },
+  usuarioId: number,
+): Promise<number> {
+  const { semestre, turma, disciplinaTurma, aula, aulaFaixa } = schema
+  // Como em `destinoDaAula`: só a sala ativa recebe aula.
+  const [atual] = await tx.select({ situacao: schema.sala.situacao }).from(schema.sala).where(eq(schema.sala.id, sala.id))
+  if (atual?.situacao !== "ativa") return 0
+  const dia = hoje()
+  const chave = sala.nomeNoHorario?.trim().toLowerCase() ?? null
+  // Também como em `destinoDaAula`, o nome no horário vem antes do código: o texto que é nome de outra
+  // sala ativa cita aquela sala, e não esta, mesmo que seja igual ao código desta.
+  const nomesDeOutras = new Set(
+    (
+      await tx
+        .select({ nome: schema.sala.nomeNoHorario })
+        .from(schema.sala)
+        .where(and(eq(schema.sala.situacao, "ativa"), isNotNull(schema.sala.nomeNoHorario), ne(schema.sala.id, sala.id)))
+    ).map((x) => x.nome!.toLowerCase()),
+  )
+  const citaASala = (laboratorio: string) =>
+    laboratorio.toLowerCase() === chave || (laboratorio.toUpperCase() === sala.codigo && !nomesDeOutras.has(laboratorio.toLowerCase()))
+  const semestres = await tx
+    .select()
+    .from(semestre)
+    .where(and(inArray(semestre.situacao, ["em_preparacao", "de_trabalho"]), gte(semestre.fim, dia)))
+  // Na turma dividida, a aula pode já ter a sala do outro laboratório: esta entra junto.
+  const salasDoNome = [sala.id]
+  let comSala = 0
+  for (const s of semestres) {
+    const inicio = s.situacao === "de_trabalho" && dia > s.inicio ? dia : s.inicio
+    const aulas = await tx
+      .select({ aula, turma: { id: turma.id, turnoId: turma.turnoId } })
+      .from(aula)
+      .innerJoin(disciplinaTurma, eq(disciplinaTurma.id, aula.disciplinaTurmaId))
+      .innerJoin(turma, eq(turma.id, disciplinaTurma.turmaId))
+      .where(and(eq(turma.semestreId, s.id), isNotNull(aula.laboratorioNoHorario), or(isNull(aula.vigenteAte), gte(aula.vigenteAte, inicio))))
+    for (const { aula: a, turma: t } of aulas) {
+      if (!laboratoriosDaAula(a.laboratorioNoHorario).some(citaASala)) continue
+      const de = a.vigenteDesde > inicio ? a.vigenteDesde : inicio
+      const ate = a.vigenteAte !== null && a.vigenteAte < s.fim ? a.vigenteAte : s.fim
+      if (de > ate) continue
+      const faixaIds = (await tx.select({ id: aulaFaixa.faixaHorarioId }).from(aulaFaixa).where(eq(aulaFaixa.aulaId, a.id))).map((f) => f.id)
+      const antes = await tx.select({ id: schema.alocacao.id }).from(schema.alocacao).where(eq(schema.alocacao.aulaId, a.id))
+      const paraAlocar = { id: a.id, diaSemana: a.diaSemana, faixaIds, laboratorioNoHorario: a.laboratorioNoHorario, turma: t }
+      await darSalaAAula(tx, paraAlocar, { de, ate }, usuarioId)
+      await completarLaboratorios(tx, paraAlocar, salasDoNome, { de, ate }, usuarioId)
+      const depois = await tx.select({ id: schema.alocacao.id }).from(schema.alocacao).where(eq(schema.alocacao.aulaId, a.id))
+      if (depois.length > antes.length) comSala += 1
+    }
+  }
+  return comSala
+}
+
+/**
+ * Na turma dividida em dois laboratórios (RF021), a aula pode ter recebido só a sala do laboratório
+ * que já estava associado. Quando o outro é associado, ele entra nos mesmos trechos em que a aula está
+ * no primeiro (origem `horario_oficial`), se estiver livre neles. Só as lacunas: os pedaços em que a
+ * aula já tem essa sala, e as salas ajustadas ou encaixadas à mão, ficam como estão.
+ */
+async function completarLaboratorios(
+  tx: Transacao,
+  aula: AulaParaAlocar,
+  salaIds: number[],
+  periodo: { de: string; ate: string },
+  usuarioId: number,
+) {
+  if (!salaIds.length || laboratoriosDaAula(aula.laboratorioNoHorario).length < 2) return
+  const { alocacao } = schema
+  const doPeriodo = await tx
+    .select({ salaId: alocacao.salaId, origem: alocacao.origem, de: alocacao.vigenteDesde, ate: alocacao.vigenteAte })
+    .from(alocacao)
+    .where(and(eq(alocacao.aulaId, aula.id), lte(alocacao.vigenteDesde, periodo.ate), or(isNull(alocacao.vigenteAte), gte(alocacao.vigenteAte, periodo.de))))
+  for (const salaId of salaIds) {
+    for (const outro of doPeriodo.filter((x) => x.origem === "horario_oficial" && x.salaId !== salaId)) {
+      const de = outro.de > periodo.de ? outro.de : periodo.de
+      const ate = outro.ate !== null && outro.ate < periodo.ate ? outro.ate : periodo.ate
+      if (de > ate) continue
+      // Os pedaços do trecho em que a aula ainda não tem esta sala: ela pode já cobrir parte dele.
+      const dela = doPeriodo.filter((x) => x.salaId === salaId)
+      for (const janela of janelasLivres({ de, ate }, dela)) {
+        // O fim da última lacuna acompanha o trecho do outro laboratório: aberto, se o dele é aberto.
+        const fim = janela.fim === null && outro.ate === null ? null : janela.ate
+        await alocarSeLivre(tx, aula, { salaId, origem: "horario_oficial" }, { de: janela.de, ate: janela.ate }, usuarioId, fim)
+      }
+    }
+  }
 }

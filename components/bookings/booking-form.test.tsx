@@ -55,9 +55,11 @@ function desenhar(a: AcoesDeReservas, extra: Partial<React.ComponentProps<typeof
   render(<BookingsPanel lista={lista} filtros={filtros} turnos={turnos} salas={salas} hoje="2026-04-10" acoes={a} {...extra} />)
 }
 
-function preencher(responsavel = "Ana Souza", vinculo = "Docente") {
+function preencher(responsavel = "Ana Souza", vinculo = "Docente", participantes = "30") {
   fireEvent.change(screen.getByLabelText("Responsável"), { target: { value: responsavel } })
   fireEvent.change(screen.getByLabelText("Vínculo"), { target: { value: vinculo } })
+  // A reserva nova abre sem número de participantes: quem reserva informa.
+  fireEvent.change(screen.getByLabelText("Participantes"), { target: { value: participantes } })
 }
 
 describe("formulário de reserva: nova", () => {
@@ -66,14 +68,15 @@ describe("formulário de reserva: nova", () => {
     desenhar(a)
     fireEvent.click(screen.getByRole("button", { name: "Nova reserva" }))
     await waitFor(() => expect(a.previa).toHaveBeenCalled())
-    expect(a.previa).toHaveBeenLastCalledWith({ salaId: 1, faixaIds: [1, 2], quando: { repeticao: "uma_data", data: "2026-04-10" }, participantesPrevistos: 30 })
+    // Sem número sugerido de participantes: a prévia confere só a sala e as datas até alguém informar.
+    expect(a.previa).toHaveBeenLastCalledWith({ salaId: 1, faixaIds: [1, 2], quando: { repeticao: "uma_data", data: "2026-04-10" } })
   })
 
   it("abre já preenchida vinda de Salas livres: a sala pelo código, a data, o turno e as faixas", async () => {
     const a = acoes()
     desenhar(a, { prefill: { sala: "BPRI-1-02", data: "2026-04-15", turno: "Tarde", faixas: [1] } })
     await waitFor(() => expect(a.previa).toHaveBeenCalled())
-    expect(a.previa).toHaveBeenLastCalledWith({ salaId: 2, faixaIds: [3], quando: { repeticao: "uma_data", data: "2026-04-15" }, participantesPrevistos: 30 })
+    expect(a.previa).toHaveBeenLastCalledWith({ salaId: 2, faixaIds: [3], quando: { repeticao: "uma_data", data: "2026-04-15" } })
   })
 
   it("salva com os dados do responsável e a finalidade, e fecha", async () => {

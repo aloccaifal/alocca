@@ -55,7 +55,7 @@ const vistoriaSalva = (extra: Partial<vistoria.Vistoria> = {}): vistoria.Vistori
 
 const ok = <T,>(dados: T) => ({ ok: true as const, dados });
 
-function desenhar(formulario: Partial<vistoria.FormularioDaVistoria> = {}) {
+function desenhar(formulario: Partial<vistoria.FormularioDaVistoria> = {}, somenteLeitura = false) {
   const acoes = {
     salvar: vi.fn<(contagem: unknown) => Promise<unknown>>(async () => ok(vistoriaSalva())),
     concluir: vi.fn(async () => ok({ vistoria: vistoriaSalva({ situacao: "concluida" }), capacidadeAntes: 30, capacidadeDepois: 29 })),
@@ -63,7 +63,7 @@ function desenhar(formulario: Partial<vistoria.FormularioDaVistoria> = {}) {
   };
   render(
     <TooltipProvider>
-      <RoomInspection sala={sala} semestre="2026.2" formulario={{ vistoria: null, capacidadeAtual: 30, itens, ...formulario }} acoes={acoes as never} />
+      <RoomInspection sala={sala} semestre="2026.2" formulario={{ vistoria: null, capacidadeAtual: 30, itens, ...formulario }} acoes={acoes as never} somenteLeitura={somenteLeitura} />
     </TooltipProvider>,
   );
   return acoes;
@@ -72,6 +72,15 @@ function desenhar(formulario: Partial<vistoria.FormularioDaVistoria> = {}) {
 const preencher = (rotulo: string, valor: string) => fireEvent.change(screen.getByLabelText(rotulo), { target: { value: valor } });
 
 describe("RoomInspection: do banco", () => {
+  it("quem só consulta vê a contagem sem poder mudar nem gravar", () => {
+    desenhar({}, true);
+    expect(screen.getByText("Só consulta.")).toBeTruthy();
+    expect((screen.getByLabelText("Total presente") as HTMLInputElement).matches(":disabled")).toBe(true);
+    expect(screen.queryByRole("button", { name: "Salvar rascunho" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Concluir vistoria" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Cancelar" })).toBeNull();
+  });
+
   it("abre com a sala, o semestre e os itens do catálogo, com a capacidade de hoje", () => {
     desenhar();
     expect(screen.getByRole("heading", { name: "Vistoria da BPRI-1-11 · 2026.2" })).toBeTruthy();

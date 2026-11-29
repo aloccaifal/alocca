@@ -13,27 +13,29 @@ export const metadata: Metadata = {
   title: "Preparar semestre",
 }
 
-type Props = { params: Promise<{ codigo: string }> }
+type Props = { params: Promise<{ codigo: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
 
 const acoes = { alterar: alterarSemestreAction, herdar: herdarAction }
 
-export default function PrepararSemestrePage({ params }: Props) {
+export default function PrepararSemestrePage({ params, searchParams }: Props) {
   return (
     <div className="flex flex-1 flex-col gap-5 px-7 py-6">
       {/* O código da URL e o banco só chegam na requisição. */}
       <Suspense fallback={<p className="text-sm text-muted-foreground">Lendo o semestre anterior…</p>}>
-        <Preparacao params={params} />
+        <Preparacao params={params} searchParams={searchParams} />
       </Suspense>
     </div>
   )
 }
 
-async function Preparacao({ params }: Props) {
+async function Preparacao({ params, searchParams }: Props) {
   const codigo = decodeURIComponent((await params).codigo)
+  const { origem } = await searchParams
+  const origemId = typeof origem === "string" && /^\d+$/.test(origem) ? Number(origem) : undefined
   let dados: Awaited<ReturnType<typeof lerPreparacao>> = null
   let erro: string | undefined
   try {
-    dados = await lerPreparacao(codigo)
+    dados = await lerPreparacao(codigo, origemId)
   } catch (falha) {
     // Sem sessão a leitura redireciona ao login lançando; isso não é falha de leitura.
     unstable_rethrow(falha)

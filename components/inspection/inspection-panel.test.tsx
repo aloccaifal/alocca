@@ -47,7 +47,7 @@ describe("InspectionPanel: do banco", () => {
   it("mostra o andamento de cada bloco no semestre", () => {
     renderPainel();
     expect(screen.getByRole("button", { name: /^Bloco Principal/ }).textContent).toContain("1 de 3 salas");
-    expect(screen.getByRole("button", { name: /^Bloco de Química/ }).textContent).toContain("1 de 1 salas");
+    expect(screen.getByRole("button", { name: /^Bloco de Química/ }).textContent).toContain("1 de 1 sala");
   });
 
   it("Pendentes mostra as salas sem vistoria concluída, inclusive a em andamento", () => {

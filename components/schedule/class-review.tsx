@@ -122,10 +122,11 @@ export function ClassReview({
                 <TableCell className="tabular-nums text-muted-foreground">{a.pagina}</TableCell>
                 <TableCell>{a.lesson.dia}</TableCell>
                 <TableCell className="tabular-nums">{a.lesson.faixa}</TableCell>
-                <TableCell>{a.lesson.disciplina}</TableCell>
-                <TableCell className="text-[13px]">{a.lesson.docente}</TableCell>
-                <TableCell className="text-[13px]">{a.lesson.local || "—"}</TableCell>
-                <TableCell className="text-[13px]">
+                {/* O texto do PDF quebra linha: docentes e laboratórios de dois grupos passavam da largura da tela. */}
+                <TableCell className="whitespace-normal">{a.lesson.disciplina}</TableCell>
+                <TableCell className="text-[13px] whitespace-normal">{a.lesson.docente}</TableCell>
+                <TableCell className="text-[13px] whitespace-normal">{a.lesson.local || "—"}</TableCell>
+                <TableCell className="text-[13px] whitespace-normal">
                   {a.status === "revisar" ? (
                     <span className="text-warning-foreground">
                       a revisar

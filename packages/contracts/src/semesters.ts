@@ -105,11 +105,17 @@ export const ROTULO_DO_GRUPO_DA_HERANCA: Readonly<Record<GrupoDaHeranca, string>
   vistorias: "Vistorias das salas",
 }
 
-export const previaDaHeranca = z.object({ semestreId: id })
+/**
+ * `origemId`: de onde herdar. Sem ele, o semestre imediatamente anterior. Com dois semestres em
+ * preparação, o anterior pode estar vazio; a pessoa escolhe outro anterior (o de trabalho, por exemplo).
+ */
+export const previaDaHeranca = z.object({ semestreId: id, origemId: id.optional() })
 
 /** Os registros escolhidos na prévia, pela chave que a prévia deu. */
 export const herdar = z.object({
   semestreId: id,
+  /** O mesmo semestre de origem que a prévia usou. */
+  origemId: id.optional(),
   escolhidos: z.array(z.string().min(1)).default([]),
   /**
    * O aviso que a prévia mostrou em cada registro escolhido, pela chave (RN25).
@@ -138,6 +144,8 @@ export interface RegistroHerdavel {
 
 export interface PreviaDaHeranca {
   origem: { id: number; codigo: string }
+  /** Os semestres anteriores ao destino, do mais recente ao mais antigo: de onde é possível herdar. */
+  origens: { id: number; codigo: string }[]
   destino: { id: number; codigo: string }
   registros: RegistroHerdavel[]
 }

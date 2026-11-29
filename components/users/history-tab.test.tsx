@@ -23,7 +23,8 @@ const entrada = (extra: Partial<historico.EntradaDoHistorico> = {}): historico.E
   entidade: "sala",
   rotulo: "Sala",
   registroId: "12",
-  campos: [{ campo: "capacidade", antes: 30, depois: 28 }],
+  identificacao: "BPRI-1-12",
+  campos: [{ campo: "capacidade", antes: 30, depois: 28, rotulo: "Capacidade", antesTexto: "30", depoisTexto: "28" }],
   detalhe: null,
   ...extra,
 })
@@ -42,17 +43,20 @@ describe("HistoryTab", () => {
     expect(within(linha).getByText("10/03/2026, 14:05")).toBeTruthy()
     expect(within(linha).getByText("Bia Souza")).toBeTruthy()
     expect(within(linha).getByText("Alteração")).toBeTruthy()
-    expect(within(linha).getByText("capacidade: 30 → 28")).toBeTruthy()
-    expect(within(linha).getByText("Sala 12")).toBeTruthy()
+    expect(within(linha).getByText("Capacidade: 30 → 28")).toBeTruthy()
+    // O registro pelo código, como a tela o conhece, e não pelo id do banco.
+    expect(within(linha).getByText(/Sala BPRI-1-12/)).toBeTruthy()
+    // A chave que a busca por registro aceita continua na linha.
+    expect(within(linha).getByText("chave 12")).toBeTruthy()
     expect(screen.getByText("1 alteração")).toBeTruthy()
   })
 
   it("a inclusão mostra o detalhe, e o valor vazio aparece como vazio", () => {
     desenhar({
-      lista: lista([entrada({ acao: "inclusao", detalhe: "Importada do PDF", campos: [{ campo: "motivo", antes: null, depois: "Visita" }] })]),
+      lista: lista([entrada({ acao: "inclusao", detalhe: "Importada do PDF", campos: [{ campo: "motivo", antes: null, depois: "Visita", rotulo: "Motivo", antesTexto: "vazio", depoisTexto: "Visita" }] })]),
     })
     expect(screen.getByText("Importada do PDF")).toBeTruthy()
-    expect(screen.getByText("motivo: vazio → Visita")).toBeTruthy()
+    expect(screen.getByText("Motivo: vazio → Visita")).toBeTruthy()
   })
 
   it("filtrar por usuário volta à primeira página e põe o filtro na URL", () => {

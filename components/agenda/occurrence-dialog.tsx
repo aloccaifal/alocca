@@ -321,7 +321,7 @@ export function OccurrenceDialog({
           <p className="text-[12.5px] text-muted-foreground">
             {tipo === "fora"
               ? `A eventualidade vale o turno da ${turno.nome} inteiro de ${rotuloData(data)}: no dia seguinte a turma volta à sala de sempre.`
-              : `A eventualidade vale só ${faixa.ordem}ª aula de ${rotuloData(data)}: no dia seguinte a aula volta à sala de sempre.`}
+              : `A eventualidade vale só na ${faixa.ordem}ª aula de ${rotuloData(data)}: no dia seguinte a aula volta à sala de sempre.`}
           </p>
         ) : null}
       </DialogContent>

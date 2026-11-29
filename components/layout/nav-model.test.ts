@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { crumbsFor, isActiveNav, navGroups, navTop } from "./nav-model"
+import { crumbsFor, gruposDoUsuario, isActiveNav, navGroups, navTop } from "./nav-model"
 
 const todos = [navTop, ...navGroups.flatMap((g) => g.items)]
 
@@ -143,5 +143,29 @@ describe("crumbsFor", () => {
     expect(crumbsFor("/alocacao/turmas/12-211c-manha", { "12-211c-manha": "211C Manhã" })[2]).toEqual({
       label: "211C Manhã",
     })
+  })
+})
+
+describe("gruposDoUsuario", () => {
+  const todas = {
+    semestres: "consultar",
+    cadastros: "consultar_e_alterar",
+    vistoria: "consultar",
+    horario_oficial: "consultar",
+    alocacao: "consultar_e_alterar",
+    disponibilidade_e_reservas: "consultar_e_alterar",
+    mapa_de_salas: "consultar_e_alterar",
+    administracao: "sem_acesso",
+  } as const
+
+  it("tira do menu as telas sem acesso e o grupo que fica vazio", () => {
+    const grupos = gruposDoUsuario(todas)
+    expect(grupos.map((g) => g.slug)).toEqual(["alocacao", "salas", "preparacao"])
+  })
+
+  it("só consultar ainda mostra a tela", () => {
+    const grupos = gruposDoUsuario({ ...todas, vistoria: "consultar", administracao: "consultar" })
+    expect(grupos.find((g) => g.slug === "preparacao")!.items.map((i) => i.label)).toContain("Vistoria")
+    expect(grupos.map((g) => g.slug)).toContain("administracao")
   })
 })

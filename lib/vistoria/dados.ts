@@ -1,7 +1,7 @@
 import "server-only"
 
 import type { cadastros, vistoria } from "@aloca/contracts"
-import { andamentoDaVistoria, formularioDaVistoria, listarBlocos, listarItensVistoria, listarSalas } from "@aloca/services"
+import { andamentoDaVistoria, formularioDaVistoria, listarItensVistoria, salasDaVistoria } from "@aloca/services"
 
 import type { SalaDaVistoria } from "@/components/inspection/inspection-logic"
 import { contextoDoUsuario, semestreDaTela } from "@/lib/server/contexto"
@@ -20,12 +20,14 @@ export async function lerVistoriasDoSemestre(): Promise<{
 }> {
   const ctx = await contextoDoUsuario()
   const semestre = await semestreDaTela(ctx)
-  const [andamento, salas, blocos, itens] = await Promise.all([
+  // Tudo pela área da vistoria: quem a faz pode não consultar os Cadastros.
+  const [andamento, salas, itens] = await Promise.all([
     andamentoDaVistoria(ctx, { semestreId: semestre.id }),
-    listarSalas(ctx, {}),
-    listarBlocos(ctx, undefined),
+    salasDaVistoria(ctx, undefined),
     listarItensVistoria(ctx, undefined),
   ])
+  // Os blocos das salas ativas, na ordem da sigla: são os que a vistoria percorre.
+  const blocos = [...new Map(salas.itens.map((s) => [s.bloco.id, s.bloco])).values()].sort((a, b) => a.sigla.localeCompare(b.sigla))
   const situacao = new Map(andamento.salas.map((s) => [s.salaId, s.situacao]))
   return {
     semestre: semestre.codigo,
@@ -40,7 +42,7 @@ export async function lerVistoriasDoSemestre(): Promise<{
         ultimaVistoria: s.ultimaVistoria,
         situacao: situacao.get(s.id)!,
       })),
-    blocos: blocos.itens.map(({ id, sigla, nome }) => ({ id, sigla, nome })),
+    blocos: blocos.map(({ id, sigla, nome }) => ({ id, sigla, nome })),
     itens: itens.itens,
     ativas: salas.itens.filter((s: cadastros.SalaDaLista) => situacao.has(s.id)),
   }
@@ -49,10 +51,15 @@ export async function lerVistoriasDoSemestre(): Promise<{
 /** A sala pelo código da URL e o formulário da vistoria dela no semestre da tela (UC24); nulo se a sala não existe. */
 export async function lerFormularioDaSala(
   codigo: string,
-): Promise<{ sala: cadastros.SalaDaLista; semestre: string; formulario: vistoria.FormularioDaVistoria } | null> {
+): Promise<{ sala: cadastros.SalaDaLista; semestre: string; formulario: vistoria.FormularioDaVistoria; podeAlterar: boolean } | null> {
   const ctx = await contextoDoUsuario()
-  const [semestre, salas] = await Promise.all([semestreDaTela(ctx), listarSalas(ctx, {})])
+  const [semestre, salas] = await Promise.all([semestreDaTela(ctx), salasDaVistoria(ctx, undefined)])
   const sala = salas.itens.find((s: cadastros.SalaDaLista) => s.codigo === codigo.toUpperCase())
   if (!sala) return null
-  return { sala, semestre: semestre.codigo, formulario: await formularioDaVistoria(ctx, { salaId: sala.id, semestreId: semestre.id }) }
+  return {
+    sala,
+    semestre: semestre.codigo,
+    formulario: await formularioDaVistoria(ctx, { salaId: sala.id, semestreId: semestre.id }),
+    podeAlterar: ctx.permissoes.vistoria === "consultar_e_alterar",
+  }
 }

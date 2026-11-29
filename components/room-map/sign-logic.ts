@@ -64,11 +64,6 @@ export function linhasDaPlaca(grade: disponibilidade.GradeDaSala, turno: disponi
   return faixas.map((faixa, i) => ({ ordem: faixa.ordem, inicio: faixa.inicio, fim: faixa.fim, celulas: porDia.map((dia) => dia[i]) }))
 }
 
-/** A sala tem aula ou uso fixo em alguma faixa da semana. */
-export function temUso(grade: disponibilidade.GradeDaSala): boolean {
-  return grade.celulas.some((c) => c.usos.length > 0)
-}
-
 /** Os turnos em que a sala tem aula ou uso fixo. */
 export function turnosComUso(grade: disponibilidade.GradeDaSala): disponibilidade.TurnoDaGrade[] {
   return grade.turnos.filter((t) => grade.celulas.some((c) => c.usos.length > 0 && t.faixas.some((f) => f.id === c.faixaId)))
@@ -87,6 +82,18 @@ export function nomeDoArquivoDaPlaca(codigo: string, semestre: string): string {
 
 export function nomeDoArquivoDasPlacas(semestre: string, bloco?: string): string {
   return `placas_${semestre}${bloco ? `_${bloco}` : ""}.pdf`
+}
+
+/**
+ * A rota que gera as placas no servidor (A6): de uma sala, de um bloco ou de todas as salas ativas; com
+ * `soComUso`, só as salas com aula ou uso fixo na semana.
+ */
+export function urlDasPlacas({ salaId, blocoId, soComUso }: { salaId?: number; blocoId?: number; soComUso?: boolean }): string {
+  const busca = new URLSearchParams()
+  if (salaId !== undefined) busca.set("sala", String(salaId))
+  else if (blocoId !== undefined) busca.set("bloco", String(blocoId))
+  if (soComUso) busca.set("soComUso", "1")
+  return busca.size ? `/api/documentos/placas?${busca}` : "/api/documentos/placas"
 }
 
 /** O arquivo da grade semanal: da sala, ou do bloco quando sai o bloco inteiro (RF069). */

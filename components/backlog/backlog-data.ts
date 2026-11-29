@@ -4,6 +4,7 @@ export type TipoPendenciaId =
   | "turma-sem-sala"
   | "acima-capacidade"
   | "aula-sem-sala"
+  | "laboratorio-sem-sala"
   | "conflito-horario"
   | "eventualidade-sem-ocorrencia"
   | "sem-estimativa"
@@ -38,6 +39,7 @@ export const tipos: TipoPendencia[] = [
   { id: "turma-sem-sala", rotulo: "Turma sem sala", tom: "erro" },
   { id: "acima-capacidade", rotulo: "Acima da capacidade", tom: "erro" },
   { id: "aula-sem-sala", rotulo: "Aula sem sala", tom: "alerta" },
+  { id: "laboratorio-sem-sala", rotulo: "Laboratório sem sala", tom: "alerta" },
   {
     id: "conflito-horario",
     rotulo: "Conflito com a nova versão do horário",

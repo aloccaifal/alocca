@@ -29,10 +29,12 @@ export async function lerSemestres(escolhido: number | undefined): Promise<{
  */
 export async function lerPreparacao(
   codigo: string,
+  /** O semestre de origem escolhido na tela; sem ele, o imediatamente anterior. */
+  origemId?: number,
 ): Promise<{ destino: semestres.SemestreDaLista; previa: semestres.PreviaDaHeranca } | null> {
   const ctx = await contextoDoUsuario()
   const { itens } = await listarSemestres(ctx, undefined)
   const destino = itens.find((s) => s.codigo === codigo && s.situacao === "em_preparacao")
   if (!destino) return null
-  return { destino, previa: await previaDaHeranca(ctx, { semestreId: destino.id }) }
+  return { destino, previa: await previaDaHeranca(ctx, { semestreId: destino.id, ...(origemId ? { origemId } : {}) }) }
 }

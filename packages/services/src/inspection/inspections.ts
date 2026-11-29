@@ -6,7 +6,7 @@
  * vistoria do semestre, e o histórico guarda o que mudou.
  */
 import { capacidadeDasSalas, comAutor, type Executor, schema, type Transacao } from "@aloca/database"
-import { type ListaPaginada, vistoria as c } from "@aloca/contracts"
+import { type cadastros, type Lista, type ListaPaginada, nada, vistoria as c } from "@aloca/contracts"
 import { and, asc, count, desc, eq, inArray, ne } from "drizzle-orm"
 import type { z } from "zod"
 
@@ -130,6 +130,18 @@ async function gravarContagem(tx: Transacao, v: Contagem, situacao: "rascunho" |
 // ---------------------------------------------------------------------------
 // Andamento (UC25)
 // ---------------------------------------------------------------------------
+
+/**
+ * As salas ativas como o cadastro as mostra, para a vistoria: a lista, o formulário da sala e o
+ * formulário impresso. É da área da vistoria: quem a faz pode não consultar os Cadastros (RN45).
+ */
+export const salasDaVistoria = consulta({
+  area: "vistoria",
+  entrada: nada,
+  async executar(ctx): Promise<Lista<cadastros.SalaDaLista>> {
+    return { itens: (await lerSalas(ctx.db)).filter((s) => s.situacao !== "desativada") }
+  },
+})
 
 export const andamentoDaVistoria = consulta({
   area: "vistoria",

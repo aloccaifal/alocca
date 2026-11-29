@@ -41,6 +41,15 @@ describe("AppHeader", () => {
     expect(trail()).toBe("AlocaçãoTurmas")
   })
 
+  it("the allocation page has two crumbs called Alocação without a duplicated key", () => {
+    path.value = "/alocacao/turmas/12-211c-manha/alocar"
+    const erro = vi.spyOn(console, "error").mockImplementation(() => {})
+    renderHeader(<AppHeader usuario={PAULO} />)
+    expect(trail()).toBe("AlocaçãoTurmas211CAlocação")
+    expect(erro.mock.calls.some((c) => String(c[0]).includes("same key"))).toBe(false)
+    erro.mockRestore()
+  })
+
   it("marks the last crumb as the current page", () => {
     path.value = "/alocacao/turmas"
     renderHeader(<AppHeader usuario={PAULO} />)

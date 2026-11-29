@@ -85,9 +85,15 @@ export const historicoDoRegistro = paginacao.extend({
 export type HistoricoDoRegistro = z.input<typeof historicoDoRegistro>
 
 export interface CampoAlterado {
+  /** O nome da coluna no banco, como o gatilho gravou. */
   campo: string
   antes: unknown
   depois: unknown
+  /** O nome do campo na tela, como "Nome no horário" ou "Sala". */
+  rotulo: string
+  /** Os valores como a tela mostra: o id da sala vira o código, a data vira dd/mm/aaaa, o vazio vira "vazio". */
+  antesTexto: string
+  depoisTexto: string
 }
 
 export interface EntradaDoHistorico {
@@ -100,6 +106,8 @@ export interface EntradaDoHistorico {
   /** Nome do tipo de registro na tela, como "Sala". */
   rotulo: string
   registroId: string
+  /** Como reconhecer o registro na tela: o código da sala, o nome da turma; sem nome conhecido, o id. */
+  identificacao: string
   /** Na inclusão e na exclusão, todos os campos; na alteração, só os que mudaram. */
   campos: CampoAlterado[]
   detalhe: string | null

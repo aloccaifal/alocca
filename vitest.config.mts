@@ -38,7 +38,9 @@ export default defineConfig({
         },
       },
       // The database package runs in Node, against PGlite (packages/database/vitest.config.ts).
-      'packages/*',
+      // Only the config files: a leftover folder under packages/ (say, node_modules of a renamed
+      // package) would otherwise become a project named after the nearest config and clash.
+      'packages/*/vitest.config.ts',
     ],
   },
 })

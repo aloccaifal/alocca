@@ -97,7 +97,11 @@ export function SemestersScreen({
   const fechar = () => setAberto(null);
 
   const trabalho = semestres.find((s) => s.situacao === "de_trabalho");
-  const emPreparacao = semestres.find((s) => s.situacao === "em_preparacao");
+  // O próximo a entrar é o primeiro em preparação depois do de trabalho, e não o mais novo da lista:
+  // com dois em preparação, o aviso sugeria preparar o mais distante.
+  const emPreparacao = semestres
+    .filter((s) => s.situacao === "em_preparacao" && (!trabalho || s.inicio > trabalho.inicio))
+    .sort((a, b) => a.inicio.localeCompare(b.inicio))[0];
   const doDia = semestres.find((s) => s.id === diasDe);
 
   return (

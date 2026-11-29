@@ -151,7 +151,7 @@ export function InspectionPanel({
               {blocos[b.sigla] ?? b.sigla}
             </b>
             <span className="text-[12.5px] text-muted-foreground tabular-nums">
-              {b.feitas} de {b.ativas} salas
+              {b.feitas} de {b.ativas} {b.ativas === 1 ? "sala" : "salas"}
             </span>
             <span
               aria-hidden

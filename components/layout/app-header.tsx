@@ -92,7 +92,8 @@ export function AppHeader({
           {crumbs.map(({ label, href }, index) => {
             const last = index === crumbs.length - 1
             return (
-              <Fragment key={`${href ?? ""}${label}`}>
+              // A posição entra na chave: em /alocacao/turmas/…/alocar, o grupo e a última etapa se chamam "Alocação".
+              <Fragment key={`${index}-${href ?? ""}${label}`}>
                 {index > 0 ? <BreadcrumbSeparator /> : null}
                 <BreadcrumbItem className="whitespace-nowrap">
                   {last ? (

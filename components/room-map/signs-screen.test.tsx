@@ -1,6 +1,6 @@
 import type { disponibilidade } from "@aloca/contracts"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 const replace = vi.fn()
 vi.mock("next/navigation", () => ({
@@ -8,15 +8,16 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/salas/mapa/placas",
 }))
 
+const baixar = vi.hoisted(() => ({ baixarDocumento: vi.fn(async (): Promise<string | null> => null) }))
+vi.mock("../shared/download", () => baixar)
+
 import { PlacasTela } from "./signs-screen"
 
-beforeEach(() => {
-  vi.spyOn(window, "print").mockImplementation(() => {})
-})
 afterEach(() => {
   cleanup()
   replace.mockClear()
-  vi.restoreAllMocks()
+  vi.clearAllMocks()
+  baixar.baixarDocumento.mockResolvedValue(null)
 })
 
 const f = (id: number, ordem: number, inicio: string, fim: string) => ({ id, ordem, turnoId: 1, turno: "Manhã", inicio, fim })
@@ -37,16 +38,9 @@ const blocos = [{ id: 1, sigla: "BPRI", nome: "Bloco Principal" }, { id: 2, sigl
 const sala = (id: number, codigo: string, blocoId = 1, tipo: "convencional" | "laboratorio" = "convencional", capacidade: number | null = 40) => ({ id, codigo, tipo, capacidade, bloco: blocos.find((b) => b.id === blocoId)! })
 const salas = [sala(1, "BPRI-1-01"), sala(2, "BPRI-1-02"), sala(3, "BINF-1-02", 2, "laboratorio", 20)]
 
-type Acao = (ids: number[]) => Promise<{ ok: true; dados: disponibilidade.GradeDaSala[] } | { ok: false; motivo: string }>
-const gradesDe = (ids: number[]) => ids.map((id) => grade(id, salas.find((s) => s.id === id)!.codigo, id !== 2))
-
-function desenhar(extra: Partial<React.ComponentProps<typeof PlacasTela>> = {}, acao?: Acao) {
-  const gradesDasPlacas = vi.fn(acao ?? (async (ids: number[]) => ({ ok: true as const, dados: gradesDe(ids) })))
-  render(<PlacasTela blocos={blocos} salas={salas} blocoId={1} grade={grade(1, "BPRI-1-01")} semestre="2026.1" versao={3} data="15/11/2026" gradesDasPlacas={gradesDasPlacas} {...extra} />)
-  return gradesDasPlacas
+function desenhar(extra: Partial<React.ComponentProps<typeof PlacasTela>> = {}) {
+  render(<PlacasTela blocos={blocos} salas={salas} blocoId={1} grade={grade(1, "BPRI-1-01")} semestre="2026.1" versao={3} data="15/11/2026" {...extra} />)
 }
-
-const areaDeImpressao = () => document.querySelector("[data-print-placa]")
 
 describe("PlacasTela", () => {
   it("lista as salas do bloco e mostra a prévia da escolhida", () => {
@@ -100,63 +94,69 @@ describe("PlacasTela", () => {
     expect((screen.getByRole("button", { name: "Exportar esta placa" }) as HTMLButtonElement).disabled).toBe(true)
   })
 
-  it("exportar esta placa imprime só a que está na prévia", () => {
+  it("exportar esta placa baixa do servidor só a que está na prévia", async () => {
     desenhar()
     fireEvent.click(screen.getByRole("button", { name: "Exportar esta placa" }))
-    expect(window.print).toHaveBeenCalledTimes(1)
-    expect(areaDeImpressao()?.querySelectorAll("article")).toHaveLength(1)
+    await waitFor(() => expect(baixar.baixarDocumento).toHaveBeenCalledWith("/api/documentos/placas?sala=1", "placa_BPRI-1-01_2026.1.pdf", expect.any(Function)))
   })
 
   it("o diálogo nomeia o arquivo e exporta o bloco, sem as salas sem aula", async () => {
-    const acao = desenhar()
+    desenhar()
     fireEvent.click(screen.getByRole("button", { name: "Exportar todas as placas" }))
     const dialogo = screen.getByRole("dialog")
     expect(within(dialogo).getByText("placas_2026.1_BPRI.pdf")).toBeTruthy()
     fireEvent.click(within(dialogo).getByRole("button", { name: "Exportar PDF" }))
-    await waitFor(() => expect(acao).toHaveBeenCalledWith([1, 2]))
-    await waitFor(() => expect(window.print).toHaveBeenCalledTimes(1))
-    // A BPRI-1-02 não tem aula: sai só a BPRI-1-01.
-    expect(areaDeImpressao()?.querySelectorAll("article")).toHaveLength(1)
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(baixar.baixarDocumento).toHaveBeenCalledWith("/api/documentos/placas?bloco=1&soComUso=1", "placas_2026.1_BPRI.pdf", expect.any(Function))
   })
 
   it("incluir as salas sem aula e exportar todas as do campus", async () => {
-    const acao = desenhar()
+    desenhar()
     fireEvent.click(screen.getByRole("button", { name: "Exportar todas as placas" }))
     const dialogo = screen.getByRole("dialog")
     fireEvent.click(within(dialogo).getByRole("radio", { name: /Todas as salas ativas do campus, 3 salas/ }))
     fireEvent.click(within(dialogo).getByRole("checkbox", { name: "Incluir salas sem aulas no semestre" }))
     expect(within(dialogo).getByText("placas_2026.1.pdf")).toBeTruthy()
     fireEvent.click(within(dialogo).getByRole("button", { name: "Exportar PDF" }))
-    await waitFor(() => expect(acao).toHaveBeenCalledWith([1, 2, 3]))
-    await waitFor(() => expect(areaDeImpressao()?.querySelectorAll("article")).toHaveLength(3))
+    await waitFor(() => expect(baixar.baixarDocumento).toHaveBeenCalledWith("/api/documentos/placas", "placas_2026.1.pdf", expect.any(Function)))
   })
 
-  it("a recusa do serviço fica no diálogo e nada é impresso", async () => {
-    desenhar({}, async () => ({ ok: false, motivo: "Sala não encontrada." }))
+  it("a recusa do servidor fica no diálogo", async () => {
+    baixar.baixarDocumento.mockResolvedValue("O gerador de PDF não respondeu.")
+    desenhar()
     fireEvent.click(screen.getByRole("button", { name: "Exportar todas as placas" }))
     fireEvent.click(screen.getByRole("button", { name: "Exportar PDF" }))
-    expect(await screen.findByText("Sala não encontrada.")).toBeTruthy()
-    expect(window.print).not.toHaveBeenCalled()
+    expect(await screen.findByText("O gerador de PDF não respondeu.")).toBeTruthy()
+    expect(screen.getByRole("dialog")).toBeTruthy()
   })
 
-  it("cancelar com a exportação no ar: a resposta que volta depois não imprime nada", async () => {
-    let responder!: (r: { ok: true; dados: disponibilidade.GradeDaSala[] }) => void
-    desenhar({}, () => new Promise((resolve) => (responder = resolve)))
+  it("sem nenhuma sala com aula no escopo, diz como incluir as salas sem aula", async () => {
+    baixar.baixarDocumento.mockResolvedValue("Nenhuma sala com aula ou uso fixo nesse escopo.")
+    desenhar()
     fireEvent.click(screen.getByRole("button", { name: "Exportar todas as placas" }))
     fireEvent.click(screen.getByRole("button", { name: "Exportar PDF" }))
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }))
-    responder({ ok: true, dados: [grade(1, "BPRI-1-01"), grade(2, "BPRI-1-02")] })
-    await new Promise((r) => setTimeout(r, 20))
-    expect(window.print).not.toHaveBeenCalled()
-    expect(areaDeImpressao()).toBeNull()
+    expect(await screen.findByText(/Marque “Incluir salas sem aulas”/)).toBeTruthy()
   })
 
-  it("sem nenhuma sala com aula no escopo, avisa em vez de imprimir folha vazia", async () => {
-    desenhar({}, async (ids) => ({ ok: true, dados: ids.map((id) => grade(id, "X", false)) }))
-    fireEvent.click(screen.getByRole("button", { name: "Exportar todas as placas" }))
-    fireEvent.click(screen.getByRole("button", { name: "Exportar PDF" }))
-    expect(await screen.findByText(/Nenhuma sala com aula/)).toBeTruthy()
-    expect(window.print).not.toHaveBeenCalled()
+  it("sair da tela com a placa vindo cancela o download dela", async () => {
+    let deveBaixar: (() => boolean) | undefined
+    baixar.baixarDocumento.mockImplementation((...args: unknown[]) => {
+      deveBaixar = args[2] as () => boolean
+      return new Promise(() => {})
+    })
+    const { unmount } = render(<PlacasTela blocos={blocos} salas={salas} blocoId={1} grade={grade(1, "BPRI-1-01")} semestre="2026.1" versao={3} data="15/11/2026" />)
+    fireEvent.click(screen.getByRole("button", { name: "Exportar esta placa" }))
+    await waitFor(() => expect(deveBaixar).toBeDefined())
+    expect(deveBaixar!()).toBe(true)
+    unmount()
+    expect(deveBaixar!()).toBe(false)
+  })
+
+  it("a recusa ao baixar esta placa aparece na tela", async () => {
+    baixar.baixarDocumento.mockResolvedValue("O gerador de PDF não respondeu.")
+    desenhar()
+    fireEvent.click(screen.getByRole("button", { name: "Exportar esta placa" }))
+    expect(await screen.findByText("O gerador de PDF não respondeu.")).toBeTruthy()
   })
 
   it("leva de volta ao mapa", () => {

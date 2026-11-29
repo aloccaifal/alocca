@@ -170,7 +170,8 @@ describe("RoomsTab", () => {
             entidade: "sala",
             rotulo: "Sala",
             registroId: "11",
-            campos: [{ campo: "tipo", antes: "convencional", depois: "laboratorio" }],
+            identificacao: "BXYZ-1-01",
+            campos: [{ campo: "tipo", antes: "convencional", depois: "laboratorio", rotulo: "Tipo", antesTexto: "sala convencional", depoisTexto: "laboratório" }],
             detalhe: null,
           },
         ],
@@ -180,7 +181,7 @@ describe("RoomsTab", () => {
     fireEvent.click(screen.getByRole("row", { name: /BXYZ-1-01/ }))
     expect(await screen.findByText("Histórico (1)")).toBeTruthy()
     expect(acoes.historicoDaSala).toHaveBeenCalledWith(11)
-    expect(screen.getByText(/tipo: convencional → laboratorio/)).toBeTruthy()
+    expect(screen.getByText(/Tipo: sala convencional → laboratório/)).toBeTruthy()
     expect(screen.getByText(/Bia Souza · 10\/03\/2026/)).toBeTruthy()
   })
 

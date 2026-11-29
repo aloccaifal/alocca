@@ -3,8 +3,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 const push = vi.fn()
+const replace = vi.fn()
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push, replace: vi.fn(), prefetch: vi.fn(), back: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ push, replace, prefetch: vi.fn(), back: vi.fn(), refresh: vi.fn() }),
   usePathname: () => "/preparacao/semestres/2026.2/preparar",
 }))
 
@@ -28,6 +29,7 @@ const registro = (chave: string, grupo: semestres.GrupoDaHeranca, descricao: str
 
 const previa: semestres.PreviaDaHeranca = {
   origem: { id: 1, codigo: "2026.1" },
+  origens: [{ id: 1, codigo: "2026.1" }],
   destino: { id: 2, codigo: "2026.2" },
   registros: [
     registro("sala:7", "salas_de_referencia", "912C · Manhã → BPRI-1-03", { aviso: "A sala tem 30 cadeiras e a turma, 35 alunos." }),
@@ -51,11 +53,19 @@ function desenhar(props: Partial<React.ComponentProps<typeof PreparationWizard>>
 const avancar = () => fireEvent.click(screen.getByRole("button", { name: "Avançar" }))
 
 describe("PreparationWizard", () => {
+  it("com mais de um semestre anterior, deixa escolher de qual herdar", () => {
+    desenhar({ previa: { ...previa, origens: [{ id: 1, codigo: "2026.1" }, { id: 9, codigo: "2025.2" }] } })
+    fireEvent.change(screen.getByLabelText("Herdar de"), { target: { value: "9" } })
+    expect(replace).toHaveBeenCalledWith("?origem=9", { scroll: false })
+  })
+
   it("passo 1: mostra o semestre anterior e o em preparação, as datas e o ano letivo", () => {
     desenhar()
     const passos = screen.getByRole("list", { name: "Etapas" })
     expect(within(passos).getAllByRole("listitem").map((l) => l.textContent)).toEqual(["1Dados do semestre", "2Dados a herdar", "3Revisão"])
-    expect(screen.getByText("Semestre anterior").nextSibling?.textContent).toBe("2026.1")
+    expect(screen.getByText("Herda de").nextSibling?.textContent).toBe("2026.1")
+    // Com um anterior só, não há o que escolher.
+    expect(screen.queryByLabelText("Herdar de")).toBeNull()
     expect(screen.getByText("Semestre em preparação").nextSibling?.textContent).toBe("2026.2")
     expect((screen.getByLabelText("Início") as HTMLInputElement).value).toBe("2026-08-03")
     expect((screen.getByLabelText("Término") as HTMLInputElement).value).toBe("2026-12-18")
@@ -126,6 +136,7 @@ describe("PreparationWizard", () => {
     expect(acoes.alterar).toHaveBeenCalledWith({ id: 2, inicio: "2026-08-10", fim: "2026-12-18" })
     expect(acoes.herdar).toHaveBeenCalledWith({
       semestreId: 2,
+      origemId: 1,
       escolhidos: ["sala:7", "uso_fixo:1", "vistoria:4"],
       avisosVistos: { "sala:7": "A sala tem 30 cadeiras e a turma, 35 alunos." },
     })

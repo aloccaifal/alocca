@@ -41,11 +41,25 @@ interface Candidato extends Omit<c.RegistroHerdavel, "aviso"> {
 
 const dataBr = (data: string | null) => (data ? data.split("-").reverse().join("/") : "data não informada")
 
-async function origemDe(db: Executor, destino: Semestre) {
+/** Os semestres anteriores ao destino, do mais recente ao mais antigo. */
+async function anterioresA(db: Executor, destino: Semestre) {
   const semestres = await db.select().from(schema.semestre)
-  const origem = semestres.find((s) => c.indiceDoSemestre(s.codigo) === c.indiceDoSemestre(destino.codigo) - 1)
+  return semestres
+    .filter((s) => c.indiceDoSemestre(s.codigo) < c.indiceDoSemestre(destino.codigo))
+    .sort((a, b) => c.indiceDoSemestre(b.codigo) - c.indiceDoSemestre(a.codigo))
+}
+
+/** O semestre escolhido como origem, ou o imediatamente anterior ao destino. */
+async function origemDe(db: Executor, destino: Semestre, origemId?: number) {
+  const anteriores = await anterioresA(db, destino)
+  if (origemId !== undefined) {
+    const escolhida = anteriores.find((s) => s.id === origemId)
+    if (!escolhida) throw new RegraRecusada(`A herança vem de um semestre anterior ao ${destino.codigo}.`)
+    return { origem: escolhida, anteriores }
+  }
+  const origem = anteriores.find((s) => c.indiceDoSemestre(s.codigo) === c.indiceDoSemestre(destino.codigo) - 1)
   if (!origem) throw new RegraRecusada(`Não há semestre anterior ao ${destino.codigo} para herdar.`)
-  return origem
+  return { origem, anteriores }
 }
 
 async function conferirDestino(db: Executor, semestreId: number) {
@@ -281,11 +295,12 @@ const semFuncoes = ({ chave, grupo, descricao, motivo, aviso }: Candidato): c.Re
 export const previaDaHeranca = consulta({
   area: "semestres",
   entrada: c.previaDaHeranca,
-  async executar(ctx, { semestreId }): Promise<c.PreviaDaHeranca> {
+  async executar(ctx, { semestreId, origemId }): Promise<c.PreviaDaHeranca> {
     const destino = await conferirDestino(ctx.db, semestreId)
-    const origem = await origemDe(ctx.db, destino)
+    const { origem, anteriores } = await origemDe(ctx.db, destino, origemId)
     return {
       origem: { id: origem.id, codigo: origem.codigo },
+      origens: anteriores.map((s) => ({ id: s.id, codigo: s.codigo })),
       destino: { id: destino.id, codigo: destino.codigo },
       registros: (await candidatos(ctx.db, origem, destino)).map(semFuncoes),
     }
@@ -301,10 +316,10 @@ export const previaDaHeranca = consulta({
 export const herdarDoSemestreAnterior = alteracao({
   area: "semestres",
   entrada: c.herdar,
-  async executar(ctx, { semestreId, escolhidos, avisosVistos }): Promise<c.ResultadoDaHeranca> {
+  async executar(ctx, { semestreId, origemId, escolhidos, avisosVistos }): Promise<c.ResultadoDaHeranca> {
     const destino = await conferirDestino(ctx.db, semestreId)
     if (destino.herancaAplicadaEm) throw new RegraRecusada("A preparação deste semestre já foi confirmada.")
-    const origem = await origemDe(ctx.db, destino)
+    const { origem } = await origemDe(ctx.db, destino, origemId)
     const porChave = new Map((await candidatos(ctx.db, origem, destino)).map((r) => [r.chave, r]))
 
     const aceitos: Candidato[] = []

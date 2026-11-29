@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Info } from "lucide-react";
@@ -47,6 +47,8 @@ export function PreparationWizard({
   const router = useRouter();
   const { gravando, recusa, gravar } = useGravacao();
   const [etapa, setEtapa] = useState(0);
+  // Trocar a origem recarrega a prévia: até ela chegar, avançar ou confirmar usaria a origem anterior.
+  const [trocandoOrigem, iniciarTroca] = useTransition();
   const [inicio, setInicio] = useState(destino.inicio);
   const [fim, setFim] = useState(destino.fim);
   const [erroDasDatas, setErroDasDatas] = useState<string | null>(null);
@@ -85,7 +87,9 @@ export function PreparationWizard({
       if (!r.ok) return;
     }
     const avisosVistos = Object.fromEntries(aHerdar.filter((r) => r.aviso).map((r) => [r.chave, r.aviso as string]));
-    const r = await gravar(() => acoes.herdar({ semestreId: destino.id, escolhidos: aHerdar.map((x) => x.chave), avisosVistos }));
+    const r = await gravar(() =>
+      acoes.herdar({ semestreId: destino.id, origemId: previa.origem.id, escolhidos: aHerdar.map((x) => x.chave), avisosVistos }),
+    );
     if (r.ok) router.push("/preparacao/semestres");
   }
 
@@ -119,10 +123,34 @@ export function PreparationWizard({
           <>
             <Contexto
               itens={[
-                ["Semestre anterior", previa.origem.codigo],
+                ["Herda de", previa.origem.codigo],
                 ["Semestre em preparação", destino.codigo],
               ]}
             />
+            {previa.origens.length > 1 ? (
+              <div className="grid max-w-[320px] gap-1.5">
+                <Label htmlFor="prep-origem">Herdar de</Label>
+                <select
+                  id="prep-origem"
+                  value={previa.origem.id}
+                  disabled={trocandoOrigem}
+                  onChange={(e) => {
+                    const origem = e.target.value;
+                    iniciarTroca(() => router.replace(`?origem=${origem}`, { scroll: false }));
+                  }}
+                  className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+                >
+                  {previa.origens.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.codigo}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-muted-foreground">
+                  O padrão é o semestre imediatamente anterior. Se ele ainda está vazio, escolha outro.
+                </p>
+              </div>
+            ) : null}
             <div className="grid max-w-[640px] gap-4 sm:grid-cols-2">
               <div className="grid gap-1.5">
                 <Label htmlFor="prep-inicio">Início</Label>
@@ -228,11 +256,11 @@ export function PreparationWizard({
             </Button>
           ) : null}
           {etapa < 2 ? (
-            <Button type="button" onClick={avancar}>
-              Avançar
+            <Button type="button" disabled={trocandoOrigem} onClick={avancar}>
+              {trocandoOrigem ? "Lendo a origem…" : "Avançar"}
             </Button>
           ) : (
-            <Button type="button" disabled={gravando} onClick={() => void confirmar()}>
+            <Button type="button" disabled={gravando || trocandoOrigem} onClick={() => void confirmar()}>
               Confirmar preparação
             </Button>
           )}

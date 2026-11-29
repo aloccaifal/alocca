@@ -73,6 +73,7 @@ export {
   descartarRascunho,
   detalharVistoria,
   formularioDaVistoria,
+  salasDaVistoria,
   salvarRascunho,
   vistoriasDaSala,
 } from "./inspection/inspections"

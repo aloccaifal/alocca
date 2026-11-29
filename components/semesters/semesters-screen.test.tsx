@@ -80,6 +80,18 @@ describe("SemestersScreen", () => {
     expect(screen.getByText("O semestre de trabalho 2026.1 terminou em 10/07/2026.")).toBeTruthy()
   })
 
+  it("com dois semestres em preparação, sugere preparar o seguinte ao de trabalho, não o mais novo", () => {
+    desenhar({
+      hoje: "2026-11-24",
+      semestres: [
+        semestre({ id: 3, codigo: "2027.1", inicio: "2027-03-01", fim: "2027-07-10", situacao: "em_preparacao", motivoParaNaoExcluir: null }),
+        semestre({ id: 2, codigo: "2026.2", inicio: "2026-08-03", fim: "2026-12-18", situacao: "em_preparacao", motivoParaNaoExcluir: null }),
+        semestre({}),
+      ],
+    })
+    expect(screen.getByText("Prepare o 2026.2 com o que vem do 2026.1 e torne-o o de trabalho.")).toBeTruthy()
+  })
+
   it("sem semestre de trabalho, avisa", () => {
     desenhar({ semestres: [semestre({ situacao: "em_preparacao" })] })
     expect(screen.getByText("Nenhum semestre é o de trabalho.")).toBeTruthy()

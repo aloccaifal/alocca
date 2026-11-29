@@ -518,19 +518,20 @@ export function ClassDetail({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-[18%]">Disciplina</TableHead>
-                <TableHead className="w-[16%]">Docente</TableHead>
-                <TableHead className="w-[16%]">
+                <TableHead className="w-[22%]">Disciplina</TableHead>
+                <TableHead className="w-[22%]">Docente</TableHead>
+                {/* "Alunos": o nome inteiro (quantidade de alunos considerada) fica na explicação; por extenso, a coluna não cabia em 1280 px. */}
+                <TableHead className="w-[10%]">
                   <span className="flex items-center gap-1.5">
-                    Quantidade de alunos considerada
+                    Alunos
                     <InfoNote
                       assunto="quantidade de alunos considerada"
                       texto={explicacaoQuantidade}
                     />
                   </span>
                 </TableHead>
-                <TableHead className="w-[14%]">Sala</TableHead>
-                <TableHead className="w-[18%]">Origem</TableHead>
+                <TableHead className="w-[12%]">Sala</TableHead>
+                <TableHead className="w-[16%]">Origem</TableHead>
                 <TableHead className="w-[18%]">
                   <span className="sr-only">Ações</span>
                 </TableHead>
@@ -539,10 +540,10 @@ export function ClassDetail({
             <TableBody>
               {disciplinas.map((disciplina) => (
                 <TableRow key={disciplina.id}>
-                  <TableCell className="font-bold">
+                  <TableCell className="font-bold whitespace-normal">
                     {disciplina.disciplina}
                   </TableCell>
-                  <TableCell className="text-muted-foreground">
+                  <TableCell className="whitespace-normal text-muted-foreground">
                     {disciplina.docente}
                   </TableCell>
                   <TableCell>
@@ -561,7 +562,7 @@ export function ClassDetail({
                       </span>
                     )}
                   </TableCell>
-                  <TableCell className="text-muted-foreground">
+                  <TableCell className="whitespace-normal text-muted-foreground">
                     {disciplina.origem}
                   </TableCell>
                   <TableCell>

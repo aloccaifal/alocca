@@ -19,8 +19,9 @@ import { eventualidadesSemOcorrencia } from "../availability/eventualities-read"
 import { avaliarSalas, capacidadeDaPrevia, conflitosDaAula, mensagemDeCapacidade, quandoDaAula, usosParaAsAulas } from "./candidates"
 import { lerAulas, lerTurmas } from "./classes-read"
 import { lerTurma, travarTurma } from "./classes"
-import { inicioDasMudancas, lerSemestre, type Semestre } from "./periods"
+import { diaDeReferencia, inicioDasMudancas, lerSemestre, type Semestre } from "./periods"
 import { encerrarAlocacoes, lerSala } from "./reference-room"
+import { laboratoriosDaAula } from "./room-use"
 import { lerDisciplinaDaTurma } from "./subjects"
 
 /** Hoje, dentro das datas do semestre: o dia em que se olha a grade. */
@@ -29,11 +30,11 @@ function diaDoSemestre(semestre: Semestre) {
   return dia < semestre.inicio ? semestre.inicio : dia > semestre.fim ? semestre.fim : dia
 }
 
-/** As aulas que valem no semestre e não têm sala, fora as de laboratório e as fora da sala. */
-async function lerAulasSemSala(db: Executor, semestre: Semestre, incluirEncaixadas = false): Promise<c.AulaSemSala[]> {
-  const { aula, disciplinaTurma, disciplina, turma, curso, turno } = schema
+/** As aulas que ainda valem no semestre, com a disciplina, a turma e o curso. */
+async function lerAulasQueValem(db: Executor, semestre: Semestre) {
+  const { aula, disciplinaTurma, disciplina, turma, curso } = schema
   const dia = diaDoSemestre(semestre)
-  const linhas = await db
+  return db
     .select({
       aula,
       disciplina: disciplina.nome,
@@ -46,6 +47,63 @@ async function lerAulasSemSala(db: Executor, semestre: Semestre, incluirEncaixad
     .innerJoin(turma, eq(turma.id, disciplinaTurma.turmaId))
     .innerJoin(curso, eq(curso.id, turma.cursoId))
     .where(and(eq(turma.semestreId, semestre.id), or(isNull(aula.vigenteAte), gte(aula.vigenteAte, dia))))
+}
+
+/**
+ * As aulas de laboratório que não têm a sala de todos os laboratórios delas: o laboratório do horário
+ * ainda sem sala associada em Cadastros (RF029, UC07), ou associado e ocupado nas faixas da aula. Não
+ * vão para os encaixes: se resolvem associando o laboratório a uma sala.
+ */
+export async function lerLaboratoriosSemSala(db: Executor, semestre: Semestre) {
+  const linhas = (await lerAulasQueValem(db, semestre)).filter((l) => l.aula.laboratorioNoHorario)
+  if (linhas.length === 0) return []
+  const lidas = await lerAulas(db, linhas.map((l) => l.aula), semestre.fim)
+  const associados = await db
+    .select({ id: schema.sala.id, nome: schema.sala.nomeNoHorario, codigo: schema.sala.codigo })
+    .from(schema.sala)
+    .where(eq(schema.sala.situacao, "ativa"))
+  const salaDo = (nome: string) =>
+    associados.find((s) => s.nome?.toLowerCase() === nome.toLowerCase()) ?? associados.find((s) => s.codigo === nome.toUpperCase())
+  // As salas que cada aula tem no dia de referência dela, como `lerAulas` olha a sala: a aula de uma
+  // versão que só começa depois é vista no primeiro dia. Na turma dividida, podem ser duas salas.
+  const { alocacao } = schema
+  const diaDa = new Map(linhas.map((l) => [l.aula.id, diaDeReferencia(l.aula.vigenteDesde, l.aula.vigenteAte, semestre.fim)]))
+  const salasDaAula = new Map<number, Set<number>>()
+  for (const al of await db
+    .select({ aulaId: alocacao.aulaId, salaId: alocacao.salaId, de: alocacao.vigenteDesde, ate: alocacao.vigenteAte })
+    .from(alocacao)
+    .where(inArray(alocacao.aulaId, linhas.map((l) => l.aula.id)))) {
+    const dia = diaDa.get(al.aulaId)!
+    if (al.de > dia || (al.ate !== null && al.ate < dia)) continue
+    salasDaAula.set(al.aulaId, (salasDaAula.get(al.aulaId) ?? new Set()).add(al.salaId))
+  }
+  return linhas.flatMap((l) => {
+    const lida = lidas.get(l.aula.id)!
+    if (lida.foraDaSala !== "laboratorio") return []
+    const nomes = laboratoriosDaAula(l.aula.laboratorioNoHorario)
+    const semAssociacao = nomes.filter((nome) => !salaDo(nome))
+    // Cada laboratório associado precisa da sala dele na aula; uma sala só não basta na turma dividida.
+    const tem = salasDaAula.get(l.aula.id) ?? new Set<number>()
+    const faltaSala = nomes.some((nome) => {
+      const sala = salaDo(nome)
+      return sala !== undefined && !tem.has(sala.id)
+    })
+    if (semAssociacao.length === 0 && !faltaSala) return []
+    return [
+      {
+        aula: { id: l.aula.id, disciplina: l.disciplina, quando: quandoDaAula(lida), turno: lida.faixas[0]?.turno ?? null },
+        turma: l.turma,
+        curso: l.curso,
+        semAssociacao,
+      },
+    ]
+  })
+}
+
+/** As aulas que valem no semestre e não têm sala, fora as de laboratório e as fora da sala. */
+async function lerAulasSemSala(db: Executor, semestre: Semestre, incluirEncaixadas = false): Promise<c.AulaSemSala[]> {
+  const { turno } = schema
+  const linhas = await lerAulasQueValem(db, semestre)
   if (linhas.length === 0) return []
   const lidas = await lerAulas(db, linhas.map((l) => l.aula), semestre.fim)
   const quantidades = await quantidadeConsideradaDasAulas(db, linhas.map((l) => l.aula.id))
@@ -221,9 +279,10 @@ const ORDEM_DA_PENDENCIA: Record<c.TipoDePendencia, number> = {
   turma_sem_sala: 0,
   acima_da_capacidade: 1,
   aula_sem_sala: 2,
-  conflito_nova_versao: 3,
-  sem_estimativa: 4,
-  eventualidade_sem_ocorrencia: 5,
+  laboratorio_sem_sala: 3,
+  conflito_nova_versao: 4,
+  sem_estimativa: 5,
+  eventualidade_sem_ocorrencia: 6,
 }
 
 /**
@@ -341,9 +400,10 @@ export const pendenciasDoSemestre = consulta({
   entrada: c.pendencias,
   async executar(ctx, { semestreId }): Promise<Lista<c.Pendencia>> {
     const semestre = await lerSemestre(ctx.db, semestreId)
-    const [turmas, semSala, turnos, cursos, semOcorrencia] = await Promise.all([
+    const [turmas, semSala, laboratoriosSemSala, turnos, cursos, semOcorrencia] = await Promise.all([
       lerTurmas(ctx.db, { semestreId }),
       lerAulasSemSala(ctx.db, semestre),
+      lerLaboratoriosSemSala(ctx.db, semestre),
       ctx.db.select().from(schema.turno),
       ctx.db.select({ id: schema.curso.id, sigla: schema.curso.sigla, nome: schema.curso.nome }).from(schema.curso),
       eventualidadesSemOcorrencia(ctx.db, semestreId),
@@ -390,6 +450,22 @@ export const pendenciasDoSemestre = consulta({
         detalhe: conflito
           ? `${a.aula.disciplina}, ${a.aula.quando} (a sala que a aula tinha não está livre na nova faixa)`
           : `${a.aula.disciplina}, ${a.aula.quando} (${c.ROTULO_DO_MOTIVO_SEM_SALA[a.motivo].toLowerCase()})`,
+        aulaId: a.aula.id,
+        eventualidade: null,
+      })
+    }
+    // O laboratório do horário sem sala: sem isso, o mapa sairia com a aula sem lugar e sem aviso (UC07).
+    for (const a of laboratoriosSemSala) {
+      const turma = turmaPorId.get(a.turma.id)!
+      const motivo = a.semAssociacao.length
+        ? `${a.semAssociacao.join(" e ")} sem sala associada: associe em Cadastros, na sala do laboratório`
+        : "a sala do laboratório está ocupada nessas faixas ou ainda não foi dada a esta aula"
+      itens.push({
+        tipo: "laboratorio_sem_sala",
+        turma: { id: a.turma.id, nome: a.turma.nome },
+        curso: { sigla: a.curso.sigla, nome: a.curso.nome },
+        turno: a.aula.turno ?? turma.turno.nome,
+        detalhe: `${a.aula.disciplina}, ${a.aula.quando} (${motivo})`,
         aulaId: a.aula.id,
         eventualidade: null,
       })

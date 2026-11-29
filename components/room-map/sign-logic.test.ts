@@ -1,7 +1,7 @@
 import type { disponibilidade } from "@aloca/contracts"
 import { describe, expect, it } from "vitest"
 
-import { linhasDaPlaca, nomeDoArquivoDaPlaca, nomeDoArquivoDasPlacas, nomeDoDia, rotuloDoIntervalo, temUso, turnosComUso } from "./sign-logic"
+import { linhasDaPlaca, nomeDoArquivoDaPlaca, nomeDoArquivoDasPlacas, nomeDoDia, rotuloDoIntervalo, turnosComUso, urlDasPlacas } from "./sign-logic"
 
 const f = (id: number, ordem: number, inicio: string, fim: string, turnoId = 1, turno = "Manhã") => ({ id, ordem, turnoId, turno, inicio, fim })
 const manha = { id: 1, nome: "Manhã", usoFixo: null, destinacao: null, faixas: [f(11, 1, "07:00", "07:50"), f(12, 2, "07:50", "08:40"), f(13, 3, "08:40", "09:30")] }
@@ -52,9 +52,13 @@ describe("o que a sala usa", () => {
     expect(turnosComUso(grade([])).length).toBe(0)
   })
 
-  it("sala sem nada não tem uso", () => {
-    expect(temUso(grade([celula(1, 11)]))).toBe(false)
-    expect(temUso(grade([celula(1, 11, [aula(1, "912C", "Física")])]))).toBe(true)
+})
+
+describe("urlDasPlacas", () => {
+  it("pede uma sala, um bloco ou todas, com ou sem as salas sem uso", () => {
+    expect(urlDasPlacas({ salaId: 3 })).toBe("/api/documentos/placas?sala=3")
+    expect(urlDasPlacas({ blocoId: 1, soComUso: true })).toBe("/api/documentos/placas?bloco=1&soComUso=1")
+    expect(urlDasPlacas({})).toBe("/api/documentos/placas")
   })
 })
 

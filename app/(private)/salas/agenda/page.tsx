@@ -9,7 +9,6 @@ import { diasDaSemana, filtrosDaUrl, segundaDaSemana } from "@/components/agenda
 import { dataDeAbertura } from "@/components/calendar/calendar-logic"
 import { SchedulePanel } from "@/components/agenda/agenda-panel"
 import { explicacoesSalas } from "@/components/calendar/calendar-data"
-import { dataEmDia } from "@/components/room-map/map-view"
 import { InfoNote } from "@/components/shared/info-note"
 import { Notice } from "@/components/shared/notice"
 import {
@@ -19,8 +18,6 @@ import {
   salasLivresAction,
 } from "@/lib/agenda/actions"
 import { lerAgendaDoDia, lerEventualidades, lerSemanaDaSala } from "@/lib/agenda/dados"
-import { lerResumoDoMapa } from "@/lib/mapa/dados"
-import { gradesDasPlacasAction } from "@/lib/placas/actions"
 import { lerSalasParaReservar } from "@/lib/reservas/dados"
 import { lerSemestreDaTela } from "@/lib/server/contexto"
 import { hoje } from "@/lib/server/hoje"
@@ -74,11 +71,6 @@ async function lerTurmasParaFiltrar() {
 
 async function Agenda({ searchParams }: { searchParams: Promise<Busca> }) {
   const url = filtrosDaUrl(await searchParams)
-  const dataDeHoje = hoje()
-  // O resumo do mapa (para a grade exportada da semana) não depende das outras leituras: começa já.
-  // O catch evita a rejeição solta se a página sair antes; o erro volta no await lá embaixo.
-  const resumoPedido = url.modo === "dia" ? undefined : lerResumoDoMapa()
-  resumoPedido?.catch(() => {})
 
   let turnos: cadastros.TurnoComFaixas[]
   let blocos: Awaited<ReturnType<typeof lerBlocosComSala>>
@@ -110,6 +102,9 @@ async function Agenda({ searchParams }: { searchParams: Promise<Busca> }) {
     )
   }
 
+  // A data de hoje só depois das leituras da requisição: antes delas, o Next tentaria pré-renderizar
+  // o valor do relógio na página (Cache Components).
+  const dataDeHoje = hoje()
   // Fora do semestre de trabalho, a agenda abre no dia letivo mais perto dele, e diz por quê.
   const abertura = dataDeAbertura(dataDeHoje, semestre)
   const data = url.data ?? abertura.data
@@ -137,11 +132,8 @@ async function Agenda({ searchParams }: { searchParams: Promise<Busca> }) {
     erro = paraResultado(falha).motivo
   }
 
-  // A grade exportada leva a versão do mapa no rodapé, como a placa; só a semana da sala exporta.
-  const exportarGrade =
-    resumoPedido === undefined
-      ? undefined
-      : { semestre: semestre.codigo, versao: (await resumoPedido)?.versaoAtual ?? null, data: dataEmDia(dataDeHoje), gradesDasPlacas: gradesDasPlacasAction }
+  // Só a semana da sala exporta; o PDF sai do servidor, com a versão do mapa e a data no rodapé.
+  const exportarGrade = url.modo === "dia" ? undefined : { semestre: semestre.codigo }
 
   return (
     <SchedulePanel

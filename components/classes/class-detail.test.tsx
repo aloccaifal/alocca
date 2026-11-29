@@ -609,9 +609,10 @@ describe("DetalheTurma grava pelas ações", () => {
                 entidade: "turma",
                 rotulo: "Turma",
                 registroId: "12",
+                identificacao: "211C Manhã",
                 campos: [
-                  { campo: "curso_id", antes: 1, depois: 2 },
-                  { campo: "reoferta", antes: false, depois: true },
+                  { campo: "curso_id", antes: 1, depois: 2, rotulo: "Curso", antesTexto: "DS", depoisTexto: "EDI" },
+                  { campo: "reoferta", antes: false, depois: true, rotulo: "Reoferta", antesTexto: "não", depoisTexto: "sim" },
                 ],
                 detalhe: null,
               },

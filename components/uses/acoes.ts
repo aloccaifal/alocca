@@ -1,5 +1,6 @@
 import type { alocacao } from "@aloca/contracts"
 
+import type { AcoesDaImportacao } from "@/components/import/service-import-dialog"
 import type { Resultado } from "@/lib/server/resultado"
 
 /**
@@ -12,4 +13,6 @@ export type AcoesDeUsos = {
   destinar: (e: { salaId: number; turnoId: number; cursoId: number }) => Promise<Resultado<alocacao.Destinacao>>
   removerUso: (id: number) => Promise<Resultado<void>>
   removerDestinacao: (id: number) => Promise<Resultado<void>>
+  /** A planilha modelo de usos fixos e destinações (RF088), do semestre da tela. */
+  importacao: AcoesDaImportacao
 }
