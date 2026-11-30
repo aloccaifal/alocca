@@ -9,6 +9,7 @@ import { and, eq, inArray, sql } from "drizzle-orm"
 
 import type { Semestre } from "../allocation/periods"
 import { RegraRecusada } from "../errors"
+import { copiarFaixasPadrao } from "../registry/time-slots"
 
 export type ImportData = {
   semesterCode: string
@@ -144,6 +145,8 @@ export async function ensureSemester(tx: Transacao, data: ImportData): Promise<S
       situacao: hasWork[0] ? "em_preparacao" : "de_trabalho",
     })
     .returning()
+  // O semestre novo nasce com as faixas padrão; a importação só acrescenta as que faltarem.
+  await copiarFaixasPadrao(tx, inserted.id)
   return inserted
 }
 

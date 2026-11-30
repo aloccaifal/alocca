@@ -12,6 +12,7 @@ import { and, asc, count, eq, gt, lt, ne, or } from "drizzle-orm"
 import { emIso } from "../common"
 import { NaoEncontrado, RegraRecusada } from "../errors"
 import { alteracao, consulta } from "../operation"
+import { copiarFaixasPadrao } from "../registry/time-slots"
 
 type Semestre = typeof schema.semestre.$inferSelect
 
@@ -123,10 +124,7 @@ export const listarSemestres = consulta({
   },
 })
 
-/**
- * Cria o semestre em preparação. Ele já nasce com as faixas de horário do
- * semestre mais recente antes dele, para a tela de faixas ter o que ajustar.
- */
+/** Cria o semestre em preparação. Ele já nasce com as faixas de horário padrão da instituição. */
 export const incluirSemestre = alteracao({
   area: "semestres",
   entrada: c.incluirSemestre,
@@ -136,22 +134,10 @@ export const incluirSemestre = alteracao({
     await conferirDatas(ctx.db, codigo, inicio, fim)
     const par = parId ? await conferirPar(ctx.db, codigo, parId) : null
 
-    const anteriores = (await ctx.db.select().from(schema.semestre)).filter(
-      (s) => c.indiceDoSemestre(s.codigo) < c.indiceDoSemestre(codigo),
-    )
-    const modelo = anteriores.sort((a, b) => c.indiceDoSemestre(b.codigo) - c.indiceDoSemestre(a.codigo))[0]
-
     const id = await comAutor(ctx.db, ctx.usuario.id, async (tx) => {
       const [novo] = await tx.insert(schema.semestre).values({ codigo, inicio, fim }).returning({ id: schema.semestre.id })
       if (par) await tx.insert(schema.anoLetivoTecnico).values(ordemDoPar({ id: novo.id, codigo }, par))
-      if (modelo) {
-        const faixas = await tx.select().from(schema.faixaHorario).where(eq(schema.faixaHorario.semestreId, modelo.id))
-        if (faixas.length) {
-          await tx
-            .insert(schema.faixaHorario)
-            .values(faixas.map((f) => ({ semestreId: novo.id, turnoId: f.turnoId, ordem: f.ordem, inicio: f.inicio, fim: f.fim })))
-        }
-      }
+      await copiarFaixasPadrao(tx, novo.id)
       return novo.id
     })
     return lerSemestreDaLista(ctx.db, id)

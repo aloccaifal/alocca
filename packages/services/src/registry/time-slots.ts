@@ -68,6 +68,15 @@ export const listarFaixasPadrao = consulta({
   },
 })
 
+/** Copia as faixas padrão para o semestre novo. Sem padrão, o semestre fica sem faixas. */
+export async function copiarFaixasPadrao(tx: Transacao, semestreId: number): Promise<void> {
+  const padrao = await tx.select().from(schema.faixaPadrao)
+  if (!padrao.length) return
+  await tx
+    .insert(schema.faixaHorario)
+    .values(padrao.map((f) => ({ semestreId, turnoId: f.turnoId, ordem: f.ordem, inicio: f.inicio, fim: f.fim })))
+}
+
 /** Recusa tirar do semestre uma faixa que tem aula, reserva ou eventualidade. */
 async function conferirFaixasQueSaem(tx: Transacao, semestre: { id: number; codigo: string }, turno: string, turnoId: number, n: number) {
   const { faixaHorario } = schema

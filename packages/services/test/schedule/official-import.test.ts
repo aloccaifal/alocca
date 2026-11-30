@@ -46,6 +46,19 @@ describe("importarHorarioOficial", () => {
     })
   })
 
+  it("semestre criado pela importação nasce com as faixas padrão, sem mudar o padrão", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const padraoAntes = await db.select().from(schema.faixaPadrao)
+      await importarHorarioOficial(ctx, payload(horarioBase(), { semesterCode: "2027.1", semesterStart: "2027-02-08", semesterEnd: "2027-07-09" }))
+
+      const novo = await idDe(db, "semestre", "2027.1")
+      const faixas = await db.select().from(schema.faixaHorario).where(eq(schema.faixaHorario.semestreId, novo))
+      expect(faixas).toHaveLength(16)
+      expect(await db.select().from(schema.faixaPadrao)).toEqual(padraoAntes)
+    })
+  })
+
   it("reimportar o mesmo payload não muda aula nenhuma", async () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "marina.costa")

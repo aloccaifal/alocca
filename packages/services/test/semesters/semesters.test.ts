@@ -47,14 +47,20 @@ describe("listarSemestres (UC01, UC45)", () => {
 })
 
 describe("incluirSemestre", () => {
-  it("creates the semester in preparation with the time slots of the one before it", async () => {
+  it("creates the semester in preparation with the institution slots", async () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "marina.costa")
+      await comAutor(db, ctx.usuario.id, (tx) =>
+        tx
+          .update(schema.faixaPadrao)
+          .set({ inicio: "07:10" })
+          .where(and(eq(schema.faixaPadrao.turnoId, 1), eq(schema.faixaPadrao.ordem, 1))),
+      )
       const novo = await incluirSemestre(ctx, { codigo: "2027.1", inicio: "2027-02-08", fim: "2027-07-09" })
       expect(novo).toMatchObject({ situacao: "em_preparacao", anoLetivo: null, motivoParaNaoExcluir: null })
-      const [manha] = (await listarTurnos(ctx, { semestreId: novo.id })).itens
-      const [manhaAnterior] = (await listarTurnos(ctx, { semestreId: await semestreId(db, "2026.2") })).itens
-      expect(manha.faixas.map((f) => f.inicio)).toEqual(manhaAnterior.faixas.map((f) => f.inicio))
+      const turnos = (await listarTurnos(ctx, { semestreId: novo.id })).itens
+      expect(turnos.map((t) => t.faixas.length)).toEqual([6, 6, 4])
+      expect(turnos[0].faixas[0]).toMatchObject({ inicio: "07:10", fim: "07:50" })
 
       const segundo = await incluirSemestre(ctx, { codigo: "2027.2", inicio: "2027-08-02", fim: "2027-12-17", parId: novo.id })
       expect(segundo.anoLetivo?.nome).toBe("2027.1/2027.2")
