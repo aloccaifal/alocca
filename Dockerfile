@@ -27,7 +27,7 @@ COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1 TZ=America/Maceio
 # O build não lê o banco nem o Better Auth: as variáveis só chegam quando o app roda.
 RUN pnpm build
-# O padrão é aplicar as migrações novas. A semente de referência (pnpm db:semente:referencia) roda à
+# O padrão é aplicar as migrações novas. A semente de referência (pnpm db:seed) roda à
 # parte: cria o administrador inicial com a senha de ADMIN_SENHA, os papéis e as faixas padrão.
 CMD ["pnpm", "db:migrar"]
 

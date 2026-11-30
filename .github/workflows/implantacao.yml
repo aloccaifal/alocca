@@ -42,7 +42,7 @@ jobs:
         if (exec 3<>/dev/tcp/127.0.0.1/5432) 2>/dev/null; then echo "Banco exposto"; exit 1; fi
     - name: Administrador inicial e semente de referência
       run: |
-        $COMPOSE run --rm migrar pnpm db:semente:referencia
+        $COMPOSE run --rm migrar pnpm db:seed
     - name: Cópia de segurança
       run: |
         implantacao/copia-de-seguranca.sh "$RUNNER_TEMP/copias"

@@ -1,7 +1,7 @@
 /**
  * Sementes do banco (plano do banco, fase 6).
  *
- *   pnpm db:semente:referencia      administrador inicial, papéis e faixas de horário padrão; serve para qualquer ambiente
+ *   pnpm db:seed                    administrador inicial, papéis e faixas de horário padrão; serve para qualquer ambiente
  *   pnpm db:semente:demonstracao    dados de exemplo do protótipo; só em desenvolvimento
  *   pnpm db:semente:salas           só blocos e salas do protótipo; só em desenvolvimento
  *
@@ -26,7 +26,7 @@ config({ path: fileURLToPath(new URL("../../../.env", import.meta.url)), quiet: 
 
 const tipo = process.argv[2]
 if (tipo !== "referencia" && tipo !== "demonstracao" && tipo !== "salas") {
-  console.error("Uso: pnpm db:semente:referencia, pnpm db:semente:demonstracao ou pnpm db:semente:salas")
+  console.error("Uso: pnpm db:seed, pnpm db:semente:demonstracao ou pnpm db:semente:salas")
   process.exit(1)
 }
 if ((tipo === "demonstracao" || tipo === "salas") && process.env.NODE_ENV === "production") {

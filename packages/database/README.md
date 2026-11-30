@@ -33,7 +33,7 @@ Na raiz do repositório:
 | `pnpm db:migrar` | Aplica as migrações no banco do `DATABASE_URL` |
 | `pnpm db:conferir` | Confere se as migrações e os snapshots estão coerentes (`drizzle-kit check`) |
 | `pnpm db:estudio` | Abre o Drizzle Studio |
-| `pnpm db:semente:referencia` | Cria o administrador inicial (`admin`, senha de `ADMIN_SENHA`) num banco sem usuários e inclui os papéis e as faixas de horário padrão que faltam. Serve para qualquer ambiente |
+| `pnpm db:seed` | Cria o administrador inicial (`admin`, senha de `ADMIN_SENHA`) num banco sem usuários e inclui os papéis e as faixas de horário padrão que faltam. Serve para qualquer ambiente |
 | `pnpm db:semente:demonstracao` | Grava os dados de exemplo do protótipo. Só em desenvolvimento, num banco sem semestres |
 | `pnpm test:banco` | Testes do banco no PGlite (PostgreSQL 18 embutido, sem Docker), com a paridade com o modelo |
 | `pnpm test:banco:postgres` | Testes no PostgreSQL do Docker: a disputa entre duas gravações e o cliente do app. Pulados se o banco não estiver de pé |
@@ -184,7 +184,7 @@ Entrada `@aloca/database/auth`, só no servidor.
   - `permissoesDoUsuario(db, id)` dá o nível de cada área: o maior entre os papéis do usuário;
   - `pode(permissoes, area, "consultar")` confere o acesso;
   - `papeisDoUsuario` dá os nomes dos papéis.
-- **Administrador inicial:** criado pela semente de referência (`pnpm db:semente:referencia`), com o login `admin`, o e-mail `admin@ifal.edu.br` e a senha de `ADMIN_SENHA`, do `.env`.
+- **Administrador inicial:** criado pela semente de referência (`pnpm db:seed`), com o login `admin`, o e-mail `admin@ifal.edu.br` e a senha de `ADMIN_SENHA`, do `.env`.
   - Sem `ADMIN_SENHA`, a semente recusa e não cria nada.
   - Cria o papel Administrador, com consultar e alterar em todas as áreas.
   - Grava o próprio administrador como autor da inclusão: o id é reservado antes, para o histórico já ter quem gravou.
@@ -207,7 +207,7 @@ Entrada `@aloca/database/auth`, só no servidor.
 
 | Semente | Comando | Onde roda | O que grava |
 |---|---|---|---|
-| Referência (`src/seeds/production.ts`) | `pnpm db:semente:referencia` | Qualquer ambiente, inclusive a implantação | O administrador inicial (num banco sem usuários), os papéis "alocação", "mapeamento" e "Administrador" (este com tudo liberado) e as faixas de horário padrão da instituição. Só inclui o que falta |
+| Referência (`src/seeds/production.ts`) | `pnpm db:seed` | Qualquer ambiente, inclusive a implantação | O administrador inicial (num banco sem usuários), os papéis "alocação", "mapeamento" e "Administrador" (este com tudo liberado) e as faixas de horário padrão da instituição. Só inclui o que falta |
 | Demonstração (`src/seeds/demo.ts`) | `pnpm db:semente:demonstracao` | Só desenvolvimento, num banco sem semestres | Os dados de exemplo do protótipo: semestres, salas, vistorias, cursos, turmas, aulas, alocações, usos fixos, destinações, eventualidades, reservas, usuários e versões |
 
 **Regras**
@@ -234,7 +234,7 @@ pnpm db:subir
 pnpm db:migrar
 ```
 ```bash
-pnpm db:semente:referencia
+pnpm db:seed
 ```
 ```bash
 pnpm db:semente:demonstracao

@@ -46,7 +46,7 @@ As imagens saem do `Dockerfile` da raiz: `app` (só o que o servidor usa) e `fer
 
    ```bash
    docker compose -f implantacao/docker-compose.yml --env-file implantacao/.env run --rm migrar \
-     pnpm db:semente:referencia
+     pnpm db:seed
    ```
 
 5. Abra o `ALOCA_URL`, entre com `admin` e troque a senha no Perfil. O resto da equipe entra pelo administrador, em Administração > Usuários e papéis.
@@ -75,7 +75,7 @@ aloca up -d --build
 O `migrar` roda de novo e aplica só as migrações novas. Se a versão trouxer papéis ou permissões de referência novos, grave os que faltam (só inclui o que não existe):
 
 ```bash
-aloca run --rm migrar pnpm db:semente:referencia
+aloca run --rm migrar pnpm db:seed
 ```
 
 Depois, `docker builder prune -f` libera o espaço do build.
