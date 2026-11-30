@@ -13,7 +13,7 @@ import {
   reativarCurso,
   removerDisciplinaForaDaSala,
   renomearItemVistoria,
-  salvarFaixas,
+  salvarFaixasPadrao,
   tirarItemDoFormulario,
 } from "@aloca/services"
 
@@ -40,8 +40,8 @@ export async function reativarCursoAction(id: number): Promise<Resultado<cadastr
 
 // Turnos e faixas de horário (UC04) -----------------------------------------
 
-export async function salvarFaixasAction(pedido: cadastros.SalvarFaixas): Promise<Resultado<cadastros.TurnoComFaixas>> {
-  return executarAcao((ctx) => salvarFaixas(ctx, pedido))
+export async function salvarFaixasPadraoAction(pedido: cadastros.SalvarFaixasPadrao): Promise<Resultado<cadastros.TurnoComFaixas>> {
+  return executarAcao((ctx) => salvarFaixasPadrao(ctx, pedido))
 }
 
 // Disciplinas fora da sala (UC05) -------------------------------------------

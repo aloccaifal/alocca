@@ -22,15 +22,11 @@ import type { Executor, Transacao } from "../types"
 import { desativarUsuario, incluirUsuario } from "../users"
 import { gravarCampus } from "./campus"
 import { type AulaDaGrade, type DadosDoPrototipo, lerDadosDoPrototipo, type TurnoDoPrototipo } from "./prototype"
+import { SementeRecusada } from "./errors"
 import { gravarPapeisDeReferencia } from "./reference"
+import { gravarFaixasPadrao } from "./time-slots"
 
-/** A semente foi recusada por uma condição do banco, como já ter dados. */
-export class SementeRecusada extends Error {
-  constructor(mensagem: string) {
-    super(mensagem)
-    this.name = "SementeRecusada"
-  }
-}
+export { SementeRecusada } from "./errors"
 
 /** O semestre de trabalho do protótipo, onde ficam turmas, aulas, reservas e eventualidades. */
 export const SEMESTRE_DA_DEMONSTRACAO = "2026.1"
@@ -134,8 +130,11 @@ export async function semearDemonstracao(
     throw new SementeRecusada("O banco já tem semestres. A semente de demonstração só roda num banco sem dados acadêmicos.")
   }
 
-  // Papéis de referência e usuários de exemplo, antes do resto: as versões do mapa citam quem divulgou.
-  const papeis = await comAutor(db, autorId, (tx) => gravarPapeisDeReferencia(tx))
+  // Faixas padrão, papéis de referência e usuários de exemplo, antes do resto: as versões do mapa citam quem divulgou.
+  const papeis = await comAutor(db, autorId, async (tx) => {
+    await gravarFaixasPadrao(tx)
+    return gravarPapeisDeReferencia(tx)
+  })
   const usuarios = await gravarUsuariosDeExemplo(db, autorId, D, papeis, opcoes.senhaDosUsuarios, avisos)
 
   await comAutor(db, autorId, (tx) => gravarDadosAcademicos(tx, autorId, D, usuarios, avisos), {

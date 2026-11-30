@@ -80,33 +80,31 @@ describe("SlotsTab: do banco", () => {
     nome,
     faixas: faixas.map(([inicio, fim], i) => ({ id: id * 10 + i, ordem: i + 1, inicio, fim })),
   })
-  const faixas = [
-    { semestre: { id: 1, codigo: "2026.1", situacao: "de_trabalho" as const }, turnos: [turno(1, "Manhã", [["07:00", "07:50"], ["07:50", "08:40"]])] },
-    { semestre: { id: 2, codigo: "2026.2", situacao: "em_preparacao" as const }, turnos: [turno(1, "Manhã", [["07:00", "07:50"], ["07:55", "08:45"]])] },
-  ]
+  const turnos = [turno(1, "Manhã", [["07:00", "07:50"], ["07:50", "08:40"]]), turno(3, "Noite", [["18:50", "19:40"]])]
 
-  it("mostra as faixas do semestre de trabalho e do em preparação, e marca o que muda", () => {
-    comDica(<SlotsTab faixas={faixas} acoes={{ salvarFaixas: vi.fn() }} />)
-    expect(screen.getByText("2026.1 (semestre de trabalho)")).toBeTruthy()
-    expect(screen.getByText("2026.2 (em preparação)")).toBeTruthy()
-    expect(screen.getAllByText("muda")).toHaveLength(1)
+  it("mostra as faixas padrão de cada turno e diz onde elas valem", () => {
+    comDica(<SlotsTab turnos={turnos} acoes={{ salvarFaixasPadrao: vi.fn() }} />)
+    expect(screen.getByText("Manhã")).toBeTruthy()
+    expect(screen.getByText("18:50–19:40")).toBeTruthy()
+    expect(screen.getByText("Valem para o semestre de trabalho e os seguintes. Os semestres encerrados guardam os horários que tinham.")).toBeTruthy()
   })
 
-  it("editar grava as faixas do semestre em preparação, com início e fim", async () => {
-    const salvarFaixas = vi.fn(async () => ok(turno(1, "Manhã", [])))
-    comDica(<SlotsTab faixas={faixas} acoes={{ salvarFaixas }} />)
+  it("só a última faixa pode ser removida, para as aulas não mudarem de horário", () => {
+    comDica(<SlotsTab turnos={turnos} acoes={{ salvarFaixasPadrao: vi.fn() }} />)
+    fireEvent.click(screen.getByRole("button", { name: "Editar a manhã" }))
+    expect(screen.getAllByRole("button", { name: /Remover/ })).toHaveLength(1)
+    expect(screen.getByRole("button", { name: "Remover a 2ª aula" })).toBeTruthy()
+  })
+
+  it("editar grava as faixas padrão do turno, com início e fim", async () => {
+    const salvarFaixasPadrao = vi.fn(async () => ok(turno(1, "Manhã", [])))
+    comDica(<SlotsTab turnos={turnos} acoes={{ salvarFaixasPadrao }} />)
     fireEvent.click(screen.getByRole("button", { name: "Editar a manhã" }))
     fireEvent.change(screen.getByLabelText("Fim da 2ª aula"), { target: { value: "08:50" } })
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }))
     await waitFor(() =>
-      expect(salvarFaixas).toHaveBeenCalledWith({ semestreId: 2, turnoId: 1, faixas: [{ inicio: "07:00", fim: "07:50" }, { inicio: "07:55", fim: "08:50" }] }),
+      expect(salvarFaixasPadrao).toHaveBeenCalledWith({ turnoId: 1, faixas: [{ inicio: "07:00", fim: "07:50" }, { inicio: "07:50", fim: "08:50" }] }),
     )
-  })
-
-  it("sem semestre em preparação, não deixa editar e diz por quê", () => {
-    comDica(<SlotsTab faixas={[faixas[0]]} acoes={{ salvarFaixas: vi.fn() }} />)
-    expect(screen.queryByRole("button", { name: "Editar a manhã" })).toBeNull()
-    expect(screen.getByText(/Crie o próximo semestre/)).toBeTruthy()
   })
 })
 

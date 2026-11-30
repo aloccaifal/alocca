@@ -11,7 +11,7 @@ import { pendenciasDoSemestre, soltarAula } from "../../src/allocation/fits"
 import { registrarEventualidade } from "../../src/availability/eventualities"
 import { importarHorarioOficial, previaDaNovaVersao } from "../../src/schedule/official-import"
 import { recusa, usarBancoDeDemonstracao } from "../support"
-import { horarioBase, payload, relogio } from "./helpers"
+import { horarioBase, linha, payload, relogio } from "./helpers"
 
 const { emTransacao, contextoDe } = usarBancoDeDemonstracao()
 
@@ -73,7 +73,7 @@ describe("previaDaNovaVersao", () => {
       // Física de terça para quinta; Química sai; entra Biologia na 941B.
       const nova = [
         ...fisicaNa("Quinta", 3).filter((l) => l.disciplina !== "Química"),
-        { ...horarioBase()[3], disciplina: "Biologia", docente: "Rui Melo", dia: "Sexta" as const, order: 1 },
+        linha({ schoolClass: "941B", disciplina: "Biologia", docente: "Rui Melo", dia: "Sexta", order: 1 }),
       ]
       const previa = await previaDaNovaVersao(ctx, payload(nova, { valeAPartirDe: "2026-09-01" }))
 
@@ -162,8 +162,8 @@ describe("aula alterada por nova versão (RF027, RN20)", () => {
       // e a de quarta, 2ª aula (a mais, quer a BPRI-1-03, ocupada).
       const nova = [
         ...horarioBase().filter((l) => l.disciplina !== "Física"),
-        { ...horarioBase()[2], dia: "Terça" as const, order: 1 },
-        { ...horarioBase()[2], dia: "Quarta" as const, order: 2 },
+        linha({ disciplina: "Física", docente: "Ana Ribeiro", dia: "Terça", order: 1 }),
+        linha({ disciplina: "Física", docente: "Ana Ribeiro", dia: "Quarta", order: 2 }),
       ]
       await importarHorarioOficial(ctx, payload(nova, { valeAPartirDe: "2026-09-01" }))
       const { itens } = await pendenciasDoSemestre(ctx, { semestreId: await idDe(db, "semestre", "2026.2") })

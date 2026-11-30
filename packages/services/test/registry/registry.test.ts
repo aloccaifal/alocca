@@ -23,7 +23,7 @@ import {
   previaDaIndisponibilidade,
   reativarSala,
 } from "../../src/registry/rooms"
-import { listarTurnos, salvarFaixas } from "../../src/registry/time-slots"
+import { listarFaixasPadrao, listarTurnos, salvarFaixasPadrao } from "../../src/registry/time-slots"
 import { recusa, usarBancoDeDemonstracao } from "../support"
 
 const { emTransacao, contextoDe } = usarBancoDeDemonstracao()
@@ -84,7 +84,7 @@ describe("blocos (UC20)", () => {
 
   it("is only changed by whoever can change Cadastros", async () => {
     await emTransacao(async (db) => {
-      // Todos os papéis de exemplo alteram Cadastros, menos o Administrador sozinho: simula quem só consulta.
+      // Todos os papéis de exemplo alteram Cadastros: simula quem só consulta.
       const ctx = await contextoDe(db, "joana.prado")
       const soConsulta = { ...ctx, permissoes: { ...ctx.permissoes, cadastros: "consultar" as const } }
       await recusa(incluirBloco(soConsulta, { sigla: "BXX", nome: "Bloco X" }), "sem_permissao")
@@ -307,6 +307,16 @@ describe("cursos (UC03)", () => {
 })
 
 describe("turnos e faixas de horário (UC04)", () => {
+  const MANHA = [
+    { inicio: "07:10", fim: "08:00" },
+    { inicio: "08:00", fim: "08:40" },
+    { inicio: "08:40", fim: "09:30" },
+    { inicio: "09:50", fim: "10:40" },
+    { inicio: "10:40", fim: "11:30" },
+    { inicio: "11:30", fim: "12:20" },
+  ]
+  const horarios = (turno: { faixas: { inicio: string; fim: string }[] }) => turno.faixas.map((f) => [f.inicio, f.fim])
+
   it("lists the three shifts with the slots of the semester", async () => {
     const { itens } = await emTransacao(async (db) =>
       listarTurnos(await contextoDe(db, "marina.costa"), { semestreId: await semestreId(db, "2026.1") }),
@@ -315,46 +325,82 @@ describe("turnos e faixas de horário (UC04)", () => {
     expect(itens[0].faixas[0]).toMatchObject({ ordem: 1, inicio: "07:00", fim: "07:50" })
   })
 
-  it("changes the slots of the semester in preparation, keeping the ids", async () => {
+  it("lists the institution slots", async () => {
+    const { itens } = await emTransacao(async (db) => listarFaixasPadrao(await contextoDe(db, "marina.costa"), undefined))
+    expect(itens.map((t) => [t.nome, t.faixas.length])).toEqual([
+      ["Manhã", 6],
+      ["Tarde", 6],
+      ["Noite", 4],
+    ])
+    expect(itens[0].faixas[0]).toMatchObject({ ordem: 1, inicio: "07:00", fim: "07:50" })
+  })
+
+  it("saving the default changes the working and preparing semesters, keeping the ids", async () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "joana.prado")
-      const semestre = await semestreId(db, "2026.2")
-      const [manha] = (await listarTurnos(ctx, { semestreId: semestre })).itens
-      const salvo = await salvarFaixas(ctx, {
-        semestreId: semestre,
-        turnoId: manha.id,
-        faixas: [
-          { inicio: "07:10", fim: "08:00" },
-          { inicio: "08:00", fim: "08:50" },
-        ],
-      })
-      expect(salvo.faixas.map((f) => [f.inicio, f.fim])).toEqual([
-        ["07:10", "08:00"],
-        ["08:00", "08:50"],
-      ])
-      expect(salvo.faixas[0].id).toBe(manha.faixas[0].id)
+      const [trabalhoAntes] = (await listarTurnos(ctx, { semestreId: await semestreId(db, "2026.1") })).itens
+      const [preparacaoAntes] = (await listarTurnos(ctx, { semestreId: await semestreId(db, "2026.2") })).itens
+
+      const salvo = await salvarFaixasPadrao(ctx, { turnoId: 1, faixas: MANHA })
+
+      expect(horarios(salvo)).toEqual(MANHA.map((f) => [f.inicio, f.fim]))
+      const [trabalho] = (await listarTurnos(ctx, { semestreId: await semestreId(db, "2026.1") })).itens
+      const [preparacao] = (await listarTurnos(ctx, { semestreId: await semestreId(db, "2026.2") })).itens
+      expect(horarios(trabalho)).toEqual(horarios(salvo))
+      expect(horarios(preparacao)).toEqual(horarios(salvo))
+      expect(trabalho.faixas.map((f) => f.id)).toEqual(trabalhoAntes.faixas.map((f) => f.id))
+      expect(preparacao.faixas.map((f) => f.id)).toEqual(preparacaoAntes.faixas.map((f) => f.id))
     })
   })
 
-  it("keeps the slots of the working semester", async () => {
-    const erro = await emTransacao(async (db) =>
-      recusa(
-        salvarFaixas(await contextoDe(db, "joana.prado"), {
-          semestreId: await semestreId(db, "2026.1"),
-          turnoId: 1,
-          faixas: [{ inicio: "07:00", fim: "07:50" }],
-        }),
-        "regra",
-      ),
-    )
-    expect(erro.message).toContain("A edição vale para o semestre em preparação")
+  it("closed semesters keep their slots", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "joana.prado")
+      await salvarFaixasPadrao(ctx, { turnoId: 1, faixas: MANHA })
+      const [manha] = (await listarTurnos(ctx, { semestreId: await semestreId(db, "2025.2") })).itens
+      expect(manha.faixas[0]).toMatchObject({ inicio: "07:00", fim: "07:50" })
+    })
+  })
+
+  it("refuses removing a slot in use in the working semester, saving nothing", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "joana.prado")
+      const erro = await recusa(salvarFaixasPadrao(ctx, { turnoId: 1, faixas: MANHA.slice(0, 5) }), "regra")
+      expect(erro.message).toContain("A 6ª aula da manhã está em uso no semestre 2026.1")
+
+      const [padrao] = (await listarFaixasPadrao(ctx, undefined)).itens
+      const [preparacao] = (await listarTurnos(ctx, { semestreId: await semestreId(db, "2026.2") })).itens
+      expect(padrao.faixas).toHaveLength(6)
+      expect(padrao.faixas[0].inicio).toBe("07:00")
+      expect(preparacao.faixas).toHaveLength(6)
+    })
+  })
+
+  it("without working or preparing semesters, saves only the default", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "joana.prado")
+      await comAutor(db, ctx.usuario.id, (tx) => tx.update(schema.semestre).set({ situacao: "encerrado" }))
+
+      const salvo = await salvarFaixasPadrao(ctx, { turnoId: 1, faixas: MANHA })
+
+      expect(salvo.faixas[0].inicio).toBe("07:10")
+      const [trabalho] = (await listarTurnos(ctx, { semestreId: await semestreId(db, "2026.1") })).itens
+      expect(trabalho.faixas[0].inicio).toBe("07:00")
+    })
+  })
+
+  it("is only changed by whoever can change Cadastros", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "joana.prado")
+      const soConsulta = { ...ctx, permissoes: { ...ctx.permissoes, cadastros: "consultar" as const } }
+      await recusa(salvarFaixasPadrao(soConsulta, { turnoId: 1, faixas: MANHA }), "sem_permissao")
+    })
   })
 
   it("refuses a slot that starts before the previous one ends", async () => {
     const erro = await emTransacao(async (db) =>
       recusa(
-        salvarFaixas(await contextoDe(db, "joana.prado"), {
-          semestreId: 1,
+        salvarFaixasPadrao(await contextoDe(db, "joana.prado"), {
           turnoId: 1,
           faixas: [
             { inicio: "07:00", fim: "07:50" },

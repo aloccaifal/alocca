@@ -62,7 +62,7 @@ export const explicacoesCadastro = {
   blocos:
     "A sigla abre o código de cada sala do bloco. Bloco com sala cadastrada não se exclui — o que deixa de existir é a sala.",
   faixas:
-    "As faixas do semestre de trabalho não mudam, para não desalinhar as aulas e as reservas já registradas. A edição vale para o semestre em preparação.",
+    "Valem para o semestre de trabalho e os seguintes. Os semestres encerrados guardam os horários que tinham.",
   catalogo:
     "Tirar um item do formulário não apaga as vistorias em que ele foi conferido; ele só deixa de ser perguntado na próxima.",
   fora:

@@ -1,0 +1,254 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "a83af1b6-1de2-4cc3-ae89-e36431e7489c",
+  "prevIds": [
+    "dfa4cce8-5ee5-4b83-8ec2-1067f25d7ea8"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "faixa_padrao"
+      ],
+      "writes": [
+        "s|tbl|public.faixa_padrao",
+        "n|tbl|public.faixa_padrao",
+        "e|tbl|public.faixa_padrao",
+        "n|rel|public.faixa_padrao",
+        "n|type|public.faixa_padrao",
+        "n|rel|public.faixa_padrao_pkey",
+        "n|rel|public.faixa_padrao_turno_id_ordem_key"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "faixa_padrao"
+      ],
+      "writes": [
+        "s|fk|public.faixa_padrao.faixa_padrao_turno_id_fkey",
+        "n|fk|public.faixa_padrao.faixa_padrao_turno_id_fkey",
+        "e|fk|public.faixa_padrao.faixa_padrao_turno_id_fkey",
+        "n|con|public.faixa_padrao.faixa_padrao_turno_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.faixa_padrao",
+        "n|sch|public",
+        "n|tbl|public.turno",
+        "n|sch|public",
+        "n|col|public.faixa_padrao.turno_id",
+        "n|col|public.turno.id",
+        "e|uniqueness|public.turno.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "faixa_padrao",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "faixa_padrao",
+        "name": "id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": {
+          "type": "always",
+          "name": "faixa_padrao_id_seq",
+          "increment": "1",
+          "startWith": "1",
+          "minValue": "1",
+          "maxValue": "2147483647",
+          "cache": 1,
+          "cycle": false
+        },
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "faixa_padrao",
+        "name": "turno_id",
+        "type": "smallint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "faixa_padrao",
+        "name": "ordem",
+        "type": "smallint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "faixa_padrao",
+        "name": "inicio",
+        "type": "time",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "faixa_padrao",
+        "name": "fim",
+        "type": "time",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "faixa_padrao",
+        "name": "criado_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "faixa_padrao",
+        "name": "atualizado_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "faixa_padrao",
+        "name": "faixa_padrao_turno_id_fkey",
+        "nameExplicit": true,
+        "columns": [
+          "turno_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "turno",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "faixa_padrao",
+        "name": "faixa_padrao_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "faixa_padrao",
+        "name": "faixa_padrao_turno_id_ordem_key",
+        "nameExplicit": true,
+        "columns": [
+          "turno_id",
+          "ordem"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "faixa_padrao",
+        "name": "faixa_padrao_ordem_check",
+        "value": "\"ordem\" between 1 and 8",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "faixa_padrao",
+        "name": "faixa_padrao_check",
+        "value": "\"fim\" > \"inicio\"",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

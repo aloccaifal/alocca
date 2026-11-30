@@ -1,13 +1,12 @@
 import "server-only"
 
-import type { cadastros, semestres, vistoria } from "@aloca/contracts"
+import type { cadastros, vistoria } from "@aloca/contracts"
 import {
   listarCursos,
   listarDisciplinasForaDaSala,
+  listarFaixasPadrao,
   listarItensVistoria,
-  listarSemestres,
   listarTurmas,
-  listarTurnos,
   NaoEncontrado,
   SemPermissao,
 } from "@aloca/services"
@@ -24,19 +23,14 @@ async function seDer<T>(ler: () => Promise<T>): Promise<T | null> {
   }
 }
 
-export type FaixasDoSemestre = {
-  semestre: { id: number; codigo: string; situacao: semestres.Situacao }
-  turnos: cadastros.TurnoComFaixas[]
-}
-
 /**
  * As abas de Cadastros além de salas e blocos: os cursos (com quantas turmas cada um tem no semestre da
- * tela), as faixas de horário do semestre de trabalho e do em preparação, as disciplinas fora da sala e o
+ * tela), as faixas de horário padrão da instituição, as disciplinas fora da sala e o
  * catálogo de vistoria (UC03 a UC05).
  */
 export async function lerCadastrosGerais(): Promise<{
   cursos: { itens: cadastros.CursoDaLista[]; turmasPorCurso: Record<number, number> } | null
-  faixas: FaixasDoSemestre[] | null
+  faixas: cadastros.TurnoComFaixas[] | null
   disciplinasFora: cadastros.DisciplinaForaDaSala[] | null
   itensVistoria: vistoria.ItemDoCatalogo[] | null
 }> {
@@ -44,25 +38,14 @@ export async function lerCadastrosGerais(): Promise<{
   const [cursos, turmas, faixas, disciplinasFora, itensVistoria] = await Promise.all([
     seDer(async () => (await listarCursos(ctx, undefined)).itens),
     seDer(async () => {
-      // Num ambiente novo ainda não há semestre de trabalho, e as faixas do em preparação precisam abrir
-      // para ele poder virar o de trabalho: sem semestre, nenhuma turma a contar.
+      // Num ambiente novo ainda não há semestre de trabalho: sem semestre, nenhuma turma a contar.
       const semestreId = await semestreDaTelaId(ctx).catch((erro) => {
         if (erro instanceof NaoEncontrado) return null
         throw erro
       })
       return semestreId === null ? [] : (await listarTurmas(ctx, { semestreId })).itens
     }),
-    seDer(async () => {
-      const { itens } = await listarSemestres(ctx, undefined)
-      // O de trabalho primeiro: é o que vale hoje; o em preparação é o que ainda dá para mudar.
-      const alvos = (["de_trabalho", "em_preparacao"] as const).flatMap((situacao) => itens.filter((s) => s.situacao === situacao))
-      return Promise.all(
-        alvos.map(async (s) => ({
-          semestre: { id: s.id, codigo: s.codigo, situacao: s.situacao },
-          turnos: (await listarTurnos(ctx, { semestreId: s.id })).itens,
-        })),
-      )
-    }),
+    seDer(async () => (await listarFaixasPadrao(ctx, undefined)).itens),
     seDer(async () => (await listarDisciplinasForaDaSala(ctx, undefined)).itens),
     seDer(async () => (await listarItensVistoria(ctx, undefined)).itens),
   ])

@@ -100,12 +100,39 @@ export const faixaHorario = pgTable(
   ],
 )
 
+/**
+ * Faixa de horário padrão da instituição: o modelo das faixas de cada semestre.
+ * O semestre novo copia o padrão; mudar o padrão vale para o semestre de
+ * trabalho e o em preparação. Os encerrados guardam as faixas que tinham.
+ */
+export const faixaPadrao = pgTable(
+  "faixa_padrao",
+  {
+    id: id(),
+    turnoId: smallint("turno_id")
+      .notNull()
+      .references(() => turno.id, { name: "faixa_padrao_turno_id_fkey" }),
+    ordem: smallint("ordem").notNull(),
+    inicio: time("inicio").notNull(),
+    fim: time("fim").notNull(),
+    criadoEm: criadoEm(),
+    atualizadoEm: atualizadoEm(),
+  },
+  (t) => [
+    check("faixa_padrao_ordem_check", sql`${t.ordem} between 1 and 8`),
+    check("faixa_padrao_check", sql`${t.fim} > ${t.inicio}`),
+    unique("faixa_padrao_turno_id_ordem_key").on(t.turnoId, t.ordem),
+  ],
+)
+
 export type Turno = typeof turno.$inferSelect
 export type NovoTurno = typeof turno.$inferInsert
 export type Semestre = typeof semestre.$inferSelect
 export type NovoSemestre = typeof semestre.$inferInsert
 export type AnoLetivoTecnico = typeof anoLetivoTecnico.$inferSelect
 export type NovoAnoLetivoTecnico = typeof anoLetivoTecnico.$inferInsert
+export type FaixaPadrao = typeof faixaPadrao.$inferSelect
+export type NovaFaixaPadrao = typeof faixaPadrao.$inferInsert
 export type DiaSemAula = typeof diaSemAula.$inferSelect
 export type NovoDiaSemAula = typeof diaSemAula.$inferInsert
 export type FaixaHorario = typeof faixaHorario.$inferSelect

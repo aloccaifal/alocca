@@ -47,6 +47,8 @@ services:
       # ela não precisa ser codificada para caber na URL, nem aparece nela.
       DATABASE_URL: postgres://${POSTGRES_USER:-aloca}@banco:5432/${POSTGRES_DB:-aloca}
       PGPASSWORD: ${POSTGRES_PASSWORD}
+      # Senha do admin que a semente de referência cria num banco sem usuários.
+      ADMIN_SENHA: ${ADMIN_SENHA:-}
     depends_on:
       banco: { condition: service_healthy }
     restart: "no"

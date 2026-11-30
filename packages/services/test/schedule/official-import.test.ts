@@ -46,6 +46,27 @@ describe("importarHorarioOficial", () => {
     })
   })
 
+  it("semestre criado pela importação nasce com as faixas padrão, sem mudar o padrão", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const padraoAntes = await db.select().from(schema.faixaPadrao)
+      await importarHorarioOficial(ctx, payload(horarioBase(), { semesterCode: "2027.1", semesterStart: "2027-02-08", semesterEnd: "2027-07-09" }))
+
+      const novo = await idDe(db, "semestre", "2027.1")
+      const faixas = await db.select().from(schema.faixaHorario).where(eq(schema.faixaHorario.semestreId, novo))
+      expect(faixas).toHaveLength(16)
+      expect(await db.select().from(schema.faixaPadrao)).toEqual(padraoAntes)
+    })
+  })
+
+  it("horário do PDF diferente da faixa do semestre é recusado, e diz qual faixa diverge", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const erro = await recusa(importarHorarioOficial(ctx, payload([linha({ order: 1, inicio: "07:10", fim: "08:00" })])), "regra")
+      expect(erro.message).toContain("A 1ª aula da manhã está 07:10–08:00 no PDF, mas a faixa de 2026.2 é 07:00–07:50.")
+    })
+  })
+
   it("reimportar o mesmo payload não muda aula nenhuma", async () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "marina.costa")
