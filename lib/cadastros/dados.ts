@@ -8,6 +8,7 @@ import {
   listarSemestres,
   listarTurmas,
   listarTurnos,
+  NaoEncontrado,
   SemPermissao,
 } from "@aloca/services"
 
@@ -42,7 +43,15 @@ export async function lerCadastrosGerais(): Promise<{
   const ctx = await contextoDoUsuario()
   const [cursos, turmas, faixas, disciplinasFora, itensVistoria] = await Promise.all([
     seDer(async () => (await listarCursos(ctx, undefined)).itens),
-    seDer(async () => (await listarTurmas(ctx, { semestreId: await semestreDaTelaId(ctx) })).itens),
+    seDer(async () => {
+      // Num ambiente novo ainda não há semestre de trabalho, e as faixas do em preparação precisam abrir
+      // para ele poder virar o de trabalho: sem semestre, nenhuma turma a contar.
+      const semestreId = await semestreDaTelaId(ctx).catch((erro) => {
+        if (erro instanceof NaoEncontrado) return null
+        throw erro
+      })
+      return semestreId === null ? [] : (await listarTurmas(ctx, { semestreId })).itens
+    }),
     seDer(async () => {
       const { itens } = await listarSemestres(ctx, undefined)
       // O de trabalho primeiro: é o que vale hoje; o em preparação é o que ainda dá para mudar.

@@ -1,4 +1,4 @@
-import { SemPermissao } from "@aloca/services"
+import { NaoEncontrado, SemPermissao } from "@aloca/services"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
@@ -11,7 +11,8 @@ const servicos = vi.hoisted(() => ({
   listarTurnos: vi.fn(),
 }))
 vi.mock("@aloca/services", async (original) => ({ ...(await original<typeof import("@aloca/services")>()), ...servicos }))
-vi.mock("@/lib/server/contexto", () => ({ contextoDoUsuario: vi.fn(async () => ({ eu: 1 })), semestreDaTelaId: vi.fn(async () => 1) }))
+const contexto = vi.hoisted(() => ({ contextoDoUsuario: vi.fn(async () => ({ eu: 1 })), semestreDaTelaId: vi.fn(async () => 1) }))
+vi.mock("@/lib/server/contexto", () => contexto)
 
 import { lerCadastrosGerais } from "./dados"
 
@@ -19,6 +20,7 @@ const turma = (id: number, cursoId: number) => ({ id, curso: { id: cursoId, sigl
 
 beforeEach(() => {
   vi.clearAllMocks()
+  contexto.semestreDaTelaId.mockResolvedValue(1)
   servicos.listarCursos.mockResolvedValue({ itens: [{ id: 3, sigla: "DS" }] })
   servicos.listarTurmas.mockResolvedValue({ itens: [turma(1, 3), turma(2, 3), turma(3, 9)] })
   servicos.listarDisciplinasForaDaSala.mockResolvedValue({ itens: [{ id: 4, nome: "Educação Física" }] })
@@ -57,5 +59,14 @@ describe("lerCadastrosGerais", () => {
     expect(r.itensVistoria).toBeNull()
     expect(r.cursos?.turmasPorCurso).toEqual({})
     expect(r.disciplinasFora).toHaveLength(1)
+  })
+
+  it("sem semestre de trabalho (ambiente novo), as faixas do em preparação abrem para cadastrar", async () => {
+    contexto.semestreDaTelaId.mockRejectedValue(new NaoEncontrado("Nenhum semestre de trabalho."))
+    servicos.listarSemestres.mockResolvedValue({ itens: [{ id: 2, codigo: "2026.2", situacao: "em_preparacao" }] })
+    const r = await lerCadastrosGerais()
+    expect(r.faixas?.map((f) => f.semestre.codigo)).toEqual(["2026.2"])
+    expect(r.cursos).toEqual({ itens: [{ id: 3, sigla: "DS" }], turmasPorCurso: {} })
+    expect(servicos.listarTurmas).not.toHaveBeenCalled()
   })
 })
