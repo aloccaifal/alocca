@@ -80,9 +80,9 @@ describe("previaDaNovaVersao", () => {
       // Mantida só a Matemática; saem a Física de terça e a Química; entram a Física de quinta e a Biologia.
       expect(previa).toMatchObject({ versao: 2, mantidas: 1, encerradas: 2, novas: 2, inicio: "2026-09-01" })
       expect(previa.mudancas).toEqual([
-        { tipo: "alterada", turma: expect.objectContaining({ nome: "941A Manhã" }), disciplina: "Física", antes: "Terça, 3ª aula", depois: "Quinta, 3ª aula", aulaId: null },
-        { tipo: "removida", turma: expect.objectContaining({ nome: "941B Manhã" }), disciplina: "Química", antes: "Quarta, 2ª aula", depois: null, aulaId: null },
-        { tipo: "incluida", turma: expect.objectContaining({ nome: "941B Manhã" }), disciplina: "Biologia", antes: null, depois: "Sexta, 1ª aula", aulaId: null },
+        { tipo: "alterada", turma: expect.objectContaining({ nome: "941A Manhã" }), disciplina: "Física", antes: "Terça, 3ª aula da manhã", depois: "Quinta, 3ª aula da manhã", aulaId: null },
+        { tipo: "removida", turma: expect.objectContaining({ nome: "941B Manhã" }), disciplina: "Química", antes: "Quarta, 2ª aula da manhã", depois: null, aulaId: null },
+        { tipo: "incluida", turma: expect.objectContaining({ nome: "941B Manhã" }), disciplina: "Biologia", antes: null, depois: "Sexta, 1ª aula da manhã", aulaId: null },
       ])
       // Nada mudou no banco.
       expect(await db.select().from(schema.versaoHorario)).toEqual(versoes)
@@ -138,7 +138,7 @@ describe("aula alterada por nova versão (RF027, RN20)", () => {
       const fisica = await aulaAberta(db, "941A Manhã", "Física")
       expect(fisica.sala).toBeNull()
       expect(r.mudancas).toEqual([
-        { tipo: "em_conflito", turma: expect.objectContaining({ nome: "941A Manhã" }), disciplina: "Física", antes: "Terça, 3ª aula", depois: "Quarta, 2ª aula", aulaId: fisica.aula.id },
+        { tipo: "em_conflito", turma: expect.objectContaining({ nome: "941A Manhã" }), disciplina: "Física", antes: "Terça, 3ª aula da manhã", depois: "Quarta, 2ª aula da manhã", aulaId: fisica.aula.id },
       ])
 
       const { itens } = await pendenciasDoSemestre(ctx, { semestreId: await idDe(db, "semestre", "2026.2") })

@@ -163,7 +163,12 @@ function Sidebar({
   variant?: "sidebar" | "floating" | "inset"
   collapsible?: "offcanvas" | "icon" | "none"
 }) {
-  const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+  const { state, openMobile, setOpenMobile } = useSidebar()
+  // Lido aqui, e não do contexto: o menu pode hidratar depois do provider, dentro de um Suspense
+  // (o menu provisório do layout privado). Nessa hora o contexto já diz celular, mas o HTML do
+  // servidor veio com o menu de computador. O hook, na hidratação, devolve o valor do servidor
+  // e troca para o do navegador logo depois, sem erro de hidratação.
+  const isMobile = useIsMobile()
 
   if (collapsible === "none") {
     return (

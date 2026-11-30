@@ -26,6 +26,7 @@ import {
 } from "./pdf-import-plan";
 import { classesPayload, type SemestreDaImportacao } from "@/lib/official-schedule/payload";
 import { VersionChanges } from "./version-changes";
+import { resumoDaVersao } from "./schedule-data";
 import { titleCase } from "@/lib/official-schedule/text-case";
 
 const STEPS = ["Arquivo", "Processando", "Importar", "Prévia", "Pronto"];
@@ -569,7 +570,7 @@ export function PdfImportFlow({
             </Notice>
 
             <p className="text-sm">
-              {`Vale a partir de ${dateOnScreen(record.summary.inicio)} · ${record.summary.mantidas} mantidas · ${record.summary.encerradas} encerradas · ${record.summary.novas} novas`}
+              {`Vale a partir de ${dateOnScreen(record.summary.inicio)} · ${resumoDaVersao(record.summary)}`}
             </p>
 
             {record.summary.pendencias.length ? (

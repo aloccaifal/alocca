@@ -16,6 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 
 import { motivoDaPendencia } from "../backlog/derive";
 import { rotuloData } from "../calendar/calendar-logic";
+import { resumoDaVersao } from "./schedule-data";
 
 const TOM: Record<horario.TipoDeMudanca, Tom> = { em_conflito: "critico", alterada: "info", incluida: "ok", removida: "neutro" };
 
@@ -88,7 +89,7 @@ export function VersionChanges({ resultado, titulo }: { resultado: horario.Resul
       <SectionCard>
         <SectionTitle
           titulo={titulo ?? `Versão ${resultado.versao} · vale a partir de ${rotuloData(resultado.inicio)}`}
-          descricao={`${resultado.mantidas} mantidas · ${resultado.encerradas} encerradas · ${resultado.novas} novas.`}
+          descricao={`${resumoDaVersao(resultado)}.`}
           extra={
             <span className="text-[13px] text-muted-foreground">
               {lista.length} de {base.length} mudanças

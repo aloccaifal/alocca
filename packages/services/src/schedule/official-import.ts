@@ -65,9 +65,12 @@ function ordensPorExtenso(ordens: number[]) {
   return `${texto} aula`
 }
 
-/** Como a aula aparece no antes e no depois: "Segunda, 1ª e 2ª aula, LAB. 1-02 (40)". */
-function descricaoDaAula(weekday: number, ordens: number[], lab: string | null) {
-  return `${NUMBER_TO_DAY[weekday]}, ${ordensPorExtenso(ordens)}${lab ? `, ${lab}` : ""}`
+/**
+ * Como a aula aparece no antes e no depois: "Segunda, 1ª e 2ª aula da manhã, LAB. 1-02 (40)". O turno
+ * entra sempre: a aula que só passa da tarde para a manhã mudaria sem nada mudar no texto.
+ */
+function descricaoDaAula(weekday: number, ordens: number[], turno: string | null, lab: string | null) {
+  return `${NUMBER_TO_DAY[weekday]}, ${ordensPorExtenso(ordens)}${turno ? ` da ${turno.toLowerCase()}` : ""}${lab ? `, ${lab}` : ""}`
 }
 
 /**
@@ -320,17 +323,17 @@ async function aplicarVersao(
       lab: aula.laboratorioNoHorario,
     }))
   const todasAsFaixas = [...new Set([...saem.flatMap((s) => s.slots), ...entram.flatMap((e) => e.slotIds)])]
-  const ordens = new Map(
-    todasAsFaixas.length
-      ? (
-          await tx
-            .select({ id: schema.faixaHorario.id, ordem: schema.faixaHorario.ordem })
-            .from(schema.faixaHorario)
-            .where(inArray(schema.faixaHorario.id, todasAsFaixas))
-        ).map((f) => [f.id, f.ordem])
-      : [],
-  )
+  const dasFaixas = todasAsFaixas.length
+    ? await tx
+        .select({ id: schema.faixaHorario.id, ordem: schema.faixaHorario.ordem, turno: schema.turno.nome })
+        .from(schema.faixaHorario)
+        .innerJoin(schema.turno, eq(schema.turno.id, schema.faixaHorario.turnoId))
+        .where(inArray(schema.faixaHorario.id, todasAsFaixas))
+    : []
+  const ordens = new Map(dasFaixas.map((f) => [f.id, f.ordem]))
+  const turnos = new Map(dasFaixas.map((f) => [f.id, f.turno]))
   const ordemDa = (faixa: number) => ordens.get(faixa) ?? 0
+  const turnoDa = (faixas: number[]) => turnos.get(faixas[0]) ?? null
   const { ligadas, removidas } = ligar(entram, saem, ordemDa)
   // O laboratório vem do horário novo (RN21): a aula de laboratório não herda sala.
   const preferidas = await salasPreferidas(
@@ -366,7 +369,7 @@ async function aplicarVersao(
     )
   }
 
-  const mudancas = await mudancasDaVersao(tx, { entram, removidas, ligadas, gravadas, ordemDa })
+  const mudancas = await mudancasDaVersao(tx, { entram, removidas, ligadas, gravadas, ordemDa, turnoDa })
   const eventualidades = (await eventualidadesSemOcorrencia(tx, semestre.id))
     .filter((e) => !semOcorrenciaAntes.has(e.id))
     .map((e) => ({
@@ -400,6 +403,7 @@ async function mudancasDaVersao(
     ligadas: Map<AulaQueEntra, AulaQueSai>
     gravadas: Map<AulaQueEntra, { id: number; motivo: string | null }>
     ordemDa: (faixa: number) => number
+    turnoDa: (faixas: number[]) => string | null
   },
 ): Promise<horario.MudancaDaVersao[]> {
   const turmaIds = [...new Set([...v.entram.map((e) => e.classId), ...v.removidas.map((s) => s.turmaId)])]
@@ -429,8 +433,8 @@ async function mudancasDaVersao(
         tipo: !anterior ? "incluida" : gravada.motivo === "sala_ocupada" ? "em_conflito" : "alterada",
         turma: turma(e.classId),
         disciplina: e.group.disciplina,
-        antes: anterior ? descricaoDaAula(anterior.weekday, ordensDe(anterior.slots), anterior.lab) : null,
-        depois: descricaoDaAula(e.weekday, e.group.orders, e.lab),
+        antes: anterior ? descricaoDaAula(anterior.weekday, ordensDe(anterior.slots), v.turnoDa(anterior.slots), anterior.lab) : null,
+        depois: descricaoDaAula(e.weekday, e.group.orders, v.turnoDa(e.slotIds), e.lab),
         aulaId: gravada.id,
       },
     })
@@ -442,7 +446,7 @@ async function mudancasDaVersao(
         tipo: "removida",
         turma: turma(s.turmaId),
         disciplina: disciplinas.find((d) => d.id === s.classSubjectId)?.nome ?? "",
-        antes: descricaoDaAula(s.weekday, ordensDe(s.slots), s.lab),
+        antes: descricaoDaAula(s.weekday, ordensDe(s.slots), v.turnoDa(s.slots), s.lab),
         depois: null,
         aulaId: null,
       },

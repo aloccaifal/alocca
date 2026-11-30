@@ -75,6 +75,7 @@ function ClassRow({
 function RoomRow({
   posicao,
   candidata,
+  quantidade,
   blocoNome,
   pedeConfirmacao,
   gravando,
@@ -82,6 +83,8 @@ function RoomRow({
 }: {
   posicao: number;
   candidata: alocacao.SalaCandidata;
+  /** Os alunos da aula; nulo quando a turma ainda não tem quantidade. */
+  quantidade: number | null;
   blocoNome: string;
   pedeConfirmacao: boolean;
   gravando: boolean;
@@ -110,8 +113,15 @@ function RoomRow({
         </div>
         <div className="mt-1 flex flex-wrap gap-x-3.5 gap-y-1">
           <Criterion atende>Livre nas faixas de horário</Criterion>
-          <Criterion atende={sala.capacidade === null || cabe}>
-            {sala.capacidade === null ? "Capacidade desconhecida" : cabe ? "Comporta a aula" : "Acima da capacidade"}
+          {/* Sem a quantidade de alunos não dá para dizer se a sala comporta: o serviço dá cabe=false. */}
+          <Criterion atende={sala.capacidade === null || quantidade === null || cabe}>
+            {sala.capacidade === null
+              ? "Capacidade desconhecida"
+              : quantidade === null
+                ? "Quantidade de alunos desconhecida"
+                : cabe
+                  ? "Comporta a aula"
+                  : "Acima da capacidade"}
           </Criterion>
           {defeitos.length ? <Criterion atende={false}>{defeitos.join(", ")} com defeito</Criterion> : null}
         </div>
@@ -196,7 +206,8 @@ export function FitsPanel({
   const atual = aulas.find((a) => a.aula.id === atualId) ?? null;
 
   const pendentes = aulas.filter((a) => !a.encaixadaNa).length;
-  const candidatas = (salas?.salas ?? []).filter((c) => !soQueCabem || c.cabe);
+  // Sem a quantidade de alunos, nenhuma sala "comporta": o filtro não tem como separar, e não esconde nenhuma.
+  const candidatas = (salas?.salas ?? []).filter((c) => !soQueCabem || c.cabe || atual?.quantidade === null);
   const temFiltro = filtros.blocoId !== undefined || filtros.itens.length > 0;
   const recusa = recusaDoServico && salaDaRecusa !== null ? recusaDoServico : null;
   const pedeConfirmacao = recusa?.regra === "RN25";
@@ -395,6 +406,7 @@ export function FitsPanel({
                             key={candidata.sala.id}
                             posicao={indice + 1}
                             candidata={candidata}
+                            quantidade={atual.quantidade}
                             blocoNome={blocoDe.get(candidata.sala.bloco.id)?.nome ?? candidata.sala.bloco.sigla}
                             pedeConfirmacao={pedeConfirmacao && salaDaRecusa === candidata.sala.id}
                             gravando={gravando}

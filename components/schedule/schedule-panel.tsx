@@ -19,6 +19,7 @@ import type { Resultado } from "@/lib/server/resultado";
 
 import { type AcoesDaImportacaoDoHorario, PdfImportFlow, SEM_SEMESTRE } from "./pdf-import-flow";
 import { VersionChanges } from "./version-changes";
+import { resumoDaVersao } from "./schedule-data";
 
 export type AcoesDoHorario = AcoesDaImportacaoDoHorario & {
   /** Lê a planilha no servidor: as aulas que entram e as linhas com problema. */
@@ -278,7 +279,7 @@ function SpreadsheetFlow({
         {gravada ? (
           <>
             <Notice tom="ok" titulo={`Versão ${gravada.versao} registrada.`}>
-              {`${gravada.mantidas} mantidas · ${gravada.encerradas} encerradas · ${gravada.novas} novas. As mudanças estão na aba Nova versão do horário.`}
+              {`${resumoDaVersao(gravada)}. As mudanças estão na aba Nova versão do horário.`}
             </Notice>
             <div>
               <Button type="button" size="sm" onClick={onDescartar}>

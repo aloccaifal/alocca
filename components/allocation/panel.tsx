@@ -69,7 +69,8 @@ function Step({
 function atendeAoMotivo(c: alocacao.SalaCandidata, i: number, motivo: string): boolean {
   if (i === 0) return c.livres === c.total;
   if (i === 1) return c.doBloco;
-  if (i === 2) return c.cabe;
+  // A capacidade ou a quantidade desconhecida não é sinal contra, como no encaixe: o serviço só não sabe dizer.
+  if (i === 2) return c.cabe || motivo.endsWith("desconhecida");
   return motivo !== "sobra de cadeiras";
 }
 

@@ -167,6 +167,14 @@ describe("FitsPanel: do banco", () => {
     expect(screen.getByText("BPRI-1-24")).toBeTruthy()
   })
 
+  it("sem a quantidade de alunos, a sala não aparece como acima da capacidade, e o filtro não esconde nenhuma", () => {
+    desenhar({ aulas: [aula(31, { quantidade: null })] })
+    expect(screen.queryByText("Acima da capacidade")).toBeNull()
+    expect(screen.getAllByText("Quantidade de alunos desconhecida")).toHaveLength(2)
+    fireEvent.click(screen.getByRole("checkbox", { name: /Só salas que comportam a aula/ }))
+    expect(screen.getByText("BINF-1-02")).toBeTruthy()
+  })
+
   it("filtra a lista por motivo e por busca", () => {
     desenhar()
     fireEvent.click(screen.getByRole("button", { name: "Filtrar por motivo: Sala de referência ocupada" }))
