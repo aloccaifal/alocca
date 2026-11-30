@@ -1,4 +1,4 @@
--- Cópia do 05-banco/03-esquema.sql do repositório modelagem-aloca (versão de 22/11/2026: nova tabela turma_sala_referencia, com a vigência da sala de referência).
+-- Cópia do 05-banco/03-esquema.sql do repositório modelagem-aloca (versão de 30/11/2026: nova tabela faixa_padrao, com as faixas de horário padrão da instituição).
 -- Usada só pelo test/parity.test.ts: as migrações precisam criar o mesmo banco que este SQL.
 -- Mudança de propósito no schema: atualize este arquivo, e o modelo na modelagem, no mesmo PR.
 
@@ -154,6 +154,19 @@ create table faixa_horario (
   unique (semestre_id, turno_id, ordem)
 );
 create index on faixa_horario (turno_id);
+
+-- Faixa de horário padrão da instituição: o modelo que cada semestre copia.
+create table faixa_padrao (
+  id            integer generated always as identity primary key,
+  turno_id      smallint not null references turno,
+  ordem         smallint not null check (ordem between 1 and 8),
+  inicio        time not null,
+  fim           time not null,
+  criado_em     timestamptz not null default now(),
+  atualizado_em timestamptz not null default now(),
+  check (fim > inicio),
+  unique (turno_id, ordem)
+);
 
 -- ============================================================================
 -- Campus e vistoria
@@ -638,7 +651,7 @@ declare
 begin
   for t in select * from (values
       ('usuario', null), ('papel', null), ('permissao', 'papel_id,area'), ('usuario_papel', 'usuario_id,papel_id'),
-      ('semestre', null), ('ano_letivo_tecnico', null), ('dia_sem_aula', null), ('faixa_horario', null),
+      ('semestre', null), ('ano_letivo_tecnico', null), ('dia_sem_aula', null), ('faixa_horario', null), ('faixa_padrao', null),
       ('bloco', null), ('sala', null), ('indisponibilidade_sala', null), ('item_vistoria', null),
       ('vistoria', null), ('item_vistoriado', 'vistoria_id,item_vistoria_id'),
       ('curso', null), ('disciplina', null), ('disciplina_fora_da_sala', null), ('docente', null),

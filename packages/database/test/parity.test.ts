@@ -106,8 +106,8 @@ describe("paridade com o 03-esquema.sql da modelagem", () => {
     )
     const doBetterAuth = rows.filter((r) => SO_NO_SCHEMA.has(r.tabela))
     expect(doBetterAuth).toHaveLength(SO_NO_SCHEMA.size)
-    // A parte `colunas` lista tabelas e visões: 39 tabelas e 5 visões no modelo.
-    expect(new Set(doModelo.colunas.map((c) => c.tabela)).size).toBe(39 + 5)
+    // A parte `colunas` lista tabelas e visões: 40 tabelas e 5 visões no modelo.
+    expect(new Set(doModelo.colunas.map((c) => c.tabela)).size).toBe(40 + 5)
   })
 
   it.each(Object.keys(PARTES))("%s iguais", (parte) => {

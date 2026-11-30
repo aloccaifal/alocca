@@ -23,14 +23,14 @@ describe("schema por área", () => {
     banco = await bancoDeTeste()
   })
 
-  it("tem as 39 tabelas do modelo e as 3 do Better Auth", async () => {
+  it("tem as 40 tabelas do modelo e as 3 do Better Auth", async () => {
     const { rows } = await banco.db.execute<{ tablename: string }>(
       "select tablename from pg_tables where schemaname = 'public' order by 1",
     )
     const noBanco = rows.map((r) => r.tablename)
     const noSchema = tabelas.map((t) => getTableName(t)).sort()
 
-    expect(noSchema).toHaveLength(42)
+    expect(noSchema).toHaveLength(43)
     expect(noBanco).toEqual(noSchema)
   })
 

@@ -55,6 +55,9 @@ export const MOTIVOS: Readonly<Record<string, Motivo>> = {
   faixa_horario_semestre_id_turno_id_ordem_key: { mensagem: "O turno já tem essa faixa de horário no semestre." },
   faixa_horario_ordem_check: { mensagem: "A faixa de horário vai da 1ª à 8ª do turno." },
   faixa_horario_check: { mensagem: "O fim da faixa de horário precisa ser depois do início." },
+  faixa_padrao_turno_id_ordem_key: { mensagem: "O turno já tem essa faixa de horário padrão." },
+  faixa_padrao_ordem_check: { mensagem: "A faixa de horário vai da 1ª à 8ª do turno." },
+  faixa_padrao_check: { mensagem: "O fim da faixa de horário precisa ser depois do início." },
 
   // Estrutura acadêmica e horário oficial
   curso_sigla_key: { mensagem: "Já existe um curso com essa sigla." },
@@ -186,6 +189,7 @@ export const USADO_EM: Readonly<Record<string, string>> = {
   eventualidade_faixa_destino: "em eventualidades",
   eventualidade_ocorrencia: "em eventualidades",
   faixa_horario: "em faixas de horário",
+  faixa_padrao: "nas faixas de horário padrão",
   indisponibilidade_sala: "em indisponibilidades",
   item_vistoriado: "em vistorias",
   permissao: "em permissões",
