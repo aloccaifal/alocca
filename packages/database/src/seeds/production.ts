@@ -6,12 +6,12 @@
  */
 import { and, asc, count, eq } from "drizzle-orm"
 
-import { papel, usuario, usuarioPapel } from "../schema"
+import { permissao, usuario, usuarioPapel } from "../schema"
 import { comAutor } from "../transaction"
 import type { Executor } from "../types"
 import { incluirPrimeiroAdministrador } from "../users"
 import { SementeRecusada } from "./errors"
-import { gravarPapeisDeReferencia, PAPEL_ADMINISTRADOR } from "./reference"
+import { gravarPapeisDeReferencia } from "./reference"
 import { gravarFaixasPadrao } from "./time-slots"
 
 /** O usuário que a semente cria num banco sem usuários. A senha vem de `ADMIN_SENHA`. */
@@ -27,7 +27,8 @@ export interface ResultadoDaReferencia {
 
 /**
  * Cria o administrador inicial se o banco não tem usuários e grava os papéis
- * e as faixas padrão que faltam. Pode rodar de novo: não duplica nada nem
+ * e as faixas padrão que faltam. O autor é o usuário ativo mais antigo que
+ * altera a Administração, a mesma regra que impede desativar o último deles. Pode rodar de novo: não duplica nada nem
  * desfaz o que as telas mudaram (menos as permissões do Administrador, que
  * ficam sempre com tudo liberado).
  */
@@ -49,11 +50,13 @@ export async function semearReferencia(
     .select({ id: usuario.id, login: usuario.login })
     .from(usuario)
     .innerJoin(usuarioPapel, eq(usuarioPapel.usuarioId, usuario.id))
-    .innerJoin(papel, eq(papel.id, usuarioPapel.papelId))
-    .where(and(eq(usuario.ativo, true), eq(papel.nome, PAPEL_ADMINISTRADOR)))
+    .innerJoin(permissao, eq(permissao.papelId, usuarioPapel.papelId))
+    .where(and(eq(usuario.ativo, true), eq(permissao.area, "administracao"), eq(permissao.nivel, "consultar_e_alterar")))
     .orderBy(asc(usuario.id))
     .limit(1)
-  if (!autor) throw new SementeRecusada("Nenhum administrador ativo encontrado para registrar a semente no histórico.")
+  if (!autor) {
+    throw new SementeRecusada("Nenhum usuário ativo pode alterar a Administração para registrar a semente no histórico.")
+  }
 
   const { papeis, faixasIncluidas } = await comAutor(
     db,

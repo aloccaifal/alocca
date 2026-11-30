@@ -6,11 +6,12 @@
  * semestre de trabalho e o em preparação. Os encerrados guardam as faixas que
  * tinham. A faixa é identificada pela ordem no turno, então a que muda de
  * horário mantém o id, e as aulas, reservas e eventualidades continuam
- * ligadas a ela.
+ * ligadas a ela. Por isso só a última faixa do turno pode sair: tirar uma do
+ * meio mudaria o horário das seguintes.
  */
 import { comAutor, type Executor, schema, type Transacao } from "@aloca/database"
 import { cadastros as c, type Lista, nada } from "@aloca/contracts"
-import { and, asc, eq, gt, inArray } from "drizzle-orm"
+import { and, asc, eq, gt, inArray, sql } from "drizzle-orm"
 
 import { NaoEncontrado, RegraRecusada } from "../errors"
 import { alteracao, consulta } from "../operation"
@@ -68,8 +69,18 @@ export const listarFaixasPadrao = consulta({
   },
 })
 
+/**
+ * Uma mudança das faixas padrão por vez, e a cópia para um semestre novo espera
+ * a mudança terminar. Sem isso, o semestre criado durante a edição ficaria com
+ * as faixas antigas.
+ */
+async function travarFaixasPadrao(tx: Transacao) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('aloca:faixas_padrao'))`)
+}
+
 /** Copia as faixas padrão para o semestre novo. Sem padrão, o semestre fica sem faixas. */
 export async function copiarFaixasPadrao(tx: Transacao, semestreId: number): Promise<void> {
+  await travarFaixasPadrao(tx)
   const padrao = await tx.select().from(schema.faixaPadrao)
   if (!padrao.length) return
   await tx
@@ -118,6 +129,7 @@ export const salvarFaixasPadrao = alteracao({
 
     const { faixaHorario, faixaPadrao } = schema
     await comAutor(ctx.db, ctx.usuario.id, async (tx) => {
+      await travarFaixasPadrao(tx)
       for (const [i, faixa] of faixas.entries()) {
         await tx
           .insert(faixaPadrao)

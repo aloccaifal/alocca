@@ -72,7 +72,7 @@ git pull
 aloca up -d --build
 ```
 
-O `migrar` roda de novo e aplica só as migrações novas. Se a versão trouxer papéis ou permissões de referência novos, grave os que faltam (só inclui o que não existe):
+O `migrar` roda de novo e aplica só as migrações novas. Rode também a semente em toda atualização. Ela inclui os papéis e as faixas padrão que faltam, sem mudar os que existem, e regrava as permissões do Administrador com tudo liberado:
 
 ```bash
 aloca run --rm migrar pnpm db:seed

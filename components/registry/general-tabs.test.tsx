@@ -89,6 +89,13 @@ describe("SlotsTab: do banco", () => {
     expect(screen.getByText("Valem para o semestre de trabalho e os seguintes. Os semestres encerrados guardam os horários que tinham.")).toBeTruthy()
   })
 
+  it("só a última faixa pode ser removida, para as aulas não mudarem de horário", () => {
+    comDica(<SlotsTab turnos={turnos} acoes={{ salvarFaixasPadrao: vi.fn() }} />)
+    fireEvent.click(screen.getByRole("button", { name: "Editar a manhã" }))
+    expect(screen.getAllByRole("button", { name: /Remover/ })).toHaveLength(1)
+    expect(screen.getByRole("button", { name: "Remover a 2ª aula" })).toBeTruthy()
+  })
+
   it("editar grava as faixas padrão do turno, com início e fim", async () => {
     const salvarFaixasPadrao = vi.fn(async () => ok(turno(1, "Manhã", [])))
     comDica(<SlotsTab turnos={turnos} acoes={{ salvarFaixasPadrao }} />)

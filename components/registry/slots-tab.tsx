@@ -109,8 +109,15 @@ function SlotsDialog({ turno, acoes, onFechar }: { turno: Turno; acoes: AcoesDeF
               <span className="w-[64px] pb-2 text-[13px] font-semibold">{i + 1}ª aula</span>
               <Input aria-label={`Início da ${i + 1}ª aula`} type="time" value={f.inicio} onChange={(e) => mudar(i, "inicio", e.target.value)} />
               <Input aria-label={`Fim da ${i + 1}ª aula`} type="time" value={f.fim} onChange={(e) => mudar(i, "fim", e.target.value)} />
-              {faixas.length > 1 ? (
-                <Button type="button" variant="ghost" size="sm" onClick={() => setFaixas((atual) => atual.filter((_, k) => k !== i))}>
+              {/* Só a última sai: as faixas são gravadas pela ordem, e tirar uma do meio mudaria o horário das aulas seguintes. */}
+              {faixas.length > 1 && i === faixas.length - 1 ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Remover a ${i + 1}ª aula`}
+                  onClick={() => setFaixas((atual) => atual.slice(0, -1))}
+                >
                   Remover
                 </Button>
               ) : null}

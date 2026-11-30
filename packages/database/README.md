@@ -212,7 +212,7 @@ Entrada `@aloca/database/auth`, só no servidor.
 
 **Regras**
 - **Ordem:** as três sementes rodam antes a de referência, que cria o administrador inicial se o banco não tem usuários (com a senha de `ADMIN_SENHA`).
-- **Autor:** o autor das sementes é o administrador ativo mais antigo.
+- **Autor:** o autor das sementes é o usuário ativo mais antigo que pode alterar a Administração. Se não houver nenhum, a semente recusa; reative um deles antes.
 - **Senha dos usuários de exemplo:** a demonstração gera essa senha e a mostra uma vez só.
 - **Origem dos dados:** a demonstração lê `seeds/prototype-data.json`, exportado do `prototipo-real/dados.js` (documentos do TCC), com as grades já calculadas. A semente só lê o JSON e não executa o código do protótipo. Quando o protótipo mudar, exporte de novo, na pasta `prototipo-real`; não edite o JSON à mão:
 

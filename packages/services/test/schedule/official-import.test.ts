@@ -59,6 +59,14 @@ describe("importarHorarioOficial", () => {
     })
   })
 
+  it("horário do PDF diferente da faixa do semestre é recusado, e diz qual faixa diverge", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const erro = await recusa(importarHorarioOficial(ctx, payload([linha({ order: 1, inicio: "07:10", fim: "08:00" })])), "regra")
+      expect(erro.message).toContain("A 1ª aula da manhã está 07:10–08:00 no PDF, mas a faixa de 2026.2 é 07:00–07:50.")
+    })
+  })
+
   it("reimportar o mesmo payload não muda aula nenhuma", async () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "marina.costa")

@@ -7,7 +7,7 @@ import { SementeRecusada } from "../../src/seeds/errors"
 import { ADMINISTRADOR_INICIAL, semearReferencia } from "../../src/seeds/production"
 import { gravarPapeisDeReferencia, PAPEIS_DE_REFERENCIA, PAPEL_ADMINISTRADOR } from "../../src/seeds/reference"
 import { comAutor } from "../../src/transaction"
-import { incluirPrimeiroAdministrador, papeisDoUsuario, permissoesDoUsuario } from "../../src/users"
+import { desativarUsuario, incluirPrimeiroAdministrador, incluirUsuario, papeisDoUsuario, permissoesDoUsuario } from "../../src/users"
 import { type Banco, bancoDeTeste } from "../support"
 
 let banco: Banco
@@ -114,6 +114,26 @@ describe("semearReferencia", () => {
   it("recusa senha curta", async () => {
     await expect(semearReferencia(vazio.db, { senhaDoAdministrador: "curta" })).rejects.toThrow(/A senha precisa ter de 8 a/)
     expect(await vazio.db.select().from(usuario)).toHaveLength(0)
+  })
+
+  it("o autor pode ser quem altera a Administração por outro papel, com o admin desativado", async () => {
+    const { autor: admin } = await semearReferencia(vazio.db, { senhaDoAdministrador: SENHA })
+    const [gestao] = await comAutor(vazio.db, admin.id, async (tx) => {
+      const [novo] = await tx.insert(papel).values({ nome: "gestão", descricao: "Administra." }).returning()
+      await tx.insert(permissao).values({ papelId: novo.id, area: "administracao", nivel: "consultar_e_alterar" })
+      return [novo]
+    })
+    const outro = await incluirUsuario(vazio.db, admin.id, {
+      nome: "Ana Gestora",
+      login: "ana.gestora",
+      email: "ana.gestora@ifal.edu.br",
+      senha: SENHA,
+      papelIds: [gestao.id],
+    })
+    await desativarUsuario(vazio.db, outro.id, admin.id)
+
+    const resultado = await semearReferencia(vazio.db, {})
+    expect(resultado.autor.login).toBe("ana.gestora")
   })
 
   it("num banco com usuários não cria outro nem duplica as faixas", async () => {
