@@ -261,16 +261,14 @@ async function gravarDestino(
     case "contraturno":
       return "contraturno"
     case "laboratorio": {
-      // A turma dividida recebe os dois laboratórios, uma alocação por sala, ou nenhum (RF021), como
-      // na prévia da volta às salas: com um deles ocupado, a aula fica sem sala e vira pendência. Com
-      // só um laboratório gravado, ela pareceria ter sala, e o que falta não apareceria em lugar nenhum.
+      // Na turma dividida (RF021), cada laboratório recebe a sua sala, uma alocação por sala, se ela
+      // estiver livre. O grupo do laboratório ocupado fica sem sala e vira pendência
+      // (`laboratorio_sem_sala` confere cada laboratório), sem tirar a sala do outro grupo.
+      let ocupada = false
       for (const salaId of destino.salaIds) {
-        if (!(await livreNoPeriodo(tx, aula, salaId, pedaco))) return "sala_ocupada"
+        if (!(await alocarSeLivre(tx, aula, { salaId, origem: "horario_oficial" }, pedaco, usuarioId, pedaco.fim))) ocupada = true
       }
-      for (const salaId of destino.salaIds) {
-        await alocarSeLivre(tx, aula, { salaId, origem: "horario_oficial" }, pedaco, usuarioId, pedaco.fim)
-      }
-      return null
+      return ocupada ? "sala_ocupada" : null
     }
     case "sala_referencia": {
       const trechos = destino.trechos.filter((t) => t.de <= pedaco.ate && (t.ate === null || t.ate >= pedaco.de))

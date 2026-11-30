@@ -7,6 +7,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 
 import { incluirTurma } from "../../src/allocation/classes"
+import { pendenciasDoSemestre } from "../../src/allocation/fits"
 import { alterarAula } from "../../src/allocation/lessons"
 import { laboratoriosDaAula } from "../../src/allocation/room-use"
 import { importarHorarioOficial } from "../../src/schedule/official-import"
@@ -75,7 +76,7 @@ describe("turma dividida em dois laboratórios (RF021)", () => {
     })
   })
 
-  it("com um dos laboratórios ocupado, a aula fica sem nenhum, e não só com o outro", async () => {
+  it("com um dos laboratórios ocupado, a aula fica só com o outro, e o ocupado vira pendência", async () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "marina.costa")
       // A 941B já está no LAB 1-03 na terça, 3ª aula.
@@ -86,6 +87,29 @@ describe("turma dividida em dois laboratórios (RF021)", () => {
 
       const [fisica] = await fisicaDa941A(db)
       expect(laboratoriosDaAula(fisica.aula.laboratorioNoHorario)).toHaveLength(2)
+      const salas = await db
+        .select({ codigo: schema.sala.codigo, origem: schema.alocacao.origem })
+        .from(schema.alocacao)
+        .innerJoin(schema.sala, eq(schema.sala.id, schema.alocacao.salaId))
+        .where(eq(schema.alocacao.aulaId, fisica.aula.id))
+      // O grupo do LAB. 1-04 fica na sala dele; só o do LAB 1-03, ocupado pela 941B, fica sem sala.
+      expect(salas).toEqual([{ codigo: "BINF-1-04", origem: "horario_oficial" }])
+      const { itens } = await pendenciasDoSemestre(ctx, { semestreId: await idDe(db, "semestre", "2026.2") })
+      expect(itens.find((p) => p.aulaId === fisica.aula.id)).toMatchObject({ tipo: "laboratorio_sem_sala" })
+    })
+  })
+
+  it("com os dois laboratórios ocupados, a aula fica sem sala", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const outras = [
+        linha({ schoolClass: "941B", dia: "Terça", order: 3, disciplina: "Química", docente: "Carla Dias", lab: "LAB 1-03 (30)" }),
+        linha({ schoolClass: "941C", dia: "Terça", order: 3, disciplina: "Química", docente: "Carla Dias", lab: "LAB. 1-04 (30)" }),
+      ]
+      await importarHorarioOficial(ctx, payload([...horarioBase(), ...outras]))
+      const r = await importarHorarioOficial(ctx, payload([...dividida(), ...outras], { valeAPartirDe: "2026-09-01" }))
+      expect(r.mudancas.filter((m) => m.disciplina === "Física").map((m) => m.tipo)).toEqual(["em_conflito"])
+      const [fisica] = await fisicaDa941A(db)
       expect(await db.select().from(schema.alocacao).where(eq(schema.alocacao.aulaId, fisica.aula.id))).toEqual([])
     })
   })
