@@ -304,7 +304,7 @@ export function RoomAdjustDialog({
               </SelectItem>
               {opcoes.map((s) => (
                 <SelectItem key={s.id} value={String(s.id)}>
-                  {s.codigo} · {s.capacidade ?? "?"} cadeiras
+                  {s.codigo} · {s.capacidade === null ? "capacidade desconhecida" : `${s.capacidade} cadeiras`}
                 </SelectItem>
               ))}
               {ajusteDesativado && atual ? (

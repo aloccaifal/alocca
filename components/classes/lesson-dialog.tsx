@@ -265,7 +265,7 @@ export function LessonDialog({
                 },
                 ...laboratorios.map((s) => ({
                   valor: s.nomeNoHorario as string,
-                  rotulo: `Laboratório ${s.codigo} · ${s.capacidade ?? "?"} cadeiras`,
+                  rotulo: `Laboratório ${s.codigo} · ${s.capacidade === null ? "capacidade desconhecida" : `${s.capacidade} cadeiras`}`,
                 })),
               ]}
               onChange={(local) => mudar("local", local)}
