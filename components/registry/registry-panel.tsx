@@ -13,7 +13,7 @@ import { type AcoesDoCatalogo, CatalogTab } from "./catalog-tab";
 import { type AcoesDeCursos, CoursesTab } from "./courses-tab";
 import { type AcoesDeDisciplinasFora, OutOfClassTab } from "./out-of-class-tab";
 import { type PeriodoDaIndisponibilidade, RoomsTab } from "./rooms-tab";
-import { type AcoesDeFaixas, type FaixasDoSemestre, SlotsTab } from "./slots-tab";
+import { type AcoesDeFaixas, SlotsTab } from "./slots-tab";
 
 type Aba = "salas" | "blocos" | "cursos" | "faixas" | "fora" | "catalogo";
 
@@ -29,7 +29,7 @@ const ABAS: { valor: Aba; rotulo: string }[] = [
 /** O que a página leu do banco para as abas além de salas e blocos; `null` é a parte sem permissão. */
 export type CadastrosGerais = {
   cursos: { itens: cadastros.CursoDaLista[]; turmasPorCurso: Record<number, number> } | null;
-  faixas: FaixasDoSemestre[] | null;
+  faixas: cadastros.TurnoComFaixas[] | null;
   disciplinasFora: cadastros.DisciplinaForaDaSala[] | null;
   itensVistoria: vistoria.ItemDoCatalogo[] | null;
 };
@@ -116,7 +116,7 @@ export function RegistryPanel({
           )}
         </TabsContent>
         <TabsContent value="faixas">
-          {gerais.faixas ? <SlotsTab faixas={gerais.faixas} acoes={acoesGerais.faixas} /> : <SemPermissao erro={erroDosGerais} />}
+          {gerais.faixas ? <SlotsTab turnos={gerais.faixas} acoes={acoesGerais.faixas} /> : <SemPermissao erro={erroDosGerais} />}
         </TabsContent>
         <TabsContent value="fora">
           {gerais.disciplinasFora ? (

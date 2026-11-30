@@ -21,7 +21,7 @@ const gerais = {
 
 const acoesGerais = () => ({
   cursos: { incluir: vi.fn(), alterar: vi.fn(), desativar: vi.fn(), reativar: vi.fn() },
-  faixas: { salvarFaixas: vi.fn() },
+  faixas: { salvarFaixasPadrao: vi.fn() },
   fora: { incluir: vi.fn(), remover: vi.fn() },
   catalogo: { incluir: vi.fn(), renomear: vi.fn(), tirar: vi.fn(), devolver: vi.fn() },
   importacao: { previa: vi.fn(), importar: vi.fn() },

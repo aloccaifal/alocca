@@ -8,7 +8,7 @@ const servicos = vi.hoisted(() => ({
   listarDisciplinasForaDaSala: vi.fn(),
   listarItensVistoria: vi.fn(),
   listarSemestres: vi.fn(),
-  listarTurnos: vi.fn(),
+  listarFaixasPadrao: vi.fn(),
 }))
 vi.mock("@aloca/services", async (original) => ({ ...(await original<typeof import("@aloca/services")>()), ...servicos }))
 const contexto = vi.hoisted(() => ({ contextoDoUsuario: vi.fn(async () => ({ eu: 1 })), semestreDaTelaId: vi.fn(async () => 1) }))
@@ -32,7 +32,7 @@ beforeEach(() => {
       { id: 0, codigo: "2025.2", situacao: "encerrado" },
     ],
   })
-  servicos.listarTurnos.mockImplementation(async (_ctx, { semestreId }) => ({ itens: [{ id: 1, nome: "Manhã", faixas: [{ id: semestreId, ordem: 1, inicio: "07:00", fim: "07:50" }] }] }))
+  servicos.listarFaixasPadrao.mockResolvedValue({ itens: [{ id: 1, nome: "Manhã", faixas: [{ id: 7, ordem: 1, inicio: "07:00", fim: "07:50" }] }] })
 })
 
 describe("lerCadastrosGerais", () => {
@@ -44,12 +44,9 @@ describe("lerCadastrosGerais", () => {
     expect(servicos.listarTurmas).toHaveBeenCalledWith({ eu: 1 }, { semestreId: 1 })
   })
 
-  it("as faixas são do semestre de trabalho e do em preparação, nessa ordem", async () => {
+  it("as faixas são as padrão da instituição", async () => {
     const { faixas } = await lerCadastrosGerais()
-    expect(faixas?.map((f) => [f.semestre.codigo, f.semestre.situacao, f.turnos[0].faixas[0].id])).toEqual([
-      ["2026.1", "de_trabalho", 1],
-      ["2026.2", "em_preparacao", 2],
-    ])
+    expect(faixas).toEqual([{ id: 1, nome: "Manhã", faixas: [{ id: 7, ordem: 1, inicio: "07:00", fim: "07:50" }] }])
   })
 
   it("sem permissão numa área, só aquela parte fica de fora", async () => {
@@ -61,11 +58,10 @@ describe("lerCadastrosGerais", () => {
     expect(r.disciplinasFora).toHaveLength(1)
   })
 
-  it("sem semestre de trabalho (ambiente novo), as faixas do em preparação abrem para cadastrar", async () => {
+  it("sem semestre de trabalho (ambiente novo), as faixas padrão abrem para cadastrar", async () => {
     contexto.semestreDaTelaId.mockRejectedValue(new NaoEncontrado("Nenhum semestre de trabalho."))
-    servicos.listarSemestres.mockResolvedValue({ itens: [{ id: 2, codigo: "2026.2", situacao: "em_preparacao" }] })
     const r = await lerCadastrosGerais()
-    expect(r.faixas?.map((f) => f.semestre.codigo)).toEqual(["2026.2"])
+    expect(r.faixas?.[0].nome).toBe("Manhã")
     expect(r.cursos).toEqual({ itens: [{ id: 3, sigla: "DS" }], turmasPorCurso: {} })
     expect(servicos.listarTurmas).not.toHaveBeenCalled()
   })

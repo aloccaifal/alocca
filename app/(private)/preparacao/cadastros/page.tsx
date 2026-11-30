@@ -32,7 +32,7 @@ import {
   reativarCursoAction,
   removerDisciplinaForaAction,
   renomearItemVistoriaAction,
-  salvarFaixasAction,
+  salvarFaixasPadraoAction,
   tirarItemDoFormularioAction,
 } from "@/lib/cadastros/actions"
 import { lerCadastrosGerais } from "@/lib/cadastros/dados"
@@ -58,7 +58,7 @@ const acoes: AcoesDeSalas = {
 
 const acoesGerais = {
   cursos: { incluir: incluirCursoAction, alterar: alterarCursoAction, desativar: desativarCursoAction, reativar: reativarCursoAction },
-  faixas: { salvarFaixas: salvarFaixasAction },
+  faixas: { salvarFaixasPadrao: salvarFaixasPadraoAction },
   fora: { incluir: incluirDisciplinaForaAction, remover: removerDisciplinaForaAction },
   catalogo: {
     incluir: incluirItemVistoriaAction,
