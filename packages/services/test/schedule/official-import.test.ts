@@ -59,11 +59,18 @@ describe("importarHorarioOficial", () => {
     })
   })
 
-  it("horário do PDF diferente da faixa do semestre é recusado, e diz qual faixa diverge", async () => {
+  it("horário do PDF diferente da faixa do semestre não bloqueia: a aula fica na faixa, com o horário do semestre", async () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "marina.costa")
-      const erro = await recusa(importarHorarioOficial(ctx, payload([linha({ order: 1, inicio: "07:10", fim: "08:00" })])), "regra")
-      expect(erro.message).toContain("A 1ª aula da manhã está 07:10–08:00 no PDF, mas a faixa de 2026.2 é 07:00–07:50.")
+      // O relógio da margem do PDF é só informação; a tela já marca a divergência para revisar antes de gravar.
+      const r = await importarHorarioOficial(ctx, payload([linha({ order: 1, inicio: "07:10", fim: "08:00" })]))
+      expect(r.novas).toBe(1)
+      const semestre = await idDe(db, "semestre", "2026.2")
+      const [faixa] = await db
+        .select()
+        .from(schema.faixaHorario)
+        .where(and(eq(schema.faixaHorario.semestreId, semestre), eq(schema.faixaHorario.turnoId, 1), eq(schema.faixaHorario.ordem, 1)))
+      expect(faixa).toMatchObject({ inicio: "07:00:00", fim: "07:50:00" })
     })
   })
 

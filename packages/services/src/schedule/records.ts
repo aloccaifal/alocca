@@ -418,8 +418,9 @@ export async function syncTeachers(
 
 /**
  * Chave `"Manhã|1"` → `faixa_horario.id`. A faixa que falta no semestre entra com
- * o horário do PDF. A que já existe não muda: se o PDF traz outro horário para
- * ela, a importação é recusada, para o horário oficial não ser trocado sem aviso.
+ * o horário do PDF; a que já existe fica com o horário que tem. A ordem da faixa
+ * é o que posiciona a aula; o relógio da margem do PDF é só informação, e a tela
+ * de importação marca a divergência para revisar antes de gravar.
  */
 export async function ensureTimeSlots(
   tx: Transacao,
@@ -438,27 +439,10 @@ export async function ensureTimeSlots(
 
   const read = () =>
     tx
-      .select({ id: faixaHorario.id, shiftId: faixaHorario.turnoId, order: faixaHorario.ordem, inicio: faixaHorario.inicio, fim: faixaHorario.fim })
+      .select({ id: faixaHorario.id, shiftId: faixaHorario.turnoId, order: faixaHorario.ordem })
       .from(faixaHorario)
       .where(eq(faixaHorario.semestreId, semesterId))
-  const existing = await read()
-  const byKey = new Map(existing.map((f) => [`${f.shiftId}|${f.order}`, f.id]))
-  const shiftNames = new Map([...shifts].map(([nome, id]) => [id, nome]))
-  const divergent = [...requested.values()].flatMap((f) => {
-    const slot = existing.find((e) => e.shiftId === f.shiftId && e.order === f.order)
-    const stored = slot && { inicio: slot.inicio.slice(0, 5), fim: slot.fim.slice(0, 5) }
-    return stored && (stored.inicio !== f.inicio || stored.fim !== f.fim) ? [{ ...f, stored }] : []
-  })
-  if (divergent.length) {
-    const [{ codigo }] = await tx.select({ codigo: schema.semestre.codigo }).from(schema.semestre).where(eq(schema.semestre.id, semesterId))
-    const lines = divergent
-      .sort((a, b) => a.shiftId - b.shiftId || a.order - b.order)
-      .map(
-        (f) =>
-          `A ${f.order}ª aula da ${(shiftNames.get(f.shiftId) ?? "").toLowerCase()} está ${f.inicio}–${f.fim} no PDF, mas a faixa de ${codigo} é ${f.stored.inicio}–${f.stored.fim}.`,
-      )
-    throw new RegraRecusada(`${lines.join(" ")} Ajuste as faixas de horário em Cadastros antes de importar.`)
-  }
+  const byKey = new Map((await read()).map((f) => [`${f.shiftId}|${f.order}`, f.id]))
   const added = [...new Map([...requested.values()].map((f) => [`${f.shiftId}|${f.order}`, f] as const)).values()].filter(
     (f) => !byKey.has(`${f.shiftId}|${f.order}`),
   )
