@@ -7,9 +7,11 @@
  * protótipo, que é só para desenvolvimento.
  *
  * Só inclui o que falta: papel que já existe fica como está, porque a
- * Administração pode ter mudado as permissões dele.
+ * Administração pode ter mudado as permissões dele. A exceção é o
+ * Administrador, que fica sempre com todas as áreas liberadas, para poder
+ * corrigir qualquer coisa.
  */
-import { eq, inArray } from "drizzle-orm"
+import { eq, inArray, sql } from "drizzle-orm"
 
 import { type AreaSistema, type NivelPermissao, papel, permissao } from "../schema"
 import type { Transacao } from "../types"
@@ -27,7 +29,7 @@ const C = "consultar" as const
 const CA = "consultar_e_alterar" as const
 const SEM = "sem_acesso" as const
 
-/** Os três papéis do protótipo, com a matriz de permissões dele. */
+/** Os três papéis do protótipo. O Administrador consulta e altera todas as áreas. */
 export const PAPEIS_DE_REFERENCIA: readonly PapelDeReferencia[] = [
   {
     nome: "alocação",
@@ -59,15 +61,15 @@ export const PAPEIS_DE_REFERENCIA: readonly PapelDeReferencia[] = [
   },
   {
     nome: PAPEL_ADMINISTRADOR,
-    descricao: "Gerencia usuários, papéis e permissões.",
+    descricao: "Gerencia usuários, papéis e permissões, e pode alterar todas as áreas.",
     permissoes: {
-      semestres: C,
-      cadastros: C,
-      vistoria: C,
-      horario_oficial: C,
-      alocacao: C,
-      disponibilidade_e_reservas: C,
-      mapa_de_salas: C,
+      semestres: CA,
+      cadastros: CA,
+      vistoria: CA,
+      horario_oficial: CA,
+      alocacao: CA,
+      disponibilidade_e_reservas: CA,
+      mapa_de_salas: CA,
       administracao: CA,
     },
   },
@@ -84,21 +86,26 @@ export async function gravarPapeisDeReferencia(tx: Transacao): Promise<Map<strin
   const ids = new Map(existentes.map((p) => [p.nome, p.id]))
 
   for (const referencia of PAPEIS_DE_REFERENCIA) {
-    if (ids.has(referencia.nome)) continue
+    const existente = ids.get(referencia.nome)
+    if (existente !== undefined && referencia.nome === PAPEL_ADMINISTRADOR) {
+      await tx
+        .insert(permissao)
+        .values(permissoesDe(existente, referencia))
+        .onConflictDoUpdate({ target: [permissao.papelId, permissao.area], set: { nivel: sql`excluded.nivel` } })
+    }
+    if (existente !== undefined) continue
     const [novo] = await tx
       .insert(papel)
       .values({ nome: referencia.nome, descricao: referencia.descricao })
       .returning({ id: papel.id })
-    await tx.insert(permissao).values(
-      Object.entries(referencia.permissoes).map(([area, nivel]) => ({
-        papelId: novo.id,
-        area: area as AreaSistema,
-        nivel,
-      })),
-    )
+    await tx.insert(permissao).values(permissoesDe(novo.id, referencia))
     ids.set(referencia.nome, novo.id)
   }
   return ids
+}
+
+function permissoesDe(papelId: number, referencia: PapelDeReferencia) {
+  return Object.entries(referencia.permissoes).map(([area, nivel]) => ({ papelId, area: area as AreaSistema, nivel }))
 }
 
 /** Id do papel pelo nome, ou erro claro se ele não existir. */
