@@ -57,7 +57,7 @@ export {
   previaDaIndisponibilidade,
   reativarSala,
 } from "./registry/rooms"
-export { listarTurnos, salvarFaixas } from "./registry/time-slots"
+export { listarFaixasPadrao, listarTurnos, salvarFaixasPadrao } from "./registry/time-slots"
 
 // Vistoria
 export {

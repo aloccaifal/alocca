@@ -202,27 +202,29 @@ export const hora = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use o formato
 
 export const listarTurnos = z.object({ semestreId: id })
 
-export const salvarFaixas = z
-  .object({
-    semestreId: id,
-    turnoId: z.number().int().min(1),
-    faixas: z
-      .array(z.object({ inicio: hora, fim: hora }))
-      .min(1, "O turno precisa de pelo menos uma faixa de horário.")
-      .max(8, "O turno tem no máximo 8 faixas de horário."),
-  })
-  .superRefine(({ faixas }, ctx) => {
+/** As faixas de um turno, na ordem das aulas: de 1 a 8, cada uma depois da anterior. */
+const faixasDoTurno = z
+  .array(z.object({ inicio: hora, fim: hora }))
+  .min(1, "O turno precisa de pelo menos uma faixa de horário.")
+  .max(8, "O turno tem no máximo 8 faixas de horário.")
+  .superRefine((faixas, ctx) => {
     faixas.forEach((faixa, i) => {
       if (faixa.fim <= faixa.inicio) {
-        ctx.addIssue({ code: "custom", message: `A ${i + 1}ª aula termina antes de começar.`, path: ["faixas", i, "fim"] })
+        ctx.addIssue({ code: "custom", message: `A ${i + 1}ª aula termina antes de começar.`, path: [i, "fim"] })
       }
       const anterior = faixas[i - 1]
       if (anterior && faixa.inicio < anterior.fim) {
-        ctx.addIssue({ code: "custom", message: `A ${i + 1}ª aula começa antes do fim da ${i}ª.`, path: ["faixas", i, "inicio"] })
+        ctx.addIssue({ code: "custom", message: `A ${i + 1}ª aula começa antes do fim da ${i}ª.`, path: [i, "inicio"] })
       }
     })
   })
-export type SalvarFaixas = z.input<typeof salvarFaixas>
+
+/** Faixas padrão de um turno: valem para o semestre de trabalho e os seguintes. */
+export const salvarFaixasPadrao = z.object({
+  turnoId: z.number().int().min(1),
+  faixas: faixasDoTurno,
+})
+export type SalvarFaixasPadrao = z.input<typeof salvarFaixasPadrao>
 
 export interface FaixaDoTurno {
   id: number
