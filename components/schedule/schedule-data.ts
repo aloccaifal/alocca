@@ -8,3 +8,9 @@ export const explicacoesHorario = {
   turmaNova:
     "Turma que ainda não existe entra sem estimativa de alunos. A estimativa é uma pendência à parte, e inventar zero escondia o trabalho.",
 }
+
+/** "12 mantidas · 4 encerradas · 1 nova": o resumo de uma versão do horário, com a concordância de cada número. */
+export function resumoDaVersao({ mantidas, encerradas, novas }: { mantidas: number; encerradas: number; novas: number }): string {
+  const de = (n: number, uma: string, varias: string) => `${n} ${n === 1 ? uma : varias}`
+  return `${de(mantidas, "mantida", "mantidas")} · ${de(encerradas, "encerrada", "encerradas")} · ${de(novas, "nova", "novas")}`
+}
