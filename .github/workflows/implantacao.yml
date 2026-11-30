@@ -23,6 +23,7 @@ jobs:
           echo "ALOCA_ENDERECO=:80"
           echo "BETTER_AUTH_SECRET=$(openssl rand -base64 32)"
           echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)"
+          echo "ADMIN_SENHA=$(openssl rand -hex 16)"
         } > implantacao/.env
     - name: Construir e subir
       run: $COMPOSE up -d --build
@@ -41,7 +42,6 @@ jobs:
         if (exec 3<>/dev/tcp/127.0.0.1/5432) 2>/dev/null; then echo "Banco exposto"; exit 1; fi
     - name: Administrador inicial e semente de referência
       run: |
-        $COMPOSE run --rm migrar pnpm db:administrador --nome "Administrador Teste" --login admin.teste --email admin.teste@exemplo.org
         $COMPOSE run --rm migrar pnpm db:semente:referencia
     - name: Cópia de segurança
       run: |

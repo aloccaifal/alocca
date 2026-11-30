@@ -63,13 +63,13 @@ O banco de desenvolvimento roda no Docker, com a mesma imagem da implantação (
    pnpm db:migrar
    ```
 
-4. Crie o administrador inicial, com os seus dados:
+4. Defina a senha do administrador inicial em `ADMIN_SENHA`, no `.env`, e rode a semente de referência:
 
    ```bash
-   pnpm db:administrador --nome "Nome Completo" --login nome.sobrenome --email nome.sobrenome@ifal.edu.br
+   pnpm db:semente:referencia
    ```
 
-   A senha é gerada e aparece uma vez só. Entre com ela e troque-a no Perfil (menu da conta, no canto de cima).
+   Ela cria o usuário `admin` (`admin@ifal.edu.br`), os papéis e as faixas de horário padrão. Entre com `admin` e a senha do `.env`, e troque-a no Perfil (menu da conta, no canto de cima).
 
    Depois de entrar, o administrador cadastra o resto da equipe em Administração > Usuários e papéis, que grava no banco. Em desenvolvimento, cada pessoa da equipe cria o próprio administrador no seu banco local.
 

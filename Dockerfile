@@ -1,7 +1,7 @@
 # Imagens da implantação (ver implantacao/README.md).
 #
 #   app         o Next em produção (server.js do .next/standalone), sem as dependências de desenvolvimento
-#   ferramentas o repositório com todas as dependências: migrações, sementes e o administrador inicial
+#   ferramentas o repositório com todas as dependências: migrações e sementes (inclusive o administrador inicial)
 #
 # docker build --target app -t aloca-app .
 # docker build --target ferramentas -t aloca-ferramentas .
@@ -27,8 +27,8 @@ COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1 TZ=America/Maceio
 # O build não lê o banco nem o Better Auth: as variáveis só chegam quando o app roda.
 RUN pnpm build
-# O padrão é aplicar as migrações novas. Os papéis de referência entram com o administrador inicial
-# (pnpm db:administrador), e a semente de referência só roda depois dele (ela grava com autor).
+# O padrão é aplicar as migrações novas. A semente de referência (pnpm db:semente:referencia) roda à
+# parte: cria o administrador inicial com a senha de ADMIN_SENHA, os papéis e as faixas padrão.
 CMD ["pnpm", "db:migrar"]
 
 # --- O app: só o que o server.js usa. ---

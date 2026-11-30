@@ -42,14 +42,14 @@ As imagens saem do `Dockerfile` da raiz: `app` (só o que o servidor usa) e `fer
 
    O `migrar` cria as tabelas; o app só sobe depois que ele termina sem erro.
 
-4. Crie o administrador inicial. Ele já grava os papéis e as permissões de referência. A senha aparece uma vez só:
+4. Rode a semente de referência. Ela cria o administrador inicial (login `admin`, com a senha de `ADMIN_SENHA` do `implantacao/.env`), os papéis e as permissões de referência e as faixas de horário padrão:
 
    ```bash
    docker compose -f implantacao/docker-compose.yml --env-file implantacao/.env run --rm migrar \
-     pnpm db:administrador --nome "Nome Completo" --login nome.sobrenome --email nome.sobrenome@ifal.edu.br
+     pnpm db:semente:referencia
    ```
 
-5. Abra o `ALOCA_URL`, entre e troque a senha no Perfil. O resto da equipe entra pelo administrador, em Administração > Usuários e papéis.
+5. Abra o `ALOCA_URL`, entre com `admin` e troque a senha no Perfil. O resto da equipe entra pelo administrador, em Administração > Usuários e papéis.
 
 Para não repetir os dois `-f`/`--env-file`, crie um apelido na sessão:
 
