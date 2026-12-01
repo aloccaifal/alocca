@@ -79,6 +79,12 @@ O banco de desenvolvimento roda no Docker, com a mesma imagem da implantação (
    pnpm db:semente:demonstracao
    ```
 
+   Para o teste de usabilidade, a semente do teste grava só o que é fixo (campus, semestre 2027.1, cursos do horário de 2026 e os logins do teste), e as turmas entram pela importação do PDF. Ela roda num banco novo, no lugar da demonstração (ver `implantacao/README.md`):
+
+   ```bash
+   pnpm db:semente:teste
+   ```
+
 O banco fica em `localhost:5432` (banco, usuário e senha `aloca`), já com as tabelas, as regras, os três turnos e a configuração. Para ver as tabelas e os dados no navegador:
 
 ```bash
