@@ -4,11 +4,12 @@
  *   pnpm db:seed                    administrador inicial, papéis e faixas de horário padrão; serve para qualquer ambiente
  *   pnpm db:semente:demonstracao    dados de exemplo do protótipo; só em desenvolvimento
  *   pnpm db:semente:salas           só blocos e salas do protótipo; só em desenvolvimento
+ *   pnpm db:semente:teste           base do teste de usabilidade (campus, 2027.1, cursos do PDF de 2026, logins do teste); só em ambiente de teste
  *
  * Num banco sem usuários, a semente cria o administrador inicial (login `admin`)
  * com a senha de `ADMIN_SENHA`, do .env. Troque-a no Perfil depois de entrar. O
- * autor das gravações é o administrador ativo mais antigo. Na demonstração, a
- * senha dos usuários de exemplo é gerada e mostrada uma vez só.
+ * autor das gravações é o administrador ativo mais antigo. Na demonstração e no
+ * teste de usabilidade, as senhas dos usuários são geradas e mostradas uma vez só.
  */
 import { randomBytes } from "node:crypto"
 import { fileURLToPath } from "node:url"
@@ -20,17 +21,19 @@ import { semearSalas } from "../src/seeds/campus"
 import { semearDemonstracao } from "../src/seeds/demo"
 import { SementeRecusada } from "../src/seeds/errors"
 import { ADMINISTRADOR_INICIAL, semearReferencia } from "../src/seeds/production"
+import { semearTesteDeUsabilidade } from "../src/seeds/usability-test"
 import { UsuarioRecusado } from "../src/users"
 
 config({ path: fileURLToPath(new URL("../../../.env", import.meta.url)), quiet: true })
 
 const tipo = process.argv[2]
-if (tipo !== "referencia" && tipo !== "demonstracao" && tipo !== "salas") {
-  console.error("Uso: pnpm db:seed, pnpm db:semente:demonstracao ou pnpm db:semente:salas")
+if (tipo !== "referencia" && tipo !== "demonstracao" && tipo !== "salas" && tipo !== "teste") {
+  console.error("Uso: pnpm db:seed, pnpm db:semente:demonstracao, pnpm db:semente:salas ou pnpm db:semente:teste")
   process.exit(1)
 }
-if ((tipo === "demonstracao" || tipo === "salas") && process.env.NODE_ENV === "production") {
-  console.error(`A semente de ${tipo === "salas" ? "salas" : "demonstração"} não roda com NODE_ENV=production.`)
+const NOME_DA_SEMENTE = { demonstracao: "demonstração", salas: "salas", teste: "teste de usabilidade" } as const
+if (tipo !== "referencia" && process.env.NODE_ENV === "production") {
+  console.error(`A semente de ${NOME_DA_SEMENTE[tipo]} não roda com NODE_ENV=production.`)
   process.exit(1)
 }
 const url = process.env.DATABASE_URL
@@ -61,6 +64,14 @@ try {
     for (const aviso of avisos) console.warn(`Aviso: ${aviso}`)
     console.log(`Senha dos usuários de exemplo: ${senha}`)
     console.log("Guarde a senha agora: ela não aparece de novo.")
+  } else if (tipo === "teste") {
+    const senhas = { participante1: randomBytes(12).toString("base64url"), piloto: randomBytes(12).toString("base64url") }
+    const r = await semearTesteDeUsabilidade(db, autor.id, { senhas })
+    console.log("Semente do teste de usabilidade gravada.")
+    console.log(`  ${r.blocos} blocos, ${r.salas} salas (${r.laboratorios} laboratórios do PDF), ${r.vistorias} vistorias concluídas`)
+    console.log(`  ${r.cursos} cursos e ${r.faixas} faixas de horário no semestre 2027.1, de trabalho`)
+    for (const login of r.usuarios) console.log(`Senha de ${login}: ${senhas[login as keyof typeof senhas]}`)
+    console.log("Guarde as senhas agora: elas não aparecem de novo.")
   }
 } catch (erro) {
   if (erro instanceof SementeRecusada || erro instanceof UsuarioRecusado) {

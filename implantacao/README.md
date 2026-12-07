@@ -124,3 +124,33 @@ docker run --rm -v aloca_arquivos:/dados -v "$PWD":/copia alpine:3.22 tar xzf /c
 | `curl -fsS <ALOCA_URL>/api/saude` | `{"ok":true}` com o app e o banco no ar |
 
 **Nunca** rode `aloca down -v` em produção: o `-v` apaga os volumes, com o banco e os anexos.
+
+## Ambiente do teste de usabilidade
+
+Para o teste de usabilidade do TCC, o aloca sobe com este mesmo compose num banco novo, com a semente do teste em vez dos dados reais. A semente grava o campus do protótipo, os laboratórios do horário oficial de 2026 pelo nome no horário, o semestre 2027.1 de trabalho com a vistoria das salas, os cursos do PDF e os logins `participante1` e `piloto`, com o papel alocação. Turmas e aulas entram pela importação do PDF, feita pelo participante.
+
+Depois do passo 4 da primeira vez (`pnpm db:seed`), num banco ainda sem salas nem semestres:
+
+```bash
+aloca run --rm -e NODE_ENV=development migrar pnpm db:semente:teste
+```
+
+A semente recusa `NODE_ENV=production`, e o `migrar` roda em produção: o `-e` libera só este comando. As senhas dos dois logins aparecem uma vez só.
+
+Antes de qualquer tarefa, guarde o estado inicial, para voltar a ele entre o ensaio, o piloto e o participante:
+
+```bash
+aloca exec banco sh -c 'pg_dump -U $POSTGRES_USER -d $POSTGRES_DB -Fc -f /tmp/estado-inicial.dump'
+aloca cp banco:/tmp/estado-inicial.dump implantacao/copias/estado-inicial.dump
+```
+
+Para zerar, pare o app, recrie o banco a partir da cópia e suba o app de novo:
+
+```bash
+aloca stop app
+aloca cp implantacao/copias/estado-inicial.dump banco:/tmp/estado-inicial.dump
+aloca exec banco sh -c 'dropdb -U $POSTGRES_USER --force $POSTGRES_DB && createdb -U $POSTGRES_USER $POSTGRES_DB && pg_restore -U $POSTGRES_USER -d $POSTGRES_DB --exit-on-error /tmp/estado-inicial.dump'
+aloca start app
+```
+
+Se o ambiente de teste ficar na mesma máquina do desenvolvimento, use um nome de projeto próprio (`docker compose -p aloca-teste ...`): este compose se chama `aloca`, como o projeto do `docker-compose.yml` da raiz, e os dois usam um volume `banco-dados`. Sem o `-p`, o teste usaria o banco de desenvolvimento, e um `down -v` o apagaria.

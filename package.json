@@ -22,7 +22,8 @@
     "db:estudio": "pnpm --filter @aloca/database estudio",
     "db:seed": "pnpm --filter @aloca/database seed",
     "db:semente:demonstracao": "pnpm --filter @aloca/database semente:demonstracao",
-    "db:semente:salas": "pnpm --filter @aloca/database semente:salas"
+    "db:semente:salas": "pnpm --filter @aloca/database semente:salas",
+    "db:semente:teste": "pnpm --filter @aloca/database semente:teste"
   },
   "dependencies": {
     "@aloca/contracts": "workspace:*",
