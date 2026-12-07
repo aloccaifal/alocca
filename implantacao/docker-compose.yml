@@ -1,4 +1,4 @@
-# A implantação do Aloca num servidor com Docker (ver implantacao/README.md).
+# A implantação do Alocca num servidor com Docker (ver implantacao/README.md).
 #
 #   cp implantacao/.env.example implantacao/.env   # e preencha
 #   docker compose -f implantacao/docker-compose.yml --env-file implantacao/.env up -d --build
