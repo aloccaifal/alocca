@@ -35,6 +35,9 @@ describe("lerVistoriasDoSemestre", () => {
     const r = await lerVistoriasDoSemestre()
     expect(servicos.andamentoDaVistoria).toHaveBeenCalledWith(ctx, { semestreId: 2 })
     expect(r.semestre).toBe("2026.2")
+    expect(r.semestreId).toBe(2)
+    // Quem só consulta a vistoria não importa vistorias.
+    expect(r.podeAlterar).toBe(false)
     expect(r.salas).toEqual([
       { id: 11, codigo: "BPRI-1-01", bloco: { id: 1, sigla: "BPRI", nome: "Bloco Principal" }, capacidade: 30, defeitos: [], ultimaVistoria: "2026-03-10", situacao: "rascunho" },
     ])

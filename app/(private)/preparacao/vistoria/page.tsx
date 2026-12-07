@@ -3,16 +3,21 @@ import { unstable_rethrow } from "next/navigation"
 import { Suspense } from "react"
 
 import { InfoNote } from "@/components/shared/info-note"
+import type { AcoesDaImportacao } from "@/components/import/service-import-dialog"
+import { InspectionImportButton } from "@/components/inspection/inspection-import-button"
 import { InspectionPanel } from "@/components/inspection/inspection-panel"
 import { PrintFormButton } from "@/components/inspection/print-form-dialog"
 import { explicacoesVistoria } from "@/components/inspection/inspection-data"
 import { Notice } from "@/components/shared/notice"
+import { importarAction, previaDaImportacaoAction } from "@/lib/cadastros/actions"
 import { paraResultado } from "@/lib/server/resultado"
 import { lerVistoriasDoSemestre } from "@/lib/vistoria/dados"
 
 export const metadata: Metadata = {
   title: "Vistoria",
 }
+
+const importacao: AcoesDaImportacao = { previa: previaDaImportacaoAction, importar: importarAction }
 
 export default function InspectionPage() {
   return (
@@ -49,13 +54,16 @@ async function Vistorias() {
     <>
       <Cabecalho
         semestre={dados.semestre}
-        impressao={
-          <PrintFormButton
-            semestre={dados.semestre}
-            salas={dados.ativas}
-            blocos={dados.blocos}
-            itens={dados.itens.filter((i) => i.noFormulario).map((i) => i.nome)}
-          />
+        acoes={
+          <div className="flex flex-wrap items-center gap-2.5">
+            {dados.podeAlterar ? <InspectionImportButton semestreId={dados.semestreId} acoes={importacao} /> : null}
+            <PrintFormButton
+              semestre={dados.semestre}
+              salas={dados.ativas}
+              blocos={dados.blocos}
+              itens={dados.itens.filter((i) => i.noFormulario).map((i) => i.nome)}
+            />
+          </div>
         }
       />
       <InspectionPanel salas={dados.salas} blocos={dados.blocos} />
@@ -63,7 +71,7 @@ async function Vistorias() {
   )
 }
 
-function Cabecalho({ semestre, impressao }: { semestre: string | null; impressao?: React.ReactNode }) {
+function Cabecalho({ semestre, acoes }: { semestre: string | null; acoes?: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-5">
       <div className="flex flex-col">
@@ -75,7 +83,7 @@ function Cabecalho({ semestre, impressao }: { semestre: string | null; impressao
           Conferência de cadeiras e itens de vistoria de cada sala. A capacidade vem da vistoria mais recente.
         </p>
       </div>
-      {impressao}
+      {acoes}
     </div>
   )
 }

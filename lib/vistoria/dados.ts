@@ -8,10 +8,14 @@ import { contextoDoUsuario, semestreDaTela } from "@/lib/server/contexto"
 
 /**
  * As salas ativas com a vistoria do semestre da tela (UC25), os blocos e os itens do formulário, para a
- * lista e o formulário impresso.
+ * lista, o formulário impresso e a importação por planilha (RF092).
  */
 export async function lerVistoriasDoSemestre(): Promise<{
   semestre: string
+  /** O id do semestre da tela, para a importação das vistorias dele. */
+  semestreId: number
+  /** Quem só consulta a vistoria não importa (RN45). */
+  podeAlterar: boolean
   salas: SalaDaVistoria[]
   blocos: { id: number; sigla: string; nome: string }[]
   itens: vistoria.ItemDoCatalogo[]
@@ -31,6 +35,8 @@ export async function lerVistoriasDoSemestre(): Promise<{
   const situacao = new Map(andamento.salas.map((s) => [s.salaId, s.situacao]))
   return {
     semestre: semestre.codigo,
+    semestreId: semestre.id,
+    podeAlterar: ctx.permissoes.vistoria === "consultar_e_alterar",
     salas: salas.itens
       .filter((s: cadastros.SalaDaLista) => situacao.has(s.id))
       .map((s: cadastros.SalaDaLista) => ({
