@@ -53,6 +53,14 @@ export const tipos: TipoPendencia[] = [
   { id: "sem-estimativa", rotulo: "Sem estimativa de alunos", tom: "alerta" },
 ]
 
+/** O tipo que vem na URL (`?tipo=`), como os números da Início mandam (RF059); o resto não filtra. */
+export function tipoDaBusca(valor: string | string[] | undefined): TipoPendenciaId | undefined {
+  return tipos.find((t) => t.id === valor)?.id
+}
+
+/** A lista de pendências já filtrada pelo tipo (RF059). */
+export const hrefDasPendenciasDoTipo = (tipo: TipoPendenciaId) => `/alocacao/pendencias?tipo=${tipo}`
+
 export const pendencias: Pendencia[] = [
   {
     id: "turma-911c-manha",

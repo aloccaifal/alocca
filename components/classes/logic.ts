@@ -1,5 +1,5 @@
 import { TODAS, type FiltroNeutro } from "../shared/filter-neutral"
-import type { alocacao } from "@aloca/contracts"
+import { alocacao } from "@aloca/contracts"
 
 import { codigoDaTurma as codigoDoNome } from "@/lib/turmas/nome"
 import { ordemTurno } from "./classes-data"
@@ -17,12 +17,28 @@ export type ColunaOrdenavel =
 
 export type Ordem = { coluna: ColunaOrdenavel; direcao: "asc" | "desc" }
 
+/** As turmas com sala de referência, qualquer que seja a situação: o número da Início (RF059). */
+export const COM_SALA = "com_sala"
+
+/** O filtro de situação: uma situação da turma, ou as com sala de referência. */
+export type SituacaoDoFiltro = alocacao.SituacaoDaTurma | typeof COM_SALA
+
+export const SITUACOES_DO_FILTRO: SituacaoDoFiltro[] = [COM_SALA, ...alocacao.SITUACOES_DA_TURMA]
+
+/** A situação que vem na URL (`?situacao=`), como os números da Início mandam; o resto não filtra. */
+export function situacaoDaBusca(valor: string | string[] | undefined): SituacaoDoFiltro | undefined {
+  return SITUACOES_DO_FILTRO.find((s) => s === valor)
+}
+
+/** A lista de turmas já filtrada pela situação (RF059). */
+export const hrefDasTurmasNaSituacao = (situacao: SituacaoDoFiltro) => `/alocacao/turmas?situacao=${situacao}`
+
 export type FiltroTurmas = {
 
   termo: string
   curso: string | FiltroNeutro
   turno: string | FiltroNeutro
-  situacao: alocacao.SituacaoDaTurma | FiltroNeutro
+  situacao: SituacaoDoFiltro | FiltroNeutro
 }
 
 const colador = new Intl.Collator("pt-BR")
@@ -54,7 +70,8 @@ export function filtrarTurmas(turmas: Turma[], filtro: FiltroTurmas): Turma[] {
       combinaComBusca(t, filtro.termo) &&
       (filtro.curso === TODAS || t.curso.nome === filtro.curso) &&
       (filtro.turno === TODAS || t.turno.nome === filtro.turno) &&
-      (filtro.situacao === TODAS || t.situacao === filtro.situacao),
+      (filtro.situacao === TODAS ||
+        (filtro.situacao === COM_SALA ? t.salaReferencia !== null : t.situacao === filtro.situacao)),
   )
 }
 

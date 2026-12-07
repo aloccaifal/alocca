@@ -4,6 +4,7 @@ import { Suspense } from "react"
 
 import { InfoNote } from "@/components/shared/info-note"
 import { ClassesPanel } from "@/components/classes/panel"
+import { situacaoDaBusca } from "@/components/classes/logic"
 import { explicacaoTurmas } from "@/components/classes/classes-data"
 import { ImportarEstimativasButton } from "@/components/classes/import-estimates-button"
 import { NovaTurmaButton } from "@/components/classes/new-class-button"
@@ -17,7 +18,9 @@ export const metadata: Metadata = {
   title: "Turmas",
 }
 
-export default function ClassesPage() {
+type Busca = { situacao?: string | string[] }
+
+export default function ClassesPage({ searchParams }: { searchParams: Promise<Busca> }) {
   return (
     <div className="flex flex-1 flex-col gap-5 px-7 py-6">
       <TooltipProvider delayDuration={200}>
@@ -50,14 +53,16 @@ export default function ClassesPage() {
 
         {/* O banco só responde na requisição. */}
         <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando as turmas…</p>}>
-          <PainelDeTurmas />
+          <PainelDeTurmas searchParams={searchParams} />
         </Suspense>
       </TooltipProvider>
     </div>
   )
 }
 
-async function PainelDeTurmas() {
+/** `?situacao=` vem dos números da Início (RF059): a lista abre já filtrada. */
+async function PainelDeTurmas({ searchParams }: { searchParams: Promise<Busca> }) {
+  const situacao = situacaoDaBusca((await searchParams).situacao)
   let turmas: Awaited<ReturnType<typeof lerTurmasDoSemestre>> = []
   let erroDeLeitura: string | undefined
   try {
@@ -67,7 +72,8 @@ async function PainelDeTurmas() {
     unstable_rethrow(erro)
     erroDeLeitura = paraResultado(erro).motivo
   }
-  return <ClassesPanel turmas={turmas} erroDeLeitura={erroDeLeitura} />
+  // A `key` refaz o painel quando outro número da Início troca a situação da URL.
+  return <ClassesPanel key={situacao ?? ""} turmas={turmas} erroDeLeitura={erroDeLeitura} situacaoInicial={situacao} />
 }
 
 /** O limite da sobra de cadeiras (RF052): sem a leitura, a página segue sem ele. */

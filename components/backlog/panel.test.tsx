@@ -78,6 +78,13 @@ describe("PainelPendencias", () => {
     ).toBeGreaterThanOrEqual(3)
   })
 
+  it("RF059: opens already filtered by the type that came from the Início number", () => {
+    render(<BacklogPanel pendencias={pendenciasDeExemplo} turmas={turmasDeExemplo} tipoInicial="turma-sem-sala" />)
+    expect(linhas().length).toBe(3)
+    expect(screen.getByText("3 pendências")).toBeTruthy()
+    expect(chip("Turma sem sala (3)").getAttribute("aria-checked")).toBe("true")
+  })
+
   it("counts each chip against the other filters, not the whole semester", () => {
     renderPainel()
     escolher("Filtrar por curso", "Engenharia Civil")

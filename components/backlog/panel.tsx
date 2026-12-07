@@ -82,14 +82,17 @@ function TypeTag({ tipo }: { tipo: TipoPendenciaId }) {
 export function BacklogPanel({
   pendencias: doServidor,
   erroDeLeitura,
+  tipoInicial,
 }: {
   /** As pendências calculadas pelo servidor; a tela soma as aulas do PDF que a importação não gravou. */
   pendencias: Pendencia[]
   turmas: TurmaDoVinculo[]
   /** Por que as pendências não vieram do banco; a tela mostra só isto. */
   erroDeLeitura?: string
+  /** O tipo da URL: o número da Início abre a lista já filtrada (RF059). */
+  tipoInicial?: TipoPendenciaId
 }) {
-  const [tipo, setTipo] = useState<TipoPendenciaId | FiltroNeutro>(TODAS)
+  const [tipo, setTipo] = useState<TipoPendenciaId | FiltroNeutro>(tipoInicial ?? TODAS)
   const [curso, setCurso] = useState<string>(TODAS)
   const [turno, setTurno] = useState<string>(TODAS)
   const [ordem, setOrdem] = useState<Ordem | null>(null)

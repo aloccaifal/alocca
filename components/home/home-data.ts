@@ -7,6 +7,7 @@ import {
 } from "lucide-react"
 
 import { explicacaoPendencias } from "@/components/backlog/backlog-data"
+import { COM_SALA, hrefDasTurmasNaSituacao } from "@/components/classes/logic"
 
 export type Tom = "erro" | "alerta" | "ok"
 
@@ -19,6 +20,8 @@ export type Kpi = {
   icone: LucideIcon
 
   explicacao: string
+  /** A lista que o número conta, já filtrada (RF059). */
+  href: string
 }
 
 /** O indicador com o número do banco; `valor` nulo é o que não deu para ler (sem permissão, banco fora). */
@@ -62,6 +65,7 @@ export const kpis: Kpi[] = [
     icone: LayoutGrid,
     explicacao:
       "Sala de referência é a sala atribuída à turma para a maior parte das aulas. As turmas que faltam ainda não aparecem no mapa.",
+    href: hrefDasTurmasNaSituacao(COM_SALA),
   },
   {
     id: "pendencias",
@@ -69,6 +73,7 @@ export const kpis: Kpi[] = [
     tom: "alerta",
     icone: TriangleAlert,
     explicacao: explicacaoPendencias,
+    href: "/alocacao/pendencias",
   },
   {
     id: "acima-capacidade",
@@ -77,6 +82,7 @@ export const kpis: Kpi[] = [
     icone: Users,
     explicacao:
       "Turma com mais alunos do que as cadeiras da sala atribuída.",
+    href: hrefDasTurmasNaSituacao("acima_da_capacidade"),
   },
   {
     id: "sobra-cadeiras",
@@ -85,6 +91,7 @@ export const kpis: Kpi[] = [
     icone: Armchair,
     explicacao:
       "Sala que ficou com cadeiras livres depois de alocadas as turmas — espaço que ainda dá para aproveitar.",
+    href: hrefDasTurmasNaSituacao("sobra_de_cadeiras"),
   },
 ]
 

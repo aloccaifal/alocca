@@ -105,6 +105,22 @@ describe("PainelTurmas", () => {
     expect(cabecalhos().length).toBeGreaterThan(0)
   })
 
+  it("RF059: abre já filtrada pela situação que veio do número da Início", () => {
+    render(<ClassesPanel turmas={turmasDeExemplo()} situacaoInicial="acima_da_capacidade" />)
+    expect(screen.getByText("1 turma")).toBeTruthy()
+    expect(celulas(linhas()[0])).toContain("Acima da capacidade")
+    expect(screen.getByRole("combobox", { name: "Filtrar por situação" }).textContent).toBe("Acima da capacidade")
+  })
+
+  it("RF059: as com sala de referência são as de qualquer situação, menos sem sala", () => {
+    render(<ClassesPanel turmas={turmasDeExemplo()} situacaoInicial="com_sala" />)
+    expect(screen.getByText("11 turmas")).toBeTruthy()
+    expect(screen.getByRole("combobox", { name: "Filtrar por situação" }).textContent).toBe("Com sala de referência")
+    expect(linhas().every((tr) => !celulas(tr).includes("sem sala"))).toBe(true)
+    escolher("Filtrar por situação", "Todas as situações")
+    expect(screen.getByText("13 turmas")).toBeTruthy()
+  })
+
   it("ordena por alunos, inverte e volta à ordem recebida", () => {
     renderPainel()
     const cabecalho = screen.getByRole("button", {
