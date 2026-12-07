@@ -1,0 +1,57 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "3e91b2c3-7a15-4ee9-ba23-c49d1f3bab78",
+  "prevIds": [
+    "005037d1-2a34-41d7-b0d3-e68fc88f829a"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "sessao",
+        "ip"
+      ],
+      "writes": [
+        "s|col|public.sessao.ip",
+        "n|col|public.sessao.ip",
+        "e|col|public.sessao.ip"
+      ],
+      "reads": [
+        "n|tbl|public.sessao",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "sessao",
+        "agente"
+      ],
+      "writes": [
+        "s|col|public.sessao.agente",
+        "n|col|public.sessao.agente",
+        "e|col|public.sessao.agente"
+      ],
+      "reads": [
+        "n|tbl|public.sessao",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"sessao\",\"ip\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"sessao\",\"agente\"]"
+    }
+  ]
+}

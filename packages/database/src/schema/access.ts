@@ -181,7 +181,11 @@ export const registroHistorico = pgTable(
 // Autenticação (Better Auth). Não estão no 03-esquema.sql e ficam fora do histórico.
 // ---------------------------------------------------------------------------
 
-/** Sessão de entrada. */
+/**
+ * Sessão de entrada. Sem o IP e o navegador que o Better Auth guarda por
+ * padrão: do usuário, o sistema guarda só nome, vínculo e contato
+ * institucional (RNF015). O `auth.ts` deixa os dois campos de fora.
+ */
 export const sessao = pgTable(
   "sessao",
   {
@@ -191,8 +195,6 @@ export const sessao = pgTable(
       .references(() => usuario.id, { name: "sessao_usuario_id_fkey", onDelete: "cascade" }),
     token: text("token").notNull().unique(),
     expiraEm: momento("expira_em").notNull(),
-    ip: text("ip"),
-    agente: text("agente"),
     criadoEm: criadoEm(),
     atualizadoEm: atualizadoEm(),
   },
