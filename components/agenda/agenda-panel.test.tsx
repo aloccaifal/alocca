@@ -117,6 +117,16 @@ describe("SchedulePanel: dia", () => {
     expect(screen.getByText("? cad.")).toBeTruthy()
   })
 
+  it("RF014: a sala com item com defeito na última vistoria mostra o defeito na grade; a sem defeito, não", () => {
+    const comDefeito = { ...sala(1, "BPRI-1-01"), defeitos: ["Ar-condicionado", "Projetor"] }
+    const dia = agenda()
+    desenhar({ dia: { ...dia, salas: [{ ...dia.salas[0], sala: comDefeito }, dia.salas[1]] } })
+    const linhaComDefeito = screen.getByText("BPRI-1-01").closest("tr") as HTMLElement
+    expect(within(linhaComDefeito).getByText("Ar-condicionado, Projetor com defeito")).toBeTruthy()
+    const linhaSemDefeito = screen.getByText("BPRI-1-02").closest("tr") as HTMLElement
+    expect(within(linhaSemDefeito).queryByText(/com defeito/)).toBeNull()
+  })
+
   it("dia sem aula avisa e as faixas livres aparecem como dia sem aula", () => {
     desenhar({ dia: agenda({ diaSemAula: "Feriado" }) })
     expect(screen.getByText(/é dia sem aula/)).toBeTruthy()
@@ -187,6 +197,15 @@ describe("SchedulePanel: semana da sala", () => {
     })
     fireEvent.click(screen.getByRole("button", { name: "Exportar grade semanal" }))
     expect(screen.getByRole("radio", { name: "Só a BPRI-1-01" })).toBeTruthy()
+  })
+
+  it("RF014: a semana da sala mostra o item com defeito na última vistoria", () => {
+    const comDefeito = { ...sala(7, "BPRI-1-07", 30), defeitos: ["Ar-condicionado"] }
+    const dias = ["2026-04-13", "2026-04-14", "2026-04-15", "2026-04-16", "2026-04-17"].map((d) =>
+      agenda({ data: d, salas: [{ sala: comDefeito, celulas: [{ faixaId: 11, usos: [], livrePor: [] }] }] }),
+    )
+    desenhar({ filtros: { modo: "semana", data: "2026-04-15", salaId: 7 }, semana: dias, dia: null })
+    expect(screen.getByText("Ar-condicionado com defeito")).toBeTruthy()
   })
 
   it("na visão do dia, não há grade semanal para exportar", () => {
