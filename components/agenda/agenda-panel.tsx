@@ -49,6 +49,8 @@ type Aberta = {
   data: string;
   turno: { id: number; nome: string };
   faixa: disponibilidade.FaixaResumida;
+  /** As faixas desta sala e data com a mesma aula, na ordem: a troca pode levar mais de uma (RF120). */
+  faixasDaAula: disponibilidade.FaixaResumida[];
   visual: CelulaVisual;
   soConsulta: boolean;
 };
@@ -82,6 +84,24 @@ function DefeitosDaSala({ defeitos, inline = false }: { defeitos: string[]; inli
       {defeitos.join(", ")} com defeito
     </span>
   );
+}
+
+/**
+ * As faixas da sala, na data, em que está a mesma aula da célula e que ainda aceitam eventualidade
+ * (sem outra registrada), na ordem. `null` quando a célula não tem aula.
+ */
+function faixasDaMesmaAula(agenda: disponibilidade.AgendaDoDia, linha: disponibilidade.LinhaDaAgenda, visual: CelulaVisual) {
+  const aulaId = visual.aula?.aulaId;
+  if (aulaId === undefined) return null;
+  return agenda.turnos
+    .flatMap((t) => t.faixas)
+    .filter((f) => {
+      const celula = linha.celulas.find((c) => c.faixaId === f.id);
+      if (!celula) return false;
+      const daFaixa = celulaVisual(celula, agenda.diaSemAula);
+      return daFaixa.aula?.aulaId === aulaId && !daFaixa.eventualidadeId;
+    })
+    .sort((a, b) => a.ordem - b.ordem);
 }
 
 /** As linhas da grade da semana: o conjunto de (turno, ordem) de todos os dias, na ordem em que aparecem. */
@@ -167,7 +187,16 @@ export function SchedulePanel({
   function abrir(agenda: disponibilidade.AgendaDoDia, linha: disponibilidade.LinhaDaAgenda, faixa: disponibilidade.FaixaResumida, turnoDaFaixa: { id: number; nome: string }) {
     const celula = linha.celulas.find((c) => c.faixaId === faixa.id);
     if (!celula) return;
-    setAberta({ sala: linha.sala, data: agenda.data, turno: turnoDaFaixa, faixa, visual: celulaVisual(celula, agenda.diaSemAula), soConsulta: agenda.soConsulta });
+    const visual = celulaVisual(celula, agenda.diaSemAula);
+    setAberta({
+      sala: linha.sala,
+      data: agenda.data,
+      turno: turnoDaFaixa,
+      faixa,
+      faixasDaAula: faixasDaMesmaAula(agenda, linha, visual) ?? [faixa],
+      visual,
+      soConsulta: agenda.soConsulta,
+    });
   }
 
   const faixasDoDia = dia?.turnos[0]?.faixas ?? [];
@@ -500,6 +529,7 @@ export function SchedulePanel({
           data={aberta.data}
           turno={aberta.turno}
           faixa={aberta.faixa}
+          faixasDaAula={aberta.faixasDaAula}
           visual={aberta.visual}
           soConsulta={aberta.soConsulta}
           turnos={turnos}

@@ -7,6 +7,7 @@ import type { disponibilidade } from "@aloca/contracts";
 import { Notice } from "@/components/shared/notice";
 import { FilterSelect } from "@/components/shared/filter-select";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -31,6 +32,25 @@ type Turno = { id: number; nome: string; faixas: { id: number; ordem: number; in
 
 const DIAS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 
+/** "1ª aula", "1ª e 2ª aulas", "1ª, 2ª e 3ª aulas". */
+function rotuloDasAulas(ordens: number[]): string {
+  const nomes = ordens.map((o) => `${o}ª`);
+  if (nomes.length === 1) return `${nomes[0]} aula`;
+  return `${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]} aulas`;
+}
+
+/**
+ * As faixas da troca ficam seguidas (RF120): marca-se só a vizinha da primeira ou da última
+ * escolhida, e desmarca-se só uma das pontas, sem deixar a troca sem faixa.
+ */
+function podeMudar(faixa: disponibilidade.FaixaResumida, escolhidas: disponibilidade.FaixaResumida[]): boolean {
+  const ordens = escolhidas.map((f) => f.ordem);
+  const primeira = Math.min(...ordens);
+  const ultima = Math.max(...ordens);
+  if (ordens.includes(faixa.ordem)) return ordens.length > 1 && (faixa.ordem === primeira || faixa.ordem === ultima);
+  return faixa.ordem === primeira - 1 || faixa.ordem === ultima + 1;
+}
+
 /**
  * A ocorrência de uma sala numa faixa e data: o que há nela e, se é aula, o registro de uma eventualidade
  * só para esta data. As regras (dia sem aula, uma eventualidade por ocorrência, destino livre) são do
@@ -41,6 +61,7 @@ export function OccurrenceDialog({
   data,
   turno,
   faixa,
+  faixasDaAula = [faixa],
   visual,
   soConsulta,
   turnos,
@@ -52,6 +73,8 @@ export function OccurrenceDialog({
   data: string;
   turno: { id: number; nome: string };
   faixa: disponibilidade.FaixaResumida;
+  /** As faixas desta sala e data com a mesma aula, na ordem: a troca pode levar as seguidas (RF120). */
+  faixasDaAula?: disponibilidade.FaixaResumida[];
   visual: CelulaVisual;
   soConsulta: boolean;
   turnos: Turno[];
@@ -68,6 +91,11 @@ export function OccurrenceDialog({
   const [erro, setErro] = useState<string | null>(null);
   const [livres, setLivres] = useState<{ chave: string; salas: { id: number; codigo: string }[]; motivo?: string } | null>(null);
   const [tentativa, setTentativa] = useState(0);
+  // A troca começa na faixa clicada; as outras da mesma aula entram se forem seguidas.
+  const daAula = faixasDaAula.some((f) => f.id === faixa.id) ? faixasDaAula : [faixa];
+  const [idsDaTroca, setIdsDaTroca] = useState<number[]>([faixa.id]);
+  const faixasDaTroca = daAula.filter((f) => idsDaTroca.includes(f.id));
+  const faixasDoPedido = tipo === "troca" ? faixasDaTroca : [faixa];
 
   const aula = visual.aula;
   const dia = DIAS[new Date(`${data}T00:00:00Z`).getUTCDay()];
@@ -80,7 +108,7 @@ export function OccurrenceDialog({
   // As salas livres de onde a aula pode ir: a troca na mesma faixa, o remanejamento no destino.
   const consulta =
     registra && tipo === "troca"
-      ? { data, faixaIds: [faixa.id] }
+      ? { data, faixaIds: faixasDaTroca.map((f) => f.id) }
       : registra && tipo === "rem" && faixaDestino
         ? { data: destino.data, faixaIds: [faixaDestino.id] }
         : null;
@@ -129,7 +157,7 @@ export function OccurrenceDialog({
         : tipo === "fora"
           ? { tipo: "turma_fora", turmaId: aula.turma.id, data, turnoId: turno.id, motivo: m }
           : tipo === "troca"
-            ? { tipo: "troca_na_data", aulaId: aula.aulaId, data, faixaIds: [faixa.id], salaId: escolhida!, motivo: m }
+            ? { tipo: "troca_na_data", aulaId: aula.aulaId, data, faixaIds: faixasDaTroca.map((f) => f.id), salaId: escolhida!, motivo: m }
             : { tipo: "remanejamento", aulaId: aula.aulaId, data, faixaIds: [faixa.id], dataDestino: destino.data, faixaDestinoIds: [faixaDestino!.id], salaId: escolhida!, motivo: m };
     const resultado = await gravar(() => acoes.registrar(pedido));
     if (resultado.ok) onFechar();
@@ -198,6 +226,29 @@ export function OccurrenceDialog({
                 ))}
               </RadioGroup>
             </fieldset>
+
+            {tipo === "troca" && daAula.length > 1 ? (
+              <fieldset className="grid gap-1.5">
+                <legend className="pb-1 text-[12.5px] text-muted-foreground">Faixas que trocam de sala (seguidas, da mesma aula)</legend>
+                {daAula.map((f) => {
+                  const marcada = idsDaTroca.includes(f.id);
+                  return (
+                    <label key={f.id} className="flex items-center gap-2 text-sm">
+                      <Checkbox
+                        checked={marcada}
+                        disabled={!podeMudar(f, faixasDaTroca)}
+                        onCheckedChange={() => {
+                          limpar();
+                          setPara(undefined);
+                          setIdsDaTroca((ids) => (marcada ? ids.filter((id) => id !== f.id) : [...ids, f.id]));
+                        }}
+                      />
+                      {f.ordem}ª aula ({f.inicio})
+                    </label>
+                  );
+                })}
+              </fieldset>
+            ) : null}
 
             {tipo === "troca" ? (
               <FilterSelect
@@ -321,7 +372,7 @@ export function OccurrenceDialog({
           <p className="text-[12.5px] text-muted-foreground">
             {tipo === "fora"
               ? `A eventualidade vale o turno da ${turno.nome} inteiro de ${rotuloData(data)}: no dia seguinte a turma volta à sala de sempre.`
-              : `A eventualidade vale só na ${faixa.ordem}ª aula de ${rotuloData(data)}: no dia seguinte a aula volta à sala de sempre.`}
+              : `A eventualidade vale só ${faixasDoPedido.length > 1 ? "nas" : "na"} ${rotuloDasAulas(faixasDoPedido.map((f) => f.ordem))} de ${rotuloData(data)}: no dia seguinte a aula volta à sala de sempre.`}
           </p>
         ) : null}
       </DialogContent>
