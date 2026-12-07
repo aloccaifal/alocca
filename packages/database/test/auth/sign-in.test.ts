@@ -112,6 +112,26 @@ describe("entrada", () => {
     await auth.api.signOut({ headers: cabecalhos })
     expect(await auth.api.getSession({ headers: cabecalhos })).toBeNull()
   })
+
+  it("RNF015: a sessão não guarda o IP nem o navegador de quem entrou", async () => {
+    const ip = "200.17.112.10"
+    const navegador = "Mozilla/5.0 (teste do RNF015)"
+    const { headers } = await auth.api.signInUsername({
+      body: { username: "paulo.lima", password: "senha-do-paulo" },
+      headers: new Headers({ "x-forwarded-for": ip, "user-agent": navegador }),
+      returnHeaders: true,
+    })
+    const sessao = await auth.api.getSession({ headers: new Headers({ cookie: headers.get("set-cookie") ?? "" }) })
+    expect(sessao?.session.ipAddress ?? null).toBeNull()
+    expect(sessao?.session.userAgent ?? null).toBeNull()
+
+    // Inspeção do modelo: a linha gravada só tem as colunas da sessão, sem dado de quem entrou.
+    const { rows } = await banco.cliente.query<Record<string, unknown>>("select * from sessao where token = $1", [
+      sessao!.session.token,
+    ])
+    expect(Object.keys(rows[0]!).sort()).toEqual(["atualizado_em", "criado_em", "expira_em", "id", "token", "usuario_id"])
+    expect(JSON.stringify(rows[0])).not.toContain(ip)
+  })
 })
 
 describe("usuário inativo (RN46)", () => {

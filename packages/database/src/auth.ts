@@ -3,7 +3,7 @@
  * D8; modelo lógico, B15), em `@aloca/database/auth`.
  *
  * - **Entrada:** login ou e-mail, e senha. Sessões ficam no banco, na tabela
- *   `sessao`.
+ *   `sessao`, sem o IP e o navegador de quem entrou (RNF015).
  * - **Sem cadastro aberto:** só a Administração inclui usuários, pelo
  *   `incluirUsuario` (`users.ts`), porque o histórico exige o autor da
  *   inclusão (B15).
@@ -79,7 +79,7 @@ export function criarAutenticacao(db: Executor, opcoes: OpcoesDaAutenticacao) {
     },
     session: {
       modelName: "sessao",
-      fields: { userId: "usuarioId", expiresAt: "expiraEm", ipAddress: "ip", userAgent: "agente", ...datas },
+      fields: { userId: "usuarioId", expiresAt: "expiraEm", ...datas },
     },
     account: {
       modelName: "conta",
@@ -99,6 +99,9 @@ export function criarAutenticacao(db: Executor, opcoes: OpcoesDaAutenticacao) {
               .from(schema.usuario)
               .where(eq(schema.usuario.id, Number(sessao.userId)))
             if (!dono?.ativo) throw new APIError("FORBIDDEN", { message: MENSAGEM_USUARIO_INATIVO })
+            // RNF015: o Better Auth preenche o IP e o navegador de quem entra. Sem valor, o
+            // adaptador não grava os campos, e a tabela `sessao` nem tem essas colunas.
+            return { data: { ipAddress: undefined, userAgent: undefined } }
           },
         },
       },

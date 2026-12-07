@@ -171,7 +171,7 @@ Entrada `@aloca/database/auth`, só no servidor.
 
 - **`criarAutenticacao(db, { segredo, url, plugins })`:** o Better Auth sobre as tabelas do modelo (B15).
   - Entra por login ou e-mail, e senha.
-  - A sessão fica no banco, na tabela `sessao`.
+  - A sessão fica no banco, na tabela `sessao`, sem o IP e o navegador que o Better Auth guarda por padrão (RNF015). A migração `sessao_sem_ip` tirou as duas colunas.
   - O cadastro aberto está desligado (`disableSignUp`).
   - O usuário inativo é recusado na criação da sessão, com a mensagem do protótipo (RN46).
   - O app cria a instância em `lib/auth.ts`, com o `nextCookies()` como último plugin.
