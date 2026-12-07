@@ -161,6 +161,18 @@ describe("Home", () => {
     expect(motivo("Turma sem sala")).toBe("3Turma sem sala")
   })
 
+  it("RF059: each number opens its list, already filtered", () => {
+    renderHome()
+    const card = (rotulo: string) => screen.getByRole("link", { name: rotulo })
+    expect(hrefDe(card("turmas com sala de referência"))).toBe("/alocacao/turmas?situacao=com_sala")
+    expect(hrefDe(card("pendências antes da divulgação"))).toBe("/alocacao/pendencias")
+    expect(hrefDe(card("turmas acima da capacidade"))).toBe("/alocacao/turmas?situacao=acima_da_capacidade")
+    expect(hrefDe(card("turmas com sobra de cadeiras"))).toBe("/alocacao/turmas?situacao=sobra_de_cadeiras")
+    // As pendências por tipo levam à lista de pendências daquele tipo.
+    expect(hrefDe(screen.getByRole("link", { name: "3 Turma sem sala" }))).toBe("/alocacao/pendencias?tipo=turma-sem-sala")
+    expect(hrefDe(screen.getByRole("link", { name: "6 Aula sem sala" }))).toBe("/alocacao/pendencias?tipo=aula-sem-sala")
+  })
+
   it("says why when the server could not give the pendências", () => {
     renderHome({ pendencias: [], turmas: [], erroDeLeitura: "Sem permissão para alocação." })
     expect(screen.getByText("Sem permissão para alocação.")).toBeTruthy()

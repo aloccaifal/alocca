@@ -16,6 +16,7 @@ import {
   trocarSalaAPartirDe,
 } from "../../src/allocation/reference-room"
 import { alterarDisciplina, incluirDisciplina } from "../../src/allocation/subjects"
+import { agendaDoDia } from "../../src/availability/agenda"
 import { herdarDoSemestreAnterior, previaDaHeranca } from "../../src/semesters/inheritance"
 import { incluirSemestre } from "../../src/semesters/semesters"
 import { recusa, usarBancoDeDemonstracao } from "../support"
@@ -82,6 +83,30 @@ describe("sugestões de sala (UC11; RF043 a RF047; RN29, RN30)", () => {
       const comUso = s.foraDasSugestoes.find((x) => x.sala.codigo === "BPRI-1-07")!
       // O uso fixo ocupa o turno inteiro: a sala também fica sem nenhuma faixa livre.
       expect(comUso.impedimentos).toEqual(["uso fixo no turno: Monitoria", "sem nenhuma faixa de horário livre"])
+    })
+  })
+
+  it("RF007: o curso sem bloco de referência dá as sugestões com o aviso de bloco não informado", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const { turmaId, semestreId } = await turmaComAulas(ctx, db, "931C")
+      const comBloco = await sugestoesDeSala(ctx, { turmaId })
+      expect(comBloco.avisos).toEqual([])
+      expect(comBloco.sugestoes.some((x) => x.motivo[1] === "do bloco do curso")).toBe(true)
+
+      await db.update(schema.curso).set({ blocoReferenciaId: null }).where(eq(schema.curso.sigla, "DS"))
+      const semBloco = await sugestoesDeSala(ctx, { turmaId })
+      expect(semBloco.avisos).toEqual([
+        "O curso Desenvolvimento de Sistemas não tem bloco de referência: a ordem das salas não considera o bloco. Informe o bloco de referência em Cadastros, na aba Cursos.",
+      ])
+      // Nenhuma sala aparece como fora do bloco: o bloco é que não foi informado.
+      const motivos = [...semBloco.sugestoes, ...semBloco.foraDasSugestoes].map((x) => x.motivo[1])
+      expect(new Set(motivos)).toEqual(new Set(["bloco de referência do curso não informado"]))
+
+      // O encaixe também ordena pelo bloco do curso, e avisa do mesmo jeito.
+      const { itens } = await aulasSemSala(ctx, { semestreId })
+      const fisica = itens.find((a) => a.turma.id === turmaId && a.aula.disciplina === "Física")!
+      expect((await salasParaEncaixe(ctx, { aulaId: fisica.aula.id })).avisos).toEqual(semBloco.avisos)
     })
   })
 
@@ -414,6 +439,27 @@ describe("vigência da sala de referência (RF086, RN23)", () => {
 })
 
 describe("ajuste e volta às salas da turma (UC14; RN20, RN21, RN23)", () => {
+  it("RF086: the adjustment from a date leaves the old room on the grid before it and puts the new one from it", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const { turmaId, matematica } = await turmaComAulas(ctx, db, "931C")
+      await alocarSalaDeReferencia(ctx, { turmaId, salaId: await idDe(db, "sala", "BPRI-1-03"), confirmarCapacidade: true })
+      // Sem data, a prévia diz a primeira em que o ajuste pode valer: é o padrão e o mínimo da tela.
+      const ajustada = await idDe(db, "sala", "BPRI-1-11")
+      expect((await previaDoAjuste(ctx, { disciplinaTurmaId: matematica, salaId: ajustada })).desde).toBe("2026-08-03")
+
+      // Ajuste a partir de sábado, 15/08: Matemática é às segundas.
+      await ajustarSalaDaDisciplina(ctx, { disciplinaTurmaId: matematica, salaId: ajustada, aPartirDe: "2026-08-15", confirmarCapacidade: true })
+      const leitor = await contextoDe(db, "joana.prado")
+      const salasDaMatematica = async (data: string) =>
+        (await agendaDoDia(leitor, { data, turmaId })).salas
+          .filter((l) => l.celulas.some((c) => c.usos.some((u) => u.tipo === "aula" && u.disciplina === "Matemática")))
+          .map((l) => l.sala.codigo)
+      expect(await salasDaMatematica("2026-08-10")).toEqual(["BPRI-1-03"])
+      expect(await salasDaMatematica("2026-08-17")).toEqual(["BPRI-1-11"])
+    })
+  })
+
   it("goes back to the class's rooms from a date before the adjustment, and refuses it without an adjustment", async () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "marina.costa")

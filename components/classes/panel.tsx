@@ -50,12 +50,15 @@ import { TODAS } from "../shared/filter-neutral";
 import { faixaPaginacao, paginaDe } from "../shared/pagination-logic";
 import {
   codigoDaTurma,
+  COM_SALA,
   type ColunaOrdenavel,
   emOrdem,
   filtrarTurmas,
   type Ordem,
   proximaOrdem,
   rotuloTotalTurmas,
+  SITUACOES_DO_FILTRO,
+  type SituacaoDoFiltro,
 } from "./logic";
 import {
   explicacaoQuantidade,
@@ -194,15 +197,19 @@ const colunas: {
 
 const tamanhosPagina = [10, 25, 50];
 
-const situacoes = Object.keys(situacaoDaTela) as alocacao.SituacaoDaTurma[];
+const rotuloDoFiltro = (v: SituacaoDoFiltro) =>
+  v === COM_SALA ? "Com sala de referência" : rotuloSituacao[situacaoDaTela[v]];
 
 export function ClassesPanel({
   turmas,
   erroDeLeitura,
+  situacaoInicial,
 }: {
   turmas: alocacao.TurmaDaLista[];
   /** Por que as turmas não vieram do banco; a tela mostra só isto. */
   erroDeLeitura?: string;
+  /** A situação da URL: o número da Início abre a lista já filtrada (RF059). */
+  situacaoInicial?: SituacaoDoFiltro;
 }) {
   const router = useRouter();
   // Os filtros saem da lista viva: curso e turno importados não existem no seed, e um filtro que só
@@ -221,7 +228,7 @@ export function ClassesPanel({
   const [termo, setTermo] = useState("");
   const [curso, setCurso] = useState<string>(TODAS);
   const [turno, setTurno] = useState<string>(TODAS);
-  const [situacao, setSituacao] = useState<string>(TODAS);
+  const [situacao, setSituacao] = useState<string>(situacaoInicial ?? TODAS);
   const [ordem, setOrdem] = useState<Ordem | null>(null);
   const [ocultas, setOcultas] = useState<Set<ColunaId>>(() => new Set());
   const [porPagina, setPorPagina] = useState(tamanhosPagina[0]);
@@ -233,7 +240,7 @@ export function ClassesPanel({
         termo,
         curso: curso as typeof TODAS,
         turno: turno as typeof TODAS,
-        situacao: situacao as typeof TODAS | alocacao.SituacaoDaTurma,
+        situacao: situacao as typeof TODAS | SituacaoDoFiltro,
       }),
     [turmas, termo, curso, turno, situacao],
   );
@@ -321,8 +328,8 @@ export function ClassesPanel({
               rotulo="Filtrar por situação"
               legenda="Todas as situações"
               valor={situacao}
-              opcoes={situacoes}
-              rotuloDe={(v) => rotuloSituacao[situacaoDaTela[v as alocacao.SituacaoDaTurma]]}
+              opcoes={SITUACOES_DO_FILTRO}
+              rotuloDe={(v) => rotuloDoFiltro(v as SituacaoDoFiltro)}
               onChange={(v) => {
                 setSituacao(v);
                 setPagina(1);

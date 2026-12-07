@@ -190,6 +190,17 @@ describe("agenda acadêmica (UC29; RF118; RN51, RN52)", () => {
       expect(fora).toMatchObject({ semestre: null, turnos: [] })
     })
   })
+
+  it("RF014: brings each room's defective items from the last inspection, as the suggestions do", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "joana.prado")
+      // Na vistoria de 02/03/2026, a BPRI-1-07 ficou com o ar-condicionado com defeito.
+      const agenda = await agendaDoDia(ctx, { data: "2026-04-08", salaId: await idDe(db, "sala", "BPRI-1-07") })
+      expect(agenda.salas).toMatchObject([{ sala: { codigo: "BPRI-1-07", defeitos: ["Ar-condicionado"] } }])
+      const semDefeito = await agendaDoDia(ctx, { data: "2026-04-08", salaId: await idDe(db, "sala", "BPRI-1-24") })
+      expect(semDefeito.salas[0].sala.defeitos).toEqual([])
+    })
+  })
 })
 
 // ---------------------------------------------------------------------------

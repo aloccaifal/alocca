@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import { Suspense } from "react"
 
 import { InfoNote } from "@/components/shared/info-note"
-import { explicacaoPendencias } from "@/components/backlog/backlog-data"
+import { explicacaoPendencias, tipoDaBusca } from "@/components/backlog/backlog-data"
 import { BacklogPanel } from "@/components/backlog/panel"
 import {
   AvisoVersaoMapa,
@@ -19,7 +19,9 @@ export const metadata: Metadata = {
   title: "Pendências",
 }
 
-export default function BacklogPage() {
+type Busca = { tipo?: string | string[] }
+
+export default function BacklogPage({ searchParams }: { searchParams: Promise<Busca> }) {
   return (
     <div className="flex flex-1 flex-col gap-5 px-7 py-6">
       <TooltipProvider delayDuration={200}>
@@ -46,16 +48,19 @@ export default function BacklogPage() {
 
         {/* O banco só responde na requisição. */}
         <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando as pendências…</p>}>
-          <PainelDePendencias />
+          <PainelDePendencias searchParams={searchParams} />
         </Suspense>
       </TooltipProvider>
     </div>
   )
 }
 
-async function PainelDePendencias() {
-  const { pendencias, turmas, erroDeLeitura } = await lerPendenciasDaTela()
-  return <BacklogPanel pendencias={pendencias} turmas={turmas} erroDeLeitura={erroDeLeitura} />
+/** `?tipo=` vem dos números da Início (RF059): a lista abre já filtrada. */
+async function PainelDePendencias({ searchParams }: { searchParams: Promise<Busca> }) {
+  const [{ pendencias, turmas, erroDeLeitura }, busca] = await Promise.all([lerPendenciasDaTela(), searchParams])
+  const tipo = tipoDaBusca(busca.tipo)
+  // A `key` refaz o painel quando outro número da Início troca o tipo da URL.
+  return <BacklogPanel key={tipo ?? ""} pendencias={pendencias} turmas={turmas} erroDeLeitura={erroDeLeitura} tipoInicial={tipo} />
 }
 
 async function AvisoDoMapa() {

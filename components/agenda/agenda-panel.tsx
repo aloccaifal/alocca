@@ -2,7 +2,7 @@
 
 import { type ComponentProps, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
 import { disponibilidade } from "@aloca/contracts";
 
 import { SectionCard } from "@/components/shared/section-card";
@@ -49,6 +49,8 @@ type Aberta = {
   data: string;
   turno: { id: number; nome: string };
   faixa: disponibilidade.FaixaResumida;
+  /** As faixas desta sala e data com a mesma aula, na ordem: a troca pode levar mais de uma (RF120). */
+  faixasDaAula: disponibilidade.FaixaResumida[];
   visual: CelulaVisual;
   soConsulta: boolean;
 };
@@ -71,6 +73,35 @@ function CelulaAgenda({ sala, ordem, visual, onAbrir }: { sala: string; ordem: n
       </button>
     </td>
   );
+}
+
+/** Os itens com defeito na última vistoria da sala (RF014), como nas sugestões de sala. */
+function DefeitosDaSala({ defeitos, inline = false }: { defeitos: string[]; inline?: boolean }) {
+  if (!defeitos.length) return null;
+  return (
+    <span className={cn("items-center gap-1 font-medium text-warning", inline ? "inline-flex" : "mt-0.5 flex text-[11px]")}>
+      <AlertTriangle className="size-3 shrink-0" aria-hidden />
+      {defeitos.join(", ")} com defeito
+    </span>
+  );
+}
+
+/**
+ * As faixas da sala, na data, em que está a mesma aula da célula e que ainda aceitam eventualidade
+ * (sem outra registrada), na ordem. `null` quando a célula não tem aula.
+ */
+function faixasDaMesmaAula(agenda: disponibilidade.AgendaDoDia, linha: disponibilidade.LinhaDaAgenda, visual: CelulaVisual) {
+  const aulaId = visual.aula?.aulaId;
+  if (aulaId === undefined) return null;
+  return agenda.turnos
+    .flatMap((t) => t.faixas)
+    .filter((f) => {
+      const celula = linha.celulas.find((c) => c.faixaId === f.id);
+      if (!celula) return false;
+      const daFaixa = celulaVisual(celula, agenda.diaSemAula);
+      return daFaixa.aula?.aulaId === aulaId && !daFaixa.eventualidadeId;
+    })
+    .sort((a, b) => a.ordem - b.ordem);
 }
 
 /** As linhas da grade da semana: o conjunto de (turno, ordem) de todos os dias, na ordem em que aparecem. */
@@ -149,12 +180,23 @@ export function SchedulePanel({
   const soConsulta = (modo === "dia" ? dia?.soConsulta : semana?.length ? semana.every((d) => d.soConsulta) : undefined) ?? data < hoje;
   // A grade da semana é da sala que o serviço leu, e não da primeira da lista.
   const codigoDaSemana = semana?.find((d) => d.salas[0])?.salas[0].sala.codigo ?? salaDaSemana?.codigo ?? "";
+  // Os defeitos são os da última vistoria da sala (RF014): o mesmo em todos os dias da semana.
+  const defeitosDaSemana = semana?.find((d) => d.salas[0])?.salas[0].sala.defeitos ?? [];
   const linhasDaSemana = semana ? linhasDaGradeSemanal(semana) : [];
 
   function abrir(agenda: disponibilidade.AgendaDoDia, linha: disponibilidade.LinhaDaAgenda, faixa: disponibilidade.FaixaResumida, turnoDaFaixa: { id: number; nome: string }) {
     const celula = linha.celulas.find((c) => c.faixaId === faixa.id);
     if (!celula) return;
-    setAberta({ sala: linha.sala, data: agenda.data, turno: turnoDaFaixa, faixa, visual: celulaVisual(celula, agenda.diaSemAula), soConsulta: agenda.soConsulta });
+    const visual = celulaVisual(celula, agenda.diaSemAula);
+    setAberta({
+      sala: linha.sala,
+      data: agenda.data,
+      turno: turnoDaFaixa,
+      faixa,
+      faixasDaAula: faixasDaMesmaAula(agenda, linha, visual) ?? [faixa],
+      visual,
+      soConsulta: agenda.soConsulta,
+    });
   }
 
   const faixasDoDia = dia?.turnos[0]?.faixas ?? [];
@@ -345,6 +387,7 @@ export function SchedulePanel({
                         <td className="text-left align-middle">
                           <span className="font-mono text-[13px] font-semibold">{linha.sala.codigo}</span>
                           <span className="block text-[11px] text-muted-foreground">{linha.sala.capacidade ?? "?"} cad.</span>
+                          <DefeitosDaSala defeitos={linha.sala.defeitos} />
                         </td>
                         {faixasDoDia.map((f) => {
                           const celula = linha.celulas.find((c) => c.faixaId === f.id);
@@ -374,6 +417,11 @@ export function SchedulePanel({
 
           {modo === "semana" && semana ? (
             <div className="overflow-x-auto px-5 py-4">
+              {defeitosDaSemana.length ? (
+                <p className="mb-2 text-[12.5px]">
+                  <span className="font-mono font-semibold">{codigoDaSemana}</span>: <DefeitosDaSala defeitos={defeitosDaSemana} inline />
+                </p>
+              ) : null}
               <table className="w-full min-w-[720px] border-separate border-spacing-[3px] text-center">
                 <thead>
                   <tr>
@@ -481,6 +529,7 @@ export function SchedulePanel({
           data={aberta.data}
           turno={aberta.turno}
           faixa={aberta.faixa}
+          faixasDaAula={aberta.faixasDaAula}
           visual={aberta.visual}
           soConsulta={aberta.soConsulta}
           turnos={turnos}

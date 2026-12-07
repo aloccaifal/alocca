@@ -1,7 +1,7 @@
 import "server-only"
 
 import type { alocacao, cadastros } from "@aloca/contracts"
-import { detalharTurma, listarCursos, listarTurmas, listarTurnos, NaoEncontrado, sugestoesDeSala } from "@aloca/services"
+import { detalharTurma, limiteDaSobra, listarCursos, listarTurmas, listarTurnos, NaoEncontrado, sugestoesDeSala } from "@aloca/services"
 import { cache } from "react"
 
 import { contextoDoUsuario, semestreDaTelaId } from "@/lib/server/contexto"
@@ -66,4 +66,14 @@ export async function lerTurnos(): Promise<{ id: number; nome: string }[]> {
   const semestreId = await semestreDaTelaId(ctx)
   const { itens } = await listarTurnos(ctx, { semestreId })
   return itens.map(({ id, nome }) => ({ id, nome }))
+}
+
+/**
+ * O limite da sobra de cadeiras (RF052), em percentual da capacidade, e se quem entrou pode
+ * alterá-lo: só quem altera a alocação.
+ */
+export async function lerLimiteDaSobra(): Promise<alocacao.LimiteDaSobra & { podeAlterar: boolean }> {
+  const ctx = await contextoDoUsuario()
+  const { percentual } = await limiteDaSobra(ctx, undefined)
+  return { percentual, podeAlterar: ctx.permissoes.alocacao === "consultar_e_alterar" }
 }

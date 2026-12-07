@@ -75,6 +75,17 @@ export async function itensFuncionando(db: Executor, salaIds: number[]) {
   return { capacidades, porSala }
 }
 
+/** O motivo da posição quando o curso não tem bloco de referência: nenhuma sala é do bloco nem fora dele (RF007). */
+export const SEM_BLOCO_DO_CURSO = "bloco de referência do curso não informado"
+
+/** O aviso das sugestões quando o curso não tem bloco de referência (RF007). */
+export function avisosDoCurso(curso: { nome: string; blocoReferenciaId: number | null }): string[] {
+  if (curso.blocoReferenciaId !== null) return []
+  return [
+    `O curso ${curso.nome} não tem bloco de referência: a ordem das salas não considera o bloco. Informe o bloco de referência em Cadastros, na aba Cursos.`,
+  ]
+}
+
 export interface PedidoDeAvaliacao {
   semestreId: number
   turnoId: number
@@ -178,7 +189,7 @@ export async function avaliarSalas(db: Executor, pedido: PedidoDeAvaliacao): Pro
 
     const motivo = [
       livres === total ? "livre em todas as faixas" : `livre em ${livres} de ${total} ${pedido.contarPor === "aula" ? "aulas" : "faixas"}`,
-      doBloco ? "do bloco do curso" : "fora do bloco do curso",
+      pedido.blocoReferenciaId === null ? SEM_BLOCO_DO_CURSO : doBloco ? "do bloco do curso" : "fora do bloco do curso",
       capacidade === null
         ? "capacidade desconhecida"
         : quantidade === null

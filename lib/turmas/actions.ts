@@ -4,6 +4,7 @@ import type { alocacao, historico, ListaPaginada } from "@aloca/contracts"
 import {
   ajustarSalaDaDisciplina,
   alocarSalaDeReferencia,
+  alterarLimiteDaSobra,
   alterarAula,
   alterarDisciplina,
   alterarTurma,
@@ -21,6 +22,7 @@ import {
   NaoEncontrado,
   previaDaAlocacao,
   previaDaTroca,
+  previaDoAjuste,
   registrarEstimativa,
   trocarDisciplinaDaAula,
   trocarSalaAPartirDe,
@@ -102,6 +104,14 @@ export async function ajustarSalaDaDisciplinaAction(e: alocacao.AjustarSalaDaDis
   return executarAcao((ctx) => ajustarSalaDaDisciplina(ctx, e))
 }
 
+/**
+ * O que o ajuste de sala da disciplina faria, sem gravar. Sem `aPartirDe`, `desde` é a primeira data
+ * em que ele pode valer: o padrão e o mínimo da data na tela (RF086). É consulta: não atualiza a tela.
+ */
+export async function previaDoAjusteAction(e: Omit<alocacao.AjustarSalaDaDisciplina, "confirmarCapacidade">): Promise<Resultado<alocacao.PreviaDaSala>> {
+  return executarAcao((ctx) => previaDoAjuste(ctx, e), () => {})
+}
+
 export async function alterarDisciplinaAction(e: alocacao.AlterarDisciplina): Promise<Resultado<alocacao.TurmaDetalhada>> {
   return executarAcao((ctx) => alterarDisciplina(ctx, e))
 }
@@ -112,6 +122,14 @@ export async function excluirDisciplinaAction(id: number): Promise<Resultado<alo
 
 export async function excluirAulaAction(aulaId: number): Promise<Resultado<void>> {
   return executarAcao((ctx) => excluirAula(ctx, { id: aulaId }))
+}
+
+/**
+ * O limite da sobra de cadeiras (RF052). Vale para todo o sistema: a tela lê de novo, e a
+ * situação das turmas já vem com o limite novo.
+ */
+export async function alterarLimiteDaSobraAction(e: alocacao.AlterarLimiteDaSobra): Promise<Resultado<alocacao.LimiteDaSobra>> {
+  return executarAcao((ctx) => alterarLimiteDaSobra(ctx, e))
 }
 
 /** O que a alocação ou a troca faria, sem gravar (RN18): é consulta, então não atualiza a tela. */

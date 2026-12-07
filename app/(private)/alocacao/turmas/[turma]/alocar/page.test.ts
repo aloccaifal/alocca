@@ -2,7 +2,7 @@ import type { alocacao } from "@aloca/contracts"
 import type { ReactElement } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-const sugestoes = { quantidadeConsiderada: 35, picoDefinidoPor: null, aulasNaSala: 19, sugestoes: [], foraDasSugestoes: [] }
+const sugestoes = { quantidadeConsiderada: 35, picoDefinidoPor: null, aulasNaSala: 19, sugestoes: [], foraDasSugestoes: [], avisos: [] }
 
 const { lerTurmaDetalhada, lerSugestoes, lerCadastroDeSalas, lerItensDeVistoria, notFound, redirect } = vi.hoisted(() => ({
   lerTurmaDetalhada: vi.fn(),

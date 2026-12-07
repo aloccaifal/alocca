@@ -24,6 +24,8 @@ export type PropostaDoBanco = {
 export type AcoesDaTurma = {
   registrarEstimativa: (e: alocacao.RegistrarEstimativa) => Promise<Resultado<alocacao.TurmaDetalhada>>
   ajustarSalaDaDisciplina: (e: alocacao.AjustarSalaDaDisciplina) => Promise<Resultado<alocacao.SalaGravada>>
+  /** Sem `aPartirDe`, a prévia diz a primeira data em que o ajuste pode valer (RF086). */
+  previaDoAjuste: (e: Omit<alocacao.AjustarSalaDaDisciplina, "confirmarCapacidade">) => Promise<Resultado<alocacao.PreviaDaSala>>
   salvarAula: (p: PropostaDoBanco) => Promise<Resultado<{ motivoSemSala: alocacao.MotivoSemSala | null }>>
   excluirAula: (aulaId: number) => Promise<Resultado<void>>
   alterarDisciplina: (e: alocacao.AlterarDisciplina) => Promise<Resultado<alocacao.TurmaDetalhada>>

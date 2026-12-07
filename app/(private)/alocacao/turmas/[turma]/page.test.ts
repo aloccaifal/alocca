@@ -39,6 +39,7 @@ vi.mock("@/lib/turmas/actions", () => ({
   alterarTurmaAction: vi.fn(),
   excluirTurmaAction: vi.fn(),
   historicoDaTurmaAction: vi.fn(),
+  previaDoAjusteAction: vi.fn(),
 }))
 vi.mock("next/navigation", () => ({ notFound, redirect, unstable_rethrow: vi.fn() }))
 
@@ -102,6 +103,7 @@ describe("rota de detalhe da turma", () => {
       "excluirDisciplina",
       "excluirTurma",
       "historicoDaTurma",
+      "previaDoAjuste",
       "registrarEstimativa",
       "salvarAula",
     ])

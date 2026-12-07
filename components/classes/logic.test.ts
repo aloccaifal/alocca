@@ -10,6 +10,7 @@ import {
   type FiltroTurmas,
   proximaOrdem,
   rotuloTotalTurmas,
+  situacaoDaBusca,
 } from "./logic"
 
 const semFiltro: FiltroTurmas = {
@@ -148,5 +149,21 @@ describe("rotuloTotalTurmas", () => {
     expect(rotuloTotalTurmas(1)).toBe("1 turma")
     expect(rotuloTotalTurmas(21)).toBe("21 turmas")
     expect(rotuloTotalTurmas(0)).toBe("0 turmas")
+  })
+})
+
+describe("situacaoDaBusca (RF059)", () => {
+  it("aceita da URL só as situações do filtro; o resto abre a lista sem filtro", () => {
+    expect(situacaoDaBusca("sobra_de_cadeiras")).toBe("sobra_de_cadeiras")
+    expect(situacaoDaBusca("com_sala")).toBe("com_sala")
+    expect(situacaoDaBusca("qualquer")).toBeUndefined()
+    expect(situacaoDaBusca(["com_sala", "sem_sala"])).toBeUndefined()
+    expect(situacaoDaBusca(undefined)).toBeUndefined()
+  })
+
+  it("com sala de referência deixa de fora só as sem sala", () => {
+    const turmas = turmasDeExemplo()
+    const comSala = filtrarTurmas(turmas, { ...semFiltro, situacao: "com_sala" })
+    expect(comSala).toEqual(turmas.filter((t) => t.situacao !== "sem_sala"))
   })
 })

@@ -352,6 +352,8 @@ export interface Sugestoes {
   sugestoes: SalaCandidata[]
   /** As salas que não podem ser sugeridas, com os impedimentos (RN30). */
   foraDasSugestoes: SalaCandidata[]
+  /** O que a pessoa precisa saber da lista, como o curso sem bloco de referência (RF007). */
+  avisos: string[]
 }
 
 export const definirSalaDeReferencia = z.object({
@@ -445,6 +447,8 @@ export type PedidoDeSalasParaEncaixe = z.input<typeof salasParaEncaixe>
 export interface SalasParaEncaixe {
   quantidade: number | null
   salas: SalaCandidata[]
+  /** Como nas sugestões da sala de referência: o curso sem bloco de referência (RF007). */
+  avisos: string[]
 }
 
 export const encaixarAula = z.object({

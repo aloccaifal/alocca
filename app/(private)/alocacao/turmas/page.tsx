@@ -4,19 +4,23 @@ import { Suspense } from "react"
 
 import { InfoNote } from "@/components/shared/info-note"
 import { ClassesPanel } from "@/components/classes/panel"
+import { situacaoDaBusca } from "@/components/classes/logic"
 import { explicacaoTurmas } from "@/components/classes/classes-data"
 import { ImportarEstimativasButton } from "@/components/classes/import-estimates-button"
 import { NovaTurmaButton } from "@/components/classes/new-class-button"
+import { LimiteDaSobra } from "@/components/classes/spare-seats-limit"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { incluirTurmaAction } from "@/lib/turmas/actions"
-import { lerCursos, lerTurmasDoSemestre, lerTurnos } from "@/lib/turmas/dados"
+import { alterarLimiteDaSobraAction, incluirTurmaAction } from "@/lib/turmas/actions"
+import { lerCursos, lerLimiteDaSobra, lerTurmasDoSemestre, lerTurnos } from "@/lib/turmas/dados"
 import { paraResultado } from "@/lib/server/resultado"
 
 export const metadata: Metadata = {
   title: "Turmas",
 }
 
-export default function ClassesPage() {
+type Busca = { situacao?: string | string[] }
+
+export default function ClassesPage({ searchParams }: { searchParams: Promise<Busca> }) {
   return (
     <div className="flex flex-1 flex-col gap-5 px-7 py-6">
       <TooltipProvider delayDuration={200}>
@@ -34,7 +38,10 @@ export default function ClassesPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Suspense fallback={null}>
+              <LimiteDaSobraDaPagina />
+            </Suspense>
             <Suspense fallback={null}>
               <ImportarEstimativas />
             </Suspense>
@@ -46,14 +53,16 @@ export default function ClassesPage() {
 
         {/* O banco só responde na requisição. */}
         <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando as turmas…</p>}>
-          <PainelDeTurmas />
+          <PainelDeTurmas searchParams={searchParams} />
         </Suspense>
       </TooltipProvider>
     </div>
   )
 }
 
-async function PainelDeTurmas() {
+/** `?situacao=` vem dos números da Início (RF059): a lista abre já filtrada. */
+async function PainelDeTurmas({ searchParams }: { searchParams: Promise<Busca> }) {
+  const situacao = situacaoDaBusca((await searchParams).situacao)
   let turmas: Awaited<ReturnType<typeof lerTurmasDoSemestre>> = []
   let erroDeLeitura: string | undefined
   try {
@@ -63,7 +72,20 @@ async function PainelDeTurmas() {
     unstable_rethrow(erro)
     erroDeLeitura = paraResultado(erro).motivo
   }
-  return <ClassesPanel turmas={turmas} erroDeLeitura={erroDeLeitura} />
+  // A `key` refaz o painel quando outro número da Início troca a situação da URL.
+  return <ClassesPanel key={situacao ?? ""} turmas={turmas} erroDeLeitura={erroDeLeitura} situacaoInicial={situacao} />
+}
+
+/** O limite da sobra de cadeiras (RF052): sem a leitura, a página segue sem ele. */
+async function LimiteDaSobraDaPagina() {
+  let limite: Awaited<ReturnType<typeof lerLimiteDaSobra>>
+  try {
+    limite = await lerLimiteDaSobra()
+  } catch (erro) {
+    unstable_rethrow(erro)
+    return null
+  }
+  return <LimiteDaSobra percentual={limite.percentual} podeAlterar={limite.podeAlterar} alterar={alterarLimiteDaSobraAction} />
 }
 
 async function ImportarEstimativas() {

@@ -117,6 +117,16 @@ describe("SchedulePanel: dia", () => {
     expect(screen.getByText("? cad.")).toBeTruthy()
   })
 
+  it("RF014: a sala com item com defeito na última vistoria mostra o defeito na grade; a sem defeito, não", () => {
+    const comDefeito = { ...sala(1, "BPRI-1-01"), defeitos: ["Ar-condicionado", "Projetor"] }
+    const dia = agenda()
+    desenhar({ dia: { ...dia, salas: [{ ...dia.salas[0], sala: comDefeito }, dia.salas[1]] } })
+    const linhaComDefeito = screen.getByText("BPRI-1-01").closest("tr") as HTMLElement
+    expect(within(linhaComDefeito).getByText("Ar-condicionado, Projetor com defeito")).toBeTruthy()
+    const linhaSemDefeito = screen.getByText("BPRI-1-02").closest("tr") as HTMLElement
+    expect(within(linhaSemDefeito).queryByText(/com defeito/)).toBeNull()
+  })
+
   it("dia sem aula avisa e as faixas livres aparecem como dia sem aula", () => {
     desenhar({ dia: agenda({ diaSemAula: "Feriado" }) })
     expect(screen.getByText(/é dia sem aula/)).toBeTruthy()
@@ -187,6 +197,15 @@ describe("SchedulePanel: semana da sala", () => {
     })
     fireEvent.click(screen.getByRole("button", { name: "Exportar grade semanal" }))
     expect(screen.getByRole("radio", { name: "Só a BPRI-1-01" })).toBeTruthy()
+  })
+
+  it("RF014: a semana da sala mostra o item com defeito na última vistoria", () => {
+    const comDefeito = { ...sala(7, "BPRI-1-07", 30), defeitos: ["Ar-condicionado"] }
+    const dias = ["2026-04-13", "2026-04-14", "2026-04-15", "2026-04-16", "2026-04-17"].map((d) =>
+      agenda({ data: d, salas: [{ sala: comDefeito, celulas: [{ faixaId: 11, usos: [], livrePor: [] }] }] }),
+    )
+    desenhar({ filtros: { modo: "semana", data: "2026-04-15", salaId: 7 }, semana: dias, dia: null })
+    expect(screen.getByText("Ar-condicionado com defeito")).toBeTruthy()
   })
 
   it("na visão do dia, não há grade semanal para exportar", () => {
@@ -324,6 +343,68 @@ describe("OccurrenceDialog", () => {
     fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "Projetor quebrado" } })
     fireEvent.click(screen.getByRole("button", { name: "Registrar eventualidade" }))
     await waitFor(() => expect(a.registrar).toHaveBeenCalledWith({ tipo: "troca_na_data", aulaId: 5, data: "2026-04-15", faixaIds: [11], salaId: 2, motivo: "Projetor quebrado" }))
+  })
+
+  it("RF120: troca de sala em faixas seguidas da mesma aula, só nesta data, com as salas livres em todas elas", async () => {
+    // A Física da 912C ocupa a 1ª, a 2ª e a 3ª aulas da BPRI-1-01.
+    const manhaDe3 = { ...manha, faixas: [...manha.faixas, f(13, 3, "08:40", "09:30")] }
+    const fisica = { tipo: "aula" as const, aulaId: 5, turma: turmaA, disciplina: "Física", origem: "horario_oficial" as const }
+    const dia = agenda({
+      turnos: [manhaDe3],
+      salas: [
+        { sala: sala(1, "BPRI-1-01"), celulas: [11, 12, 13].map((faixaId) => ({ faixaId, usos: [fisica], livrePor: [] })) },
+        { sala: sala(2, "BPRI-1-02"), celulas: [11, 12, 13].map((faixaId) => ({ faixaId, usos: [], livrePor: [] })) },
+      ],
+    })
+    const a = desenhar({ dia, turnos: [manhaDe3, tarde] })
+    fireEvent.click(screen.getByRole("button", { name: "BPRI-1-01, 1ª aula: 912C, Física" }))
+    fireEvent.click(screen.getByRole("radio", { name: "A aula vai para outra sala só nesta data" }))
+    await waitFor(() => expect(a.salasLivres).toHaveBeenCalledWith({ data: "2026-04-15", faixaIds: [11] }))
+
+    // Só a faixa seguida entra: a 3ª espera a 2ª.
+    const faixa = (nome: string) => screen.getByRole("checkbox", { name: nome })
+    expect(faixa("1ª aula (07:00)").getAttribute("aria-checked")).toBe("true")
+    expect(faixa("3ª aula (08:40)").hasAttribute("disabled")).toBe(true)
+    fireEvent.click(faixa("2ª aula (07:50)"))
+    expect(faixa("3ª aula (08:40)").hasAttribute("disabled")).toBe(false)
+    // Desmarcar o meio deixaria a troca partida: só as pontas saem.
+    expect(faixa("1ª aula (07:00)").hasAttribute("disabled")).toBe(false)
+    fireEvent.click(faixa("3ª aula (08:40)"))
+    expect(faixa("2ª aula (07:50)").hasAttribute("disabled")).toBe(true)
+    fireEvent.click(faixa("3ª aula (08:40)"))
+
+    // As salas livres são as livres nas duas faixas, e o registro leva as duas.
+    await waitFor(() => expect(a.salasLivres).toHaveBeenLastCalledWith({ data: "2026-04-15", faixaIds: [11, 12] }))
+    expect(screen.getByText(/vale só nas 1ª e 2ª aulas de 15\/04\/2026/)).toBeTruthy()
+    fireEvent.click(screen.getByRole("combobox", { name: "Sala que recebe a aula" }))
+    fireEvent.click(await screen.findByRole("option", { name: "BPRI-1-02" }))
+    fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "Ar-condicionado em manutenção" } })
+    fireEvent.click(screen.getByRole("button", { name: "Registrar eventualidade" }))
+    await waitFor(() =>
+      expect(a.registrar).toHaveBeenCalledWith({ tipo: "troca_na_data", aulaId: 5, data: "2026-04-15", faixaIds: [11, 12], salaId: 2, motivo: "Ar-condicionado em manutenção" }),
+    )
+  })
+
+  it("RF120: a sala com uso numa das faixas volta recusada pelo serviço (RN31), no diálogo", async () => {
+    const fisica = { tipo: "aula" as const, aulaId: 5, turma: turmaA, disciplina: "Física", origem: "horario_oficial" as const }
+    const dia = agenda({
+      salas: [
+        { sala: sala(1, "BPRI-1-01"), celulas: [11, 12].map((faixaId) => ({ faixaId, usos: [fisica], livrePor: [] })) },
+        { sala: sala(2, "BPRI-1-02"), celulas: [11, 12].map((faixaId) => ({ faixaId, usos: [], livrePor: [] })) },
+      ],
+    })
+    const a = acoes()
+    a.registrar = vi.fn(async () => ({ ok: false as const, motivo: "A BPRI-1-02 já tem uso em 15/04/2026 nessa faixa de horário (RN31). Escolha outra sala.", regra: "RN31" }))
+    desenhar({ dia, a })
+    fireEvent.click(screen.getByRole("button", { name: "BPRI-1-01, 2ª aula: 912C, Física" }))
+    fireEvent.click(screen.getByRole("radio", { name: "A aula vai para outra sala só nesta data" }))
+    fireEvent.click(screen.getByRole("checkbox", { name: "1ª aula (07:00)" }))
+    await waitFor(() => expect(a.salasLivres).toHaveBeenLastCalledWith({ data: "2026-04-15", faixaIds: [11, 12] }))
+    fireEvent.click(screen.getByRole("combobox", { name: "Sala que recebe a aula" }))
+    fireEvent.click(await screen.findByRole("option", { name: "BPRI-1-02" }))
+    fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "x" } })
+    fireEvent.click(screen.getByRole("button", { name: "Registrar eventualidade" }))
+    expect(await screen.findByText(/já tem uso em 15\/04\/2026 nessa faixa de horário \(RN31\)/)).toBeTruthy()
   })
 
   it("o remanejamento escolhe nova data, turno, faixa e sala livre", async () => {
