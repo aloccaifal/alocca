@@ -168,7 +168,7 @@ describe("gradeDaTurma", () => {
 
 describe("dadosDaTurma", () => {
   it("reports the numbers the prototype shows for 912C", () => {
-    expect(dadosDaTurma(a912)).toEqual({
+    expect(dadosDaTurma(a912, 0.5)).toEqual({
       situacao: "alocada",
       sala: "BPRI-1-24",
       cadeiras: 40,
@@ -183,7 +183,7 @@ describe("dadosDaTurma", () => {
   })
 
   it("leaves what the design does not say unset", () => {
-    const dados = dadosDaTurma(a911)
+    const dados = dadosDaTurma(a911, 0.5)
     expect(dados.situacao).toBe("sem-sala")
     expect(dados.sala).toBeNull()
     expect(dados.turmaOrigem).toBeNull()
@@ -191,13 +191,13 @@ describe("dadosDaTurma", () => {
   })
 
   it("counts the class without an estimate as unknown, not zero", () => {
-    expect(dadosDaTurma(porId("1p-gestao-turismo-noite")).estimativa).toBeNull()
+    expect(dadosDaTurma(porId("1p-gestao-turismo-noite"), 0.5).estimativa).toBeNull()
   })
 
   it("considers the biggest subject when counting the class", () => {
     // A quantidade considerada é o maior grupo que a sala precisa sentar.
-    expect(dadosDaTurma({ ...a912, qtdDisciplina: { Biologia: 42 } }).quantidade).toBe(42)
-    expect(dadosDaTurma({ ...a912, qtdDisciplina: { Biologia: 12 } }).quantidade).toBe(35)
+    expect(dadosDaTurma({ ...a912, qtdDisciplina: { Biologia: 42 } }, 0.5).quantidade).toBe(42)
+    expect(dadosDaTurma({ ...a912, qtdDisciplina: { Biologia: 12 } }, 0.5).quantidade).toBe(35)
   })
 })
 

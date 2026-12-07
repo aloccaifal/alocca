@@ -7,9 +7,10 @@ import { ClassesPanel } from "@/components/classes/panel"
 import { explicacaoTurmas } from "@/components/classes/classes-data"
 import { ImportarEstimativasButton } from "@/components/classes/import-estimates-button"
 import { NovaTurmaButton } from "@/components/classes/new-class-button"
+import { LimiteDaSobra } from "@/components/classes/spare-seats-limit"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { incluirTurmaAction } from "@/lib/turmas/actions"
-import { lerCursos, lerTurmasDoSemestre, lerTurnos } from "@/lib/turmas/dados"
+import { alterarLimiteDaSobraAction, incluirTurmaAction } from "@/lib/turmas/actions"
+import { lerCursos, lerLimiteDaSobra, lerTurmasDoSemestre, lerTurnos } from "@/lib/turmas/dados"
 import { paraResultado } from "@/lib/server/resultado"
 
 export const metadata: Metadata = {
@@ -34,7 +35,10 @@ export default function ClassesPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Suspense fallback={null}>
+              <LimiteDaSobraDaPagina />
+            </Suspense>
             <Suspense fallback={null}>
               <ImportarEstimativas />
             </Suspense>
@@ -64,6 +68,18 @@ async function PainelDeTurmas() {
     erroDeLeitura = paraResultado(erro).motivo
   }
   return <ClassesPanel turmas={turmas} erroDeLeitura={erroDeLeitura} />
+}
+
+/** O limite da sobra de cadeiras (RF052): sem a leitura, a página segue sem ele. */
+async function LimiteDaSobraDaPagina() {
+  let limite: Awaited<ReturnType<typeof lerLimiteDaSobra>>
+  try {
+    limite = await lerLimiteDaSobra()
+  } catch (erro) {
+    unstable_rethrow(erro)
+    return null
+  }
+  return <LimiteDaSobra percentual={limite.percentual} podeAlterar={limite.podeAlterar} alterar={alterarLimiteDaSobraAction} />
 }
 
 async function ImportarEstimativas() {

@@ -1,4 +1,3 @@
-import { limiteSobra } from "../allocation/rooms-data"
 import { salaAtual } from "../registry/registry-store"
 import type { Dia } from "./detail-data"
 
@@ -325,7 +324,8 @@ export function cadeirasDaTurma(turma: Turma): number | null {
   return salaAtual(turma.sala)?.cadeiras ?? null
 }
 
-export function situacaoDaTurma(turma: Turma): Situacao {
+/** `limiteSobra` é a fração da capacidade abaixo da qual sobram cadeiras: a da configuração (RF052). */
+export function situacaoDaTurma(turma: Turma, limiteSobra: number): Situacao {
   if (!turma.sala) return "sem-sala"
   if (turma.alunos == null) return "sem-estimativa"
   const cadeiras = cadeirasDaTurma(turma)

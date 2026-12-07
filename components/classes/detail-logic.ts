@@ -188,12 +188,12 @@ export type DadosTurma = {
   estimativaAlteradaEm: string | null
 }
 
-export function dadosDaTurma(turma: Turma): DadosTurma {
+export function dadosDaTurma(turma: Turma, limiteSobra: number): DadosTurma {
   const grade = gradeDaTurma(turma)
   const extras = extrasPorTurma[turma.id] ?? {}
 
   return {
-    situacao: situacaoDaTurma(turma),
+    situacao: situacaoDaTurma(turma, limiteSobra),
     sala: turma.sala ?? null,
     cadeiras: cadeirasDaTurma(turma),
     estimativa: turma.alunos ?? null,

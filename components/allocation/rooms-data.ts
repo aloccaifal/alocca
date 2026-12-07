@@ -48,8 +48,6 @@ export const itensVistoria = [
   "Computador do docente",
 ]
 
-export const limiteSobra = 0.5
-
 type SalaNova = {
   tipo?: TipoSala
   situacao?: SituacaoSala
@@ -167,7 +165,7 @@ export const explicacoesAlocacao = {
   acima:
     "A quantidade de alunos considerada é maior que a capacidade da sala. A escolha é permitida, mas só é gravada com confirmação — e a turma vira pendência.",
   sobra:
-    "Menos alunos do que metade das cadeiras da sala: sobram cadeiras que fariam falta a turmas maiores. Não impede a alocação, só sinaliza.",
+    "A quantidade de alunos considerada fica abaixo do limite da sobra de cadeiras, um percentual da capacidade da sala que muda em Turmas: sobram cadeiras que fariam falta a turmas maiores. Não impede a alocação, só sinaliza.",
   nenhumUso: "Não há reservas, exceções nem encaixes registrados nas duas salas a partir dessa data.",
   ordenacao: [
     "Livre em todas as faixas de horário da turma",

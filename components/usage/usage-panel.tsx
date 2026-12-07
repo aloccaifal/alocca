@@ -188,7 +188,7 @@ export function UsagePanel({
             valor={sobra.length}
             rotulo="turmas com sobra de cadeiras"
             assunto="sobra de cadeiras"
-            explicacao={explicacoesUso.sobra}
+            explicacao={explicacoesUso.sobra(porcentagem(uso.limiteSobraCadeiras))}
             icone={Armchair}
             tom={sobra.length ? "atencao" : "neutro"}
           />
@@ -316,7 +316,7 @@ export function UsagePanel({
             <SectionTitle
               titulo="Turmas com sobra de cadeiras"
               descricao={`Quantidade de alunos considerada abaixo de ${porcentagem(uso.limiteSobraCadeiras)} da capacidade.`}
-              info={{ assunto: "sobra de cadeiras", texto: explicacoesUso.sobra }}
+              info={{ assunto: "sobra de cadeiras", texto: explicacoesUso.sobra(porcentagem(uso.limiteSobraCadeiras)) }}
             />
             {sobra.length ? (
               <ul className="divide-y">
