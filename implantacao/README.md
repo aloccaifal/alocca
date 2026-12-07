@@ -1,6 +1,6 @@
 # Implantação
 
-O Aloca roda num servidor Linux com Docker, num `docker compose` só:
+O Alocca roda num servidor Linux com Docker, num `docker compose` só:
 
 | Serviço | O que é | Exposto |
 |---|---|---|

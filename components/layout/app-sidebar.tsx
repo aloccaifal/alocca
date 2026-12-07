@@ -69,7 +69,7 @@ export function AppSidebar({
         <BrandLockup className="group-data-[collapsible=icon]:hidden" />
         <Image
           src="/brand/symbol.svg"
-          alt="Aloca"
+          alt="Alocca"
           width={208}
           height={201}
           unoptimized

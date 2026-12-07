@@ -6,12 +6,12 @@ export function BrandLockup({ className }: { className?: string }) {
   return (
     <Image
       src="/brand/logo.svg"
-      alt="Aloca · D.A.A · IFAL Campus Maceió"
-      width={712}
+      alt="Alocca · D.A.A · IFAL Campus Maceió"
+      width={805}
       height={205}
       priority
       unoptimized
-      className={cn("h-auto w-full max-w-[168px]", className)}
+      className={cn("h-auto w-full max-w-[190px]", className)}
     />
   )
 }

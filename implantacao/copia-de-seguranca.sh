@@ -1,5 +1,5 @@
 #!/bin/sh
-# Cópia de segurança do Aloca: o banco (pg_dump) e os anexos das reservas, com a data no nome.
+# Cópia de segurança do Alocca: o banco (pg_dump) e os anexos das reservas, com a data no nome.
 #
 #   implantacao/copia-de-seguranca.sh [pasta de destino]
 #

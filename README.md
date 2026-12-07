@@ -1,4 +1,4 @@
-# Aloca
+# Alocca
 
 Sistema de Salas do D.A.A do IFAL Campus Maceió: mapeamento, alocação e reserva de salas.
 
