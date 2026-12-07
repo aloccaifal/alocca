@@ -14,18 +14,20 @@ import { lerSemestre } from "../allocation/periods"
 import type { Contexto } from "../context"
 import { RegraRecusada } from "../errors"
 import { importacaoDeItensVistoria } from "../inspection/catalog-import"
+import { importacaoDeVistorias } from "../inspection/inspections-import"
 import { daSessao, exigir } from "../operation"
 import { importacaoDeCursos } from "../registry/courses-import"
 import { importacaoDeDisciplinasForaDaSala } from "../registry/out-of-class-import"
 import { importacaoDeSalas } from "../registry/rooms-import"
 import { importacaoDeDiasSemAula } from "../semesters/school-days-import"
-import { gravar, type Importacao, previaDe, type SemestreDaImportacao } from "./engine"
+import { gravar, type Importacao, type ImportacaoEmGrupo, previaDe, type SemestreDaImportacao } from "./engine"
 import { assinaturaDe, bytesDoArquivo, gerarModelo, lerPlanilha } from "./spreadsheet"
 
-const IMPORTACOES: { readonly [K in c.CadastroImportavel]: Importacao<unknown> } = {
+const IMPORTACOES: { readonly [K in c.CadastroImportavel]: Importacao<unknown> | ImportacaoEmGrupo<unknown> } = {
   salas: importacaoDeSalas,
   cursos: importacaoDeCursos,
   "itens-vistoria": importacaoDeItensVistoria,
+  vistorias: importacaoDeVistorias,
   "disciplinas-fora-da-sala": importacaoDeDisciplinasForaDaSala,
   "dias-sem-aula": importacaoDeDiasSemAula,
   "usos-fixos": importacaoDeUsosFixos,

@@ -8,6 +8,10 @@
  * confirmadas, pelas mesmas regras da tela. Uma linha cuja chave já existe
  * atualiza o registro, sem duplicar (RN44).
  *
+ * A vistoria (RF092) ocupa várias linhas, uma por sala e item, como no
+ * formulário impresso: a linha Cadeiras e uma linha por item de vistoria. As
+ * linhas da mesma sala formam a vistoria dela no semestre.
+ *
  * As colunas ficam aqui, e não no serviço: o diálogo de importação as mostra
  * antes do envio, e o serviço lê a planilha por elas.
  */
@@ -21,6 +25,7 @@ export const CADASTROS_IMPORTAVEIS = [
   "salas",
   "cursos",
   "itens-vistoria",
+  "vistorias",
   "disciplinas-fora-da-sala",
   "dias-sem-aula",
   "usos-fixos",
@@ -34,6 +39,7 @@ export const AREA_DO_CADASTRO: Readonly<Record<CadastroImportavel, Area>> = {
   salas: "cadastros",
   cursos: "cadastros",
   "itens-vistoria": "vistoria",
+  vistorias: "vistoria",
   "disciplinas-fora-da-sala": "cadastros",
   "dias-sem-aula": "semestres",
   "usos-fixos": "alocacao",
@@ -44,6 +50,7 @@ export const ROTULO_DO_CADASTRO: Readonly<Record<CadastroImportavel, string>> = 
   salas: "Blocos e salas",
   cursos: "Cursos",
   "itens-vistoria": "Catálogo de vistoria",
+  vistorias: "Vistorias",
   "disciplinas-fora-da-sala": "Disciplinas fora da sala",
   "dias-sem-aula": "Dias sem aula",
   "usos-fixos": "Usos fixos e destinações",
@@ -51,7 +58,10 @@ export const ROTULO_DO_CADASTRO: Readonly<Record<CadastroImportavel, string>> = 
 }
 
 /** Os cadastros que são de um semestre: a importação pede qual. */
-export const CADASTROS_DO_SEMESTRE: ReadonlySet<CadastroImportavel> = new Set(["dias-sem-aula", "usos-fixos"])
+export const CADASTROS_DO_SEMESTRE: ReadonlySet<CadastroImportavel> = new Set(["vistorias", "dias-sem-aula", "usos-fixos"])
+
+/** O nome da linha das cadeiras na planilha de vistorias, como no formulário impresso. */
+export const LINHA_DAS_CADEIRAS = "Cadeiras"
 
 export interface ColunaDaPlanilha {
   /** Como o valor da coluna aparece na prévia (`valores`). */
@@ -91,6 +101,26 @@ export const COLUNAS_DA_PLANILHA: Readonly<Record<CadastroImportavel, readonly C
   "itens-vistoria": [
     coluna("item", "Item de vistoria", true, "Nome do item conferido nas salas.", "Projetor"),
     coluna("situacao", "Situação", false, "No formulário ou Fora do formulário. Vazio: No formulário.", "No formulário"),
+  ],
+  vistorias: [
+    coluna("sala", "Sala", true, "Código da sala ativa.", "BPRI-1-03"),
+    coluna("item", "Item", true, `${LINHA_DAS_CADEIRAS}, ou o nome de um item de vistoria do formulário.`, LINHA_DAS_CADEIRAS),
+    coluna("totalPresente", "Total presente", true, "Quantas unidades há na sala: número inteiro, 0 ou mais.", "40"),
+    coluna("comProblema", "Com problema", false, "Unidades com problema. Vazio: 0.", "2"),
+    coluna(
+      "naoVerificado",
+      "Não verificado",
+      false,
+      "Unidades que não deu para conferir. Vazio: 0. Com alguma, a vistoria da sala fica em rascunho.",
+      "0",
+    ),
+    coluna(
+      "problema",
+      "Problema encontrado",
+      false,
+      "O que está com problema, quando há unidade com problema. Nas cadeiras, vai para as observações da vistoria.",
+      "Duas cadeiras sem encosto",
+    ),
   ],
   "disciplinas-fora-da-sala": [coluna("disciplina", "Disciplina", true, "Nome da disciplina, como no horário oficial.", "Educação Física")],
   "dias-sem-aula": [

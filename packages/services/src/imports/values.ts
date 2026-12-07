@@ -1,5 +1,5 @@
 /**
- * Leitura dos valores das células: texto, opções da coluna e datas.
+ * Leitura dos valores das células: texto, opções da coluna, quantidades e datas.
  */
 import { problema } from "./engine"
 import { type Celula, normalizarTitulo, textoDaCelula } from "./spreadsheet"
@@ -23,6 +23,23 @@ export function opcao<T>(
   // Só as opções da coluna: "constructor" ou "__proto__" não são opções.
   if (!Object.hasOwn(opcoes, chave)) problema(recusa(escrito))
   return opcoes[chave]
+}
+
+/** O maior número que o banco guarda numa coluna `integer`. */
+const INTEIRO_MAXIMO = 2_147_483_647
+
+/**
+ * Uma quantidade, como o total presente de um item: número inteiro, 0 ou mais.
+ * Aceita o número do Excel e o texto só com algarismos. A célula vazia vale `null`.
+ */
+export function quantidade(valor: Celula, coluna: string): number | null {
+  const escrito = textoDaCelula(valor)
+  if (!escrito) return null
+  const numero = typeof valor === "number" ? valor : /^\d+$/.test(escrito) ? Number(escrito) : Number.NaN
+  if (!Number.isInteger(numero) || numero < 0 || numero > INTEIRO_MAXIMO) {
+    problema(`${coluna} inválido: ${escrito} (use um número inteiro, 0 ou mais)`)
+  }
+  return numero
 }
 
 const DIA_DO_EXCEL_ZERO = Date.UTC(1899, 11, 30)

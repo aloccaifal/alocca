@@ -13,6 +13,12 @@
  * - **Gravação:** confere que a planilha é a da prévia e aplica de novo, de
  *   verdade, só as linhas confirmadas. A que deixou de servir fica de fora,
  *   com o motivo.
+ *
+ * O registro que ocupa várias linhas, como a vistoria da sala (uma linha por
+ * item), se importa em grupo (`ImportacaoEmGrupo`): as linhas da mesma chave
+ * se aplicam juntas, numa operação da tela só, na ordem da primeira delas. Se
+ * uma linha do registro tem problema, nenhuma entra, e as outras dizem onde ele
+ * está: o registro não fica pela metade.
  */
 import { comAutor, type Executor } from "@aloca/database"
 import { importacao as c } from "@aloca/contracts"
@@ -37,7 +43,7 @@ export interface SemestreDaImportacao {
   fim: string
 }
 
-/** Como um cadastro se importa. `L` é a linha já lida e conferida. */
+/** Como um cadastro se importa, uma linha por registro. `L` é a linha já lida e conferida. */
 export interface Importacao<L> {
   cadastro: c.CadastroImportavel
   /** O nome do arquivo da planilha modelo. */
@@ -60,9 +66,50 @@ export interface Importacao<L> {
   campos: Record<string, string>
 }
 
+/**
+ * Como se importa o cadastro cujo registro ocupa várias linhas, como a vistoria
+ * da sala, com uma linha por item. As linhas do registro se aplicam juntas.
+ */
+export interface ImportacaoEmGrupo<L> extends Omit<Importacao<L>, "aplicar"> {
+  /**
+   * O registro da linha, tirado das células antes da leitura, como o código da
+   * sala, e como dizer que outra linha dele tem problema, como "A BPRI-1-03 não
+   * entra: outra linha dela tem problema". Nulo quando a célula está vazia.
+   */
+  grupo(valores: Record<string, Celula>): { chave: string; mensagem: string } | null
+  /**
+   * Aplica as linhas do registro, na ordem da planilha, com as operações da
+   * tela, e devolve o que cada uma fez, na mesma ordem. Na gravação, só vêm as
+   * linhas confirmadas. A recusa das operações vira o problema de todas as
+   * linhas; `ProblemasNasLinhas` aponta as linhas que têm o problema.
+   */
+  aplicar(ctx: Contexto, linhas: L[], semestre: SemestreDaImportacao | null): Promise<Aplicada[]>
+}
+
 /** Recusa a linha com o problema, para a prévia mostrar (RF089). */
 export function problema(mensagem: string): never {
   throw new RegraRecusada(mensagem)
+}
+
+/**
+ * Recusa linhas de um registro em grupo, cada uma com o seu problema (RF089).
+ * Nada do registro entra; as outras linhas dele dizem onde está o problema.
+ */
+export class ProblemasNasLinhas<L> extends RegraRecusada {
+  constructor(readonly problemas: ReadonlyMap<L, string>) {
+    super([...problemas.values()].join("; "))
+    this.name = "ProblemasNasLinhas"
+  }
+}
+
+/** A importação de uma linha por registro, como a de grupos de uma linha só. */
+function emGrupo<L>(importacao: Importacao<L> | ImportacaoEmGrupo<L>): ImportacaoEmGrupo<L> {
+  if ("grupo" in importacao) return importacao
+  return {
+    ...importacao,
+    grupo: () => null,
+    aplicar: async (ctx, [linha], semestre) => [await importacao.aplicar(ctx, linha, semestre)],
+  }
 }
 
 /** A mensagem do erro, com o título da coluna nos erros do contrato. */
@@ -96,41 +143,86 @@ interface LinhaProcessada {
   problema: string | null
 }
 
+/** As linhas de um registro: uma só, ou as de um grupo. */
+interface Registro<L> {
+  mensagem: string
+  membros: { processada: LinhaProcessada; lida?: L }[]
+}
+
+/** O erro do serviço, ou lança de novo o que não é recusa (falha do banco, erro de programação). */
+function recusaDe(erro: unknown): ErroDoServico {
+  const traduzido = traduzirErro(erro)
+  if (!(traduzido instanceof ErroDoServico)) throw traduzido
+  return traduzido
+}
+
 /**
- * Lê e aplica as linhas, na ordem da planilha, cada uma no seu ponto de
- * salvamento. `confirmadas` limita às linhas que a pessoa confirmou; as outras
- * ficam de fora sem tocar no banco.
+ * Lê as linhas e aplica os registros, na ordem da planilha, cada registro no
+ * seu ponto de salvamento. `confirmadas` limita às linhas que a pessoa
+ * confirmou; as outras ficam de fora sem tocar no banco.
  */
 async function processar<L>(
   ctx: Contexto,
   tx: Executor,
-  importacao: Importacao<L>,
+  qualquer: Importacao<L> | ImportacaoEmGrupo<L>,
   lidas: LinhaLida[],
   semestre: SemestreDaImportacao | null,
   confirmadas?: ReadonlySet<number>,
 ): Promise<LinhaProcessada[]> {
+  const importacao = emGrupo(qualquer)
   const vistas = new Map<string, number>()
   const processadas: LinhaProcessada[] = []
+  const registros: Registro<L>[] = []
+  const grupos = new Map<string, Registro<L>>()
   for (const lida of lidas) {
     const valores = Object.fromEntries(Object.entries(lida.valores).map(([chave, valor]) => [chave, textoDaCelula(valor)]))
     const processada: LinhaProcessada = { linha: lida.linha, valores, aplicada: null, problema: null }
     processadas.push(processada)
+    const membro: Registro<L>["membros"][number] = { processada }
+    const grupo = importacao.grupo(lida.valores)
+    const registro = grupo ? grupos.get(grupo.chave) : undefined
+    if (registro) registro.membros.push(membro)
+    else {
+      const novo = { mensagem: grupo?.mensagem ?? "", membros: [membro] }
+      registros.push(novo)
+      if (grupo) grupos.set(grupo.chave, novo)
+    }
     try {
       // A chave entra antes da leitura: a segunda linha com a mesma chave é recusada mesmo
       // quando a primeira tem outro problema. O problema da própria linha vem primeiro.
       const identidade = importacao.repetida(lida.valores)
       const antes = identidade ? vistas.get(identidade.chave) : undefined
       if (identidade && antes === undefined) vistas.set(identidade.chave, lida.linha)
-      const linha = importacao.ler(lida.valores)
+      membro.lida = importacao.ler(lida.valores)
       if (identidade && antes !== undefined) problema(`${identidade.mensagem} (linha ${antes})`)
-      if (confirmadas && !confirmadas.has(lida.linha)) continue
-      processada.aplicada = await tx.transaction((pontoDeSalvamento) =>
-        importacao.aplicar({ ...ctx, db: pontoDeSalvamento }, linha, semestre),
-      )
     } catch (erro) {
-      const traduzido = traduzirErro(erro)
-      if (!(traduzido instanceof ErroDoServico)) throw traduzido
-      processada.problema = mensagemDoErro(traduzido, importacao.campos)
+      membro.lida = undefined
+      processada.problema = mensagemDoErro(recusaDe(erro), importacao.campos)
+    }
+  }
+
+  for (const { mensagem, membros } of registros) {
+    // O registro entra inteiro: com problema numa linha, as outras dizem onde ele está.
+    const comProblema = membros.find((m) => m.processada.problema)
+    if (comProblema) {
+      for (const m of membros) m.processada.problema ??= `${mensagem} (linha ${comProblema.processada.linha})`
+      continue
+    }
+    const aplicar = confirmadas ? membros.filter((m) => confirmadas.has(m.processada.linha)) : membros
+    if (!aplicar.length) continue
+    const linhas = aplicar.map((m) => m.lida!)
+    try {
+      const aplicadas = await tx.transaction((pontoDeSalvamento) => importacao.aplicar({ ...ctx, db: pontoDeSalvamento }, linhas, semestre))
+      aplicar.forEach((m, i) => (m.processada.aplicada = aplicadas[i]))
+    } catch (erro) {
+      const recusa = recusaDe(erro)
+      const proprios: ReadonlyMap<unknown, string> = recusa instanceof ProblemasNasLinhas ? recusa.problemas : new Map()
+      const primeira = aplicar.find((m) => proprios.has(m.lida))
+      for (const m of aplicar) {
+        m.processada.problema =
+          proprios.get(m.lida) ??
+          (primeira ? `${mensagem} (linha ${primeira.processada.linha})` : mensagemDoErro(recusa, importacao.campos))
+      }
     }
   }
   return processadas
@@ -141,7 +233,7 @@ const detalhe = (cadastro: c.CadastroImportavel) => `Importação por planilha: 
 /** A prévia da planilha: o que cada linha faria e por que a que tem problema não entra. Não grava nada. */
 export async function previaDe<L>(
   ctx: Contexto,
-  importacao: Importacao<L>,
+  importacao: Importacao<L> | ImportacaoEmGrupo<L>,
   lidas: LinhaLida[],
   semestre: SemestreDaImportacao | null,
   assinatura: string,
@@ -167,7 +259,7 @@ export async function previaDe<L>(
 /** Grava as linhas confirmadas, numa transação só. A que deixou de servir fica de fora, com o motivo. */
 export async function gravar<L>(
   ctx: Contexto,
-  importacao: Importacao<L>,
+  importacao: Importacao<L> | ImportacaoEmGrupo<L>,
   lidas: LinhaLida[],
   semestre: SemestreDaImportacao | null,
   confirmadas: ReadonlySet<number>,
