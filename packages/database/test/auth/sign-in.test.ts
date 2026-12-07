@@ -114,7 +114,8 @@ describe("entrada", () => {
   })
 
   it("RNF015: a sessão não guarda o IP nem o navegador de quem entrou", async () => {
-    const ip = "200.17.112.10"
+    // Endereço reservado para documentação (RFC 5737), que não aponta para nenhuma máquina real.
+    const ip = "203.0.113.10"
     const navegador = "Mozilla/5.0 (teste do RNF015)"
     const { headers } = await auth.api.signInUsername({
       body: { username: "paulo.lima", password: "senha-do-paulo" },
