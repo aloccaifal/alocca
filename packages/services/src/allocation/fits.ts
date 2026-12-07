@@ -16,7 +16,7 @@ import { Conflito, NaoEncontrado, RegraRecusada } from "../errors"
 import { alteracao, consulta } from "../operation"
 import { emBr, faixasPorExtenso } from "../availability/common"
 import { eventualidadesSemOcorrencia } from "../availability/eventualities-read"
-import { avaliarSalas, capacidadeDaPrevia, conflitosDaAula, mensagemDeCapacidade, quandoDaAula, usosParaAsAulas } from "./candidates"
+import { avaliarSalas, avisosDoCurso, capacidadeDaPrevia, conflitosDaAula, mensagemDeCapacidade, quandoDaAula, usosParaAsAulas } from "./candidates"
 import { lerAulas, lerTurmas } from "./classes-read"
 import { lerTurma, travarTurma } from "./classes"
 import { diaDeReferencia, inicioDasMudancas, lerSemestre, type Semestre } from "./periods"
@@ -186,7 +186,7 @@ export const salasParaEncaixe = consulta({
       soConvencionais: !lida.laboratorioNoHorario,
       contarPor: "faixa",
     })
-    return { quantidade, salas: candidatas.filter((s) => s.impedimentos.length === 0 && s.livres === s.total) }
+    return { quantidade, salas: candidatas.filter((s) => s.impedimentos.length === 0 && s.livres === s.total), avisos: avisosDoCurso(curso) }
   },
 })
 

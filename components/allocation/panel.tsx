@@ -10,6 +10,7 @@ import { cn } from "cn";
 import { SectionCard } from "@/components/shared/section-card";
 import { Criterion } from "@/components/shared/criterion";
 import { InfoNote } from "@/components/shared/info-note";
+import { Notice } from "@/components/shared/notice";
 import { FilterSelect } from "@/components/shared/filter-select";
 import { ItensSelect } from "@/components/shared/items-select";
 import { Button } from "@/components/ui/button";
@@ -299,6 +300,11 @@ export function AllocationPanel({
             </div>
 
             <div className="flex flex-col gap-3 border-b px-5 py-4">
+              {sugestoes.avisos.map((aviso) => (
+                <Notice key={aviso} tom="atencao">
+                  {aviso}
+                </Notice>
+              ))}
               <FiltrosDasSalas filtros={filtros} opcoes={opcoes} />
 
               <div className="flex flex-wrap items-center justify-between gap-2.5">

@@ -65,6 +65,7 @@ const sugestoes: alocacao.Sugestoes = {
   foraDasSugestoes: [
     candidata(21, "BPRI-T-05", { impedimentos: ["uso fixo no turno: Coral"], motivo: ["livre em todas as faixas"] }),
   ],
+  avisos: [],
 }
 
 const previa = (extra: Partial<alocacao.PreviaDaSala> = {}): alocacao.PreviaDaSala => ({
@@ -106,9 +107,10 @@ function renderPainel({
   salaReferencia = null as alocacao.SalaResumida | null,
   acoes = acoesFalsas(),
   filtros = { itens: [] } as Filtros,
+  lista = sugestoes,
 } = {}) {
   render(
-    <AllocationPanel turma={turma(salaReferencia)} sugestoes={sugestoes} filtros={filtros} opcoes={opcoes} acoes={acoes} />,
+    <AllocationPanel turma={turma(salaReferencia)} sugestoes={lista} filtros={filtros} opcoes={opcoes} acoes={acoes} />,
   )
   return acoes
 }
@@ -153,6 +155,27 @@ describe("AllocationPanel", () => {
     expect(cartaoDaSala("BPRI-1-04")?.textContent).toContain("livre em 15 de 19 aulas")
     expect(screen.getByRole("tab", { name: /Sugestões 2/ })).toBeTruthy()
     expect(screen.getByRole("tab", { name: /Todas as salas 3/ })).toBeTruthy()
+  })
+
+  it("RF007: curso sem bloco de referência, as sugestões vêm com o aviso de bloco não informado", () => {
+    const aviso =
+      "O curso Desenvolvimento de Sistemas não tem bloco de referência: a ordem das salas não considera o bloco. Informe o bloco de referência em Cadastros, na aba Cursos."
+    const semBloco = ["livre em todas as faixas", "bloco de referência do curso não informado", "cabe 35 em 40 cadeiras"]
+    renderPainel({
+      lista: {
+        ...sugestoes,
+        sugestoes: [candidata(7, "BINF-T-02", { doBloco: false, motivo: semBloco })],
+        avisos: [aviso],
+      },
+    })
+    expect(screen.getByText(aviso)).toBeTruthy()
+    expect(cartaoDaSala("BINF-T-02")?.textContent).toContain("bloco de referência do curso não informado")
+    expect(cartaoDaSala("BINF-T-02")?.textContent).not.toContain("fora do bloco do curso")
+  })
+
+  it("com o bloco do curso informado, não há aviso", () => {
+    renderPainel()
+    expect(screen.queryByText(/não tem bloco de referência/)).toBeNull()
   })
 
   it("salas fora das sugestões só aparecem ao pedir todas, com o impedimento", () => {

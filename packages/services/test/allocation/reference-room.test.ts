@@ -85,6 +85,30 @@ describe("sugestões de sala (UC11; RF043 a RF047; RN29, RN30)", () => {
     })
   })
 
+  it("RF007: o curso sem bloco de referência dá as sugestões com o aviso de bloco não informado", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const { turmaId, semestreId } = await turmaComAulas(ctx, db, "931C")
+      const comBloco = await sugestoesDeSala(ctx, { turmaId })
+      expect(comBloco.avisos).toEqual([])
+      expect(comBloco.sugestoes.some((x) => x.motivo[1] === "do bloco do curso")).toBe(true)
+
+      await db.update(schema.curso).set({ blocoReferenciaId: null }).where(eq(schema.curso.sigla, "DS"))
+      const semBloco = await sugestoesDeSala(ctx, { turmaId })
+      expect(semBloco.avisos).toEqual([
+        "O curso Desenvolvimento de Sistemas não tem bloco de referência: a ordem das salas não considera o bloco. Informe o bloco de referência em Cadastros, na aba Cursos.",
+      ])
+      // Nenhuma sala aparece como fora do bloco: o bloco é que não foi informado.
+      const motivos = [...semBloco.sugestoes, ...semBloco.foraDasSugestoes].map((x) => x.motivo[1])
+      expect(new Set(motivos)).toEqual(new Set(["bloco de referência do curso não informado"]))
+
+      // O encaixe também ordena pelo bloco do curso, e avisa do mesmo jeito.
+      const { itens } = await aulasSemSala(ctx, { semestreId })
+      const fisica = itens.find((a) => a.turma.id === turmaId && a.aula.disciplina === "Física")!
+      expect((await salasParaEncaixe(ctx, { aulaId: fisica.aula.id })).avisos).toEqual(semBloco.avisos)
+    })
+  })
+
   it("filters by working inspection items and capacity, and says which subject sets the peak (RF036, RF045)", async () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "marina.costa")

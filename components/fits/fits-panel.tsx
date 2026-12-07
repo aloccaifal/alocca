@@ -349,6 +349,11 @@ export function FitsPanel({
                         {avisoConflito}
                       </Notice>
                     ) : null}
+                    {(salas?.avisos ?? []).map((aviso) => (
+                      <Notice key={aviso} tom="atencao">
+                        {aviso}
+                      </Notice>
+                    ))}
                     <div className="flex flex-wrap items-center justify-between gap-x-3.5 gap-y-2">
                       <b className="text-[13.5px]">
                         {candidatas.length} {candidatas.length === 1 ? "sala livre" : "salas livres"} nessas faixas de horário

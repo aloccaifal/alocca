@@ -70,7 +70,7 @@ const acoesFalsas = (): AcoesDeEncaixe => ({
 function desenhar({
   aulas = [aula(31), aula(32, { turma: { id: 13, nome: "211C Manhã" }, motivo: "sala_ocupada", aula: { id: 32, disciplina: "Cálculo", quando: "terça-feira, 3ª aula da manhã", turnoId: 1 } })],
   atualId = 31 as number | null,
-  salas = { quantidade: 35, salas: [candidata(7, "BPRI-1-24"), candidata(8, "BINF-1-02", { sala: { id: 8, codigo: "BINF-1-02", bloco: { id: 2, sigla: "BINF" }, tipo: "convencional", capacidade: 20 }, cabe: false })] } as alocacao.SalasParaEncaixe | null,
+  salas = { quantidade: 35, salas: [candidata(7, "BPRI-1-24"), candidata(8, "BINF-1-02", { sala: { id: 8, codigo: "BINF-1-02", bloco: { id: 2, sigla: "BINF" }, tipo: "convencional", capacidade: 20 }, cabe: false })], avisos: [] } as alocacao.SalasParaEncaixe | null,
   erroDasSalas = undefined as string | undefined,
   filtros = { itens: [] } as { blocoId?: number; capacidadeMinima?: number; itens: string[] },
   acoes = acoesFalsas(),
@@ -186,8 +186,14 @@ describe("FitsPanel: do banco", () => {
   })
 
   it("sem sala livre nas faixas, diz isso", () => {
-    desenhar({ salas: { quantidade: 35, salas: [] } })
+    desenhar({ salas: { quantidade: 35, salas: [], avisos: [] } })
     expect(screen.getByText("Nenhuma sala livre")).toBeTruthy()
+  })
+
+  it("RF007: curso sem bloco de referência, as salas para o encaixe vêm com o aviso", () => {
+    const aviso = "O curso Desenvolvimento de Sistemas não tem bloco de referência: a ordem das salas não considera o bloco. Informe o bloco de referência em Cadastros, na aba Cursos."
+    desenhar({ salas: { quantidade: 35, salas: [candidata(7, "BPRI-1-24")], avisos: [aviso] } })
+    expect(screen.getByText(aviso)).toBeTruthy()
   })
 
   it("com erro ao ler as salas, mostra o motivo em vez de lista vazia", () => {

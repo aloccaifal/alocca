@@ -26,6 +26,7 @@ import { alteracao, consulta } from "../operation"
 import {
   type AulaNoPeriodo,
   avaliarSalas,
+  avisosDoCurso,
   capacidadeDaPrevia,
   conflitosDaAula,
   mensagemDeCapacidade,
@@ -390,6 +391,7 @@ export const sugestoesDeSala = consulta({
       aulasNaSala: aulas.length,
       sugestoes: candidatas.filter((s) => s.impedimentos.length === 0),
       foraDasSugestoes: candidatas.filter((s) => s.impedimentos.length > 0),
+      avisos: avisosDoCurso(curso),
     }
   },
 })
