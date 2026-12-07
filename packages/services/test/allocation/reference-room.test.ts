@@ -16,6 +16,7 @@ import {
   trocarSalaAPartirDe,
 } from "../../src/allocation/reference-room"
 import { alterarDisciplina, incluirDisciplina } from "../../src/allocation/subjects"
+import { agendaDoDia } from "../../src/availability/agenda"
 import { herdarDoSemestreAnterior, previaDaHeranca } from "../../src/semesters/inheritance"
 import { incluirSemestre } from "../../src/semesters/semesters"
 import { recusa, usarBancoDeDemonstracao } from "../support"
@@ -438,6 +439,27 @@ describe("vigência da sala de referência (RF086, RN23)", () => {
 })
 
 describe("ajuste e volta às salas da turma (UC14; RN20, RN21, RN23)", () => {
+  it("RF086: the adjustment from a date leaves the old room on the grid before it and puts the new one from it", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const { turmaId, matematica } = await turmaComAulas(ctx, db, "931C")
+      await alocarSalaDeReferencia(ctx, { turmaId, salaId: await idDe(db, "sala", "BPRI-1-03"), confirmarCapacidade: true })
+      // Sem data, a prévia diz a primeira em que o ajuste pode valer: é o padrão e o mínimo da tela.
+      const ajustada = await idDe(db, "sala", "BPRI-1-11")
+      expect((await previaDoAjuste(ctx, { disciplinaTurmaId: matematica, salaId: ajustada })).desde).toBe("2026-08-03")
+
+      // Ajuste a partir de sábado, 15/08: Matemática é às segundas.
+      await ajustarSalaDaDisciplina(ctx, { disciplinaTurmaId: matematica, salaId: ajustada, aPartirDe: "2026-08-15", confirmarCapacidade: true })
+      const leitor = await contextoDe(db, "joana.prado")
+      const salasDaMatematica = async (data: string) =>
+        (await agendaDoDia(leitor, { data, turmaId })).salas
+          .filter((l) => l.celulas.some((c) => c.usos.some((u) => u.tipo === "aula" && u.disciplina === "Matemática")))
+          .map((l) => l.sala.codigo)
+      expect(await salasDaMatematica("2026-08-10")).toEqual(["BPRI-1-03"])
+      expect(await salasDaMatematica("2026-08-17")).toEqual(["BPRI-1-11"])
+    })
+  })
+
   it("goes back to the class's rooms from a date before the adjustment, and refuses it without an adjustment", async () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "marina.costa")

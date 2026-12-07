@@ -30,11 +30,27 @@ const salas: SalaParaEscolha[] = [
 
 const ok = <T,>(dados: T) => ({ ok: true as const, dados })
 
+/** A prévia do ajuste sem data: `desde` é a primeira data em que ele pode valer. */
+const previaDoAjuste = (desde = "2026-08-03"): Awaited<ReturnType<AcoesDaTurma["previaDoAjuste"]>> =>
+  ok({
+    sala: { id: 7, codigo: "BPRI-1-30", capacidade: 30 },
+    salaAnterior: null,
+    desde,
+    recebem: [],
+    semSala: [],
+    mantidas: [],
+    capacidade: { quantidade: 35, capacidade: 30, situacao: "acima" },
+    precisaConfirmar: true,
+    avisos: [],
+    tambemEm: null,
+  })
+
 /** Ações que gravam e dão certo; o teste troca a que importa. */
 function acoesFalsas(parcial: Partial<AcoesDaTurma> = {}): AcoesDaTurma {
   return {
     registrarEstimativa: vi.fn(async () => ok(turmaDetalhada())),
     ajustarSalaDaDisciplina: vi.fn(async () => ok({ turma: turmaDetalhada(), semSala: [], tambemEm: null })),
+    previaDoAjuste: vi.fn(async () => previaDoAjuste()),
     salvarAula: vi.fn(async () => ok({ motivoSemSala: null })),
     excluirAula: vi.fn(async () => ok(undefined)),
     alterarDisciplina: vi.fn(async () => ok(turmaDetalhada())),
@@ -58,6 +74,7 @@ const renderDetalhe = (turma = turmaDetalhada(), acoes = acoesFalsas()) =>
   )
 
 const dialogo = () => screen.getByRole("dialog")
+const dataDoAjuste = () => within(dialogo()).getByLabelText("A partir de") as HTMLInputElement
 
 const celulasGrade = () => [...document.querySelectorAll("[data-aula]")].map((el) => el.textContent?.trim())
 
@@ -387,15 +404,56 @@ describe("DetalheTurma grava pelas ações", () => {
     expect(acoes.excluirAula).toHaveBeenCalledWith(103)
   })
 
-  it("ajusta a sala da disciplina pelo id da sala", async () => {
+  it("ajusta a sala da disciplina pelo id da sala, a partir da primeira data que a prévia deu", async () => {
     const acoes = acoesFalsas()
     renderDetalhe(turmaDetalhada(), acoes)
     fireEvent.click(within(linhaDe("Biologia")).getByRole("button", { name: "Ajustar sala" }))
     fireEvent.click(within(dialogo()).getByRole("combobox", { name: "Sala" }))
     fireEvent.click(screen.getByRole("option", { name: /BPRI-1-30/ }))
+    await waitFor(() => expect(dataDoAjuste().value).toBe("2026-08-03"))
+    expect(dataDoAjuste().min).toBe("2026-08-03")
+    expect(acoes.previaDoAjuste).toHaveBeenCalledWith({ disciplinaTurmaId: 10, salaId: 7 })
     fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-    expect(acoes.ajustarSalaDaDisciplina).toHaveBeenCalledWith({ disciplinaTurmaId: 10, salaId: 7, confirmarCapacidade: false })
+    expect(acoes.ajustarSalaDaDisciplina).toHaveBeenCalledWith({ disciplinaTurmaId: 10, salaId: 7, aPartirDe: "2026-08-03", confirmarCapacidade: false })
+  })
+
+  it("RF086: o ajuste a partir de 15/03 manda a data escolhida; antes dela, as aulas ficam na sala de antes", async () => {
+    const acoes = acoesFalsas({ previaDoAjuste: vi.fn(async () => previaDoAjuste("2026-03-02")) })
+    renderDetalhe(turmaDetalhada(), acoes)
+    fireEvent.click(within(linhaDe("Biologia")).getByRole("button", { name: "Ajustar sala" }))
+    fireEvent.click(within(dialogo()).getByRole("combobox", { name: "Sala" }))
+    fireEvent.click(screen.getByRole("option", { name: /BPRI-1-30/ }))
+    await waitFor(() => expect(dataDoAjuste().value).toBe("2026-03-02"))
+    fireEvent.change(dataDoAjuste(), { target: { value: "2026-03-15" } })
+    expect(within(dialogo()).getByText("Até a véspera, as aulas da disciplina ficam na sala de antes.")).toBeTruthy()
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(acoes.ajustarSalaDaDisciplina).toHaveBeenCalledWith({ disciplinaTurmaId: 10, salaId: 7, aPartirDe: "2026-03-15", confirmarCapacidade: false })
+  })
+
+  it("a data antes da primeira possível volta recusada pelo serviço, no diálogo", async () => {
+    const ajustar = vi.fn<AcoesDaTurma["ajustarSalaDaDisciplina"]>(async () => ({
+      ok: false,
+      motivo: "As datas passadas ficam como foram: a mudança vale a partir de 02/03/2026.",
+      regra: "RN56",
+    }))
+    renderDetalhe(turmaDetalhada(), acoesFalsas({ ajustarSalaDaDisciplina: ajustar }))
+    fireEvent.click(within(linhaDe("Biologia")).getByRole("button", { name: "Ajustar sala" }))
+    fireEvent.click(within(dialogo()).getByRole("combobox", { name: "Sala" }))
+    fireEvent.click(screen.getByRole("option", { name: /BPRI-1-30/ }))
+    fireEvent.change(dataDoAjuste(), { target: { value: "2026-02-20" } })
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
+    expect(await within(dialogo()).findByText(/a mudança vale a partir de 02\/03\/2026/)).toBeTruthy()
+  })
+
+  it("sem ajuste, voltar à sala de referência não pede a prévia: a data fica em branco e vale a primeira possível", () => {
+    const acoes = acoesFalsas()
+    renderDetalhe(turmaDetalhada(), acoes)
+    fireEvent.click(within(linhaDe("Biologia")).getByRole("button", { name: "Ajustar sala" }))
+    expect(acoes.previaDoAjuste).not.toHaveBeenCalled()
+    expect(dataDoAjuste().value).toBe("")
+    expect(within(dialogo()).getByText("Em branco, o ajuste vale a partir da primeira data possível.")).toBeTruthy()
   })
 
   it("quando o serviço pede confirmação de capacidade, pergunta e reenvia confirmado", async () => {
@@ -407,11 +465,12 @@ describe("DetalheTurma grava pelas ações", () => {
     fireEvent.click(within(linhaDe("Biologia")).getByRole("button", { name: "Ajustar sala" }))
     fireEvent.click(within(dialogo()).getByRole("combobox", { name: "Sala" }))
     fireEvent.click(screen.getByRole("option", { name: /BPRI-1-30/ }))
+    await waitFor(() => expect(dataDoAjuste().value).toBe("2026-08-03"))
     fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
     expect(await within(dialogo()).findByText(/35 alunos para 30 cadeiras/)).toBeTruthy()
     fireEvent.click(within(dialogo()).getByRole("button", { name: "Confirmar e salvar" }))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-    expect(ajustar).toHaveBeenLastCalledWith({ disciplinaTurmaId: 10, salaId: 7, confirmarCapacidade: true })
+    expect(ajustar).toHaveBeenLastCalledWith({ disciplinaTurmaId: 10, salaId: 7, aPartirDe: "2026-08-03", confirmarCapacidade: true })
   })
 
   it("a recusa de capacidade que volta depois de trocar a sala não vale para a sala nova", async () => {

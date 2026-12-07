@@ -17,6 +17,7 @@ import {
   excluirDisciplinaAction,
   excluirTurmaAction,
   historicoDaTurmaAction,
+  previaDoAjusteAction,
   registrarEstimativaAction,
   salvarAulaAction,
 } from "@/lib/turmas/actions"
@@ -29,6 +30,7 @@ type Props = { params: Promise<{ turma: string }> }
 const acoes: AcoesDaTurma = {
   registrarEstimativa: registrarEstimativaAction,
   ajustarSalaDaDisciplina: ajustarSalaDaDisciplinaAction,
+  previaDoAjuste: previaDoAjusteAction,
   salvarAula: salvarAulaAction,
   excluirAula: excluirAulaAction,
   alterarDisciplina: alterarDisciplinaAction,

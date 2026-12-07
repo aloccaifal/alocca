@@ -211,14 +211,16 @@ function salaDoAjuste(disciplina: alocacao.DisciplinaDaTurma): { id: number; cod
 }
 
 /**
- * A sala só desta disciplina (RF041). Com a quantidade acima da capacidade, o serviço
- * recusa com a regra RN25: o diálogo mostra o motivo e pede a confirmação para reenviar.
+ * A sala só desta disciplina (RF041), a partir de uma data (RF086): antes dela, as aulas ficam
+ * onde estavam. Com a quantidade acima da capacidade, o serviço recusa com a regra RN25: o
+ * diálogo mostra o motivo e pede a confirmação para reenviar.
  */
 export function RoomAdjustDialog({
   turma,
   disciplina,
   salas,
   ajustar,
+  previaDoAjuste,
   onFechar,
 }: {
   turma: alocacao.TurmaDetalhada;
@@ -226,11 +228,17 @@ export function RoomAdjustDialog({
   /** As salas ativas do cadastro; aqui entram as convencionais. */
   salas: SalaParaEscolha[];
   ajustar: AcoesDaTurma["ajustarSalaDaDisciplina"];
+  /** Sem data, diz a primeira em que o ajuste pode valer: o padrão e o mínimo do campo. */
+  previaDoAjuste: AcoesDaTurma["previaDoAjuste"];
   /** Com a mensagem, se alguma aula ficou sem sala. */
   onFechar: (aviso?: string) => void;
 }) {
   const atual = salaDoAjuste(disciplina);
   const [sala, setSala] = useState(atual === null ? "referencia" : String(atual.id));
+  // Em branco, o serviço usa a primeira data possível; a prévia a traz para o campo.
+  const [data, setData] = useState("");
+  const [minimo, setMinimo] = useState<string | undefined>();
+  const pedindoMinimo = useRef(false);
   // A sala para a qual a recusa veio: a resposta pode chegar depois de a pessoa trocar de sala, e a
   // confirmação (ou o aviso) de uma sala não vale para outra.
   const [salaDaRecusa, setSalaDaRecusa] = useState<string | null>(null);
@@ -252,12 +260,40 @@ export function RoomAdjustDialog({
     escolhida?.capacidade != null && quantidade != null && quantidade > escolhida.capacidade;
   const pedeConfirmacao = recusa?.regra === "RN25";
 
+  /**
+   * A primeira data em que o ajuste pode valer não depende da sala, mas a prévia precisa de uma que
+   * o serviço aceite: voltar à sala de referência sem ajuste ele recusa. Sem a prévia, o campo fica
+   * em branco e o serviço usa a primeira data possível.
+   */
+  function conhecerMinimo(escolhida: string) {
+    if (minimo !== undefined || pedindoMinimo.current) return;
+    if (escolhida === "referencia" && atual === null) return;
+    pedindoMinimo.current = true;
+    previaDoAjuste({ disciplinaTurmaId: disciplina.id, salaId: escolhida === "referencia" ? null : Number(escolhida) })
+      .then((r) => {
+        if (!r.ok) return;
+        setMinimo(r.dados.desde);
+        setData((d) => d || r.dados.desde);
+      })
+      .catch((erro: unknown) => console.error(erro))
+      .finally(() => {
+        pedindoMinimo.current = false;
+      });
+  }
+
+  useEffect(() => {
+    conhecerMinimo(sala);
+    // Ao abrir; as outras vêm da troca da sala.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   async function salvar(confirmarCapacidade: boolean) {
     const enviada = sala;
     const resultado = await gravar(() =>
       ajustar({
         disciplinaTurmaId: disciplina.id,
         salaId: enviada === "referencia" ? null : Number(enviada),
+        ...(data ? { aPartirDe: data } : {}),
         confirmarCapacidade,
       }),
     );
@@ -281,8 +317,8 @@ export function RoomAdjustDialog({
         <DialogHeader>
           <DialogTitle>Ajustar sala de {nome}</DialogTitle>
           <DialogDescription>
-            {codigoDaTurma(turma.nome)} · o ajuste vale para todas as aulas da disciplina e
-            prevalece mesmo se a sala de referência mudar.
+            {codigoDaTurma(turma.nome)} · o ajuste vale para todas as aulas da disciplina a partir
+            da data e prevalece mesmo se a sala de referência mudar.
           </DialogDescription>
         </DialogHeader>
 
@@ -293,6 +329,7 @@ export function RoomAdjustDialog({
             onValueChange={(v) => {
               setSala(v);
               limpar();
+              conhecerMinimo(v);
             }}
           >
             <SelectTrigger aria-label="Sala" className="bg-background">
@@ -316,6 +353,26 @@ export function RoomAdjustDialog({
           </Select>
           <span className="text-xs text-muted-foreground">
             A quantidade de alunos da disciplina muda em Alterar.
+          </span>
+        </div>
+
+        <div className="grid gap-1.5">
+          <Label htmlFor="ajuste-a-partir-de">A partir de</Label>
+          <Input
+            id="ajuste-a-partir-de"
+            type="date"
+            value={data}
+            min={minimo}
+            onChange={(e) => {
+              setData(e.target.value);
+              limpar();
+            }}
+            className="w-[180px] bg-background"
+          />
+          <span className="text-xs text-muted-foreground">
+            {data
+              ? "Até a véspera, as aulas da disciplina ficam na sala de antes."
+              : "Em branco, o ajuste vale a partir da primeira data possível."}
           </span>
         </div>
 

@@ -22,6 +22,7 @@ import {
   NaoEncontrado,
   previaDaAlocacao,
   previaDaTroca,
+  previaDoAjuste,
   registrarEstimativa,
   trocarDisciplinaDaAula,
   trocarSalaAPartirDe,
@@ -101,6 +102,14 @@ export async function importarEstimativasAction(
 /** Com a quantidade acima da capacidade, a recusa vem com `regra: "RN25"`: a tela pede confirmação e reenvia. */
 export async function ajustarSalaDaDisciplinaAction(e: alocacao.AjustarSalaDaDisciplina): Promise<Resultado<alocacao.SalaGravada>> {
   return executarAcao((ctx) => ajustarSalaDaDisciplina(ctx, e))
+}
+
+/**
+ * O que o ajuste de sala da disciplina faria, sem gravar. Sem `aPartirDe`, `desde` é a primeira data
+ * em que ele pode valer: o padrão e o mínimo da data na tela (RF086). É consulta: não atualiza a tela.
+ */
+export async function previaDoAjusteAction(e: Omit<alocacao.AjustarSalaDaDisciplina, "confirmarCapacidade">): Promise<Resultado<alocacao.PreviaDaSala>> {
+  return executarAcao((ctx) => previaDoAjuste(ctx, e), () => {})
 }
 
 export async function alterarDisciplinaAction(e: alocacao.AlterarDisciplina): Promise<Resultado<alocacao.TurmaDetalhada>> {
