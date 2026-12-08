@@ -15,11 +15,16 @@ const acoes = (): AcoesDeSalas =>
   ({
     incluirBloco: vi.fn(async () => ({ ok: true as const, dados: bloco })),
     renomearBloco: vi.fn(async () => ({ ok: true as const, dados: bloco })),
-    excluirBloco: vi.fn(async () => ({ ok: false as const, motivo: "Desative as salas do bloco antes." })),
+    excluirBloco: vi.fn(async () => ({
+      ok: false as const,
+      regra: "RN08",
+      motivo:
+        "O Bloco XYZ tem 2 salas ligadas: BXYZ-1-01 e BXYZ-1-02 (desativada). Desative as salas que deixaram de existir; o bloco continua no histórico.",
+    })),
   }) as unknown as AcoesDeSalas
 
 describe("BlocksTab", () => {
-  it("lista os blocos recebidos e mostra a recusa de exclusão", async () => {
+  it("RF004: lista os blocos recebidos e mostra a recusa de exclusão com as salas ligadas", async () => {
     const a = acoes()
     render(
       <TooltipProvider>
@@ -34,7 +39,8 @@ describe("BlocksTab", () => {
     // Apaga do banco: o primeiro passo só pergunta.
     expect(a.excluirBloco).not.toHaveBeenCalled()
     fireEvent.click(await screen.findByRole("button", { name: "Confirmar exclusão" }))
-    expect(await screen.findByText("Desative as salas do bloco antes.")).toBeTruthy()
+    const dialogo = await screen.findByRole("dialog", { name: "O bloco não pode ser excluído" })
+    expect(dialogo.textContent).toContain("2 salas ligadas: BXYZ-1-01 e BXYZ-1-02 (desativada)")
     expect(a.excluirBloco).toHaveBeenCalledWith(7)
   })
 

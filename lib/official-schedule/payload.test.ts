@@ -5,6 +5,7 @@ import { classesPayload, comCaixaDoBanco, partsOf } from "./payload"
 
 function lesson(disciplina: string, docente: string): ConvertedLesson {
   return {
+    id: "1|911C|Manhã|Segunda|1|1",
     lesson: { curso: "Desenvolvimento de Sistemas", codigo: "911C", turno: "Manhã", dia: "Segunda", faixa: 1, disciplina, docente, local: "" },
     status: "ok",
     action: "inclui",
@@ -84,7 +85,7 @@ describe("partsOf: os grupos da faixa na importação", () => {
     ])
   })
 
-  it("a mesma disciplina em dois laboratórios continua uma aula, com os dois", () => {
+  it("RF021: a mesma disciplina em dois laboratórios vai em duas aulas, cada uma com o seu docente e laboratório", () => {
     const a = comGrupos(
       [
         { disciplina: "CAD APLICADO", docente: "SUBSTITUTO 2", lab: "LAB. CAD 2" },
@@ -92,18 +93,38 @@ describe("partsOf: os grupos da faixa na importação", () => {
       ],
       { disciplina: "CAD APLICADO", docente: "SUBSTITUTO 2 / SUBSTITUTO 1", lab: "LAB. CAD 2 / LAB. CAD 3" },
     )
-    expect(partsOf(a)).toEqual([{ disciplina: "CAD APLICADO", docente: "SUBSTITUTO 2 / SUBSTITUTO 1", lab: "LAB. CAD 2 / LAB. CAD 3" }])
+    expect(partsOf(a)).toEqual([
+      { disciplina: "CAD APLICADO", docente: "SUBSTITUTO 2", lab: "LAB. CAD 2" },
+      { disciplina: "CAD APLICADO", docente: "SUBSTITUTO 1", lab: "LAB. CAD 3" },
+    ])
+    const p = classesPayload([turma([a])], "h.pdf", "pdf", { escopo: "completo", semestre, cursos })
+    if ("error" in p) throw new Error(p.error)
+    expect(p.lessons.map((l) => [l.disciplina, l.docente, l.lab])).toEqual([
+      ["CAD Aplicado", "Substituto 2", "LAB. CAD 2"],
+      ["CAD Aplicado", "Substituto 1", "LAB. CAD 3"],
+    ])
   })
 
-  it("a mesma disciplina com caixa diferente nos grupos é uma aula, com o nome de um grupo só", () => {
+  it("a mesma disciplina com caixa diferente no mesmo laboratório é uma aula, com o nome de um grupo só", () => {
     const a = comGrupos(
       [
         { disciplina: "CAD APLICADO", docente: "ANA LIMA", lab: "LAB. CAD 2" },
-        { disciplina: "CAD Aplicado", docente: "CAIO REIS", lab: "LAB. CAD 3" },
+        { disciplina: "CAD Aplicado", docente: "CAIO REIS", lab: "lab. cad 2" },
       ],
-      { disciplina: "CAD APLICADO / CAD Aplicado", docente: "ANA LIMA / CAIO REIS", lab: "LAB. CAD 2 / LAB. CAD 3" },
+      { disciplina: "CAD APLICADO / CAD Aplicado", docente: "ANA LIMA / CAIO REIS", lab: "LAB. CAD 2 / lab. cad 2" },
     )
-    expect(partsOf(a)).toEqual([{ disciplina: "CAD APLICADO", docente: "ANA LIMA / CAIO REIS", lab: "LAB. CAD 2 / LAB. CAD 3" }])
+    expect(partsOf(a)).toEqual([{ disciplina: "CAD APLICADO", docente: "ANA LIMA / CAIO REIS", lab: "LAB. CAD 2" }])
+  })
+
+  it("o grupo sem laboratório da mesma disciplina fica na aula do laboratório", () => {
+    const a = comGrupos(
+      [
+        { disciplina: "CAD APLICADO", docente: "ANA LIMA", lab: null },
+        { disciplina: "CAD APLICADO", docente: "CAIO REIS", lab: "LAB. CAD 2" },
+      ],
+      { disciplina: "CAD APLICADO", docente: "ANA LIMA / CAIO REIS", lab: "LAB. CAD 2" },
+    )
+    expect(partsOf(a)).toEqual([{ disciplina: "CAD APLICADO", docente: "ANA LIMA / CAIO REIS", lab: "LAB. CAD 2" }])
   })
 
   it("aula sem grupos (montada fora do conversor) vai como está", () => {

@@ -253,10 +253,9 @@ describe("converterPaginas", () => {
     expect(r.lessons.map((a) => a.action)).toEqual(["atualiza", "inclui"])
   })
 
-  it("duas células no mesmo slot viram uma aula so, marcada, sem perder texto", () => {
+  it("RF021: a mesma disciplina em dois laboratórios no mesmo slot vira duas aulas, cada uma com o seu docente e laboratório", () => {
     // Medido no documento real: a grade divide a célula em duas metades lado a lado (grupo de
-    // laboratório, mesmo y, x adjacente). A modelagem do app guarda UMA aula por
-    // (turma, turno, dia, faixa): duas aulas na mesma chave sobrescrevem em silêncio na store.
+    // laboratório, mesmo y, x adjacente). Cada metade é um grupo da turma, com o docente dele.
     const r = convertPages(
       [
         page({
@@ -280,10 +279,57 @@ describe("converterPaginas", () => {
       ],
       context,
     )
+    expect(r.lessons.map((a) => [a.lesson.dia, a.lesson.faixa, a.lesson.disciplina, a.lesson.docente, a.lab])).toEqual([
+      ["Segunda", 1, "DESENHO ARQUITETÔNICO I", "SDENISON DE ARAUJO", "LAB. DESENHO 1"],
+      ["Segunda", 1, "DESENHO ARQUITETÔNICO I", "MARIA REGINA GONÇALVES", "LAB. DESENHO 2"],
+    ])
+    // Reconhecida: não vai para a lista das células a conferir, e cada aula tem o seu id.
+    expect(r.lessons.map((a) => [a.status, a.ambiguous])).toEqual([
+      ["ok", false],
+      ["ok", false],
+    ])
+    expect(r.lessons.every((a) => a.note.includes("turma dividida em laboratórios"))).toBe(true)
+    expect(new Set(r.lessons.map((a) => a.id)).size).toBe(2)
+  })
+
+  it("RF021: a 911C dividida em LAB. 1-04 e LAB 1-03 na terça vira duas aulas na mesma faixa", () => {
+    const r = convertPages(
+      [
+        page({
+          pagina: 3,
+          title: "DESENVOLVIMENTO DE SISTEMAS-911C",
+          blocks: [
+            lesson({ dia: "Terça", disciplina: "FÍSICA", teachers: ["ANA RIBEIRO"], lab: "LAB. 1-04 (30)" }),
+            lesson({ dia: "Terça", disciplina: "FÍSICA", teachers: ["BRUNO LEAL"], lab: "LAB 1-03 (30)" }),
+          ],
+        }),
+      ],
+      context,
+    )
+    expect(r.classes[0].lessons.map((a) => [a.lesson.faixa, a.lesson.docente, a.lab])).toEqual([
+      [1, "ANA RIBEIRO", "LAB. 1-04 (30)"],
+      [1, "BRUNO LEAL", "LAB 1-03 (30)"],
+    ])
+  })
+
+  it("a mesma disciplina duas vezes no slot, no mesmo laboratório, vira uma aula só, marcada, sem perder texto", () => {
+    const r = convertPages(
+      [
+        page({
+          pagina: 9,
+          title: "QUÍMICA - 711C",
+          blocks: [
+            lesson({ dia: "Segunda", disciplina: "DESENHO ARQUITETÔNICO I", teachers: ["SDENISON DE ARAUJO"], lab: "LAB. DESENHO 1" }),
+            lesson({ dia: "Segunda", disciplina: "DESENHO ARQUITETÔNICO I", teachers: ["MARIA REGINA GONÇALVES"], lab: "lab. desenho 1" }),
+          ],
+        }),
+      ],
+      context,
+    )
     expect(r.lessons).toHaveLength(1)
     expect(r.lessons[0].lesson.docente).toBe("SDENISON DE ARAUJO / MARIA REGINA GONÇALVES")
     expect(r.lessons[0].status).toBe("revisar")
-    expect(r.lessons[0].note).toContain("LAB. DESENHO 2")
+    expect(r.lessons[0].ambiguous).toBe(true)
     expect(r.lessons[0].note).toMatch(/slot/)
   })
 

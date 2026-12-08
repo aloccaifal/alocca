@@ -10,6 +10,7 @@ function schoolClass(part: Partial<ConvertedClass>): ConvertedClass {
 }
 function lesson(ambiguous = false): ConvertedClass["lessons"][number] {
   return {
+    id: "8|211C|Manhã|Segunda|1|1",
     lesson: { curso: "Edificações", codigo: "211C", turno: "Manhã", dia: "Segunda", faixa: 1, disciplina: "M", docente: "A", local: "" },
     status: ambiguous ? "revisar" : "ok", action: "inclui", note: "", lab: null,
     mismatch: null, schedule: { inicio: "07:00", fim: "07:50" }, ambiguous, pagina: 8, verbatimTitle: "T",

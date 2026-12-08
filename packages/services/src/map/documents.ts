@@ -4,10 +4,11 @@
  *
  * O mapa exportado é o mesmo da tela (`mapaDoSemestre`), com os mesmos
  * filtros. A placa é a grade semanal da sala no dia do mapa, a mesma da
- * Agenda (`gradeDaSala`), com os docentes de cada aula.
+ * Agenda (`gradeDaSala`), com os docentes de cada aula e, na faixa livre, por
+ * que a turma da sala não está nela (RF068).
  */
 import { type Executor, schema } from "@aloca/database"
-import { documentos as d, mapa as m } from "@aloca/contracts"
+import { disponibilidade, documentos as d, mapa as m } from "@aloca/contracts"
 import { htmlDasPlacas, htmlDoMapa, mapaEmCsv, mapaEmXlsx, nomeDasPlacas, nomeDoMapa } from "@aloca/documents"
 import { asc, eq, inArray } from "drizzle-orm"
 
@@ -119,9 +120,13 @@ export async function montarPlacas(
 
   const placas = salas.map((sala): d.Placa => {
     const celulas = grade.celulas.get(sala.id)!
+    const celulaEm = (dia: number, faixaId: number) => celulas.find((c) => c.dia === dia && c.faixaId === faixaId)!
+    const livreEm = (dia: number, faixaId: number): d.LivreNaPlaca | null => {
+      const celula = celulaEm(dia, faixaId)
+      return celula.usos.length === 0 && celula.livrePor.length > 0 ? disponibilidade.marcaDaFaixaLivre(celula.livrePor[0]) : null
+    }
     const usosEm = (dia: number, faixaId: number) =>
-      celulas
-        .find((c) => c.dia === dia && c.faixaId === faixaId)!
+      celulaEm(dia, faixaId)
         .usos.map((u): d.UsoNaPlaca =>
           u.tipo === "aula"
             ? { tipo: "aula", disciplina: u.disciplina, docentes: docentes.get(u.aulaId) ?? [], turma: u.turma.nome }
@@ -134,7 +139,13 @@ export async function montarPlacas(
       dias: grade.dias,
       turnos: turnos.map((t) => ({
         nome: t.nome,
-        faixas: t.faixas.map((f) => ({ ordem: f.ordem, inicio: f.inicio, fim: f.fim, usos: grade.dias.map((dia) => usosEm(dia, f.id)) })),
+        faixas: t.faixas.map((f) => ({
+          ordem: f.ordem,
+          inicio: f.inicio,
+          fim: f.fim,
+          usos: grade.dias.map((dia) => usosEm(dia, f.id)),
+          livres: grade.dias.map((dia) => livreEm(dia, f.id)),
+        })),
       })),
     }
   })

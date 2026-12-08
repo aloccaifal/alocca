@@ -165,6 +165,25 @@ export type PedidoDaGrade = z.input<typeof gradeDaSala>
 export type UsoNaGrade = Extract<UsoNaAgenda, { tipo: "aula" | "uso_fixo" }>
 export type LiberacaoNaGrade = Extract<LiberacaoNaAgenda, { tipo: "aula_vaga" | "turma_fora_da_sala" }>
 
+/**
+ * O que a faixa livre da grade da sala diz (RF068), na agenda e na placa: por que a turma da sala de
+ * referência não está nela. A turma em laboratório e a disciplina fora da sala (Educação Física ou Arte,
+ * pelo nome da disciplina) não se confundem.
+ */
+export function marcaDaFaixaLivre(l: LiberacaoNaGrade): { rotulo: string; detalhe: string } {
+  if (l.tipo === "aula_vaga") return { rotulo: "Aula vaga", detalhe: l.turma.nome }
+  switch (l.motivo) {
+    case "laboratorio":
+      return { rotulo: "Turma em laboratório", detalhe: `${l.turma.nome} · ${l.disciplina}` }
+    case "disciplina_fora_da_sala":
+      return { rotulo: l.disciplina, detalhe: `${l.turma.nome} · fora da sala` }
+    case "outra_sala":
+      return { rotulo: "Turma em outra sala", detalhe: `${l.turma.nome} · ${l.sala ?? l.disciplina}` }
+    case "sem_sala":
+      return { rotulo: "Aula sem sala", detalhe: `${l.turma.nome} · ${l.disciplina}` }
+  }
+}
+
 /** Uma faixa de um dia da semana típica. */
 export interface CelulaDaGrade {
   dia: number
@@ -275,6 +294,11 @@ export const salasLivres = z
     faixaIds,
     /** Participantes previstos: a sala menor fica no fim da lista, marcada (RN39). */
     participantes: participantes.optional(),
+    /**
+     * Cadeiras no mínimo (RF070): a sala com menos sai da lista. A de capacidade desconhecida fica, no
+     * fim e marcada, porque desconhecida não é zero (RN10).
+     */
+    cadeiras: participantes.optional(),
     blocoId: id.optional(),
     tipo: tipoDeSala.optional(),
     /** Itens de vistoria que precisam estar funcionando, como "Projetor" (RF070). */
@@ -289,7 +313,7 @@ export type PedidoDeSalasLivres = z.input<typeof salasLivres>
 
 export interface SalaLivre {
   sala: SalaDaAgenda
-  /** Cabem os participantes; `null` quando a capacidade ou os participantes são desconhecidos. */
+  /** Cabem os participantes (ou as cadeiras pedidas); `null` quando a capacidade ou o pedido são desconhecidos. */
   cabe: boolean | null
   /** Por que as faixas estão livres; só na busca por data. */
   motivos: MotivoDaFaixaLivre[]

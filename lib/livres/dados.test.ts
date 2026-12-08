@@ -35,9 +35,17 @@ describe("faixasDoTurno", () => {
 })
 
 describe("lerSalasLivres", () => {
-  it("pergunta ao serviço pela data, pelas faixas, pelos participantes, pelo bloco e pelos itens", async () => {
-    await lerSalasLivres({ data: "2026-04-15", faixaIds: [11, 12], participantes: 30, blocoId: 4, itens: ["Projetor"] })
-    expect(servicos.salasLivres).toHaveBeenCalledWith({}, { data: "2026-04-15", faixaIds: [11, 12], participantes: 30, blocoId: 4, itens: ["Projetor"] })
+  it("pergunta ao serviço pela data, pelas faixas, pelas cadeiras, pelo bloco e pelos itens", async () => {
+    await lerSalasLivres({ data: "2026-04-15", faixaIds: [11, 12], cadeiras: 30, blocoId: 4, itens: ["Projetor"] })
+    expect(servicos.salasLivres).toHaveBeenCalledWith({}, { data: "2026-04-15", faixaIds: [11, 12], cadeiras: 30, blocoId: 4, itens: ["Projetor"] })
+  })
+
+  it("RF070: pergunta pelo dia da semana no período, com as cadeiras mínimas e o tipo de sala", async () => {
+    await lerSalasLivres({ de: "2026-04-13", ate: "2026-07-10", diaSemana: 1, faixaIds: [11, 12], cadeiras: 30, tipo: "convencional", itens: [] })
+    expect(servicos.salasLivres).toHaveBeenCalledWith(
+      {},
+      { de: "2026-04-13", ate: "2026-07-10", diaSemana: 1, faixaIds: [11, 12], cadeiras: 30, tipo: "convencional", itens: [] },
+    )
   })
 
   it("não manda o que não foi escolhido", async () => {

@@ -1,6 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
+import type { alocacao } from "@aloca/contracts"
+
 import type { AcoesDaTurma } from "./acoes"
 import { ClassDetail } from "./class-detail"
 import type { SalaParaEscolha } from "./class-data-dialogs"
@@ -45,12 +47,46 @@ const previaDoAjuste = (desde = "2026-08-03"): Awaited<ReturnType<AcoesDaTurma["
     tambemEm: null,
   })
 
+/** Uma sala avaliada para o ajuste, como o serviço a manda (RF043). */
+function candidata(id: number, codigo: string, capacidade: number | null, motivo: string[], impedimentos: string[] = []): alocacao.SalaCandidata {
+  return {
+    sala: { id, codigo, bloco: { id: 1, sigla: codigo.slice(0, 4) }, tipo: "convencional", capacidade },
+    livres: 1,
+    total: 1,
+    doBloco: false,
+    cabe: false,
+    sobra: false,
+    destinada: false,
+    anterior: false,
+    defeitos: [],
+    impedimentos,
+    motivo,
+  }
+}
+
+/** As salas para o ajuste, na ordem das sugestões (RN29); a BPRI-1-24 é a sala de referência da turma. */
+const salasDoAjuste = (): Awaited<ReturnType<AcoesDaTurma["salasParaAjuste"]>> =>
+  ok({
+    quantidadeConsiderada: 35,
+    picoDefinidoPor: null,
+    aulasNaSala: 1,
+    sugestoes: [
+      candidata(9, "BINF-T-02", 40, ["livre em todas as faixas", "do bloco do curso", "cabe 35 em 40 cadeiras"]),
+      candidata(7, "BPRI-1-30", 30, ["livre em todas as faixas", "fora do bloco do curso", "35 alunos para 30 cadeiras"]),
+      candidata(1, "BPRI-1-24", 40, ["livre em todas as faixas", "fora do bloco do curso", "cabe 35 em 40 cadeiras"]),
+      candidata(8, "BINF-1-05", 40, ["livre em 0 de 1 aulas", "do bloco do curso", "cabe 35 em 40 cadeiras"]),
+    ],
+    foraDasSugestoes: [candidata(5, "BPRI-1-17", 40, ["livre em todas as faixas"], ["uso fixo no turno: Monitoria de Física"])],
+    avisos: [],
+  })
+
 /** Ações que gravam e dão certo; o teste troca a que importa. */
 function acoesFalsas(parcial: Partial<AcoesDaTurma> = {}): AcoesDaTurma {
   return {
     registrarEstimativa: vi.fn(async () => ok(turmaDetalhada())),
     ajustarSalaDaDisciplina: vi.fn(async () => ok({ turma: turmaDetalhada(), semSala: [], tambemEm: null })),
     previaDoAjuste: vi.fn(async () => previaDoAjuste()),
+    salasParaAjuste: vi.fn(async () => salasDoAjuste()),
     salvarAula: vi.fn(async () => ok({ motivoSemSala: null })),
     excluirAula: vi.fn(async () => ok(undefined)),
     alterarDisciplina: vi.fn(async () => ok(turmaDetalhada())),
@@ -355,6 +391,22 @@ describe("DetalheTurma grava pelas ações", () => {
     )
   })
 
+  it("RF023: a aula aberta da grade troca de laboratório e grava como alteração, com o laboratório novo", async () => {
+    // O laboratório novo está ocupado na faixa: a aula fica sem sala, e o aviso diz que é o laboratório.
+    const acoes = acoesFalsas({ salvarAula: vi.fn(async () => ok({ motivoSemSala: "sala_ocupada" as const })) })
+    renderDetalhe(turmaDetalhada(), acoes)
+    fireEvent.click(celula("Segunda-2"))
+    fireEvent.click(within(dialogo()).getByRole("combobox", { name: "Onde ocorre" }))
+    fireEvent.click(screen.getByRole("option", { name: "Laboratório LAB-INF-1 · 30 cadeiras" }))
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
+    await waitFor(() =>
+      expect(acoes.salvarAula).toHaveBeenCalledWith(
+        expect.objectContaining({ aulaId: 100, disciplinaTurmaId: 10, diaSemana: 1, laboratorioNoHorario: "Lab. Informática 1" }),
+      ),
+    )
+    expect(await screen.findByText(/ficou sem sala: Laboratório LAB-INF-1 ocupado/)).toBeTruthy()
+  })
+
   it("aula aberta sem mudança não grava: Salvar fica desativado", () => {
     const acoes = acoesFalsas()
     renderDetalhe(turmaDetalhada(), acoes)
@@ -418,6 +470,31 @@ describe("DetalheTurma grava pelas ações", () => {
     expect(acoes.ajustarSalaDaDisciplina).toHaveBeenCalledWith({ disciplinaTurmaId: 10, salaId: 7, aPartirDe: "2026-08-03", confirmarCapacidade: false })
   })
 
+  it("RF043: o ajuste lista as salas na ordem das sugestões, com o motivo da posição, e as de fora à parte", async () => {
+    const acoes = acoesFalsas()
+    renderDetalhe(turmaDetalhada(), acoes)
+    fireEvent.click(within(linhaDe("Biologia")).getByRole("button", { name: "Ajustar sala" }))
+    await waitFor(() => expect(acoes.salasParaAjuste).toHaveBeenCalledWith({ disciplinaTurmaId: 10 }))
+    expect(await within(dialogo()).findByText(/As salas vêm na ordem das sugestões: livre em todas as faixas, do bloco do curso, com cadeiras para 35 alunos\./)).toBeTruthy()
+    fireEvent.click(within(dialogo()).getByRole("combobox", { name: "Sala" }))
+    // A ordem é a do serviço (RN29), sem a sala de referência da turma, que é a primeira opção.
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Sala de referência (BPRI-1-24)",
+      "1. BINF-T-02 · 40 cadeiras",
+      "2. BPRI-1-30 · 30 cadeiras",
+      "3. BINF-1-05 · 40 cadeiras",
+      "BPRI-1-17 · 40 cadeiras",
+    ])
+    expect(screen.getByRole("group", { name: "Fora das sugestões" })).toBeTruthy()
+    fireEvent.click(screen.getByRole("option", { name: "2. BPRI-1-30 · 30 cadeiras" }))
+    expect(
+      within(dialogo()).getByText("2ª sugestão: livre em todas as faixas · fora do bloco do curso · 35 alunos para 30 cadeiras."),
+    ).toBeTruthy()
+    fireEvent.click(within(dialogo()).getByRole("combobox", { name: "Sala" }))
+    fireEvent.click(screen.getByRole("option", { name: "BPRI-1-17 · 40 cadeiras" }))
+    expect(within(dialogo()).getByText("Fora das sugestões: uso fixo no turno: Monitoria de Física.")).toBeTruthy()
+  })
+
   it("RF086: o ajuste a partir de 15/03 manda a data escolhida; antes dela, as aulas ficam na sala de antes", async () => {
     const acoes = acoesFalsas({ previaDoAjuste: vi.fn(async () => previaDoAjuste("2026-03-02")) })
     renderDetalhe(turmaDetalhada(), acoes)
@@ -467,7 +544,7 @@ describe("DetalheTurma grava pelas ações", () => {
     fireEvent.click(screen.getByRole("option", { name: /BPRI-1-30/ }))
     await waitFor(() => expect(dataDoAjuste().value).toBe("2026-08-03"))
     fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
-    expect(await within(dialogo()).findByText(/35 alunos para 30 cadeiras/)).toBeTruthy()
+    expect(await within(dialogo()).findByText(/São 35 alunos para 30 cadeiras/)).toBeTruthy()
     fireEvent.click(within(dialogo()).getByRole("button", { name: "Confirmar e salvar" }))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     expect(ajustar).toHaveBeenLastCalledWith({ disciplinaTurmaId: 10, salaId: 7, aPartirDe: "2026-08-03", confirmarCapacidade: true })

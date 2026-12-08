@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/table";
 import { Notice } from "@/components/shared/notice";
 import { StatusChip } from "@/components/shared/status-chip";
-import type { ConvertedClass } from "@/lib/official-schedule/converter";
+import type { ConvertedClass, ConvertedLesson } from "@/lib/official-schedule/converter";
 
 export type ClassDecision = "aprovada" | "pulada";
 
@@ -35,6 +35,7 @@ export function ClassReview({
   onApprove: onAprovar,
   onSkip: onPular,
   onRegisterCourse: onCadastrarCurso,
+  onCorrect: onCorrigir,
   mode: modo = "decidir",
 }: {
   schoolClass: ConvertedClass;
@@ -44,11 +45,14 @@ export function ClassReview({
   onApprove: (key: string) => void;
   onSkip: (key: string) => void;
   onRegisterCourse: (courseInPdf: string) => void;
+  /** Abre a correção da aula lida (RF023); sem ele, a tabela não oferece corrigir. */
+  onCorrect?: (lesson: ConvertedLesson) => void;
   /** "decidir" antes de gravar; "inspecionar" depois de gravado, quando não há o que aprovar. */
   mode?: "decidir" | "inspecionar";
 }) {
   const key = classKey(turma);
   const withoutCourse = turma.courseAcronym === null;
+  const corrige = modo === "decidir" && onCorrigir !== undefined;
 
   return (
     <section className="flex flex-col gap-3">
@@ -111,6 +115,7 @@ export function ClassReview({
               <TableHead>Docente</TableHead>
               <TableHead>Local</TableHead>
               <TableHead>Situação</TableHead>
+              {corrige ? <TableHead className="w-[90px]" aria-label="corrigir" /> : null}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -127,6 +132,7 @@ export function ClassReview({
                 <TableCell className="text-[13px] whitespace-normal">{a.lesson.docente}</TableCell>
                 <TableCell className="text-[13px] whitespace-normal">{a.lesson.local || "—"}</TableCell>
                 <TableCell className="text-[13px] whitespace-normal">
+                  {a.corrigida ? <StatusChip tom="ok">corrigida</StatusChip> : null}
                   {a.status === "revisar" ? (
                     <span className="text-warning-foreground">
                       a revisar
@@ -139,6 +145,20 @@ export function ClassReview({
                     </span>
                   )}
                 </TableCell>
+                {corrige ? (
+                  <TableCell>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7"
+                      aria-label={`Corrigir ${a.lesson.disciplina || "a aula"} de ${a.lesson.dia}, ${a.lesson.faixa}ª aula`}
+                      onClick={() => onCorrigir?.(a)}
+                    >
+                      Corrigir
+                    </Button>
+                  </TableCell>
+                ) : null}
               </TableRow>
             ))}
           </TableBody>

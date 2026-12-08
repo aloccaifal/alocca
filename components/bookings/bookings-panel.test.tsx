@@ -193,3 +193,82 @@ describe("BookingsPanel: cancelar", () => {
     expect(screen.getByLabelText("Motivo")).toBeTruthy()
   })
 })
+
+describe("BookingsPanel: importar reservas recorrentes (RF088, RF095)", () => {
+  const previaDaPlanilha = {
+    cadastro: "reservas-recorrentes" as const,
+    titulo: "Reservas recorrentes",
+    assinatura: "c".repeat(64),
+    colunas: [
+      { chave: "sala", titulo: "Sala" },
+      { chave: "dia", titulo: "Dia da semana" },
+    ],
+    linhas: [
+      {
+        linha: 2,
+        valores: { sala: "BPRI-1-11", dia: "Quarta" },
+        acao: "inclui" as const,
+        nota: "Toda quarta de 25/11 a 16/12: 3 datas; 1 data com uso fica de fora: 02/12 (Reserva: Outra (Grêmio estudantil))",
+        problema: null,
+      },
+      { linha: 3, valores: { sala: "BXXX-1-01", dia: "Quarta" }, acao: null, nota: null, problema: "Sala BXXX-1-01 não cadastrada" },
+    ],
+    totais: { inclui: 1, atualiza: 0, sem_mudanca: 0, com_problema: 1 },
+  }
+
+  function comImportacao() {
+    const importacao = {
+      previa: vi.fn<(dados: FormData) => Promise<unknown>>(async () => ({ ok: true as const, dados: previaDaPlanilha })),
+      importar: vi.fn<(dados: FormData) => Promise<unknown>>(async () => ({
+        ok: true as const,
+        dados: { totais: { inclui: 1, atualiza: 0, sem_mudanca: 0 }, recusadas: [], senhas: [] },
+      })),
+    }
+    render(
+      <BookingsPanel
+        lista={lista([reserva(1)])}
+        filtros={filtros}
+        turnos={turnos}
+        salas={salas}
+        hoje="2026-04-10"
+        acoes={acoes()}
+        importacao={{ semestreId: 1, acoes: importacao as never }}
+      />,
+    )
+    return importacao
+  }
+
+  it("o botão abre a importação com a planilha modelo das reservas recorrentes do semestre da tela (RF088)", () => {
+    comImportacao()
+    fireEvent.click(screen.getByRole("button", { name: "Importar reservas recorrentes" }))
+    const dialogo = screen.getByRole("dialog")
+    expect(within(dialogo).getByRole("heading", { name: "Importar reservas recorrentes" })).toBeTruthy()
+    expect(within(dialogo).getByRole("link", { name: "Baixar planilha modelo" }).getAttribute("href")).toBe(
+      "/api/planilhas-modelo/reservas-recorrentes?semestre=1",
+    )
+  })
+
+  it("mostra as datas com uso que ficam de fora e grava só as linhas confirmadas (RF095, RN43)", async () => {
+    const importacao = comImportacao()
+    fireEvent.click(screen.getByRole("button", { name: "Importar reservas recorrentes" }))
+    fireEvent.change(screen.getByLabelText("Planilha"), { target: { files: [new File(["x"], "reservas.xlsx")] } })
+    fireEvent.click(screen.getByRole("button", { name: "Validar planilha" }))
+    expect(
+      await screen.findByText("Toda quarta de 25/11 a 16/12: 3 datas; 1 data com uso fica de fora: 02/12 (Reserva: Outra (Grêmio estudantil))"),
+    ).toBeTruthy()
+    expect(screen.getByText("Sala BXXX-1-01 não cadastrada")).toBeTruthy()
+    expect(importacao.previa.mock.calls[0][0].get("cadastro")).toBe("reservas-recorrentes")
+    expect(importacao.importar).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole("button", { name: "Gravar 1 linha" }))
+    await screen.findByText("1 incluída · 0 atualizadas.")
+    const dados = importacao.importar.mock.calls[0][0]
+    expect(dados.get("semestreId")).toBe("1")
+    expect(dados.getAll("linha")).toEqual(["2"])
+  })
+
+  it("quem só consulta as reservas não vê o botão de importar", () => {
+    desenhar()
+    expect(screen.queryByRole("button", { name: "Importar reservas recorrentes" })).toBeNull()
+  })
+})

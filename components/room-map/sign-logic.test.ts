@@ -44,6 +44,19 @@ describe("linhasDaPlaca", () => {
     const linhas = linhasDaPlaca(grade([celula(1, 11, [fixo]), celula(1, 12, [fixo]), celula(1, 13, [fixo])]), manha)
     expect(linhas[0].celulas[0]).toEqual({ tipo: "bloco", celula: { disciplina: "Coral", sub: "Uso fixo do turno", fixo: true, span: 3 } })
   })
+
+  it("RF068: a faixa livre diz se a turma da sala está em laboratório, em Educação Física ou com aula vaga", () => {
+    const turma = { id: 921, nome: "921C" }
+    const livre = (dia: number, faixaId: number, livrePor: disponibilidade.LiberacaoNaGrade[]): disponibilidade.CelulaDaGrade => ({ dia, faixaId, usos: [], livrePor })
+    const lab: disponibilidade.LiberacaoNaGrade = { tipo: "turma_fora_da_sala", turma, disciplina: "Banco de Dados", motivo: "laboratorio", sala: "BPRI-2-10" }
+    const ef: disponibilidade.LiberacaoNaGrade = { tipo: "turma_fora_da_sala", turma, disciplina: "Educação Física", motivo: "disciplina_fora_da_sala", sala: null }
+    const linhas = linhasDaPlaca(grade([livre(1, 11, [lab]), livre(1, 12, [lab]), livre(2, 11, [ef]), livre(2, 12, [{ tipo: "aula_vaga", turma }])]), manha)
+    expect(linhas[0].celulas[0]).toEqual({ tipo: "marca", celula: { disciplina: "Turma em laboratório", sub: "921C · Banco de Dados", fixo: false, span: 2 } })
+    expect(linhas[1].celulas[0]).toBeNull()
+    expect(linhas[0].celulas[1]).toEqual({ tipo: "marca", celula: { disciplina: "Educação Física", sub: "921C · fora da sala", fixo: false, span: 1 } })
+    expect(linhas[1].celulas[1]).toEqual({ tipo: "marca", celula: { disciplina: "Aula vaga", sub: "921C", fixo: false, span: 1 } })
+    expect(linhas[2].celulas[0]).toEqual({ tipo: "livre" })
+  })
 })
 
 describe("o que a sala usa", () => {

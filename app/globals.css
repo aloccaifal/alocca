@@ -580,6 +580,13 @@
   font-weight: 600;
 }
 
+/* A faixa livre que diz por que a turma da sala não está nela (RF068), como no PDF. */
+.placa-de-ausente b,
+.placa-de-ausente small {
+  font-style: italic;
+  font-weight: 400;
+}
+
 .placa-de-intervalo td {
   border-left: 1px solid #000;
   border-right: 1px solid #000;

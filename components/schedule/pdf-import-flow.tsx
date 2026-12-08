@@ -13,10 +13,13 @@ import type { horario } from "@aloca/contracts";
 import type { Curso } from "@/components/registry/registry-data";
 import { motivoDaPendencia } from "@/components/backlog/derive";
 import type { ReadResult } from "@/lib/official-schedule/reading";
-import { type ConversionContext, convertPages } from "@/lib/official-schedule/converter";
+import { type ConversionContext, type ConvertedLesson, convertPages } from "@/lib/official-schedule/converter";
+import { aplicarCorrecoes, type Correcao, naoReconhecida } from "@/lib/official-schedule/corrections";
 import { ExtractionCancelled } from "@/lib/official-schedule/cancelled";
 import type { Resultado } from "@/lib/server/resultado";
+import { CellsToCheck, type CelulaAConferir } from "./cells-to-check";
 import { ClassReview, type ClassDecision, classKey } from "./class-review";
+import { LessonCorrectionDialog } from "./lesson-correction";
 import {
   chaveDoNome,
   type CourseToCreate,
@@ -115,10 +118,26 @@ export function PdfImportFlow({
   const [gravando, setGravando] = useState(false);
   /** "Vale a partir de"; vazio deixa o servidor decidir (início do semestre na 1ª versão, hoje nas outras). */
   const [validFrom, setValidFrom] = useState("");
+  /** As correções da prévia (RF023), pelo id da aula lida. Vão para o banco na confirmação. */
+  const [correcoes, setCorrecoes] = useState<Record<string, Correcao>>({});
+  const [corrigindo, setCorrigindo] = useState<{ aula: ConvertedLesson; turma: string } | null>(null);
   const controller = useRef<AbortController | null>(null);
 
   const conversion = useMemo(() => (extraction ? convertPages(extraction.paginas, contexto) : null), [extraction, contexto]);
-  const classes = useMemo(() => conversion?.classes ?? [], [conversion]);
+  const classes = useMemo(
+    () => (conversion ? aplicarCorrecoes(conversion.classes, correcoes, contexto.timeSlots) : []),
+    [conversion, correcoes, contexto.timeSlots],
+  );
+  // RF022: as células e as páginas que o leitor não reconheceu, listadas antes de gravar. A célula
+  // corrigida continua na lista, com o que a pessoa deu, para ela ver o que vai para o banco.
+  const aConferir = useMemo<CelulaAConferir[]>(() => {
+    if (!conversion) return [];
+    const atuais = new Map(classes.flatMap((t) => t.lessons.map((a) => [a.id, a] as const)));
+    return conversion.classes.flatMap((t) =>
+      t.lessons.filter(naoReconhecida).map((lida) => ({ turma: t.codigo, turno: t.turno, lida, atual: atuais.get(lida.id) ?? lida })),
+    );
+  }, [conversion, classes]);
+  const paginasNaoReconhecidas = useMemo(() => (conversion?.problems ?? []).filter((p) => !p.missingCourse), [conversion]);
   const plan = useMemo(() => importPlan(classes, contexto.courses), [classes, contexto.courses]);
   const totalLessons = classes.reduce((s, t) => s + t.lessons.length, 0);
   // Curso marcado sem nível é decisão que ninguém tomou: a tela não escreve por inércia.
@@ -249,7 +268,9 @@ export function PdfImportFlow({
     }
     const cursos = [...contexto.courses, ...novos];
     const now = convertPages(extraction.paginas, { ...contexto, courses: cursos, aliases });
-    const writable = auto ? writableClasses(now.classes, effectiveDecisions) : approvedClasses(now.classes, effectiveDecisions);
+    // As correções da prévia entram no lugar do que o leitor leu (RF023).
+    const nowClasses = aplicarCorrecoes(now.classes, correcoes, contexto.timeSlots);
+    const writable = auto ? writableClasses(nowClasses, effectiveDecisions) : approvedClasses(nowClasses, effectiveDecisions);
     const lessons = writable.flatMap((t) => t.lessons.map((a) => a.lesson));
     if (lessons.length === 0) {
       setError("Nada para gravar: nenhuma turma com curso cadastrado.");
@@ -258,7 +279,7 @@ export function PdfImportFlow({
     // "Completo" diz ao banco que o PDF é o semestre inteiro, e ele encerra as turmas que ficaram de
     // fora. Se a pessoa deixou alguma turma de fora (pulou, desmarcou o curso), o envio é parcial:
     // deixar de fora não é tirar do horário.
-    const leftOut = now.classes.some((t) => t.lessons.length > 0 && !writable.includes(t));
+    const leftOut = nowClasses.some((t) => t.lessons.length > 0 && !writable.includes(t));
     const payload = classesPayload(writable, extraction.arquivo.nome, "pdf", {
       escopo: auto && !leftOut ? "completo" : "parcial",
       ...(validFrom ? { valeAPartirDe: validFrom } : {}),
@@ -417,10 +438,16 @@ export function PdfImportFlow({
                 <p className="text-muted-foreground">
                   {plan.ambiguous.length}{" "}
                   {plan.ambiguous.length === 1 ? "turma tem" : "turmas têm"} célula que o leitor não
-                  separou com certeza. Entram igual e ficam listadas para conferir depois.
+                  separou com certeza. Entram igual; corrija na lista o que foi lido errado.
                 </p>
               ) : null}
             </div>
+
+            <CellsToCheck
+              celulas={aConferir}
+              paginas={paginasNaoReconhecidas}
+              onCorrigir={(c) => setCorrigindo({ aula: c.atual, turma: c.turma })}
+            />
 
             {plan.missingCourses.length ? (
               <div className="overflow-hidden rounded-md border border-border">
@@ -646,6 +673,12 @@ export function PdfImportFlow({
               {preparada.created.length ? ` Cursos que serão criados: ${preparada.created.join(", ")}.` : ""}
               {preparada.refusals.length ? ` Fica de fora: ${preparada.refusals.join("; ")}.` : ""}
             </Notice>
+            {aConferir.length || paginasNaoReconhecidas.length ? (
+              <div className="grid gap-1">
+                <CellsToCheck celulas={aConferir} paginas={paginasNaoReconhecidas} />
+                <p className="text-xs text-muted-foreground">Para corrigir uma célula, volte ao plano.</p>
+              </div>
+            ) : null}
             <VersionChanges resultado={preparada.resultado} titulo={`Versão ${preparada.resultado.versao} · vale a partir de ${dateOnScreen(preparada.resultado.inicio)}`} />
             <div className="flex flex-wrap items-center gap-2">
               <Button type="button" size="sm" disabled={gravando} onClick={() => void confirmar()}>
@@ -717,6 +750,7 @@ export function PdfImportFlow({
                 onRegisterCourse={() =>
                   setError("Para cadastrar curso e importar o resto, volte ao plano de importação.")
                 }
+                onCorrect={(aula) => setCorrigindo({ aula, turma: current.codigo })}
               />
             ) : (
               <p className="text-sm text-muted-foreground">
@@ -735,6 +769,19 @@ export function PdfImportFlow({
               </Button>
             </div>
           </div>
+        ) : null}
+
+        {corrigindo ? (
+          <LessonCorrectionDialog
+            aula={corrigindo.aula}
+            turma={corrigindo.turma}
+            faixas={contexto.timeSlots}
+            onAplicar={(correcao) => {
+              setCorrecoes((atuais) => ({ ...atuais, [corrigindo.aula.id]: correcao }));
+              setCorrigindo(null);
+            }}
+            onFechar={() => setCorrigindo(null)}
+          />
         ) : null}
       </div>
     </SectionCard>

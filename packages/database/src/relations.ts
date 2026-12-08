@@ -12,7 +12,7 @@
  * - o lado `many` existe quando a tabela filha é parte da mãe (as faixas do
  *   semestre, as aulas da disciplina da turma) ou quando a navegação é comum;
  * - as tabelas de ligação sem dados próprios (`aula_faixa`,
- *   `disciplina_turma_docente`, `usuario_papel`, `eventualidade_faixa_destino`)
+ *   `disciplina_turma_docente`, `aula_docente`, `usuario_papel`, `eventualidade_faixa_destino`)
  *   também viram relação muitos-para-muitos com `through`.
  */
 import { defineRelations } from "drizzle-orm"
@@ -110,10 +110,18 @@ export const relacoes = defineRelations(schema, (r) => ({
       to: r.faixaHorario.id.through(r.aulaFaixa.faixaHorarioId),
     }),
     alocacoes: r.many.alocacao(),
+    docentes: r.many.docente({
+      from: r.aula.id.through(r.aulaDocente.aulaId),
+      to: r.docente.id.through(r.aulaDocente.docenteId),
+    }),
   },
   aulaFaixa: {
     aula: r.one.aula({ from: r.aulaFaixa.aulaId, to: r.aula.id, optional: false }),
     faixa: r.one.faixaHorario({ from: r.aulaFaixa.faixaHorarioId, to: r.faixaHorario.id, optional: false }),
+  },
+  aulaDocente: {
+    aula: r.one.aula({ from: r.aulaDocente.aulaId, to: r.aula.id, optional: false }),
+    docente: r.one.docente({ from: r.aulaDocente.docenteId, to: r.docente.id, optional: false }),
   },
 
   // -------------------------------------------------------------------------

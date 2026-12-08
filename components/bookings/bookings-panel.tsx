@@ -5,6 +5,7 @@ import { Plus, Search, Upload } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { disponibilidade } from "@aloca/contracts";
 
+import { type AcoesDaImportacao, ServiceImportDialog } from "@/components/import/service-import-dialog";
 import { SectionCard } from "@/components/shared/section-card";
 import { SectionTitle } from "@/components/shared/section-title";
 import { StatusChip } from "@/components/shared/status-chip";
@@ -16,7 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import {
   Dialog,
   DialogContent,
@@ -121,6 +122,7 @@ export function BookingsPanel({
   acoes,
   prefill,
   editar,
+  importacao,
 }: {
   /** Nulo quando a leitura foi recusada: o `erro` diz por quê. */
   lista: disponibilidade.ListaDeReservas | null;
@@ -135,6 +137,11 @@ export function BookingsPanel({
   prefill?: NovoPrefill;
   /** Vindo de `?reserva=`: abre a alteração dessa reserva. */
   editar?: disponibilidade.ReservaDaLista | null;
+  /**
+   * A importação das reservas recorrentes do semestre da tela por planilha modelo (RF095). Só para quem
+   * altera as reservas: sem ela, o botão não aparece.
+   */
+  importacao?: { semestreId: number; acoes: AcoesDaImportacao } | null;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -150,6 +157,7 @@ export function BookingsPanel({
     editar?.podeMudar ? { modo: "editar", reserva: editar } : prefill ? { modo: "nova" } : null,
   );
   const [cancelando, setCancelando] = useState<disponibilidade.ReservaDaLista | null>(null);
+  const [importando, setImportando] = useState(false);
 
   function ir(proximos: Partial<FiltrosDeReservas>, voltarAoInicio = true) {
     const url = urlDosFiltros({ ...filtros, ...proximos, ...(voltarAoInicio && !("pagina" in proximos) ? { pagina: 1 } : {}) });
@@ -174,17 +182,12 @@ export function BookingsPanel({
             info={{ assunto: "reserva", texto: explicacoesSalas.reserva }}
             acao={
               <div className="flex items-center gap-2">
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button type="button" variant="outline" aria-disabled>
-                      <Upload />
-                      Importar reservas recorrentes
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom" className="max-w-64 text-[13px]">
-                    Ainda não existe importação de planilha no sistema: sem o serviço de arquivos, importar fica desativado.
-                  </TooltipContent>
-                </Tooltip>
+                {importacao ? (
+                  <Button type="button" variant="outline" onClick={() => setImportando(true)}>
+                    <Upload />
+                    Importar reservas recorrentes
+                  </Button>
+                ) : null}
                 <Button type="button" onClick={() => setForm({ modo: "nova" })} disabled={turnos.length === 0}>
                   <Plus />
                   Nova reserva
@@ -380,6 +383,15 @@ export function BookingsPanel({
         ) : null}
 
         {cancelando ? <CancelBookingDialog reserva={cancelando} acoes={acoes} onFechar={() => setCancelando(null)} /> : null}
+
+        {importando && importacao ? (
+          <ServiceImportDialog
+            cadastro="reservas-recorrentes"
+            semestreId={importacao.semestreId}
+            acoes={importacao.acoes}
+            onFechar={() => setImportando(false)}
+          />
+        ) : null}
       </div>
     </TooltipProvider>
   );

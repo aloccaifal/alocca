@@ -1,9 +1,10 @@
 /**
  * A placa de uma sala é a semana típica dela, como o serviço a devolve (`gradeDaSala`): cada faixa de
- * cada dia com a aula ou o uso fixo. Aqui só se monta a tabela: juntar faixas seguidas da mesma aula numa
- * célula e nomear o que a placa mostra. Quem está na sala, e por quê, é do serviço.
+ * cada dia com a aula ou o uso fixo e, na faixa livre, por que a turma da sala não está nela (RF068). Aqui só
+ * se monta a tabela: juntar faixas seguidas da mesma aula numa célula e nomear o que a placa mostra. Quem
+ * está na sala, e por quê, é do serviço.
  */
-import type { disponibilidade } from "@aloca/contracts"
+import { disponibilidade } from "@aloca/contracts"
 
 export type CelulaPlaca = {
   disciplina: string
@@ -14,7 +15,11 @@ export type CelulaPlaca = {
   span: number
 }
 
-export type CelulaDaLinha = { tipo: "livre" } | { tipo: "bloco"; celula: CelulaPlaca } | null
+/**
+ * A faixa livre, a aula ou o uso fixo (`bloco`), ou a faixa livre que diz por que a turma da sala não está
+ * nela (`marca`: em laboratório, numa disciplina fora da sala, em outra sala ou com aula vaga).
+ */
+export type CelulaDaLinha = { tipo: "livre" } | { tipo: "bloco"; celula: CelulaPlaca } | { tipo: "marca"; celula: CelulaPlaca } | null
 
 export type LinhaPlaca = {
   ordem: number
@@ -28,11 +33,16 @@ const NOMES_DOS_DIAS: Record<number, string> = { 1: "Segunda", 2: "Terça", 3: "
 
 export const nomeDoDia = (dia: number) => NOMES_DOS_DIAS[dia] ?? `Dia ${dia}`
 
-type Ocorrencia = { chave: string; disciplina: string; sub: string; fixo: boolean }
+type Ocorrencia = { chave: string; disciplina: string; sub: string; fixo: boolean; marca?: boolean }
 
 function ocorrenciaDa(celula: disponibilidade.CelulaDaGrade | undefined): Ocorrencia | null {
   const uso = celula?.usos.find((u) => u.tipo === "aula") ?? celula?.usos[0]
-  if (!uso) return null
+  if (!uso) {
+    const livre = celula?.livrePor[0]
+    if (!livre) return null
+    const { rotulo, detalhe } = disponibilidade.marcaDaFaixaLivre(livre)
+    return { chave: `m|${rotulo}|${detalhe}`, disciplina: rotulo, sub: detalhe, fixo: false, marca: true }
+  }
   if (uso.tipo === "aula") return { chave: `a|${uso.turma.id}|${uso.disciplina}`, disciplina: uso.disciplina, sub: uso.turma.nome, fixo: false }
   return { chave: `f|${uso.atividade}`, disciplina: uso.atividade, sub: "Uso fixo do turno", fixo: true }
 }
@@ -56,7 +66,7 @@ export function linhasDaPlaca(grade: disponibilidade.GradeDaSala, turno: disponi
         continue
       }
       const celula: CelulaPlaca = { disciplina: ocorrencia.disciplina, sub: ocorrencia.sub, fixo: ocorrencia.fixo, span: 1 }
-      celulas.push({ tipo: "bloco", celula })
+      celulas.push(ocorrencia.marca ? { tipo: "marca", celula } : { tipo: "bloco", celula })
       dono = { celula, chave: ocorrencia.chave }
     }
     return celulas

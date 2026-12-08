@@ -5,8 +5,9 @@
  */
 import { type Executor, schema } from "@aloca/database"
 import { horario } from "@aloca/contracts"
-import { and, asc, desc, eq, gte, inArray, isNull, lte, or } from "drizzle-orm"
+import { and, asc, desc, eq, gte, isNull, lte, or } from "drizzle-orm"
 
+import { docentesDasAulas } from "../allocation/lesson-teachers"
 import { laboratoriosDaAula } from "../allocation/room-use"
 import { hoje } from "../common"
 import { consulta } from "../operation"
@@ -50,7 +51,7 @@ export const lerHorarioOficial = consulta({
     const { aula, aulaFaixa, curso, disciplina, disciplinaTurma, faixaHorario, turma, turno } = schema
     const rows = await db
       .select({
-        classSubjectId: disciplinaTurma.id,
+        aulaId: aula.id,
         nome: turma.nome,
         turno: turno.nome,
         sigla: curso.sigla,
@@ -81,18 +82,9 @@ export const lerHorarioOficial = consulta({
       )
       .orderBy(asc(turma.nome), asc(aula.diaSemana), asc(faixaHorario.ordem))
 
-    const classSubjectIds = [...new Set(rows.map((r) => r.classSubjectId))]
-    const teacherOf = new Map<number, string>()
-    if (classSubjectIds.length) {
-      const teachers = await db
-        .select({ dt: schema.disciplinaTurmaDocente.disciplinaTurmaId, nome: schema.docente.nome })
-        .from(schema.disciplinaTurmaDocente)
-        .innerJoin(schema.docente, eq(schema.disciplinaTurmaDocente.docenteId, schema.docente.id))
-        .where(inArray(schema.disciplinaTurmaDocente.disciplinaTurmaId, classSubjectIds))
-        .orderBy(asc(schema.docente.nome))
-      // Todos os docentes da disciplina, como o PDF os junta numa célula.
-      for (const t of teachers) teacherOf.set(t.dt, teacherOf.has(t.dt) ? `${teacherOf.get(t.dt)} / ${t.nome}` : t.nome)
-    }
+    // Os docentes de cada aula, juntos como o PDF os escreve numa célula: na turma dividida, os do
+    // grupo (RF021); nas outras, os da disciplina.
+    const teachersOf = await docentesDasAulas(db, [...new Set(rows.map((r) => r.aulaId))])
     // A aula de contraturno volta no turno da faixa dela; a turma, no turno da turma (RN24).
     const shiftName = new Map((await db.select({ id: schema.turno.id, nome: schema.turno.nome }).from(schema.turno)).map((s) => [s.id, s.nome]))
 
@@ -116,7 +108,7 @@ export const lerHorarioOficial = consulta({
           inicio: String(r.inicio).slice(0, 5),
           fim: String(r.fim).slice(0, 5),
           disciplina: r.disciplina,
-          docente: teacherOf.get(r.classSubjectId) ?? null,
+          docente: teachersOf.get(r.aulaId)?.join(" / ") || null,
           lab,
         })
       }

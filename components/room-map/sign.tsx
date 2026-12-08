@@ -115,12 +115,14 @@ function FragmentoDeTurno({
           </th>
           {linha.celulas.map((celula, dia) => {
             if (celula === null) return null
-            const span = celula.tipo === "bloco" && celula.celula.span > 1 ? celula.celula.span : undefined
-            if (celula.tipo === "livre") return <td key={dia} className="placa-de-livre" rowSpan={span} />
+            if (celula.tipo === "livre") return <td key={dia} className="placa-de-livre" />
+            const span = celula.celula.span > 1 ? celula.celula.span : undefined
             const { disciplina, sub, fixo } = celula.celula
+            // A faixa livre que diz por que a turma da sala não está nela (RF068), mais leve que a aula.
+            const classe = celula.tipo === "marca" ? "placa-de-bloco placa-de-ausente" : fixo ? "placa-de-bloco placa-de-fixo" : "placa-de-bloco"
             return (
-              <td key={dia} rowSpan={span}>
-                <div className={fixo ? "placa-de-bloco placa-de-fixo" : "placa-de-bloco"}>
+              <td key={dia} rowSpan={span} className={celula.tipo === "marca" ? "placa-de-livre" : undefined}>
+                <div className={classe}>
                   <b>{disciplina}</b>
                   <small>{sub}</small>
                 </div>

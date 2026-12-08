@@ -18,6 +18,16 @@ export async function lerReservas(
   return listarReservas(ctx, { ...filtros, semestreId })
 }
 
+/**
+ * O semestre da tela, para a importação das reservas recorrentes por planilha (RF095). Só quem altera as
+ * reservas importa (RN45): para quem só consulta, `null`, e o botão não aparece.
+ */
+export async function lerImportacaoDeReservas(): Promise<{ semestreId: number } | null> {
+  const ctx = await contextoDoUsuario()
+  if (ctx.permissoes.disponibilidade_e_reservas !== "consultar_e_alterar") return null
+  return { semestreId: await semestreDaTelaId(ctx) }
+}
+
 /** A reserva com as outras datas da série; `null` se não existe (ou se o id nem caberia no banco). */
 export async function lerReserva(id: number): Promise<disponibilidade.ReservaDetalhada | null> {
   if (!Number.isInteger(id) || id < 1 || id > ID_MAXIMO) return null

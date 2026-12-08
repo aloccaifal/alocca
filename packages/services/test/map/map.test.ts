@@ -1,17 +1,18 @@
-import { type Executor, schema } from "@aloca/database"
+import { comAutor, type Executor, schema } from "@aloca/database"
 import type { mapa as m } from "@aloca/contracts"
-import { eq } from "drizzle-orm"
+import { and, eq } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 
 import { registrarEstimativa, incluirTurma } from "../../src/allocation/classes"
-import { registrarUsoFixo } from "../../src/allocation/fixed-uses"
-import { alocarSalaDeReferencia, trocarSalaAPartirDe } from "../../src/allocation/reference-room"
+import { registrarUsoFixo, removerDestinacao, removerUsoFixo } from "../../src/allocation/fixed-uses"
+import { alocarSalaDeReferencia, sugestoesDeSala, trocarSalaAPartirDe } from "../../src/allocation/reference-room"
+import { cancelarReserva } from "../../src/availability/bookings"
 import { hoje } from "../../src/common"
 import { EntradaInvalida } from "../../src/errors"
 import { diaDoMapa } from "../../src/map/map-read"
 import { divulgarMapa, mapaDoSemestre, versoesDoMapa } from "../../src/map/map"
 import { desativarSala } from "../../src/registry/rooms"
-import { recusa, usarBancoDeDemonstracao } from "../support"
+import { fixarHoje, recusa, usarBancoDeDemonstracao } from "../support"
 
 const { emTransacao, contextoDe } = usarBancoDeDemonstracao()
 
@@ -161,17 +162,39 @@ describe("mapa do semestre (UC40; RF006, RF062, RF063)", () => {
     })
   })
 
-  it("keeps a deactivated room that still has a use in the semester", async () => {
+  it("RF005: refuses to deactivate a room with a use in the semester, and the deactivated room leaves the map", async () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "paulo.lima")
       const semestreId = await idDe(db, "semestre", "2026.2")
       const salaId = await idDe(db, "sala", "BPRI-1-17")
-      await registrarUsoFixo(ctx, { semestreId, salaId, turnoId: 2, atividade: "Monitoria de Física" })
+      const uso = await registrarUsoFixo(ctx, { semestreId, salaId, turnoId: 2, atividade: "Monitoria de Física" })
+      // O uso não some sem aviso: a desativação é recusada com o uso que impede (RN11).
+      const erro = await recusa(desativarSala(ctx, { id: salaId }), "regra")
+      expect(erro.message).toBe(
+        "A BPRI-1-17 tem um uso daqui para a frente: uso fixo não letivo Monitoria de Física (tarde, 2026.2). Mova ou retire esse uso antes de desativar.",
+      )
+      expect(conteudos(await mapaDoSemestre(ctx, { semestreId }))["BPRI-1-17"]).toEqual(["livre", "Monitoria de Física", "livre"])
+
+      await removerUsoFixo(ctx, { id: uso.id })
       await desativarSala(ctx, { id: salaId })
       await desativarSala(ctx, { id: await idDe(db, "sala", "BQUI-1-08") })
       const mapa = conteudos(await mapaDoSemestre(ctx, { semestreId }))
-      expect(mapa["BPRI-1-17"]).toEqual(["livre", "Monitoria de Física", "livre"])
+      expect(mapa["BPRI-1-17"]).toBeUndefined()
       expect(mapa["BQUI-1-08"]).toBeUndefined()
+    })
+  })
+
+  it("RF005: keeps a deactivated room in the map of a closed semester in which it had a use", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "paulo.lima")
+      // A BPRI-T-01 já vem desativada na semente. No 2025.2, encerrado, ela teve uma monitoria.
+      const salaId = await idDe(db, "sala", "BPRI-T-01")
+      const encerrado = await idDe(db, "semestre", "2025.2")
+      await comAutor(db, ctx.usuario.id, (tx) =>
+        tx.insert(schema.usoFixo).values({ semestreId: encerrado, salaId, turnoId: 1, atividade: "Monitoria de Química" }),
+      )
+      expect(conteudos(await mapaDoSemestre(ctx, { semestreId: encerrado }))["BPRI-T-01"]).toEqual(["Monitoria de Química", "livre", "livre"])
+      expect(conteudos(await mapaDoSemestre(ctx, { semestreId: await idDe(db, "semestre", "2026.1") }))["BPRI-T-01"]).toBeUndefined()
     })
   })
 
@@ -295,6 +318,48 @@ describe("versões e divulgação do mapa (UC41, UC42; RF065; RN42)", () => {
         .where(eq(schema.registroHistorico.entidade, "versao_mapa"))
         .then((linhas) => linhas.filter((l) => l.registroId === String(v4.id)))
       expect(registro).toMatchObject({ usuarioId: ctx.usuario.id, acao: "inclusao", detalhe: "Divulgação do mapa de salas do 2026.1" })
+    })
+  })
+})
+
+describe("sala desativada fora das sugestões e do mapa (RF005)", () => {
+  // Um dia do 2026.1, semestre de trabalho da semente: as trocas valem dele em diante.
+  fixarHoje("2026-05-04")
+
+  it("RF005: the BPRI-1-03, deactivated, is neither in the suggestions nor in the map", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "paulo.lima")
+      const semestreId = await idDe(db, "semestre", "2026.1")
+      const salaId = await idDe(db, "sala", "BPRI-1-03")
+      const turmaId = async (nome: string) =>
+        (await db.select({ id: schema.turma.id }).from(schema.turma).where(eq(schema.turma.nome, nome)))[0].id
+      const codigos = (s: Awaited<ReturnType<typeof sugestoesDeSala>>) => [...s.sugestoes, ...s.foraDasSugestoes].map((x) => x.sala.codigo)
+
+      // Sala de referência da 921C e do 1º P de Letras, e destinada a Letras à noite: não se desativa.
+      expect((await recusa(desativarSala(ctx, { id: salaId }), "regra")).message).toContain("é sala de referência da")
+      const outra = await idDe(db, "sala", "BPRI-1-17")
+      for (const nome of ["921C", "1º P de Letras"]) {
+        await trocarSalaAPartirDe(ctx, { turmaId: await turmaId(nome), salaId: outra, aPartirDe: "2026-05-04", confirmarCapacidade: true })
+      }
+      // As aulas da sala ficaram até a véspera; o que ainda vale daqui para a frente impede, listado (RN11).
+      expect((await recusa(desativarSala(ctx, { id: salaId }), "regra")).message).toBe(
+        "A BPRI-1-03 tem 2 usos daqui para a frente: destinação a Letras (noite, 2026.1); reserva de Coordenação de Turismo em 20/05/2026. Mova ou retire esses usos antes de desativar.",
+      )
+      const [destinacao] = await db.select({ id: schema.destinacao.id }).from(schema.destinacao).where(eq(schema.destinacao.salaId, salaId))
+      await removerDestinacao(ctx, { id: destinacao.id })
+      const [reserva] = await db
+        .select({ id: schema.reserva.id })
+        .from(schema.reserva)
+        .where(and(eq(schema.reserva.salaId, salaId), eq(schema.reserva.data, "2026-05-20")))
+      await cancelarReserva(ctx, { id: reserva.id, motivo: "Sala desativada" })
+
+      const turma = await turmaId("911C")
+      expect(codigos(await sugestoesDeSala(ctx, { turmaId: turma }))).toContain("BPRI-1-03")
+      expect((await desativarSala(ctx, { id: salaId })).situacao).toBe("desativada")
+      expect(codigos(await sugestoesDeSala(ctx, { turmaId: turma }))).not.toContain("BPRI-1-03")
+      const mapa = conteudos(await mapaDoSemestre(ctx, { semestreId }))
+      expect(mapa["BPRI-1-03"]).toBeUndefined()
+      expect(mapa["BPRI-1-17"]).toEqual(["livre", "921C", "1º P de Letras"])
     })
   })
 })

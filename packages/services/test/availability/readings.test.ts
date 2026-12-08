@@ -7,7 +7,7 @@
  */
 import { type Executor, schema } from "@aloca/database"
 import { type DadosDoPrototipo, lerDadosDoPrototipo, type TurnoDoPrototipo } from "@aloca/database/testing"
-import type { disponibilidade as c } from "@aloca/contracts"
+import { disponibilidade as c } from "@aloca/contracts"
 import { and, eq } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 
@@ -288,6 +288,44 @@ describe("salas livres (UC30; RF010, RF070, RF071)", () => {
     })
   })
 
+  it("RF070: on Mondays, 1st and 2nd morning slots, 30 chairs: only the free rooms with 30 chairs or more (RN10 keeps the unknown capacity, last)", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "joana.prado")
+      const faixaIds = await faixas(db, await idDe(db, "semestre", "2026.1"), 1, [1, 2])
+      const pedido = { de: "2026-02-09", ate: "2026-07-10", diaSemana: 1, faixaIds }
+      const todas = await salasLivres(ctx, pedido)
+      const com30 = await salasLivres(ctx, { ...pedido, cadeiras: 30 })
+      expect(com30.datas.length).toBeGreaterThan(15)
+      expect(com30.datas.every((d) => diaDaSemana(d) === 1)).toBe(true)
+
+      // Só as salas com 30 cadeiras ou mais, da menor para a maior.
+      const conhecidas = com30.salas.filter((s) => s.sala.capacidade !== null)
+      expect(conhecidas.length).toBeGreaterThan(0)
+      expect(conhecidas.every((s) => s.sala.capacidade! >= 30 && s.cabe === true)).toBe(true)
+      expect(conhecidas.map((s) => s.sala.capacidade)).toEqual([...conhecidas.map((s) => s.sala.capacidade!)].sort((a, b) => a - b))
+      const esperadas = todas.salas.filter((s) => s.sala.capacidade === null || s.sala.capacidade >= 30).map((s) => s.sala.codigo)
+      expect(com30.salas.map((s) => s.sala.codigo).sort()).toEqual(esperadas.sort())
+
+      // Na semente, toda sala livre nessas faixas tem 30 cadeiras ou mais: com 40, as menores saem da lista, não ficam marcadas.
+      const com40 = await salasLivres(ctx, { ...pedido, cadeiras: 40 })
+      const menores = todas.salas.filter((s) => s.sala.capacidade !== null && s.sala.capacidade < 40).map((s) => s.sala.codigo)
+      expect(menores.length).toBeGreaterThan(0)
+      expect(com40.salas.map((s) => s.sala.codigo).filter((codigo) => menores.includes(codigo))).toEqual([])
+      expect(com40.salas.every((s) => s.cabe !== false)).toBe(true)
+
+      // Capacidade desconhecida não é zero (RN10): a sala fica, no fim, sem dizer se cabe.
+      const desconhecidas = com30.salas.filter((s) => s.sala.capacidade === null)
+      expect(desconhecidas.length).toBeGreaterThan(0)
+      expect(com30.salas.slice(-desconhecidas.length).every((s) => s.sala.capacidade === null && s.cabe === null)).toBe(true)
+
+      // O tipo de sala também filtra.
+      const laboratorios = await salasLivres(ctx, { ...pedido, cadeiras: 30, tipo: "laboratorio" })
+      expect(laboratorios.salas.length).toBeGreaterThan(0)
+      expect(laboratorios.salas.every((s) => s.sala.tipo === "laboratorio")).toBe(true)
+      expect(laboratorios.salas.length).toBeLessThan(com30.salas.length)
+    })
+  })
+
   it("says which field is wrong", async () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "joana.prado")
@@ -349,6 +387,33 @@ describe("grade da sala (UC28; RF010, RF068)", () => {
       expect(bele102.naData).toBe("2026-07-10")
       await recusa(gradeDaSala(ctx, { salaId: bele102.sala.id, semestreId, naData: "2026-09-01" }), "regra")
       await recusa(gradeDaSala(ctx, { salaId: 999_999, semestreId }), "nao_encontrado")
+    })
+  })
+
+  it("RF068: in the BPRI-1-03, the slots where the 921C is in a lab say so, apart from Physical Education or Art", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "joana.prado")
+      const grade = await gradeDaSala(ctx, { salaId: await idDe(db, "sala", "BPRI-1-03"), semestreId: await idDe(db, "semestre", "2026.1") })
+      const tarde = grade.turnos.find((t) => t.nome === "Tarde")!
+      const fora = grade.celulas
+        .filter((celula) => tarde.faixas.some((f) => f.id === celula.faixaId))
+        .flatMap((celula) => celula.livrePor.flatMap((l) => (l.tipo === "turma_fora_da_sala" ? [{ ...l, dia: celula.dia }] : [])))
+      const laboratorio = fora.filter((l) => l.motivo === "laboratorio")
+      expect(laboratorio.length).toBeGreaterThan(0)
+      expect(laboratorio.every((l) => l.turma.nome === "921C" && c.marcaDaFaixaLivre(l).rotulo === "Turma em laboratório")).toBe(true)
+      const disciplinaForaDaSala = fora.filter((l) => l.motivo === "disciplina_fora_da_sala")
+      expect(disciplinaForaDaSala.length).toBeGreaterThan(0)
+      expect(disciplinaForaDaSala.every((l) => /Educação Física|Arte/.test(l.disciplina)), JSON.stringify(disciplinaForaDaSala)).toBe(true)
+      expect(disciplinaForaDaSala.map((l) => c.marcaDaFaixaLivre(l).rotulo)).not.toContain("Turma em laboratório")
+      // A 921C tem Banco de Dados no BINF-1-04 na terça e na quarta, e Educação Física na sexta.
+      expect(fora.map((l) => `${l.dia} ${l.motivo} ${l.disciplina}`).sort()).toEqual([
+        "2 laboratorio Banco de Dados",
+        "2 laboratorio Banco de Dados",
+        "3 laboratorio Banco de Dados",
+        "3 laboratorio Banco de Dados",
+        "5 disciplina_fora_da_sala Educação Física",
+        "5 disciplina_fora_da_sala Educação Física",
+      ])
     })
   })
 })

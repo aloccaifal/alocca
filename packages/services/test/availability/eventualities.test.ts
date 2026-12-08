@@ -220,7 +220,7 @@ describe("troca de sala numa data (UC36; RF120; RN31, RN35)", () => {
     })
   })
 
-  it("refuses a room with a use in the slot and the room the class already has (RN31)", async () => {
+  it("RF048: refuses a room with a use in the slot, saying which booking, date and slot, and the room the class already has (RN31)", async () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "marina.costa")
       const t = await turmaNaSala(ctx, db)
@@ -236,8 +236,26 @@ describe("troca de sala numa data (UC36; RF120; RN31, RN35)", () => {
       })
       const pedido = { tipo: "troca_na_data" as const, aulaId: t.segunda.id, data: SEGUNDA, faixaIds: t.segunda.faixas.map((f) => f.id), motivo: "x" }
       const conflito = await recusa(registrarEventualidade(ctx, { ...pedido, salaId: ocupada }), "conflito")
-      expect(conflito).toMatchObject({ regra: "RN31", message: "A BPRI-1-11 já tem uso em 23/11/2026 nessa faixa de horário (RN31). Escolha outra sala." })
+      expect(conflito).toMatchObject({
+        regra: "RN31",
+        message: "A BPRI-1-11 já tem uso em 23/11/2026 nessa faixa de horário (RN31): Reserva: Outra (Grêmio estudantil), em 23/11/2026, 2ª aula da manhã. Escolha outra sala.",
+      })
       expect((await recusa(registrarEventualidade(ctx, { ...pedido, salaId: t.salaId }), "regra")).message).toBe("A aula já está na BPRI-1-03 em 23/11/2026.")
+    })
+  })
+
+  it("RF048: the swap on a date into a room with another class says the class, subject, day and slots of that class (RN31)", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const t = await turmaNaSala(ctx, db)
+      // A 932C está na BPRI-1-11 com Matemática na segunda, 1ª e 2ª aulas da manhã, como a 931C.
+      const outra = await turmaNaSala(ctx, db, "932C", "BPRI-1-11")
+      const pedido = { tipo: "troca_na_data" as const, aulaId: t.segunda.id, data: SEGUNDA, faixaIds: t.segunda.faixas.map((f) => f.id), motivo: "x" }
+      const conflito = await recusa(registrarEventualidade(ctx, { ...pedido, salaId: outra.salaId }), "conflito")
+      expect(conflito).toMatchObject({
+        regra: "RN31",
+        message: "A BPRI-1-11 já tem uso em 23/11/2026 nessa faixa de horário (RN31): 932C · Matemática, segunda-feira, 1ª e 2ª aulas da manhã. Escolha outra sala.",
+      })
     })
   })
 })

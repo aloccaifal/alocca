@@ -19,6 +19,7 @@ import {
   historicoDaTurmaAction,
   previaDoAjusteAction,
   registrarEstimativaAction,
+  salasParaAjusteAction,
   salvarAulaAction,
 } from "@/lib/turmas/actions"
 import { lerCursos, lerTurmaDetalhada, lerTurnosComFaixas } from "@/lib/turmas/dados"
@@ -31,6 +32,7 @@ const acoes: AcoesDaTurma = {
   registrarEstimativa: registrarEstimativaAction,
   ajustarSalaDaDisciplina: ajustarSalaDaDisciplinaAction,
   previaDoAjuste: previaDoAjusteAction,
+  salasParaAjuste: salasParaAjusteAction,
   salvarAula: salvarAulaAction,
   excluirAula: excluirAulaAction,
   alterarDisciplina: alterarDisciplinaAction,

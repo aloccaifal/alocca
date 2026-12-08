@@ -5,7 +5,7 @@ import { unstable_rethrow } from "next/navigation"
 import { Suspense } from "react"
 
 import { explicacoesSalas } from "@/components/calendar/calendar-data"
-import { buscaDaUrl } from "@/components/free-rooms/free-filters"
+import { buscaDaUrl, diaDaSemanaDe, periodoDaSemana } from "@/components/free-rooms/free-filters"
 import { FreeRoomsPanel, type BuscaResolvida } from "@/components/free-rooms/free-rooms-panel"
 import { dataDeAbertura, diaLetivo } from "@/components/calendar/calendar-logic"
 import { InfoNote } from "@/components/shared/info-note"
@@ -33,8 +33,8 @@ export default function FreeRoomsPage({ searchParams }: { searchParams: Promise<
             <InfoNote assunto="sala livre" texto={explicacoesSalas.salaLivre} />
           </h1>
           <p className="max-w-[620px] pt-1 text-sm text-muted-foreground">
-            Encontre uma sala para uma data e faixas de horário. Considera aulas, usos
-            fixos, reservas, exceções e dias sem aula.
+            Encontre uma sala para uma data, ou para um dia da semana em todas as datas de um
+            período, e faixas de horário. Considera aulas, usos fixos, reservas, exceções e dias sem aula.
           </p>
         </div>
       </div>
@@ -77,15 +77,35 @@ async function Livres({ searchParams }: { searchParams: Promise<Busca> }) {
   const { turno, ordens, faixaIds } = faixasDoTurno(turnos, url)
   // Fora do semestre de trabalho, a busca abre no dia letivo mais perto dele, e diz por quê.
   const abertura = dataDeAbertura(hoje(), semestre)
-  const busca: BuscaResolvida = { ...url, data: url.data ?? abertura.data, turnoId: turno.id, faixas: ordens }
+  const data = url.data ?? abertura.data
+  // A busca por dia da semana (RF070) propõe o dia da data e o que resta do semestre.
+  const periodo = periodoDaSemana(hoje(), semestre)
+  const busca: BuscaResolvida = {
+    ...url,
+    data,
+    diaSemana: url.diaSemana ?? Math.min(diaDaSemanaDe(data), 5),
+    de: url.de ?? periodo.de,
+    ate: url.ate ?? periodo.ate,
+    turnoId: turno.id,
+    faixas: ordens,
+  }
 
-  // Só a busca pedida (botão Buscar, marca na URL) vai ao serviço; fim de semana e busca sem faixa
-  // também não vão: a tela já diz o que fazer.
+  // Só a busca pedida (botão Buscar, marca na URL) vai ao serviço; fim de semana, período ao contrário e
+  // busca sem faixa também não vão: a tela já diz o que fazer.
+  const filtros = { faixaIds, cadeiras: busca.cadeiras, tipo: busca.tipo, blocoId: busca.blocoId, itens: busca.itens }
+  const pedido =
+    busca.modo === "semana"
+      ? busca.de <= busca.ate
+        ? { de: busca.de, ate: busca.ate, diaSemana: busca.diaSemana, ...filtros }
+        : null
+      : diaLetivo(busca.data)
+        ? { data: busca.data, ...filtros }
+        : null
   let resultado: disponibilidade.SalasLivres | null = null
   let erro: string | undefined
-  if (url.enviada && diaLetivo(busca.data) && faixaIds.length) {
+  if (url.enviada && pedido && faixaIds.length) {
     try {
-      resultado = await lerSalasLivres({ data: busca.data, faixaIds, participantes: busca.participantes, blocoId: busca.blocoId, itens: busca.itens })
+      resultado = await lerSalasLivres(pedido)
     } catch (falha) {
       unstable_rethrow(falha)
       erro = paraResultado(falha).motivo
@@ -99,7 +119,7 @@ async function Livres({ searchParams }: { searchParams: Promise<Busca> }) {
       resultado={resultado}
       erro={erro}
       opcoes={{ blocos, itens }}
-      aviso={url.data ? undefined : (abertura.aviso ?? undefined)}
+      aviso={url.data || busca.modo === "semana" ? undefined : (abertura.aviso ?? undefined)}
     />
   )
 }

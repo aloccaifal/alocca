@@ -216,7 +216,9 @@ describe("laboratório do horário sem sala (UC07)", () => {
   it("a sala desativada não recebe aula pelo nome no horário, e recebe ao ser reativada", async () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "paulo.lima")
-      const salaId = await id(db, "sala", "BINF-1-03")
+      // Uma sala sem uso: a que tem aulas daqui para a frente não se desativa (RF005).
+      const [bloco] = await db.select({ id: schema.bloco.id }).from(schema.bloco).where(eq(schema.bloco.sigla, "BINF"))
+      const { id: salaId } = await incluirSala(ctx, { blocoId: bloco.id, andar: 1, numero: "09", tipo: "laboratorio", nomeNoHorario: null })
       const salasDaAula = async (aulaId: number) =>
         (await db.select({ id: schema.alocacao.salaId }).from(schema.alocacao).where(eq(schema.alocacao.aulaId, aulaId))).map((x) => x.id)
       await desativarSala(ctx, { id: salaId })

@@ -26,7 +26,7 @@ import { faixasOcupadas, ocorrenciasDaTurma } from "./class-whereabouts"
 import { diaDaSemana, diasSemAulaEntre, emBr, exigirQueNaoPassou, faixaResumida, faixasPorExtenso, lerFaixas, listaPorExtenso } from "./common"
 import { lerEventualidades } from "./eventualities-read"
 import { chegadasNaData, ocorrenciasNaData, type Ocorrencia } from "./occurrences"
-import { descreverUsos } from "./uses"
+import { descreverUsos, usosPorExtenso } from "./uses"
 
 type Pedido = z.output<typeof c.registrarEventualidade>
 type Linha = typeof schema.eventualidade.$inferSelect
@@ -87,8 +87,12 @@ async function usosNaSala(db: Executor, salaId: number, data: string, faixaIds: 
   )
 }
 
-function conflitoNaSala(codigo: string, data: string, usos: UsoDaSala[]) {
-  return new Conflito(`A ${codigo} já tem uso em ${emBr(data)} nessa faixa de horário (RN31). Escolha outra sala.`, { regra: "RN31", conflitos: usos })
+/** A recusa diz qual é o uso que já está na sala: turma e disciplina ou reserva, dia e faixa (RF048). */
+async function conflitoNaSala(db: Executor, codigo: string, data: string, usos: UsoDaSala[]) {
+  return new Conflito(`A ${codigo} já tem uso em ${emBr(data)} nessa faixa de horário (RN31): ${await usosPorExtenso(db, usos)}. Escolha outra sala.`, {
+    regra: "RN31",
+    conflitos: usos,
+  })
 }
 
 /** A sala de destino existe, está ativa (RN11) e está livre na data e nas faixas (RN31). */
@@ -96,7 +100,7 @@ async function conferirDestino(db: Executor, salaId: number, data: string, faixa
   const sala = await lerSala(db, salaId)
   if (sala.situacao !== "ativa") throw new RegraRecusada(`A ${sala.codigo} está desativada (RN11).`, { regra: "RN11" })
   const usos = await usosNaSala(db, salaId, data, faixaIds, ignorarAula)
-  if (usos.length) throw conflitoNaSala(sala.codigo, data, usos)
+  if (usos.length) throw await conflitoNaSala(db, sala.codigo, data, usos)
   return sala
 }
 

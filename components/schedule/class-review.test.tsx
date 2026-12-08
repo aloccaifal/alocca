@@ -6,6 +6,7 @@ import { ClassReview, classKey } from "./class-review"
 
 function lesson(part: Partial<ConvertedLesson> = {}): ConvertedLesson {
   return {
+    id: "47|211C|Tarde|Terça|2|1",
     lesson: {
       curso: "Edificações",
       codigo: "211C",

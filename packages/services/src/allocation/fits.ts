@@ -6,7 +6,7 @@
  * como no contraturno e na reoferta. A sala de uma turma que está fora da sala
  * nessa faixa conta como livre (RN32).
  */
-import { comAutor, type Executor, quantidadeConsideradaDasAulas, schema, travarSalas } from "@aloca/database"
+import { capacidadeDasSalas, comAutor, type Executor, quantidadeConsideradaDasAulas, schema, travarSalas } from "@aloca/database"
 import { alocacao as c, disponibilidade, type Lista } from "@aloca/contracts"
 import { and, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
@@ -16,6 +16,7 @@ import { Conflito, NaoEncontrado, RegraRecusada } from "../errors"
 import { alteracao, consulta } from "../operation"
 import { emBr, faixasPorExtenso } from "../availability/common"
 import { eventualidadesSemOcorrencia } from "../availability/eventualities-read"
+import { usosPorExtenso } from "../availability/uses"
 import { avaliarSalas, avisosDoCurso, capacidadeDaPrevia, conflitosDaAula, mensagemDeCapacidade, quandoDaAula, usosParaAsAulas } from "./candidates"
 import { lerAulas, lerTurmas } from "./classes-read"
 import { lerTurma, travarTurma } from "./classes"
@@ -97,6 +98,62 @@ export async function lerLaboratoriosSemSala(db: Executor, semestre: Semestre) {
         semAssociacao,
       },
     ]
+  })
+}
+
+/** A origem da sala que a pessoa escolheu para a aula, fora a sala de referência da turma (RN25). */
+const ROTULO_DA_ESCOLHA: Partial<Record<NonNullable<c.AulaDaTurma["sala"]>["origem"], string>> = {
+  ajuste_disciplina: "ajuste por disciplina",
+  encaixe: "encaixe",
+}
+
+/**
+ * As aulas com sala de ajuste por disciplina ou de encaixe cuja quantidade de
+ * alunos considerada (RN15) passa das cadeiras da sala (RF037, RF051, RN25).
+ * A turma acima da capacidade da sala de referência já é pendência pela turma;
+ * a sala do laboratório vem do horário (RN21), não de uma escolha. As aulas da
+ * mesma disciplina na mesma sala ajustada são uma pendência só; cada encaixe é
+ * uma.
+ */
+async function lerAulasAcimaDaCapacidade(db: Executor, semestre: Semestre) {
+  const linhas = await lerAulasQueValem(db, semestre)
+  if (linhas.length === 0) return []
+  const lidas = await lerAulas(db, linhas.map((l) => l.aula), semestre.fim)
+  const escolhidas = linhas.filter((l) => {
+    const origem = lidas.get(l.aula.id)!.sala?.origem
+    return origem !== undefined && origem in ROTULO_DA_ESCOLHA
+  })
+  if (escolhidas.length === 0) return []
+  const [quantidades, capacidades] = await Promise.all([
+    quantidadeConsideradaDasAulas(db, escolhidas.map((l) => l.aula.id)),
+    capacidadeDasSalas(db, [...new Set(escolhidas.map((l) => lidas.get(l.aula.id)!.sala!.id))]),
+  ])
+  const quantidadeDa = new Map(quantidades.map((q) => [q.aulaId, q.quantidadeConsiderada]))
+  const capacidadeDa = new Map(capacidades.map((x) => [x.salaId, x.capacidade]))
+
+  const grupos = new Map<string, { linha: (typeof escolhidas)[number]; lidas: c.AulaDaTurma[]; quantidade: number; capacidade: number }>()
+  for (const l of escolhidas) {
+    const lida = lidas.get(l.aula.id)!
+    const sala = lida.sala!
+    const quantidade = quantidadeDa.get(l.aula.id) ?? null
+    const capacidade = capacidadeDa.get(sala.id) ?? null
+    if (quantidade === null || capacidade === null || quantidade <= capacidade) continue
+    const chave = sala.origem === "encaixe" ? `aula:${l.aula.id}` : `${l.aula.disciplinaTurmaId}:${sala.id}`
+    const grupo = grupos.get(chave)
+    if (grupo) grupo.lidas.push(lida)
+    else grupos.set(chave, { linha: l, lidas: [lida], quantidade, capacidade })
+  }
+  return [...grupos.values()].map(({ linha, lidas: aulas, quantidade, capacidade }) => {
+    const ordenadas = aulas.sort((a, b) => a.diaSemana - b.diaSemana || (a.faixas[0]?.ordem ?? 0) - (b.faixas[0]?.ordem ?? 0))
+    const sala = ordenadas[0].sala!
+    const onde = sala.origem === "encaixe" ? `${linha.disciplina}, ${quandoDaAula(ordenadas[0])}` : linha.disciplina
+    return {
+      aulaId: ordenadas[0].id,
+      turma: linha.turma,
+      curso: linha.curso,
+      turno: ordenadas[0].faixas[0]?.turno ?? null,
+      detalhe: `${onde}: ${quantidade} alunos para ${capacidade} cadeiras na ${sala.codigo} (${ROTULO_DA_ESCOLHA[sala.origem]})`,
+    }
   })
 }
 
@@ -234,10 +291,12 @@ export const encaixarAula = alteracao({
         if (atual) throw new RegraRecusada(`A aula já tem sala (${atual.codigo}). Solte-a antes de encaixar em outra.`)
         const conflitos = conflitosDaAula(await usosParaAsAulas(tx, salaId, [periodo]), periodo)
         if (conflitos.length) {
-          throw new Conflito(`A ${sala.codigo} já tem uso em ${conflitos.length} ${conflitos.length === 1 ? "data" : "datas"} dessa aula.`, {
-            regra: "RN31",
-            conflitos,
-          })
+          // A recusa diz qual é o uso que já está na sala (RF048).
+          const datas = new Set(conflitos.map((u) => u.data)).size
+          throw new Conflito(
+            `A ${sala.codigo} já tem uso em ${datas} ${datas === 1 ? "data" : "datas"} dessa aula (RN31): ${await usosPorExtenso(tx, conflitos)}. Escolha outra sala.`,
+            { regra: "RN31", conflitos },
+          )
         }
         await tx.insert(schema.alocacao).values({ aulaId, salaId, origem: "encaixe", vigenteDesde: periodo.de, confirmadaPor: ctx.usuario.id })
       },
@@ -390,8 +449,9 @@ async function alteradasPelaVersao(db: Executor, semSala: { aulaId: number; cont
 }
 
 /**
- * As pendências do semestre, calculadas a cada leitura: turma sem sala, turma
- * acima da capacidade (RF051), aula sem sala (RN24), conflito com a nova versão
+ * As pendências do semestre, calculadas a cada leitura: turma sem sala, turma,
+ * disciplina ajustada ou aula encaixada acima da capacidade (RF037, RF051,
+ * RN25), aula sem sala (RN24), conflito com a nova versão
  * do horário (RF027), turma sem estimativa (RN17) e eventualidade de hoje em
  * diante sem ocorrência na grade (RF122, RN57).
  */
@@ -400,10 +460,11 @@ export const pendenciasDoSemestre = consulta({
   entrada: c.pendencias,
   async executar(ctx, { semestreId }): Promise<Lista<c.Pendencia>> {
     const semestre = await lerSemestre(ctx.db, semestreId)
-    const [turmas, semSala, laboratoriosSemSala, turnos, cursos, semOcorrencia] = await Promise.all([
+    const [turmas, semSala, laboratoriosSemSala, acimaDaCapacidade, turnos, cursos, semOcorrencia] = await Promise.all([
       lerTurmas(ctx.db, { semestreId }),
       lerAulasSemSala(ctx.db, semestre),
       lerLaboratoriosSemSala(ctx.db, semestre),
+      lerAulasAcimaDaCapacidade(ctx.db, semestre),
       ctx.db.select().from(schema.turno),
       ctx.db.select({ id: schema.curso.id, sigla: schema.curso.sigla, nome: schema.curso.nome }).from(schema.curso),
       eventualidadesSemOcorrencia(ctx.db, semestreId),
@@ -432,6 +493,19 @@ export const pendenciasDoSemestre = consulta({
         })
       }
       if (t.quantidadeConsiderada === null) itens.push({ ...base, tipo: "sem_estimativa", detalhe: "Sem estimativa de alunos" })
+    }
+    // A sala escolhida para a disciplina ou para a aula, que ficou pequena ou foi confirmada assim (RF037, RF051).
+    for (const a of acimaDaCapacidade) {
+      const turma = turmaPorId.get(a.turma.id)!
+      itens.push({
+        tipo: "acima_da_capacidade",
+        turma: { id: a.turma.id, nome: a.turma.nome },
+        curso: { sigla: a.curso.sigla, nome: a.curso.nome },
+        turno: a.turno ?? turma.turno.nome,
+        detalhe: a.detalhe,
+        aulaId: a.aulaId,
+        eventualidade: null,
+      })
     }
     const aulasSemSala = semSala.filter((x) => x.motivo !== "turma_sem_sala")
     // Conflito com a nova versão é a sala ocupada na nova faixa, como na importação (`em_conflito`).

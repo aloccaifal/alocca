@@ -98,6 +98,7 @@ export function DialogosDaTurma({
           salas={salas}
           ajustar={acoes.ajustarSalaDaDisciplina}
           previaDoAjuste={acoes.previaDoAjuste}
+          salasParaAjuste={acoes.salasParaAjuste}
           onFechar={onFechar}
         />
       ) : (

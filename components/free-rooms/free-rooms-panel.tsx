@@ -28,12 +28,44 @@ import { cn } from "cn";
 import { explicacoesSalas } from "../calendar/calendar-data";
 import { diaLetivo, rotuloData, rotuloDataLonga } from "../calendar/calendar-logic";
 import { TODAS } from "../shared/filter-neutral";
-import { linkDeReserva, urlDaBusca, type BuscaDeSalas } from "./free-filters";
+import {
+  DIAS_DA_BUSCA,
+  linkDeReserva,
+  ROTULO_DO_TIPO_DE_SALA,
+  urlDaBusca,
+  type BuscaDeSalas,
+  type ModoDaBusca,
+} from "./free-filters";
 
 const tamanhosPagina = [10, 25, 50];
 
-/** A busca já resolvida pela página: o turno e a data existem. */
-export type BuscaResolvida = Omit<BuscaDeSalas, "data" | "turnoId"> & { data: string; turnoId: number };
+const MODOS: readonly { modo: ModoDaBusca; rotulo: string }[] = [
+  { modo: "data", rotulo: "Numa data" },
+  { modo: "semana", rotulo: "Num dia da semana" },
+];
+
+const TIPOS_DE_SALA = Object.keys(ROTULO_DO_TIPO_DE_SALA) as cadastros.TipoDeSala[];
+
+/**
+ * A busca já resolvida pela página: o turno, a data, o dia da semana e o período existem, para os dois
+ * modos de busca.
+ */
+export type BuscaResolvida = Omit<BuscaDeSalas, "data" | "turnoId" | "diaSemana" | "de" | "ate"> & {
+  data: string;
+  turnoId: number;
+  diaSemana: number;
+  de: string;
+  ate: string;
+};
+
+/** O botão que liga e desliga: o modo da busca e as faixas de horário. */
+const classeDoBotao = (marcado: boolean) =>
+  cn(
+    "rounded-lg border px-2.5 py-1 text-[12.5px] transition-colors",
+    marcado
+      ? "border-primary bg-primary text-primary-foreground"
+      : "border-border bg-secondary text-secondary-foreground hover:bg-secondary/70",
+  );
 
 export type OpcoesDaBusca = {
   blocos: { id: number; sigla: string; nome: string }[];
@@ -43,8 +75,9 @@ export type OpcoesDaBusca = {
 const motivos = disponibilidade.ROTULO_DO_MOTIVO_DA_FAIXA_LIVRE;
 
 /**
- * A busca de salas livres numa data e em faixas de horário, como o serviço a responde. A busca mora na
- * URL: o botão Buscar a reescreve e a página relê o serviço. O texto "livre por quê" é o do serviço.
+ * A busca de salas livres numa data (RF071), ou num dia da semana em todas as datas de um período
+ * (RF070), em faixas de horário, como o serviço a responde. A busca mora na URL: o botão Buscar a
+ * reescreve e a página relê o serviço. O texto "livre por quê" é o do serviço, só na busca por data.
  */
 export function FreeRoomsPanel(props: ComponentProps<typeof PainelDaBusca>) {
   // Outra busca na URL (voltar, avançar, link) remonta os controles com ela; a mesma busca com
@@ -74,29 +107,43 @@ function PainelDaBusca({
   const pathname = usePathname();
   const [buscando, startTransition] = useTransition();
 
+  const [modo, setModo] = useState<ModoDaBusca>(busca.modo ?? "data");
   const [data, setData] = useState(busca.data);
+  const [diaSemana, setDiaSemana] = useState(busca.diaSemana);
+  const [de, setDe] = useState(busca.de);
+  const [ate, setAte] = useState(busca.ate);
   const [turnoId, setTurnoId] = useState(busca.turnoId);
   const [faixas, setFaixas] = useState<number[]>(busca.faixas);
-  const [participantes, setParticipantes] = useState(busca.participantes === undefined ? "" : String(busca.participantes));
+  const [cadeiras, setCadeiras] = useState(busca.cadeiras === undefined ? "" : String(busca.cadeiras));
+  const [tipo, setTipo] = useState<cadastros.TipoDeSala | undefined>(busca.tipo);
   const [itens, setItens] = useState<string[]>(busca.itens);
   const [blocoId, setBlocoId] = useState<number | undefined>(busca.blocoId);
   const [porPagina, setPorPagina] = useState(tamanhosPagina[0]);
   const [todas, setTodas] = useState(false);
 
   const turno = turnos.find((t) => t.id === turnoId) ?? turnos[0];
+  const naSemana = modo === "semana";
   const util = diaLetivo(data);
-  const quantos = participantes && /^\d+$/.test(participantes) && Number(participantes) > 0 ? Number(participantes) : undefined;
+  const periodoValido = de <= ate;
+  const podeBuscar = (naSemana ? periodoValido : util) && faixas.length > 0;
+  const minimo = cadeiras && /^\d+$/.test(cadeiras) && Number(cadeiras) > 0 ? Number(cadeiras) : undefined;
   // O que a lista mostra é o resultado da busca da URL, e não o do formulário em edição.
   const turnoBuscado = turnos.find((t) => t.id === busca.turnoId) ?? turnos[0];
+  const buscouNaSemana = busca.modo === "semana";
 
   function buscar() {
-    const url = urlDaBusca({ data, turnoId: turno.id, faixas, participantes: quantos, blocoId, itens, enviada: true });
+    const quando = naSemana ? { modo, diaSemana, de, ate } : { data };
+    const url = urlDaBusca({ ...quando, turnoId: turno.id, faixas, cadeiras: minimo, tipo, blocoId, itens, enviada: true });
     startTransition(() => router.replace(url ? `${pathname}?${url}` : pathname, { scroll: false }));
   }
 
   const salas = resultado?.salas ?? [];
   const exibidas = todas ? salas : salas.slice(0, porPagina);
-  const diaSemAula = resultado?.diasSemAula[0];
+  const diaSemAula = buscouNaSemana ? undefined : resultado?.diasSemAula[0];
+  const diasSemAulaNoPeriodo = buscouNaSemana ? (resultado?.diasSemAula ?? []) : [];
+  // A reserva parte de uma data: na busca por dia da semana, a primeira do período.
+  const dataDaReserva = buscouNaSemana ? (resultado?.datas[0] ?? busca.de) : busca.data;
+  const colunas = buscouNaSemana ? 5 : 6;
 
   return (
     <TooltipProvider delayDuration={200}>
@@ -109,22 +156,64 @@ function PainelDaBusca({
         <SectionCard>
           <SectionTitle
             titulo="Procure a sala"
-            descricao="Data, faixas e o que a aula precisa encontrar funcionando."
+            descricao="Data ou dia da semana, faixas e o que a aula precisa encontrar na sala."
             info={{ assunto: "sala livre", texto: explicacoesSalas.salaLivre }}
           />
           <div className="flex flex-wrap items-end gap-x-6 gap-y-4 border-b px-5 py-4">
             <div className="grid gap-1.5">
-              <Label htmlFor="livre-data" className="text-[12.5px]">
-                Data
-              </Label>
-              <Input
-                id="livre-data"
-                type="date"
-                value={data}
-                onChange={(e) => e.target.value && setData(e.target.value)}
-                className="w-[168px]"
-              />
+              <span id="livre-modo" className="text-[12.5px] text-muted-foreground">
+                Quando
+              </span>
+              <div role="group" aria-labelledby="livre-modo" className="flex flex-wrap gap-1.5">
+                {MODOS.map((m) => (
+                  <button key={m.modo} type="button" aria-pressed={modo === m.modo} onClick={() => setModo(m.modo)} className={classeDoBotao(modo === m.modo)}>
+                    {m.rotulo}
+                  </button>
+                ))}
+              </div>
             </div>
+
+            {naSemana ? (
+              <>
+                <FilterSelect
+                  rotulo="Dia da semana"
+                  legenda="Dia da semana"
+                  valor={String(diaSemana)}
+                  opcoes={DIAS_DA_BUSCA.map((d) => String(d.dia))}
+                  rotuloDe={(v) => DIAS_DA_BUSCA.find((d) => String(d.dia) === v)?.nome ?? v}
+                  onChange={(novo) => {
+                    // A opção neutra do seletor não é um dia: a busca sempre tem um.
+                    if (novo === TODAS) return;
+                    setDiaSemana(Number(novo));
+                  }}
+                />
+                <div className="grid gap-1.5">
+                  <Label htmlFor="livre-de" className="text-[12.5px]">
+                    De
+                  </Label>
+                  <Input id="livre-de" type="date" value={de} onChange={(e) => e.target.value && setDe(e.target.value)} className="w-[168px]" />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="livre-ate" className="text-[12.5px]">
+                    Até
+                  </Label>
+                  <Input id="livre-ate" type="date" value={ate} onChange={(e) => e.target.value && setAte(e.target.value)} className="w-[168px]" />
+                </div>
+              </>
+            ) : (
+              <div className="grid gap-1.5">
+                <Label htmlFor="livre-data" className="text-[12.5px]">
+                  Data
+                </Label>
+                <Input
+                  id="livre-data"
+                  type="date"
+                  value={data}
+                  onChange={(e) => e.target.value && setData(e.target.value)}
+                  className="w-[168px]"
+                />
+              </div>
+            )}
 
             <FilterSelect
               rotulo="Turno"
@@ -157,12 +246,7 @@ function PainelDaBusca({
                             : [...atual, f.ordem].sort((x, y) => x - y),
                         )
                       }
-                      className={cn(
-                        "rounded-lg border px-2.5 py-1 text-[12.5px] transition-colors",
-                        marcada
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-border bg-secondary text-secondary-foreground hover:bg-secondary/70",
-                      )}
+                      className={classeDoBotao(marcada)}
                     >
                       {f.ordem}ª · {f.inicio}
                     </button>
@@ -172,18 +256,27 @@ function PainelDaBusca({
             </div>
 
             <div className="grid gap-1.5">
-              <Label htmlFor="livre-participantes" className="text-[12.5px]">
-                Participantes
+              <Label htmlFor="livre-cadeiras" className="text-[12.5px]">
+                Cadeiras (mínimo)
               </Label>
               <Input
-                id="livre-participantes"
+                id="livre-cadeiras"
                 type="number"
                 min={1}
-                value={participantes}
-                onChange={(e) => setParticipantes(e.target.value)}
+                value={cadeiras}
+                onChange={(e) => setCadeiras(e.target.value)}
                 className="w-[120px]"
               />
             </div>
+
+            <FilterSelect
+              rotulo="Tipo de sala"
+              legenda="Todos os tipos"
+              valor={tipo ?? TODAS}
+              opcoes={TIPOS_DE_SALA}
+              rotuloDe={(v) => ROTULO_DO_TIPO_DE_SALA[v as cadastros.TipoDeSala] ?? v}
+              onChange={(v) => setTipo(v === TODAS ? undefined : (v as cadastros.TipoDeSala))}
+            />
 
             {opcoes.itens.length ? (
               <div className="grid gap-1.5">
@@ -215,12 +308,12 @@ function PainelDaBusca({
               />
             ) : null}
 
-            <Button type="button" disabled={!util || !faixas.length || buscando} onClick={buscar}>
+            <Button type="button" disabled={!podeBuscar || buscando} onClick={buscar}>
               Buscar salas
             </Button>
           </div>
 
-          {!util ? (
+          {!naSemana && !util ? (
             <div className="px-5 py-4">
               <Notice tom="info" titulo="Fim de semana.">
                 O campus não tem aulas regulares aos sábados e domingos. Escolha um dia útil.
@@ -228,7 +321,15 @@ function PainelDaBusca({
             </div>
           ) : null}
 
-          {util && !faixas.length ? (
+          {naSemana && !periodoValido ? (
+            <div className="px-5 py-4">
+              <Notice tom="atencao" titulo="O período termina antes de começar.">
+                Escolha em Até uma data igual ou depois da de De.
+              </Notice>
+            </div>
+          ) : null}
+
+          {(naSemana ? periodoValido : util) && !faixas.length ? (
             <div className="px-5 py-4">
               <Notice tom="atencao" titulo="Escolha ao menos uma faixa de horário.">
                 Sem faixa não há como dizer que a sala está livre.
@@ -240,6 +341,15 @@ function PainelDaBusca({
             <div className="px-5 py-4">
               <Notice tom="info" titulo={`${rotuloData(diaSemAula.data)} é dia sem aula.`}>
                 {diaSemAula.motivo}. Todas as salas ativas ficam livres para reserva.
+              </Notice>
+            </div>
+          ) : null}
+
+          {diasSemAulaNoPeriodo.length ? (
+            <div className="px-5 py-4">
+              <Notice tom="info" titulo="O período tem dias sem aula.">
+                {diasSemAulaNoPeriodo.map((d) => `${rotuloData(d.data)} (${d.motivo})`).join(", ")}. Neles, todas as salas ativas
+                ficam livres.
               </Notice>
             </div>
           ) : null}
@@ -257,7 +367,7 @@ function PainelDaBusca({
           <SectionCard>
             <SectionTitle
               titulo={`${salas.length} ${salas.length === 1 ? "sala livre" : "salas livres"}`}
-              descricao={`${rotuloDataLonga(busca.data)} · ${rotuloDasFaixas(turnoBuscado, busca.faixas)}`}
+              descricao={`${buscouNaSemana ? rotuloDoPeriodo(busca.diaSemana, resultado.datas) : rotuloDataLonga(busca.data)} · ${rotuloDasFaixas(turnoBuscado, busca.faixas)}`}
             />
             <div className="overflow-x-auto">
               <Table>
@@ -266,7 +376,7 @@ function PainelDaBusca({
                     <TableHead>Sala</TableHead>
                     <TableHead>Bloco</TableHead>
                     <TableHead className="text-right">Cadeiras</TableHead>
-                    <TableHead>Por que está livre</TableHead>
+                    {buscouNaSemana ? null : <TableHead>Por que está livre</TableHead>}
                     <TableHead>Itens com defeito</TableHead>
                     <TableHead>
                       <span className="sr-only">Ações</span>
@@ -275,7 +385,7 @@ function PainelDaBusca({
                 </TableHeader>
                 <TableBody>
                   {exibidas.length ? (
-                    exibidas.map(({ sala, cabe, motivos: porque }) => (
+                    exibidas.map(({ sala, motivos: porque }) => (
                       <TableRow key={sala.id}>
                         <TableCell>
                           <div className="flex items-center gap-2">
@@ -288,13 +398,14 @@ function PainelDaBusca({
                         </TableCell>
                         <TableCell className="text-right tabular-nums">
                           {sala.capacidade ?? "?"}
-                          {cabe === false && busca.participantes ? (
+                          {/* A sala menor que o mínimo já saiu da lista; a de capacidade desconhecida fica, avisada (RN10). */}
+                          {sala.capacidade === null && busca.cadeiras ? (
                             <StatusChip tom="atencao" className="ml-2">
-                              menos que {busca.participantes}
+                              capacidade não informada
                             </StatusChip>
                           ) : null}
                         </TableCell>
-                        <TableCell className="text-muted-foreground">{porque.map((m) => motivos[m]).join(", ")}</TableCell>
+                        {buscouNaSemana ? null : <TableCell className="text-muted-foreground">{porque.map((m) => motivos[m]).join(", ")}</TableCell>}
                         <TableCell>
                           {sala.defeitos.length ? (
                             <span className="text-warning">{sala.defeitos.join(", ")}</span>
@@ -304,7 +415,7 @@ function PainelDaBusca({
                         </TableCell>
                         <TableCell>
                           <Button asChild size="sm" variant="outline">
-                            <Link href={linkDeReserva({ sala: sala.codigo, data: busca.data, turno: turnoBuscado.nome, faixas: busca.faixas })}>
+                            <Link href={linkDeReserva({ sala: sala.codigo, data: dataDaReserva, turno: turnoBuscado.nome, faixas: busca.faixas })}>
                               Reservar
                             </Link>
                           </Button>
@@ -313,11 +424,11 @@ function PainelDaBusca({
                     ))
                   ) : (
                     <TableRow>
-                      <TableCell colSpan={6} className="py-10 text-center">
+                      <TableCell colSpan={colunas} className="py-10 text-center">
                         <div className="grid gap-1">
                           <b>Nenhuma sala livre</b>
                           <span className="text-sm text-muted-foreground">
-                            Tente outras faixas de horário, outro bloco ou menos participantes.
+                            Tente outras faixas de horário, outro bloco, outro tipo de sala ou menos cadeiras.
                           </span>
                         </div>
                       </TableCell>
@@ -351,6 +462,14 @@ function PainelDaBusca({
       </div>
     </TooltipProvider>
   );
+}
+
+/** "Segundas de 13/04/2026 a 06/07/2026 (13 datas)", das datas que o serviço conferiu. */
+function rotuloDoPeriodo(diaSemana: number, datas: string[]): string {
+  const dia = DIAS_DA_BUSCA.find((d) => d.dia === diaSemana)?.plural ?? "Datas";
+  if (!datas.length) return dia;
+  if (datas.length === 1) return `${dia}: só ${rotuloData(datas[0])}`;
+  return `${dia} de ${rotuloData(datas[0])} a ${rotuloData(datas.at(-1)!)} (${datas.length} datas)`;
 }
 
 /** "1ª e 2ª aulas da manhã (07:00 às 08:40)", das faixas buscadas. */

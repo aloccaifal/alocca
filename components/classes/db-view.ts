@@ -110,6 +110,51 @@ export function aulasDeSabadoDoBanco(t: alocacao.TurmaDetalhada): (AulaGrade & {
   )
 }
 
+/**
+ * As aulas que dividem a faixa com a aula que a grade mostra: a turma dividida em laboratórios
+ * (RF021) ou em grupos tem mais de uma aula na mesma faixa, e a grade mostra uma por célula. Sem
+ * esta lista, o outro grupo não teria onde ser alterado (RF023). A versão que só começa depois que
+ * a da célula termina não entra: ela é a mesma aula mudada, e não outro grupo.
+ */
+export function aulasNaMesmaFaixaDoBanco(
+  t: alocacao.TurmaDetalhada,
+  faixas: cadastros.FaixaDoTurno[],
+): (AulaGrade & { aulaId: number; disciplinaTurmaId: number })[] {
+  const naCelula = new Map<string, alocacao.AulaDaTurma>()
+  const grade = gradeDoBanco(t, faixas)
+  const porId = new Map(t.disciplinas.flatMap((d) => d.aulas.map((a) => [a.id, a] as const)))
+  for (const celula of grade) {
+    const aula = celula.aulaId === undefined ? undefined : porId.get(celula.aulaId)
+    if (aula) naCelula.set(`${aula.diaSemana}-${celula.periodo}`, aula)
+  }
+  const mostradas = new Set(grade.flatMap((c) => (c.aulaId === undefined ? [] : [c.aulaId])))
+  return t.disciplinas.flatMap((disciplina) =>
+    disciplina.aulas
+      .filter((aula) => !mostradas.has(aula.id) && !deContraturno(t, aula) && aula.diaSemana <= dias.length)
+      .filter((aula) =>
+        aula.faixas.some((f) => {
+          const outra = naCelula.get(`${aula.diaSemana}-${f.ordem}`)
+          return outra !== undefined && (outra.vigenteAte === null || aula.vigenteDesde <= outra.vigenteAte)
+        }),
+      )
+      .map((aula) => {
+        const [primeira] = [...aula.faixas].sort((a, b) => a.ordem - b.ordem)
+        return {
+          chave: `mesma-faixa-${aula.id}`,
+          dia: dias[aula.diaSemana - 1],
+          periodo: primeira?.ordem ?? 1,
+          horario: primeira ? rotuloDoHorario(primeira.inicio) : "",
+          disciplina: disciplina.disciplina.nome,
+          sala: aula.sala?.codigo ?? null,
+          tipo: tipoDaAula(aula),
+          docente: docentesDaDisciplina(disciplina),
+          aulaId: aula.id,
+          disciplinaTurmaId: disciplina.id,
+        }
+      }),
+  )
+}
+
 /** As aulas da turma em outro turno, uma por aula, para a lista fora da grade. */
 export function aulasNoContraturnoDoBanco(
   t: alocacao.TurmaDetalhada,

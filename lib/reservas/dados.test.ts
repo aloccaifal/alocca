@@ -3,11 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const turmas = vi.hoisted(() => ({ lerTurnosComFaixas: vi.fn() }))
 vi.mock("@/lib/turmas/dados", () => turmas)
-vi.mock("@/lib/server/contexto", () => ({ contextoDoUsuario: vi.fn(async () => ({})), semestreDaTelaId: vi.fn(async () => 1) }))
+const contexto = vi.hoisted(() => ({ contextoDoUsuario: vi.fn(async (): Promise<object> => ({})), semestreDaTelaId: vi.fn(async () => 1) }))
+vi.mock("@/lib/server/contexto", () => contexto)
 vi.mock("@/lib/salas/dados", () => ({ lerCadastroDeSalas: vi.fn() }))
 vi.mock("@aloca/services", async (original) => ({ ...(await original<typeof import("@aloca/services")>()), listarReservas: vi.fn(async () => ({ itens: [] })) }))
 
-import { lerReservas, lerTurnosParaReservar } from "./dados"
+import { lerImportacaoDeReservas, lerReservas, lerTurnosParaReservar } from "./dados"
 
 beforeEach(() => vi.clearAllMocks())
 
@@ -33,5 +34,18 @@ describe("lerReservas", () => {
   it("lista só as reservas do semestre da tela", async () => {
     await lerReservas({ pagina: 1, porPagina: 10 })
     expect(listarReservas).toHaveBeenCalledWith({}, { pagina: 1, porPagina: 10, semestreId: 1 })
+  })
+})
+
+describe("lerImportacaoDeReservas (RF095)", () => {
+  it("quem altera as reservas importa as reservas recorrentes do semestre da tela", async () => {
+    contexto.contextoDoUsuario.mockResolvedValueOnce({ permissoes: { disponibilidade_e_reservas: "consultar_e_alterar" } })
+    expect(await lerImportacaoDeReservas()).toEqual({ semestreId: 1 })
+  })
+
+  it("quem só consulta as reservas não importa", async () => {
+    contexto.contextoDoUsuario.mockResolvedValueOnce({ permissoes: { disponibilidade_e_reservas: "consultar" } })
+    expect(await lerImportacaoDeReservas()).toBeNull()
+    expect(contexto.semestreDaTelaId).not.toHaveBeenCalled()
   })
 })

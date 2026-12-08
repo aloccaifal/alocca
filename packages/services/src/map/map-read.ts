@@ -73,7 +73,12 @@ function conteudoDa(celula: Omit<c.CelulaDoMapa, "conteudo" | "mudou">): string 
  * Monta o mapa do semestre no dia do mapa. A célula traz a turma que tem a
  * sala como sala de referência no turno; sem turma, o uso fixo; sem uso fixo,
  * o curso destinado (RF063, RN28). O laboratório sem turma é do horário
- * oficial. A sala desativada só aparece quando ainda tem o que mostrar no semestre.
+ * oficial.
+ *
+ * A sala desativada não aparece no mapa do semestre em preparação ou de
+ * trabalho (RF005): ela só se desativa sem usos daqui para a frente
+ * (`desativarSala`), então nada dela some sem aviso. No semestre encerrado, ela
+ * continua no mapa quando teve uso nele, como nos documentos da época.
  */
 export async function montarMapa(db: Executor, semestreId: number): Promise<MapaCompleto> {
   const semestre = await lerSemestre(db, semestreId)
@@ -120,7 +125,7 @@ export async function montarMapa(db: Executor, semestreId: number): Promise<Mapa
   const comConteudo = new Set([...unicas.flatMap((t) => (t.salaId ? [t.salaId] : [])), ...usos.map((u) => u.salaId), ...destinacoes.map((d) => d.salaId)])
 
   const linhas: LinhaCompleta[] = salas
-    .filter((s) => s.situacao !== "desativada" || comConteudo.has(s.id))
+    .filter((s) => s.situacao !== "desativada" || (semestre.situacao === "encerrado" && comConteudo.has(s.id)))
     .sort((a, b) => a.bloco.sigla.localeCompare(b.bloco.sigla) || a.andar - b.andar || a.codigo.localeCompare(b.codigo))
     .map((s) => ({
       bloco: s.bloco,

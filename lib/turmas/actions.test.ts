@@ -99,8 +99,21 @@ describe("salvarAulaAction", () => {
     servicos.alterarAula.mockResolvedValue(gravada("turma_sem_sala"))
     const r = await salvarAulaAction({ ...proposta, aulaId: 100, disciplinaTurmaId: 10 })
     expect(r).toEqual({ ok: true, dados: { motivoSemSala: "turma_sem_sala" } })
-    expect(servicos.alterarAula).toHaveBeenCalledWith({}, { id: 100, diaSemana: 2, faixaIds: [43] })
+    expect(servicos.alterarAula).toHaveBeenCalledWith({}, { id: 100, diaSemana: 2, faixaIds: [43], laboratorioNoHorario: null })
     expect(ordem()).toEqual(["alterarAula"])
+  })
+
+  it("RF023: mesma disciplina e mesmo horário em outro laboratório: altera a aula para o laboratório novo", async () => {
+    const r = await salvarAulaAction({ ...proposta, aulaId: 100, disciplinaTurmaId: 10, diaSemana: 1, faixaIds: [41, 42], laboratorioNoHorario: "LAB. 1-02 (40)" })
+    expect(r).toEqual({ ok: true, dados: { motivoSemSala: null } })
+    expect(servicos.alterarAula).toHaveBeenCalledWith({}, { id: 100, diaSemana: 1, faixaIds: [41, 42], laboratorioNoHorario: "LAB. 1-02 (40)" })
+    expect(ordem()).toEqual(["alterarAula"])
+  })
+
+  it("sem o laboratório na proposta, a aula fica com o que tem", async () => {
+    const { turmaId, disciplina, docentes, diaSemana, faixaIds } = proposta
+    await salvarAulaAction({ turmaId, disciplina, docentes, diaSemana, faixaIds, aulaId: 100, disciplinaTurmaId: 10 })
+    expect(servicos.alterarAula).toHaveBeenCalledWith({}, { id: 100, diaSemana: 2, faixaIds: [43] })
   })
 
   it("mesma disciplina, mesmo dia e mesmas faixas: não grava nada (a aula do PDF não vira manual)", async () => {
@@ -114,8 +127,15 @@ describe("salvarAulaAction", () => {
     servicos.trocarDisciplinaDaAula.mockResolvedValue(gravada("sala_ocupada"))
     const r = await salvarAulaAction({ ...proposta, aulaId: 100, disciplinaTurmaId: 20, diaSemana: 1, faixaIds: [41] })
     expect(r).toEqual({ ok: true, dados: { motivoSemSala: "sala_ocupada" } })
-    expect(servicos.trocarDisciplinaDaAula).toHaveBeenCalledWith({}, { id: 100, disciplinaTurmaId: 20, diaSemana: 1, faixaIds: [41] })
+    expect(servicos.trocarDisciplinaDaAula).toHaveBeenCalledWith({}, { id: 100, disciplinaTurmaId: 20, diaSemana: 1, faixaIds: [41], laboratorioNoHorario: null })
     expect(ordem()).toEqual(["trocarDisciplinaDaAula"])
+  })
+
+  it("RF023: outra disciplina e outro laboratório: a troca leva o laboratório novo junto", async () => {
+    servicos.detalharTurma.mockResolvedValue(turma([biologia, robotica]))
+    servicos.trocarDisciplinaDaAula.mockResolvedValue(gravada(null))
+    await salvarAulaAction({ ...proposta, aulaId: 100, disciplinaTurmaId: 20, diaSemana: 1, faixaIds: [41], laboratorioNoHorario: "LAB. 1-02 (40)" })
+    expect(servicos.trocarDisciplinaDaAula).toHaveBeenCalledWith({}, { id: 100, disciplinaTurmaId: 20, diaSemana: 1, faixaIds: [41], laboratorioNoHorario: "LAB. 1-02 (40)" })
   })
 
   it("a troca recusada não grava mais nada", async () => {

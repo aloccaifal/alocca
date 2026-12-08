@@ -24,6 +24,7 @@ import {
   previaDaTroca,
   previaDoAjuste,
   registrarEstimativa,
+  salasParaAjuste,
   trocarDisciplinaDaAula,
   trocarSalaAPartirDe,
 } from "@aloca/services"
@@ -112,6 +113,11 @@ export async function previaDoAjusteAction(e: Omit<alocacao.AjustarSalaDaDiscipl
   return executarAcao((ctx) => previaDoAjuste(ctx, e), () => {})
 }
 
+/** As salas para o ajuste da disciplina, na ordem das sugestões (RF043, RN29). É consulta: não atualiza a tela. */
+export async function salasParaAjusteAction(e: alocacao.SalasParaAjuste): Promise<Resultado<alocacao.Sugestoes>> {
+  return executarAcao((ctx) => salasParaAjuste(ctx, e), () => {})
+}
+
 export async function alterarDisciplinaAction(e: alocacao.AlterarDisciplina): Promise<Resultado<alocacao.TurmaDetalhada>> {
   return executarAcao((ctx) => alterarDisciplina(ctx, e))
 }
@@ -187,14 +193,18 @@ async function gravarAula(ctx: Contexto, p: PropostaDoBanco, disciplinaTurmaId: 
 
   const horario = { diaSemana: p.diaSemana, faixaIds: p.faixaIds }
   const atual = await aulaNaTurma(ctx, p.turmaId, p.aulaId)
+  // Sem o laboratório na proposta, a aula fica com o que tem; com ele, troca (RF023).
+  const laboratorio = p.laboratorioNoHorario === undefined ? {} : { laboratorioNoHorario: p.laboratorioNoHorario?.trim() || null }
   if (atual.disciplinaTurmaId === disciplinaTurmaId) {
+    const mesmoLaboratorio =
+      laboratorio.laboratorioNoHorario === undefined || laboratorio.laboratorioNoHorario === atual.aula.laboratorioNoHorario
     // Nada mudou: alterar terminaria a aula e criaria outra manual, e a aula do PDF deixaria
     // de acompanhar as próximas importações (a importação não mexe em aula feita à mão).
-    if (mesmoHorario(atual.aula, horario)) return { motivoSemSala: null }
-    return semSala(await alterarAula(ctx, { id: p.aulaId, ...horario }))
+    if (mesmoHorario(atual.aula, horario) && mesmoLaboratorio) return { motivoSemSala: null }
+    return semSala(await alterarAula(ctx, { id: p.aulaId, ...horario, ...laboratorio }))
   }
   // Num passo só no serviço: a antiga termina e a nova entra, ou, recusada, nada muda.
-  return semSala(await trocarDisciplinaDaAula(ctx, { id: p.aulaId, disciplinaTurmaId, ...horario }))
+  return semSala(await trocarDisciplinaDaAula(ctx, { id: p.aulaId, disciplinaTurmaId, ...horario, ...laboratorio }))
 }
 
 /** A aula como está hoje, com a disciplina da turma que a tem. */

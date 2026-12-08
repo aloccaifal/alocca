@@ -208,6 +208,50 @@ describe("SchedulePanel: semana da sala", () => {
     expect(screen.getByText("Ar-condicionado com defeito")).toBeTruthy()
   })
 
+  it("RF068: a BPRI-1-03 com a 921C à tarde mostra 'Turma em laboratório', separada de Educação Física, e a aula na cor do turno", () => {
+    const turma921 = { id: 9, nome: "921C" }
+    const tarde2 = { id: 2, nome: "Tarde", faixas: [f(21, 1, "13:00", "13:50", 2, "Tarde"), f(22, 2, "13:50", "14:40", 2, "Tarde")] }
+    const naSemana: Record<string, disponibilidade.CelulaDaAgenda[]> = {
+      "2026-04-13": [
+        { faixaId: 21, usos: [{ tipo: "aula", aulaId: 1, turma: turma921, disciplina: "Português", origem: "sala_referencia" }], livrePor: [] },
+        { faixaId: 22, usos: [], livrePor: [{ tipo: "aula_vaga", turma: turma921 }] },
+      ],
+      "2026-04-14": [
+        { faixaId: 21, usos: [], livrePor: [{ tipo: "turma_fora_da_sala", turma: turma921, disciplina: "Banco de Dados", motivo: "laboratorio", sala: "BINF-1-04" }] },
+        { faixaId: 22, usos: [], livrePor: [{ tipo: "turma_fora_da_sala", turma: turma921, disciplina: "Banco de Dados", motivo: "laboratorio", sala: "BINF-1-04" }] },
+      ],
+    }
+    const dias = ["2026-04-13", "2026-04-14", "2026-04-15", "2026-04-16", "2026-04-17"].map((d) =>
+      agenda({
+        data: d,
+        turnos: [tarde2],
+        salas: [
+          {
+            sala: sala(3, "BPRI-1-03"),
+            celulas: naSemana[d] ?? [
+              { faixaId: 21, usos: [], livrePor: [{ tipo: "turma_fora_da_sala", turma: turma921, disciplina: "Educação Física", motivo: "disciplina_fora_da_sala", sala: null }] },
+              { faixaId: 22, usos: [], livrePor: [] },
+            ],
+          },
+        ],
+      }),
+    )
+    desenhar({ filtros: { modo: "semana", data: "2026-04-15", salaId: 3 }, semana: dias, dia: null, salas: [{ id: 3, codigo: "BPRI-1-03" }] })
+    const laboratorio = screen.getAllByRole("button", { name: "BPRI-1-03, 1ª aula: Turma em laboratório, 921C · Banco de Dados" })
+    expect(laboratorio).toHaveLength(1)
+    expect(screen.getByRole("button", { name: "BPRI-1-03, 2ª aula: Turma em laboratório, 921C · Banco de Dados" })).toBeTruthy()
+    // Educação Física é fora da sala, mas não é laboratório: outro texto e outra cor.
+    const educacaoFisica = screen.getAllByRole("button", { name: "BPRI-1-03, 1ª aula: Educação Física, 921C · fora da sala" })
+    expect(educacaoFisica).toHaveLength(3)
+    expect(educacaoFisica[0].className).not.toBe(laboratorio[0].className)
+    expect(screen.getByRole("button", { name: "BPRI-1-03, 2ª aula: Aula vaga, 921C" })).toBeTruthy()
+    // A aula da tarde tem a cor da tarde.
+    expect(screen.getByRole("button", { name: "BPRI-1-03, 1ª aula: 921C, Português" }).className).toContain("bg-grade-tarde")
+    // A legenda nomeia cada tipo de uso.
+    const legenda = screen.getByText("Aula (cor do turno)").parentElement!
+    for (const rotulo of ["Turma em laboratório", "Educação Física ou Arte", "Aula vaga", "Uso fixo", "Reserva"]) expect(within(legenda).getByText(rotulo)).toBeTruthy()
+  })
+
   it("na visão do dia, não há grade semanal para exportar", () => {
     desenhar({ exportarGrade: { semestre: "2026.1" } })
     expect(screen.queryByRole("button", { name: "Exportar grade semanal" })).toBeNull()
@@ -385,7 +429,7 @@ describe("OccurrenceDialog", () => {
     )
   })
 
-  it("RF120: a sala com uso numa das faixas volta recusada pelo serviço (RN31), no diálogo", async () => {
+  it("RF048, RF120: a sala com uso numa das faixas volta recusada pelo serviço (RN31), no diálogo, dizendo qual é o uso", async () => {
     const fisica = { tipo: "aula" as const, aulaId: 5, turma: turmaA, disciplina: "Física", origem: "horario_oficial" as const }
     const dia = agenda({
       salas: [
@@ -394,7 +438,8 @@ describe("OccurrenceDialog", () => {
       ],
     })
     const a = acoes()
-    a.registrar = vi.fn(async () => ({ ok: false as const, motivo: "A BPRI-1-02 já tem uso em 15/04/2026 nessa faixa de horário (RN31). Escolha outra sala.", regra: "RN31" }))
+    const motivo = "A BPRI-1-02 já tem uso em 15/04/2026 nessa faixa de horário (RN31): Reserva: Evento (Coordenação de Turismo), em 15/04/2026, 1ª aula da manhã. Escolha outra sala."
+    a.registrar = vi.fn(async () => ({ ok: false as const, motivo, regra: "RN31" }))
     desenhar({ dia, a })
     fireEvent.click(screen.getByRole("button", { name: "BPRI-1-01, 2ª aula: 912C, Física" }))
     fireEvent.click(screen.getByRole("radio", { name: "A aula vai para outra sala só nesta data" }))
@@ -404,7 +449,7 @@ describe("OccurrenceDialog", () => {
     fireEvent.click(await screen.findByRole("option", { name: "BPRI-1-02" }))
     fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "x" } })
     fireEvent.click(screen.getByRole("button", { name: "Registrar eventualidade" }))
-    expect(await screen.findByText(/já tem uso em 15\/04\/2026 nessa faixa de horário \(RN31\)/)).toBeTruthy()
+    expect(await screen.findByText(motivo)).toBeTruthy()
   })
 
   it("o remanejamento escolhe nova data, turno, faixa e sala livre", async () => {

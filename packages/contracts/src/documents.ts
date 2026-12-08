@@ -131,12 +131,20 @@ export type UsoNaPlaca =
   | { tipo: "aula"; disciplina: string; docentes: string[]; turma: string }
   | { tipo: "uso_fixo"; atividade: string }
 
+/** Por que a faixa livre está livre (RF068): a turma da sala em laboratório, numa disciplina fora da sala, em outra sala ou com aula vaga. */
+export interface LivreNaPlaca {
+  rotulo: string
+  detalhe: string
+}
+
 export interface FaixaDaPlaca {
   ordem: number
   inicio: string
   fim: string
   /** Os usos de cada dia, na ordem de `Placa.dias`. Vazio é a sala livre. */
   usos: UsoNaPlaca[][]
+  /** Em cada dia sem uso, por que a faixa está livre; `null` é livre sem turma da sala. */
+  livres?: (LivreNaPlaca | null)[]
 }
 
 export interface Placa {

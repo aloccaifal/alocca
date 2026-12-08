@@ -20,6 +20,11 @@ import type { ReadBlock, ReadPage } from "./model"
 export type LessonStatus = "ok" | "revisar" | "problema"
 
 export type ConvertedLesson = {
+  /**
+   * Identifica a aula lida para a correção na prévia (RF023): página, turma, turno, dia, faixa e a
+   * posição do grupo na célula. A mesma leitura dá sempre o mesmo id.
+   */
+  id: string
   lesson: AulaDoHorario
   status: LessonStatus
   action: "inclui" | "atualiza"
@@ -42,10 +47,23 @@ export type ConvertedLesson = {
   pagina: number
   /** Título da página como o PDF o escreve, para conferir contra o curso do cadastro. */
   verbatimTitle: string
+  /** Corrigida na prévia (RF023): a disciplina, o docente, a faixa ou o laboratório são os da pessoa. */
+  corrigida?: boolean
 }
 
 export type IgnoredPage = { pagina: number; title: string; reason: string }
-export type PageProblem = { pagina: number; schoolClass: string; reason: string }
+export type PageProblem = {
+  pagina: number
+  schoolClass: string
+  reason: string
+  /** O problema é só o curso que falta no cadastro: a tela o oferece na lista de cursos. */
+  missingCourse?: boolean
+}
+
+/** A nota das aulas de uma turma dividida em laboratórios na mesma faixa (RF021). */
+export const NOTA_DA_TURMA_DIVIDIDA = "turma dividida em laboratórios"
+
+const labKey = (lab: string) => lab.trim().toLowerCase()
 
 /**
  * Uma turma do PDF como a conferência a vê. Uma turma é um turno: a mesma página empilha
@@ -203,10 +221,24 @@ export function convertPages(
   const markForReview = (group: ConvertedClass) => {
     if (group.situacao === "ok") group.situacao = "revisar"
   }
-  // A store guarda uma aula por (turma, turno, dia, faixa). Duas células no mesmo slot — o
-  // documento divide a célula em grupos lado a lado — precisam virar uma aula, senão a segunda
-  // sobrescreve a primeira sem ninguém ver.
-  const written = new Map<string, ConvertedLesson>()
+  // Duas células no mesmo slot: o documento divide a célula em grupos lado a lado. A mesma
+  // disciplina em laboratórios diferentes é a turma dividida em laboratórios (RF021), e cada grupo
+  // é uma aula, com o docente e o laboratório dele. O resto (disciplinas diferentes, o mesmo
+  // laboratório, grupo sem laboratório) o leitor não separa com certeza: vira uma aula, marcada,
+  // sem perder texto, e a importação manda um grupo por disciplina.
+  const written = new Map<string, ConvertedLesson[]>()
+  const isLabSplit = (block: ReadBlock, atSlot: ConvertedLesson[]) =>
+    !block.review &&
+    !!block.disciplina &&
+    !!block.lab &&
+    atSlot.every(
+      (w) =>
+        !w.ambiguous &&
+        (w.groups?.length ?? 1) === 1 &&
+        w.lab !== null &&
+        normalizarTitulo(w.lesson.disciplina) === normalizarTitulo(block.disciplina) &&
+        labKey(w.lab) !== labKey(block.lab!),
+    )
 
   for (const page of pages) {
     const title = parseTitle(page.title ?? "")
@@ -237,7 +269,7 @@ export function convertPages(
     // O nome que vai na aula: o do cadastro quando existe; o do PDF quando não. Ler a página mesmo
     // sem curso é o que permite dizer quais turmas têm grade — e só essas valem um cadastro.
     const nameOfCourse = course?.nome ?? courseInPdfOf(title, page.title)
-    if (!course) problems.push({ pagina: page.pagina, schoolClass: title.schoolClassName, reason: courseReason })
+    if (!course) problems.push({ pagina: page.pagina, schoolClass: title.schoolClassName, reason: courseReason, missingCourse: true })
     const origin = seen.get(code.toLowerCase())
     if (origin !== undefined) {
       const reason = `Página repetida para esta turma: a página ${origin} já a definiu.`
@@ -294,7 +326,9 @@ export function convertPages(
           : null
         const local = block.lab ?? (outside ? "fora" : "")
         const key = `${code.toLowerCase()}|${timeSlot.turno}|${block.dia}|${timeSlot.order}`
-        const alreadyWritten = written.get(key)
+        const atSlot = written.get(key) ?? []
+        const split = atSlot.length > 0 && isLabSplit(block, atSlot)
+        const alreadyWritten = split ? undefined : atSlot[0]
         if (alreadyWritten) {
           const other = [block.disciplina ?? "", block.teachers.join(" / "), local]
             .filter(Boolean)
@@ -315,6 +349,7 @@ export function convertPages(
           continue
         }
         const converted: ConvertedLesson = {
+          id: `${page.pagina}|${code}|${timeSlot.turno}|${block.dia}|${timeSlot.order}|${atSlot.length + 1}`,
           lesson: {
             curso: nameOfCourse,
             codigo: code,
@@ -336,8 +371,13 @@ export function convertPages(
           pagina: page.pagina,
           verbatimTitle: page.title,
         }
+        if (split) {
+          for (const w of [...atSlot, converted]) {
+            if (!w.note.includes(NOTA_DA_TURMA_DIVIDIDA)) w.note = [w.note, NOTA_DA_TURMA_DIVIDIDA].filter(Boolean).join(" · ")
+          }
+        }
         groupOf(code, timeSlot.turno, page, title, course).lessons.push(converted)
-        written.set(key, converted)
+        written.set(key, [...atSlot, converted])
       }
     }
     if (!course) {

@@ -1,4 +1,4 @@
--- Cópia do 05-banco/03-esquema.sql do repositório modelagem-aloca (versão de 30/11/2026: nova tabela faixa_padrao, com as faixas de horário padrão da instituição).
+-- Cópia do 05-banco/03-esquema.sql do repositório modelagem-aloca (versão de 07/12/2026: nova tabela aula_docente, com o docente de cada grupo da turma dividida em laboratórios, RF021; a de 30/11/2026 trouxe a faixa_padrao).
 -- Usada só pelo test/parity.test.ts: as migrações precisam criar o mesmo banco que este SQL.
 -- Mudança de propósito no schema: atualize este arquivo, e o modelo na modelagem, no mesmo PR.
 
@@ -372,6 +372,15 @@ create table aula_faixa (
 );
 create index on aula_faixa (faixa_horario_id);
 
+-- Docentes da própria aula, na turma dividida em laboratórios na mesma faixa (RF021). Sem linhas
+-- aqui, a aula tem os docentes da disciplina da turma.
+create table aula_docente (
+  aula_id    integer not null references aula on delete cascade,
+  docente_id integer not null references docente,
+  primary key (aula_id, docente_id)
+);
+create index on aula_docente (docente_id);
+
 -- ============================================================================
 -- Alocação e usos do semestre
 -- ============================================================================
@@ -656,7 +665,7 @@ begin
       ('vistoria', null), ('item_vistoriado', 'vistoria_id,item_vistoria_id'),
       ('curso', null), ('disciplina', null), ('disciplina_fora_da_sala', null), ('docente', null),
       ('turma', null), ('disciplina_turma', null), ('disciplina_turma_docente', 'disciplina_turma_id,docente_id'),
-      ('versao_horario', null), ('aula', null), ('aula_faixa', 'aula_id,faixa_horario_id'),
+      ('versao_horario', null), ('aula', null), ('aula_faixa', 'aula_id,faixa_horario_id'), ('aula_docente', 'aula_id,docente_id'),
       ('alocacao', null), ('turma_sala_referencia', null), ('uso_fixo', null), ('destinacao', null),
       ('reserva_recorrente', null), ('reserva', null), ('reserva_faixa', 'reserva_id,faixa_horario_id'),
       ('eventualidade', null), ('eventualidade_ocorrencia', 'eventualidade_id,faixa_horario_id'),

@@ -248,6 +248,27 @@ export const aulaFaixa = pgTable(
   ],
 )
 
+/**
+ * Docentes da própria aula, na turma dividida em laboratórios na mesma faixa (RF021): cada grupo é
+ * uma aula, com o seu laboratório e o seu docente. A aula sem linhas aqui tem os docentes da
+ * disciplina da turma (`disciplina_turma_docente`).
+ */
+export const aulaDocente = pgTable(
+  "aula_docente",
+  {
+    aulaId: integer("aula_id")
+      .notNull()
+      .references(() => aula.id, { name: "aula_docente_aula_id_fkey", onDelete: "cascade" }),
+    docenteId: integer("docente_id")
+      .notNull()
+      .references(() => docente.id, { name: "aula_docente_docente_id_fkey" }),
+  },
+  (t) => [
+    primaryKey({ name: "aula_docente_pkey", columns: [t.aulaId, t.docenteId] }),
+    index("aula_docente_docente_id_idx").on(t.docenteId),
+  ],
+)
+
 export type Curso = typeof curso.$inferSelect
 export type NovoCurso = typeof curso.$inferInsert
 export type Disciplina = typeof disciplina.$inferSelect
@@ -268,3 +289,5 @@ export type Aula = typeof aula.$inferSelect
 export type NovaAula = typeof aula.$inferInsert
 export type AulaFaixa = typeof aulaFaixa.$inferSelect
 export type NovaAulaFaixa = typeof aulaFaixa.$inferInsert
+export type AulaDocente = typeof aulaDocente.$inferSelect
+export type NovaAulaDocente = typeof aulaDocente.$inferInsert

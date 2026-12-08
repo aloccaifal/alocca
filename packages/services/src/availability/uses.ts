@@ -3,10 +3,10 @@
  * de conflito (RN31, RN40).
  */
 import { type Executor, schema, type UsoDaSala } from "@aloca/database"
-import { disponibilidade as c } from "@aloca/contracts"
+import { alocacao, disponibilidade as c } from "@aloca/contracts"
 import { eq, inArray } from "drizzle-orm"
 
-import { faixaResumida, lerFaixas } from "./common"
+import { diaDaSemana, emBr, faixaResumida, faixasPorExtenso, lerFaixas, listaPorExtenso } from "./common"
 
 async function aulasDescritas(db: Executor, ids: number[]) {
   if (ids.length === 0) return new Map<number, string>()
@@ -88,4 +88,37 @@ export async function descreverUsos(db: Executor, usos: UsoDaSala[], faixas: Map
     }
     return { faixa: todas.get(u.faixaHorarioId)!, tipo: u.tipo, referenciaId: u.referenciaId, descricao }
   })
+}
+
+/** Quantas datas um uso de data marcada mostra por extenso; as demais viram "e mais N datas". */
+const DATAS_POR_EXTENSO = 3
+
+/**
+ * Os usos que impedem a aula, por extenso, para a recusa (RF048, RN31): o que
+ * é (turma e disciplina, reserva, uso fixo), o dia e as faixas. A aula e o uso
+ * fixo se repetem na semana e vêm pelo dia da semana; a reserva, a troca, o
+ * remanejamento e a sala indisponível vêm pelas datas.
+ * "911C · Física, segunda-feira, 1ª aula da manhã; Reserva: Evento (Coordenação de Turismo), em 20/05/2026, 1ª e 2ª aulas da manhã".
+ */
+export async function usosPorExtenso(db: Executor, usos: UsoDaSala[]): Promise<string> {
+  const descritos = await descreverUsos(db, usos)
+  const grupos = new Map<string, { tipo: c.TipoDeUso; descricao: string; datas: Set<string>; faixas: Map<number, c.FaixaResumida> }>()
+  usos.forEach((u, i) => {
+    const chave = `${u.tipo}:${u.referenciaId}`
+    let grupo = grupos.get(chave)
+    if (!grupo) grupos.set(chave, (grupo = { tipo: u.tipo, descricao: descritos[i].descricao, datas: new Set(), faixas: new Map() }))
+    grupo.datas.add(u.data)
+    grupo.faixas.set(u.faixaHorarioId, descritos[i].faixa)
+  })
+  return [...grupos.values()]
+    .map((g) => {
+      const datas = [...g.datas].sort()
+      const faixas = faixasPorExtenso([...g.faixas.values()].sort((a, b) => a.turnoId - b.turnoId || a.ordem - b.ordem))
+      if (g.tipo === "aula" || g.tipo === "uso_fixo") return `${g.descricao}, ${alocacao.ROTULO_DO_DIA[diaDaSemana(datas[0])]}, ${faixas}`
+      const mostradas = datas.slice(0, DATAS_POR_EXTENSO).map(emBr)
+      const resto = datas.length - mostradas.length
+      const quando = resto > 0 ? `${mostradas.join(", ")} e em mais ${resto} ${resto === 1 ? "data" : "datas"}` : listaPorExtenso(mostradas)
+      return `${g.descricao}, em ${quando}, ${faixas}`
+    })
+    .join("; ")
 }

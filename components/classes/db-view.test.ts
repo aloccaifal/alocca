@@ -1,7 +1,15 @@
 import type { alocacao, cadastros } from "@aloca/contracts"
 import { describe, expect, it } from "vitest"
 
-import { aulasDeSabadoDoBanco, aulasNoContraturnoDoBanco, aulasSemSalaDoBanco, dadosDoBanco, disciplinasDoBanco, gradeDoBanco } from "./db-view"
+import {
+  aulasDeSabadoDoBanco,
+  aulasNaMesmaFaixaDoBanco,
+  aulasNoContraturnoDoBanco,
+  aulasSemSalaDoBanco,
+  dadosDoBanco,
+  disciplinasDoBanco,
+  gradeDoBanco,
+} from "./db-view"
 
 const faixas: cadastros.FaixaDoTurno[] = [
   { id: 1, ordem: 1, inicio: "07:00", fim: "07:50" },
@@ -153,6 +161,31 @@ describe("versões da aula na mesma faixa", () => {
 
   it("com uma versão só, nada muda", () => {
     expect(gradeDoBanco(turma(sala), faixas).find((c) => c.dia === "Segunda" && c.periodo === 1)).toMatchObject({ aulaId: 100 })
+  })
+})
+
+describe("aulas na mesma faixa da turma dividida", () => {
+  it("RF023: o outro grupo da turma dividida em laboratórios fica numa lista para alterar o laboratório", () => {
+    const t = turma(sala)
+    // Programação na terça, 1ª aula: um grupo no LAB-1 e outro no LAB-2, cada um uma aula.
+    t.disciplinas[1].aulas.push(
+      aula(104, 2, [1], { laboratorioNoHorario: "LAB 2", foraDaSala: "laboratorio", sala: { id: 3, codigo: "LAB-2", origem: "horario_oficial" } }),
+    )
+    expect(gradeDoBanco(t, faixas).find((c) => c.dia === "Terça" && c.periodo === 1)).toMatchObject({ aulaId: 101 })
+    expect(aulasNaMesmaFaixaDoBanco(t, faixas)).toEqual([
+      expect.objectContaining({ aulaId: 104, disciplinaTurmaId: 11, disciplina: "Programação", dia: "Terça", periodo: 1, sala: "LAB-2", tipo: "laboratorio" }),
+    ])
+  })
+
+  it("a versão que só começa depois da que está na célula não é outro grupo", () => {
+    const t = turma(sala)
+    t.disciplinas[0].aulas = [aula(100, 1, [1, 2], { vigenteDesde: "2026-02-01", vigenteAte: "2026-08-31" })]
+    t.disciplinas[1].aulas = [aula(101, 1, [1, 2], { vigenteDesde: "2026-09-01" })]
+    expect(aulasNaMesmaFaixaDoBanco(t, faixas)).toEqual([])
+  })
+
+  it("sem turma dividida, a lista fica vazia", () => {
+    expect(aulasNaMesmaFaixaDoBanco(turma(sala), faixas)).toEqual([])
   })
 })
 

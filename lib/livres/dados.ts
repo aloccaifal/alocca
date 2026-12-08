@@ -20,14 +20,19 @@ export function faixasDoTurno(
   return { turno, ordens: escolhidas.map((f) => f.ordem), faixaIds: escolhidas.map((f) => f.id) }
 }
 
-/** As salas livres numa data e nas faixas, com os filtros da busca (RF071). */
-export async function lerSalasLivres(pedido: {
-  data: string
-  faixaIds: number[]
-  participantes?: number
-  blocoId?: number
-  itens: string[]
-}): Promise<disponibilidade.SalasLivres> {
+/**
+ * As salas livres numa data (RF071) ou num dia da semana em todas as datas de um período (RF070), nas
+ * faixas, com os filtros da busca: cadeiras no mínimo, tipo de sala, bloco e itens em funcionamento.
+ */
+export async function lerSalasLivres(
+  pedido: ({ data: string } | { de: string; ate: string; diaSemana: number }) & {
+    faixaIds: number[]
+    cadeiras?: number
+    tipo?: cadastros.TipoDeSala
+    blocoId?: number
+    itens: string[]
+  },
+): Promise<disponibilidade.SalasLivres> {
   const ctx = await contextoDoUsuario()
   return salasLivres(ctx, pedido)
 }

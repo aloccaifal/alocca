@@ -8,8 +8,7 @@ import { describe, expect, it } from "vitest"
 
 import { incluirTurma } from "../../src/allocation/classes"
 import { pendenciasDoSemestre } from "../../src/allocation/fits"
-import { alterarAula } from "../../src/allocation/lessons"
-import { laboratoriosDaAula } from "../../src/allocation/room-use"
+import { alterarAula, incluirAula, trocarDisciplinaDaAula } from "../../src/allocation/lessons"
 import { importarHorarioOficial } from "../../src/schedule/official-import"
 import { lerHorarioOficial } from "../../src/schedule/official-read"
 import { lerPlanilhaDoHorario } from "../../src/schedule/spreadsheet-import"
@@ -46,60 +45,94 @@ async function fisicaDa941A(db: Executor) {
 const TITULOS = "Curso;Turma;Turno;Dia;Aula;Disciplina;Docente;Laboratório"
 const csv = (...linhas: string[]) => Buffer.from([TITULOS, ...linhas].join("\n"), "utf8")
 
+/** Cada grupo da Física: o laboratório, as salas alocadas e os docentes da própria aula. */
+async function gruposDaFisica(db: Executor) {
+  const fisica = await fisicaDa941A(db)
+  const grupos = []
+  for (const { aula } of fisica) {
+    const salas = await db
+      .select({ codigo: schema.sala.codigo, origem: schema.alocacao.origem })
+      .from(schema.alocacao)
+      .innerJoin(schema.sala, eq(schema.sala.id, schema.alocacao.salaId))
+      .where(eq(schema.alocacao.aulaId, aula.id))
+      .orderBy(schema.sala.codigo)
+    const docentes = await db
+      .select({ nome: schema.docente.nome })
+      .from(schema.aulaDocente)
+      .innerJoin(schema.docente, eq(schema.docente.id, schema.aulaDocente.docenteId))
+      .where(eq(schema.aulaDocente.aulaId, aula.id))
+      .orderBy(schema.docente.nome)
+    const faixas = await db.select({ id: schema.aulaFaixa.faixaHorarioId }).from(schema.aulaFaixa).where(eq(schema.aulaFaixa.aulaId, aula.id))
+    grupos.push({ aula, lab: aula.laboratorioNoHorario, salas, docentes: docentes.map((d) => d.nome), faixas: faixas.map((f) => f.id) })
+  }
+  return grupos.sort((a, b) => (a.lab ?? "").localeCompare(b.lab ?? "") || a.faixas[0] - b.faixas[0])
+}
+
 describe("turma dividida em dois laboratórios (RF021)", () => {
-  it("vira uma aula só, com os dois laboratórios e uma alocação por sala", async () => {
+  it("RF021: dividida em LAB. 1-04 e LAB 1-03 na terça, vira duas aulas na mesma faixa, com docentes e laboratórios diferentes", async () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "marina.costa")
       const r = await importarHorarioOficial(ctx, payload(dividida()))
-      expect(r).toMatchObject({ novas: 3, pendencias: [] })
+      expect(r).toMatchObject({ novas: 4, pendencias: [] })
 
-      const fisica = await fisicaDa941A(db)
-      expect(fisica).toHaveLength(1)
-      expect(laboratoriosDaAula(fisica[0].aula.laboratorioNoHorario).sort()).toEqual(["LAB 1-03 (30)", "LAB. 1-04 (30)"])
-      const salas = await db
-        .select({ codigo: schema.sala.codigo, origem: schema.alocacao.origem })
-        .from(schema.alocacao)
-        .innerJoin(schema.sala, eq(schema.sala.id, schema.alocacao.salaId))
-        .where(eq(schema.alocacao.aulaId, fisica[0].aula.id))
-        .orderBy(schema.sala.codigo)
-      expect(salas).toEqual([
-        { codigo: "BINF-1-03", origem: "horario_oficial" },
-        { codigo: "BINF-1-04", origem: "horario_oficial" },
+      const grupos = await gruposDaFisica(db)
+      expect(grupos.map(({ lab, salas, docentes }) => ({ lab, salas, docentes }))).toEqual([
+        { lab: "LAB 1-03 (30)", salas: [{ codigo: "BINF-1-03", origem: "horario_oficial" }], docentes: ["Bruno Leal"] },
+        { lab: "LAB. 1-04 (30)", salas: [{ codigo: "BINF-1-04", origem: "horario_oficial" }], docentes: ["Ana Ribeiro"] },
       ])
+      // As duas aulas na mesma faixa, da mesma disciplina da turma.
+      expect(grupos[0].faixas).toEqual(grupos[1].faixas)
+      expect(grupos[0].aula.disciplinaTurmaId).toBe(grupos[1].aula.disciplinaTurmaId)
+      // A disciplina da turma tem os dois docentes, como antes.
       const docentes = await db
         .select({ nome: schema.docente.nome })
         .from(schema.disciplinaTurmaDocente)
         .innerJoin(schema.docente, eq(schema.docente.id, schema.disciplinaTurmaDocente.docenteId))
-        .where(eq(schema.disciplinaTurmaDocente.disciplinaTurmaId, fisica[0].aula.disciplinaTurmaId))
+        .where(eq(schema.disciplinaTurmaDocente.disciplinaTurmaId, grupos[0].aula.disciplinaTurmaId))
         .orderBy(schema.docente.nome)
       expect(docentes.map((d) => d.nome)).toEqual(["Ana Ribeiro", "Bruno Leal"])
     })
   })
 
-  it("com um dos laboratórios ocupado, a aula fica só com o outro, e o ocupado vira pendência", async () => {
+  it("a mesma disciplina no mesmo laboratório duas vezes na faixa é um grupo só, com os docentes das duas linhas", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const repetida = linha({ dia: "Terça", order: 4, disciplina: "Física", docente: "Bruno Leal", lab: "LAB 1-03 (30)" })
+      const r = await importarHorarioOficial(ctx, payload([...dividida(), repetida, { ...repetida, docente: "Caio Ramos", lab: "lab 1-03 (30)" }]))
+      expect(r.pendencias).toEqual([])
+      const grupos = await gruposDaFisica(db)
+      expect(grupos.map((g) => [g.lab, g.docentes])).toEqual([
+        ["LAB 1-03 (30)", ["Bruno Leal", "Caio Ramos"]],
+        ["LAB. 1-04 (30)", ["Ana Ribeiro"]],
+      ])
+    })
+  })
+
+  it("com um dos laboratórios ocupado, o grupo do outro fica no laboratório dele, e o ocupado vira pendência", async () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "marina.costa")
       // A 941B já está no LAB 1-03 na terça, 3ª aula.
       const da941B = linha({ schoolClass: "941B", dia: "Terça", order: 3, disciplina: "Química", docente: "Carla Dias", lab: "LAB 1-03 (30)" })
       await importarHorarioOficial(ctx, payload([...horarioBase(), da941B]))
       const r = await importarHorarioOficial(ctx, payload([...dividida(), da941B], { valeAPartirDe: "2026-09-01" }))
-      expect(r.mudancas.filter((m) => m.disciplina === "Física").map((m) => m.tipo)).toEqual(["em_conflito"])
+      // A Física de antes passa a ser o grupo do LAB 1-03, que está ocupado; o do LAB. 1-04 é incluído.
+      expect(r.mudancas.filter((m) => m.disciplina === "Física").map((m) => [m.tipo, m.depois]).sort()).toEqual([
+        ["em_conflito", "Terça, 3ª aula da manhã, LAB 1-03 (30)"],
+        ["incluida", "Terça, 3ª aula da manhã, LAB. 1-04 (30)"],
+      ])
 
-      const [fisica] = await fisicaDa941A(db)
-      expect(laboratoriosDaAula(fisica.aula.laboratorioNoHorario)).toHaveLength(2)
-      const salas = await db
-        .select({ codigo: schema.sala.codigo, origem: schema.alocacao.origem })
-        .from(schema.alocacao)
-        .innerJoin(schema.sala, eq(schema.sala.id, schema.alocacao.salaId))
-        .where(eq(schema.alocacao.aulaId, fisica.aula.id))
-      // O grupo do LAB. 1-04 fica na sala dele; só o do LAB 1-03, ocupado pela 941B, fica sem sala.
-      expect(salas).toEqual([{ codigo: "BINF-1-04", origem: "horario_oficial" }])
+      const grupos = await gruposDaFisica(db)
+      expect(grupos.map((g) => [g.lab, g.salas.map((s) => s.codigo)])).toEqual([
+        ["LAB 1-03 (30)", []],
+        ["LAB. 1-04 (30)", ["BINF-1-04"]],
+      ])
       const { itens } = await pendenciasDoSemestre(ctx, { semestreId: await idDe(db, "semestre", "2026.2") })
-      expect(itens.find((p) => p.aulaId === fisica.aula.id)).toMatchObject({ tipo: "laboratorio_sem_sala" })
+      expect(itens.find((p) => p.aulaId === grupos[0].aula.id)).toMatchObject({ tipo: "laboratorio_sem_sala" })
+      expect(itens.find((p) => p.aulaId === grupos[1].aula.id)).toBeUndefined()
     })
   })
 
-  it("com os dois laboratórios ocupados, a aula fica sem sala", async () => {
+  it("com os dois laboratórios ocupados, os dois grupos ficam sem sala", async () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "marina.costa")
       const outras = [
@@ -108,31 +141,126 @@ describe("turma dividida em dois laboratórios (RF021)", () => {
       ]
       await importarHorarioOficial(ctx, payload([...horarioBase(), ...outras]))
       const r = await importarHorarioOficial(ctx, payload([...dividida(), ...outras], { valeAPartirDe: "2026-09-01" }))
-      expect(r.mudancas.filter((m) => m.disciplina === "Física").map((m) => m.tipo)).toEqual(["em_conflito"])
-      const [fisica] = await fisicaDa941A(db)
-      expect(await db.select().from(schema.alocacao).where(eq(schema.alocacao.aulaId, fisica.aula.id))).toEqual([])
+      expect(r.mudancas.filter((m) => m.disciplina === "Física").map((m) => m.tipo).sort()).toEqual(["em_conflito", "incluida"])
+      const grupos = await gruposDaFisica(db)
+      expect(grupos.map((g) => g.salas)).toEqual([[], []])
     })
   })
 
-  it("é a mesma aula na reimportação, com os laboratórios em outra ordem", async () => {
+  it("são as mesmas aulas na reimportação, com os laboratórios em outra ordem", async () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "marina.costa")
       await importarHorarioOficial(ctx, payload(dividida()))
       const r = await importarHorarioOficial(ctx, payload(dividida("invertida"), { valeAPartirDe: "2026-09-01" }))
-      expect(r).toMatchObject({ mantidas: 3, encerradas: 0, novas: 0, mudancas: [] })
+      expect(r).toMatchObject({ mantidas: 4, encerradas: 0, novas: 0, mudancas: [] })
     })
   })
 
-  it("volta na leitura do horário como o PDF a traz: uma linha por laboratório", async () => {
+  it("RF021: na reimportação com outro docente num grupo, a aula fica a mesma e só o docente dela muda", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      await importarHorarioOficial(ctx, payload(dividida()))
+      const antes = await gruposDaFisica(db)
+      const outroDocente = dividida().map((l) => (l.lab === "LAB 1-03 (30)" ? { ...l, docente: "Caio Ramos" } : l))
+      const r = await importarHorarioOficial(ctx, payload(outroDocente, { valeAPartirDe: "2026-09-01" }))
+      expect(r).toMatchObject({ mantidas: 4, novas: 0, mudancas: [] })
+      const depois = await gruposDaFisica(db)
+      expect(depois.map((g) => [g.aula.id, g.docentes])).toEqual([
+        [antes[0].aula.id, ["Caio Ramos"]],
+        [antes[1].aula.id, ["Ana Ribeiro"]],
+      ])
+    })
+  })
+
+  it("volta na leitura do horário como o PDF a traz: uma linha por laboratório, com o docente dela", async () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "marina.costa")
       await importarHorarioOficial(ctx, payload(dividida()))
       const { lessons } = await lerHorarioOficial(ctx, { semestre: "2026.2" })
       const fisica = lessons.filter((l) => l.schoolClass === "941A" && l.disciplina === "Física")
-      expect(fisica.map((l) => [l.dia, l.order, l.lab]).sort()).toEqual([
-        ["Terça", 3, "LAB 1-03 (30)"],
-        ["Terça", 3, "LAB. 1-04 (30)"],
+      expect(fisica.map((l) => [l.dia, l.order, l.lab, l.docente]).sort()).toEqual([
+        ["Terça", 3, "LAB 1-03 (30)", "Bruno Leal"],
+        ["Terça", 3, "LAB. 1-04 (30)", "Ana Ribeiro"],
       ])
+      // A aula que não é dividida tem os docentes da disciplina.
+      expect(lessons.find((l) => l.schoolClass === "941A" && l.disciplina === "Matemática")?.docente).toBe("Sílvia Moura")
+    })
+  })
+
+  it("RF023: na tela da turma, o grupo troca de laboratório e fica com o docente dele", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      await importarHorarioOficial(ctx, payload(dividida()))
+      const [lab103, lab104] = await gruposDaFisica(db)
+      // Para o laboratório do outro grupo, não: seria a mesma disciplina duas vezes no mesmo laboratório.
+      const noOutro = await recusa(
+        alterarAula(ctx, { id: lab103.aula.id, diaSemana: 2, faixaIds: lab103.faixas, laboratorioNoHorario: "LAB. 1-04 (30)" }),
+        "regra",
+      )
+      expect(noOutro.message).toBe("A turma já tem aula de Física na terça-feira nessa faixa.")
+
+      // A turma já era dividida nessa faixa: não pede a confirmação de novo.
+      const { aula } = await alterarAula(ctx, { id: lab103.aula.id, diaSemana: 2, faixaIds: lab103.faixas, laboratorioNoHorario: "LAB. 1-02 (40)" })
+      const grupos = await gruposDaFisica(db)
+      expect(grupos.find((g) => g.aula.id === aula.id)).toMatchObject({
+        lab: "LAB. 1-02 (40)",
+        salas: [{ codigo: "BINF-1-02", origem: "horario_oficial" }],
+        docentes: ["Bruno Leal"],
+      })
+      expect(grupos.find((g) => g.aula.id === lab104.aula.id)).toMatchObject({ lab: "LAB. 1-04 (30)", docentes: ["Ana Ribeiro"] })
+    })
+  })
+
+  it("RF023: na tela da turma, o grupo trocado de disciplina vai para o laboratório escolhido junto", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      await importarHorarioOficial(ctx, payload(dividida()))
+      const [lab103] = await gruposDaFisica(db)
+      // A Matemática da mesma turma, que tem aula na segunda.
+      const [{ turmaId }] = await db
+        .select({ turmaId: schema.disciplinaTurma.turmaId })
+        .from(schema.disciplinaTurma)
+        .where(eq(schema.disciplinaTurma.id, lab103.aula.disciplinaTurmaId))
+      const [matematica] = await db
+        .select({ id: schema.disciplinaTurma.id })
+        .from(schema.disciplinaTurma)
+        .innerJoin(schema.disciplina, eq(schema.disciplina.id, schema.disciplinaTurma.disciplinaId))
+        .where(and(eq(schema.disciplinaTurma.turmaId, turmaId), eq(schema.disciplina.nome, "Matemática")))
+
+      const { aula } = await trocarDisciplinaDaAula(ctx, {
+        id: lab103.aula.id,
+        disciplinaTurmaId: matematica.id,
+        diaSemana: 2,
+        faixaIds: lab103.faixas,
+        laboratorioNoHorario: "LAB. 1-02 (40)",
+      })
+      const salas = await db
+        .select({ codigo: schema.sala.codigo })
+        .from(schema.alocacao)
+        .innerJoin(schema.sala, eq(schema.sala.id, schema.alocacao.salaId))
+        .where(eq(schema.alocacao.aulaId, aula.id))
+      expect(aula.laboratorioNoHorario).toBe("LAB. 1-02 (40)")
+      expect(salas.map((s) => s.codigo)).toEqual(["BINF-1-02"])
+      // Sem o laboratório no pedido, a troca deixa a aula no que ela tinha.
+      const [lab104] = await gruposDaFisica(db)
+      const semLab = await trocarDisciplinaDaAula(ctx, { id: lab104.aula.id, disciplinaTurmaId: matematica.id, diaSemana: 2, faixaIds: lab104.faixas })
+      expect(semLab.aula.laboratorioNoHorario).toBe("LAB. 1-04 (30)")
+    })
+  })
+
+  it("a mesma disciplina em outro laboratório na faixa, incluída à mão, pede a confirmação da turma dividida", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "marina.costa")
+      const soUmLab = dividida().filter((l) => l.lab !== "LAB. 1-04 (30)")
+      await importarHorarioOficial(ctx, payload(soUmLab))
+      const [grupo] = await gruposDaFisica(db)
+      const pedido = { disciplinaTurmaId: grupo.aula.disciplinaTurmaId, diaSemana: 2, faixaIds: grupo.faixas, laboratorioNoHorario: "LAB. 1-04 (30)" }
+      const semConfirmar = await recusa(incluirAula(ctx, pedido), "regra")
+      expect(semConfirmar.message).toBe(
+        "A turma já tem aula de Física na terça-feira nessa faixa, em LAB 1-03 (30). Se a turma é dividida em laboratórios, um grupo em cada, confirme a turma dividida.",
+      )
+      await incluirAula(ctx, { ...pedido, confirmarTurmaDividida: true })
+      expect((await gruposDaFisica(db)).map((g) => g.lab)).toEqual(["LAB 1-03 (30)", "LAB. 1-04 (30)"])
     })
   })
 
