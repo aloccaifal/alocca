@@ -25,12 +25,3 @@ export const tiposEventualidade = [
 ] as const
 
 export type TipoEventualidadeEscrita = (typeof tiposEventualidade)[number]["id"]
-
-export const legendaAgenda = [
-  "Aula",
-  "Reserva",
-  "Uso fixo",
-  "Exceção",
-  "Turma fora",
-  "Faixa livre",
-] as const

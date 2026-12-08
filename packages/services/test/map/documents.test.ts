@@ -171,6 +171,22 @@ describe("placas das salas (UC43; RF066)", () => {
     })
   })
 
+  it("RF068: the free slots of the BPRI-1-03 say when the 921C is in a lab, apart from Physical Education or Art", async () => {
+    await emTransacao(async (db) => {
+      const { placas } = await montarPlacas(db, { semestreId: await idDe(db, "semestre", "2026.1"), salaId: await idDe(db, "sala", "BPRI-1-03") })
+      const tarde = placas.placas[0].turnos.find((t) => t.nome === "Tarde")!
+      const livres = tarde.faixas.flatMap((f) => (f.livres ?? []).map((livre, dia) => ({ livre, usos: f.usos[dia] })))
+      // Só a faixa sem uso diz por que está livre.
+      expect(livres.every(({ livre, usos }) => livre === null || usos.length === 0)).toBe(true)
+      const marcas = livres.flatMap(({ livre }) => (livre ? [livre] : []))
+      expect(marcas.filter((m) => m.rotulo === "Turma em laboratório").length).toBeGreaterThan(0)
+      expect(marcas.filter((m) => m.rotulo === "Turma em laboratório").every((m) => m.detalhe.startsWith("921C · "))).toBe(true)
+      const foraDaSala = marcas.filter((m) => m.detalhe === "921C · fora da sala")
+      expect(foraDaSala.length).toBeGreaterThan(0)
+      expect(foraDaSala.every((m) => m.rotulo !== "Turma em laboratório")).toBe(true)
+    })
+  })
+
   it("puts the fixed use in every slot of its shift", async () => {
     await emTransacao(async (db) => {
       const { placas } = await montarPlacas(db, { semestreId: await idDe(db, "semestre", "2026.1"), salaId: await idDe(db, "sala", "BPRI-T-05") })

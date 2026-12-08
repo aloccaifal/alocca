@@ -170,6 +170,26 @@ describe("placas", () => {
     expect(documento).toMatch(/<script>[^]*grade\.style\.zoom[^]*<\/script>\n<\/body>/)
     expect(documento).not.toContain("overflow")
   })
+
+  it("RF068: the free slot says why the room's class is not there, lab apart from Physical Education", () => {
+    const placa = placaDeExemplo()
+    const lab = { rotulo: "Turma em laboratório", detalhe: "921C · Banco de Dados" }
+    const tarde = placa.turnos[1].faixas
+    tarde[1].livres = [null, lab]
+    tarde[2].livres = [null, null]
+    placa.turnos[0].faixas[0].livres = [null, { rotulo: "Educação Física", detalhe: "921C · fora da sala" }]
+    // A 3ª aula da terça tem Física: o laboratório da 2ª não se junta com ela.
+    const documento = htmlDasPlacas({ placas: [placa], versaoDoMapa: null, geradasEm: "2026-11-22" })
+    expect(documento).toContain('<td><div class="uso livre"><b>Turma em laboratório</b><small>921C · Banco de Dados</small></div></td>')
+    expect(documento).toContain('<td><div class="uso livre"><b>Educação Física</b><small>921C · fora da sala</small></div></td>')
+    expect(documento).toContain(".uso.livre b, .uso.livre small { font-weight: normal; font-style: italic; }")
+
+    tarde[2].usos[1] = []
+    tarde[2].livres = [null, lab]
+    expect(htmlDasPlacas({ placas: [placa], versaoDoMapa: null, geradasEm: "2026-11-22" })).toContain(
+      '<td rowspan="2"><div class="uso livre"><b>Turma em laboratório</b>',
+    )
+  })
 })
 
 describe("formulário de vistoria", () => {

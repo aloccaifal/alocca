@@ -68,6 +68,25 @@ describe("PlacasTela", () => {
     expect(screen.getByText("Gerada em 15/11/2026 · mapa de salas, sem versão divulgada")).toBeTruthy()
   })
 
+  it("RF068: na prévia, a faixa em que a turma da sala está em laboratório diz 'Turma em laboratório', separada de Educação Física", () => {
+    const turma = { id: 21, nome: "921C" }
+    const comLiberacoes = {
+      ...grade(1, "BPRI-1-03", false),
+      celulas: [
+        { dia: 1, faixaId: 11, usos: [], livrePor: [{ tipo: "turma_fora_da_sala", turma, disciplina: "Banco de Dados", motivo: "laboratorio", sala: "BPRI-2-10" }] },
+        { dia: 1, faixaId: 12, usos: [], livrePor: [{ tipo: "turma_fora_da_sala", turma, disciplina: "Banco de Dados", motivo: "laboratorio", sala: "BPRI-2-10" }] },
+        { dia: 2, faixaId: 11, usos: [], livrePor: [{ tipo: "turma_fora_da_sala", turma, disciplina: "Educação Física", motivo: "disciplina_fora_da_sala", sala: null }] },
+      ],
+    } as unknown as disponibilidade.GradeDaSala
+    desenhar({ grade: comLiberacoes })
+    const lab = screen.getByText("Turma em laboratório")
+    expect(lab.closest("td")!.getAttribute("rowspan")).toBe("2")
+    expect(screen.getByText("921C · Banco de Dados")).toBeTruthy()
+    expect(screen.getByText("Educação Física")).toBeTruthy()
+    expect(screen.getByText("921C · fora da sala")).toBeTruthy()
+    expect(lab.closest("div")!.className).toContain("placa-de-ausente")
+  })
+
   it("laboratório aparece como tal na descrição", () => {
     desenhar({ blocoId: 2, grade: grade(3, "BINF-1-02", true, { tipo: "laboratorio", capacidade: 20, bloco: { id: 2, sigla: "BINF" } }) })
     expect(screen.getByText("Bloco de Informática · 1º andar · Laboratório · 20 cadeiras")).toBeTruthy()

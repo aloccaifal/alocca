@@ -4,6 +4,7 @@
  *
  * Cada turno traz as suas faixas; a mesma aula em faixas seguidas do mesmo dia
  * vira um bloco só, como no horário impresso. O uso fixo ocupa o turno inteiro.
+ * A faixa livre diz, em itálico, por que a turma da sala não está nela (RF068).
  */
 import type { documentos } from "@aloca/contracts"
 
@@ -13,6 +14,7 @@ import { pagina, rodape } from "./page"
 
 type Placa = documentos.Placa
 type Uso = documentos.UsoNaPlaca
+type Livre = documentos.LivreNaPlaca
 
 const ESTILO_DAS_PLACAS = `
   .placa { break-after: page; display: flex; flex-direction: column; height: 270mm; }
@@ -35,6 +37,7 @@ const ESTILO_DAS_PLACAS = `
   .uso b { display: block; }
   .uso small { display: block; font-size: 8.5px; }
   .uso.fixo b { font-style: italic; }
+  .uso.livre b, .uso.livre small { font-weight: normal; font-style: italic; }
   .placa .rodape { margin-top: auto; }
 `
 
@@ -54,9 +57,25 @@ function usoEmHtml(uso: Uso): Html {
   return html`<div class="uso"><b>${uso.disciplina}</b>${uso.docentes.length ? html`<span>${uso.docentes.join(", ")}</span>` : null}<small>${uso.turma}</small></div>`
 }
 
-const chaveDos = (usos: Uso[]) => JSON.stringify(usos)
+function livreEmHtml(livre: Livre): Html {
+  return html`<div class="uso livre"><b>${livre.rotulo}</b><small>${livre.detalhe}</small></div>`
+}
 
 type Turno = Placa["turnos"][number]
+type Faixa = Turno["faixas"][number]
+
+/** O que ocupa a célula do dia: os usos ou, sem eles, por que a faixa está livre. `null` é a célula vazia. */
+function chaveDa(faixa: Faixa, dia: number): string | null {
+  if (faixa.usos[dia].length > 0) return JSON.stringify(faixa.usos[dia])
+  const livre = faixa.livres?.[dia]
+  return livre ? JSON.stringify(livre) : null
+}
+
+function conteudoDa(faixa: Faixa, dia: number) {
+  if (faixa.usos[dia].length > 0) return faixa.usos[dia].map(usoEmHtml)
+  const livre = faixa.livres?.[dia]
+  return livre ? livreEmHtml(livre) : null
+}
 
 /** Quantas faixas cada célula ocupa, por faixa e dia; 0 é a célula coberta pela de cima. */
 function alturasDo(turno: Turno, dias: number) {
@@ -65,8 +84,8 @@ function alturasDo(turno: Turno, dias: number) {
   for (let dia = 0; dia < dias; dia++) {
     let inicio = 0
     for (let i = 1; i <= faixas.length; i++) {
-      const mesma =
-        i < faixas.length && faixas[i].usos[dia].length > 0 && chaveDos(faixas[i].usos[dia]) === chaveDos(faixas[inicio].usos[dia])
+      const chave = i < faixas.length ? chaveDa(faixas[i], dia) : null
+      const mesma = chave !== null && chave === chaveDa(faixas[inicio], dia)
       if (mesma) {
         alturas[inicio][dia] += 1
         alturas[i][dia] = 0
@@ -98,10 +117,10 @@ function linhasDoTurno(turno: Turno, dias: number): Html[] {
   const faixas = turno.faixas
   const alturas = alturasDo(turno, dias)
   return faixas.map(
-    (faixa, i) => html`<tr>${i === 0 ? html`<th class="turno" rowspan="${faixas.length}"><span>${turno.nome}</span></th>` : null}<th class="hora"><b>${faixa.ordem}ª</b>${faixa.inicio} às ${faixa.fim}</th>${faixa.usos.map((usos, dia) =>
+    (faixa, i) => html`<tr>${i === 0 ? html`<th class="turno" rowspan="${faixas.length}"><span>${turno.nome}</span></th>` : null}<th class="hora"><b>${faixa.ordem}ª</b>${faixa.inicio} às ${faixa.fim}</th>${faixa.usos.map((_, dia) =>
       alturas[i][dia] === 0
         ? null
-        : html`<td${alturas[i][dia] > 1 ? html` rowspan="${alturas[i][dia]}"` : null}>${usos.map(usoEmHtml)}</td>`,
+        : html`<td${alturas[i][dia] > 1 ? html` rowspan="${alturas[i][dia]}"` : null}>${conteudoDa(faixa, dia)}</td>`,
     )}</tr>`,
   )
 }

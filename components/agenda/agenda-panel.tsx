@@ -22,8 +22,7 @@ import { TODAS } from "../shared/filter-neutral";
 import { ExportarGradeSemanal } from "../room-map/export-grid-dialog";
 import type { AcoesDaAgenda } from "./acoes";
 import { diasDaSemana, diaUtilVizinho, segundaDaSemana, urlDosFiltros, type FiltrosDaAgenda } from "./agenda-filters";
-import { legendaAgenda } from "./agenda-data";
-import { celulaVisual, type CelulaVisual, type TipoDaCelula } from "./agenda-view";
+import { celulaVisual, corDaCelula, LEGENDA_DA_AGENDA, type CelulaVisual } from "./agenda-view";
 import { OccurrenceDialog } from "./occurrence-dialog";
 import { DesfazerDialog } from "./undo-dialog";
 
@@ -31,18 +30,6 @@ type Turno = { id: number; nome: string; faixas: { id: number; ordem: number; in
 type FiltrosResolvidos = FiltrosDaAgenda & { data: string };
 
 const NOMES_DOS_DIAS = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta"];
-
-const tonsCelula: Record<TipoDaCelula, string> = {
-  aula: "bg-primary/12 text-foreground",
-  reserva: "bg-info-bg text-info",
-  fixo: "bg-secondary text-secondary-foreground",
-  excecao: "bg-warning-bg text-warning",
-  fora: "bg-warning-bg/70 text-warning",
-  vaga: "bg-secondary/60 text-muted-foreground",
-  livre: "bg-card text-muted-foreground",
-  indisponivel: "bg-destructive-bg text-destructive",
-  "sem-aula": "bg-secondary/50 text-muted-foreground",
-};
 
 type Aberta = {
   sala: disponibilidade.SalaDaAgenda;
@@ -55,7 +42,8 @@ type Aberta = {
   soConsulta: boolean;
 };
 
-function CelulaAgenda({ sala, ordem, visual, onAbrir }: { sala: string; ordem: number; visual: CelulaVisual; onAbrir: () => void }) {
+/** Uma faixa da agenda: a aula na cor do turno, o resto na cor do tipo de uso (RF068). */
+function CelulaAgenda({ sala, ordem, turno, visual, onAbrir }: { sala: string; ordem: number; turno: string; visual: CelulaVisual; onAbrir: () => void }) {
   return (
     <td className="p-[3px]">
       <button
@@ -64,7 +52,7 @@ function CelulaAgenda({ sala, ordem, visual, onAbrir }: { sala: string; ordem: n
         aria-label={`${sala}, ${ordem}ª aula: ${visual.texto}${visual.detalhe ? `, ${visual.detalhe}` : ""}`}
         className={cn(
           "grid h-full min-h-[52px] w-full place-content-center gap-0.5 rounded-[7px] px-1.5 py-2 text-center align-middle transition-opacity hover:opacity-80",
-          tonsCelula[visual.tipo],
+          corDaCelula(visual.tipo, turno),
         )}
       >
         <span className="text-[12.5px] leading-[1.25] font-semibold">{visual.texto}</span>
@@ -227,26 +215,14 @@ export function SchedulePanel({
             }
             extra={
               <div className="flex flex-wrap items-center gap-1.5">
-                {legendaAgenda.map((item) => (
-                  <span key={item} className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
-                    <span
-                      aria-hidden
-                      className={cn(
-                        "size-2.5 rounded-[3px]",
-                        item === "Aula"
-                          ? tonsCelula.aula
-                          : item === "Reserva"
-                            ? tonsCelula.reserva
-                            : item === "Uso fixo"
-                              ? tonsCelula.fixo
-                              : item === "Exceção"
-                                ? tonsCelula.excecao
-                                : item === "Turma fora"
-                                  ? tonsCelula.fora
-                                  : tonsCelula.livre,
-                      )}
-                    />
-                    {item}
+                {LEGENDA_DA_AGENDA.map((item) => (
+                  <span key={item.rotulo} className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
+                    <span aria-hidden className="flex">
+                      {item.cores.map((cor, i) => (
+                        <span key={cor} className={cn("size-2.5 rounded-[3px]", i > 0 && "-ml-1", cor)} />
+                      ))}
+                    </span>
+                    {item.rotulo}
                   </span>
                 ))}
               </div>
@@ -397,6 +373,7 @@ export function SchedulePanel({
                               key={f.id}
                               sala={linha.sala.codigo}
                               ordem={f.ordem}
+                              turno={f.turno}
                               visual={celulaVisual(celula, dia.diaSemAula)}
                               onAbrir={() => abrir(dia, linha, f, { id: f.turnoId, nome: f.turno })}
                             />
@@ -452,6 +429,7 @@ export function SchedulePanel({
                             key={agenda.data}
                             sala={linha.sala.codigo}
                             ordem={faixa.ordem}
+                            turno={turnoDoDia.nome}
                             visual={celulaVisual(celula, agenda.diaSemAula)}
                             onAbrir={() => abrir(agenda, linha, faixa, { id: turnoDoDia.id, nome: turnoDoDia.nome })}
                           />

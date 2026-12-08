@@ -1,7 +1,7 @@
 import type { disponibilidade } from "@aloca/contracts"
 import { describe, expect, it } from "vitest"
 
-import { celulaVisual } from "./agenda-view"
+import { celulaVisual, corDaCelula, LEGENDA_DA_AGENDA } from "./agenda-view"
 
 const turma = { id: 7, nome: "912C" }
 const celula = (usos: disponibilidade.UsoNaAgenda[] = [], livrePor: disponibilidade.LiberacaoNaAgenda[] = []): disponibilidade.CelulaDaAgenda => ({ faixaId: 1, usos, livrePor })
@@ -45,5 +45,29 @@ describe("celulaVisual", () => {
     expect(celulaVisual(celula(), null)).toMatchObject({ tipo: "livre", texto: "Livre", ocupada: false })
     expect(celulaVisual(celula(), "Feriado")).toMatchObject({ tipo: "sem-aula", detalhe: "Feriado" })
     expect(celulaVisual(celula([{ tipo: "reserva", reservaId: 3, finalidade: "outra", responsavel: "Ana", participantesPrevistos: 5 }]), "Feriado").tipo).toBe("reserva")
+  })
+
+  it("RF068: separa a turma em laboratório da disciplina fora da sala (Educação Física ou Arte), pelo motivo do serviço", () => {
+    const fora = (motivo: "laboratorio" | "disciplina_fora_da_sala" | "outra_sala" | "sem_sala", disciplina: string, sala: string | null = null) =>
+      celulaVisual(celula([], [{ tipo: "turma_fora_da_sala", turma, disciplina, motivo, sala }]), null)
+    expect(fora("laboratorio", "Programação Web", "BINF-1-02")).toMatchObject({ tipo: "laboratorio", texto: "Turma em laboratório", detalhe: "912C · Programação Web", ocupada: false })
+    expect(fora("disciplina_fora_da_sala", "Educação Física")).toMatchObject({ tipo: "fora-da-sala", texto: "Educação Física", detalhe: "912C · fora da sala", ocupada: false })
+    expect(fora("outra_sala", "Física", "BPRI-2-17")).toMatchObject({ tipo: "fora", texto: "Turma em outra sala", detalhe: "912C · BPRI-2-17" })
+    expect(fora("sem_sala", "Física")).toMatchObject({ tipo: "fora", texto: "Aula sem sala", detalhe: "912C · Física" })
+    expect(corDaCelula("laboratorio")).not.toBe(corDaCelula("fora-da-sala"))
+  })
+})
+
+describe("corDaCelula (RF068)", () => {
+  it("RF068: a aula tem uma cor por turno; os outros usos mantêm a cor do tipo", () => {
+    expect(corDaCelula("aula", "Manhã")).toContain("bg-grade-manha")
+    expect(corDaCelula("aula", "Tarde")).toContain("bg-grade-tarde")
+    expect(corDaCelula("aula", "Noite")).toContain("bg-grade-noite")
+    expect(new Set([corDaCelula("aula", "Manhã"), corDaCelula("aula", "Tarde"), corDaCelula("aula", "Noite")]).size).toBe(3)
+    // O tipo de uso não muda com o turno.
+    for (const tipo of ["laboratorio", "fora-da-sala", "vaga", "fixo", "reserva"] as const) expect(corDaCelula(tipo, "Manhã")).toBe(corDaCelula(tipo, "Noite"))
+    expect(LEGENDA_DA_AGENDA.map((l) => l.rotulo)).toEqual(
+      expect.arrayContaining(["Aula (cor do turno)", "Turma em laboratório", "Educação Física ou Arte", "Aula vaga", "Uso fixo", "Reserva"]),
+    )
   })
 })
