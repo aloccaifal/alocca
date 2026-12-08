@@ -385,7 +385,7 @@ describe("OccurrenceDialog", () => {
     )
   })
 
-  it("RF120: a sala com uso numa das faixas volta recusada pelo serviço (RN31), no diálogo", async () => {
+  it("RF048, RF120: a sala com uso numa das faixas volta recusada pelo serviço (RN31), no diálogo, dizendo qual é o uso", async () => {
     const fisica = { tipo: "aula" as const, aulaId: 5, turma: turmaA, disciplina: "Física", origem: "horario_oficial" as const }
     const dia = agenda({
       salas: [
@@ -394,7 +394,8 @@ describe("OccurrenceDialog", () => {
       ],
     })
     const a = acoes()
-    a.registrar = vi.fn(async () => ({ ok: false as const, motivo: "A BPRI-1-02 já tem uso em 15/04/2026 nessa faixa de horário (RN31). Escolha outra sala.", regra: "RN31" }))
+    const motivo = "A BPRI-1-02 já tem uso em 15/04/2026 nessa faixa de horário (RN31): Reserva: Evento (Coordenação de Turismo), em 15/04/2026, 1ª aula da manhã. Escolha outra sala."
+    a.registrar = vi.fn(async () => ({ ok: false as const, motivo, regra: "RN31" }))
     desenhar({ dia, a })
     fireEvent.click(screen.getByRole("button", { name: "BPRI-1-01, 2ª aula: 912C, Física" }))
     fireEvent.click(screen.getByRole("radio", { name: "A aula vai para outra sala só nesta data" }))
@@ -404,7 +405,7 @@ describe("OccurrenceDialog", () => {
     fireEvent.click(await screen.findByRole("option", { name: "BPRI-1-02" }))
     fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "x" } })
     fireEvent.click(screen.getByRole("button", { name: "Registrar eventualidade" }))
-    expect(await screen.findByText(/já tem uso em 15\/04\/2026 nessa faixa de horário \(RN31\)/)).toBeTruthy()
+    expect(await screen.findByText(motivo)).toBeTruthy()
   })
 
   it("o remanejamento escolhe nova data, turno, faixa e sala livre", async () => {

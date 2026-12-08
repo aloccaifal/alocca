@@ -16,6 +16,7 @@ import { Conflito, NaoEncontrado, RegraRecusada } from "../errors"
 import { alteracao, consulta } from "../operation"
 import { emBr, faixasPorExtenso } from "../availability/common"
 import { eventualidadesSemOcorrencia } from "../availability/eventualities-read"
+import { usosPorExtenso } from "../availability/uses"
 import { avaliarSalas, avisosDoCurso, capacidadeDaPrevia, conflitosDaAula, mensagemDeCapacidade, quandoDaAula, usosParaAsAulas } from "./candidates"
 import { lerAulas, lerTurmas } from "./classes-read"
 import { lerTurma, travarTurma } from "./classes"
@@ -290,10 +291,12 @@ export const encaixarAula = alteracao({
         if (atual) throw new RegraRecusada(`A aula já tem sala (${atual.codigo}). Solte-a antes de encaixar em outra.`)
         const conflitos = conflitosDaAula(await usosParaAsAulas(tx, salaId, [periodo]), periodo)
         if (conflitos.length) {
-          throw new Conflito(`A ${sala.codigo} já tem uso em ${conflitos.length} ${conflitos.length === 1 ? "data" : "datas"} dessa aula.`, {
-            regra: "RN31",
-            conflitos,
-          })
+          // A recusa diz qual é o uso que já está na sala (RF048).
+          const datas = new Set(conflitos.map((u) => u.data)).size
+          throw new Conflito(
+            `A ${sala.codigo} já tem uso em ${datas} ${datas === 1 ? "data" : "datas"} dessa aula (RN31): ${await usosPorExtenso(tx, conflitos)}. Escolha outra sala.`,
+            { regra: "RN31", conflitos },
+          )
         }
         await tx.insert(schema.alocacao).values({ aulaId, salaId, origem: "encaixe", vigenteDesde: periodo.de, confirmadaPor: ctx.usuario.id })
       },

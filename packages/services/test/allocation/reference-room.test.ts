@@ -256,7 +256,7 @@ describe("encaixe (UC15, RF053)", () => {
     })
   })
 
-  it("refuses a room already in use in the lesson's slot (RN31)", async () => {
+  it("RF048: refuses a room already in use in the lesson's slot, saying the class, subject, day and slot of the use (RN31)", async () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "marina.costa")
       const outra = await turmaComAulas(ctx, db, "931C")
@@ -270,6 +270,10 @@ describe("encaixe (UC15, RF053)", () => {
       )!
       const erro = await recusa(encaixarAula(ctx, { aulaId: fisica2.aula.id, salaId: sala, confirmarCapacidade: true }), "conflito")
       expect(erro.regra).toBe("RN31")
+      // As datas que sobram no semestre dependem de hoje; o uso que impede, não.
+      expect(erro.message).toMatch(
+        /^A BPRI-1-03 já tem uso em \d+ datas? dessa aula \(RN31\): 931C · Física, quinta-feira, 1ª aula da tarde\. Escolha outra sala\.$/,
+      )
     })
   })
 })

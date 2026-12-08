@@ -115,11 +115,12 @@ describe("FitsPanel: do banco", () => {
     await waitFor(() => expect(encaixar).toHaveBeenLastCalledWith({ aulaId: 31, salaId: 8, confirmarCapacidade: true }))
   })
 
-  it("a recusa por uso da sala (RN31) fica na tela, com o motivo", async () => {
-    const encaixar = vi.fn<AcoesDeEncaixe["encaixar"]>(async () => ({ ok: false, motivo: "A BPRI-1-24 já tem uso em 3 datas dessa aula." }))
+  it("RF048: a recusa por uso da sala (RN31) fica na tela, com a turma, a disciplina, o dia e a faixa do uso", async () => {
+    const motivo = "A BPRI-1-24 já tem uso em 3 datas dessa aula (RN31): 911C · Física, segunda-feira, 1ª aula da manhã. Escolha outra sala."
+    const encaixar = vi.fn<AcoesDeEncaixe["encaixar"]>(async () => ({ ok: false, motivo, regra: "RN31" }))
     desenhar({ acoes: { ...acoesFalsas(), encaixar } })
     fireEvent.click(screen.getAllByRole("button", { name: "Encaixar" })[0])
-    expect(await screen.findByText("A BPRI-1-24 já tem uso em 3 datas dessa aula.")).toBeTruthy()
+    expect(await screen.findByText(motivo)).toBeTruthy()
   })
 
   it("ação que não responde mostra a falha e libera o botão", async () => {
