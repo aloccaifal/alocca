@@ -12,7 +12,16 @@ import { and, eq, gte, inArray, isNull, or } from "drizzle-orm"
 import type { Contexto } from "../context"
 import { RegraRecusada } from "../errors"
 import { alteracao, consulta } from "../operation"
-import { type AulaNoPeriodo, capacidadeDaPrevia, conflitosDaAula, mensagemDeCapacidade, quandoDaAula, usosParaAsAulas } from "./candidates"
+import {
+  type AulaNoPeriodo,
+  avaliarSalas,
+  avisosDoCurso,
+  capacidadeDaPrevia,
+  conflitosDaAula,
+  mensagemDeCapacidade,
+  quandoDaAula,
+  usosParaAsAulas,
+} from "./candidates"
 import { lerAulas, lerTurmaDetalhada } from "./classes-read"
 import { lerTurma, travarTurma } from "./classes"
 import { inicioDasMudancas, lerSemestre, type Semestre } from "./periods"
@@ -26,6 +35,8 @@ interface AulaDaDisciplina {
   resumo: c.AulaResumida
   periodo: AulaNoPeriodo
   laboratorioNoHorario: string | null
+  /** O nome do turno das faixas da aula. */
+  turno: string | null
 }
 
 /** As aulas da disciplina que valem a partir de `desde`. */
@@ -50,6 +61,7 @@ async function aulasDaDisciplina(db: Executor, disciplinaTurmaId: number, semest
       ate: a.vigenteAte ?? semestre.fim,
     },
     laboratorioNoHorario: a.laboratorioNoHorario,
+    turno: lidas.get(a.id)!.faixas[0]?.turno ?? null,
   }))
 }
 
@@ -184,6 +196,51 @@ export const previaDoAjuste = consulta({
   area: "alocacao",
   entrada: c.ajustarSalaDaDisciplina.omit({ confirmarCapacidade: true }),
   executar: (ctx, entrada) => previa(ctx.db, entrada),
+})
+
+/**
+ * As salas convencionais para o ajuste da disciplina, avaliadas como as
+ * sugestões da sala de referência (RF043): primeiro as livres em todas as aulas
+ * da disciplina, depois as do bloco do curso, depois as que comportam a
+ * quantidade da disciplina (RN15, RN29). As que não podem ser sugeridas vêm à
+ * parte, com o impedimento (RN30). Não grava nada (RN18).
+ */
+export const salasParaAjuste = consulta({
+  area: "alocacao",
+  entrada: c.salasParaAjuste,
+  async executar(ctx, { disciplinaTurmaId, aPartirDe }): Promise<c.Sugestoes> {
+    const dt = await lerDisciplinaDaTurma(ctx.db, disciplinaTurmaId)
+    const turma = await lerTurma(ctx.db, dt.turmaId)
+    const semestre = await lerSemestre(ctx.db, turma.semestreId)
+    const desde = inicioDasMudancas(semestre, aPartirDe)
+    const aulas = await aulasDaDisciplina(ctx.db, dt.id, semestre, desde)
+    const [curso] = await ctx.db.select().from(schema.curso).where(eq(schema.curso.id, turma.cursoId))
+    const [quantidade] = aulas.length ? await quantidadeConsideradaDasAulas(ctx.db, [aulas[0].periodo.id]) : []
+    // O uso fixo e a destinação valem no turno das aulas: a disciplina no contraturno olha o outro turno.
+    const turnos = await ctx.db.select().from(schema.turno)
+    const turnoId = turnos.find((t) => t.nome === aulas[0]?.turno)?.id ?? turma.turnoId
+
+    const candidatas = await avaliarSalas(ctx.db, {
+      semestreId: semestre.id,
+      turnoId,
+      cursoId: turma.cursoId,
+      blocoReferenciaId: curso.blocoReferenciaId,
+      quantidade: quantidade?.quantidadeConsiderada ?? null,
+      aulas: aulas.map((a) => a.periodo),
+      periodo: { de: desde, ate: semestre.fim },
+      filtros: { itens: [] },
+      soConvencionais: true,
+      contarPor: "aula",
+    })
+    return {
+      quantidadeConsiderada: quantidade?.quantidadeConsiderada ?? null,
+      picoDefinidoPor: null,
+      aulasNaSala: aulas.length,
+      sugestoes: candidatas.filter((s) => s.impedimentos.length === 0),
+      foraDasSugestoes: candidatas.filter((s) => s.impedimentos.length > 0),
+      avisos: avisosDoCurso(curso),
+    }
+  },
 })
 
 async function gravarAjuste(

@@ -24,6 +24,7 @@ import {
   previaDaTroca,
   previaDoAjuste,
   registrarEstimativa,
+  salasParaAjuste,
   trocarDisciplinaDaAula,
   trocarSalaAPartirDe,
 } from "@aloca/services"
@@ -110,6 +111,11 @@ export async function ajustarSalaDaDisciplinaAction(e: alocacao.AjustarSalaDaDis
  */
 export async function previaDoAjusteAction(e: Omit<alocacao.AjustarSalaDaDisciplina, "confirmarCapacidade">): Promise<Resultado<alocacao.PreviaDaSala>> {
   return executarAcao((ctx) => previaDoAjuste(ctx, e), () => {})
+}
+
+/** As salas para o ajuste da disciplina, na ordem das sugestões (RF043, RN29). É consulta: não atualiza a tela. */
+export async function salasParaAjusteAction(e: alocacao.SalasParaAjuste): Promise<Resultado<alocacao.Sugestoes>> {
+  return executarAcao((ctx) => salasParaAjuste(ctx, e), () => {})
 }
 
 export async function alterarDisciplinaAction(e: alocacao.AlterarDisciplina): Promise<Resultado<alocacao.TurmaDetalhada>> {

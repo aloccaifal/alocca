@@ -26,6 +26,8 @@ export type AcoesDaTurma = {
   ajustarSalaDaDisciplina: (e: alocacao.AjustarSalaDaDisciplina) => Promise<Resultado<alocacao.SalaGravada>>
   /** Sem `aPartirDe`, a prévia diz a primeira data em que o ajuste pode valer (RF086). */
   previaDoAjuste: (e: Omit<alocacao.AjustarSalaDaDisciplina, "confirmarCapacidade">) => Promise<Resultado<alocacao.PreviaDaSala>>
+  /** As salas para o ajuste, na ordem das sugestões, com o motivo da posição (RF043, RN29). */
+  salasParaAjuste: (e: alocacao.SalasParaAjuste) => Promise<Resultado<alocacao.Sugestoes>>
   salvarAula: (p: PropostaDoBanco) => Promise<Resultado<{ motivoSemSala: alocacao.MotivoSemSala | null }>>
   excluirAula: (aulaId: number) => Promise<Resultado<void>>
   alterarDisciplina: (e: alocacao.AlterarDisciplina) => Promise<Resultado<alocacao.TurmaDetalhada>>

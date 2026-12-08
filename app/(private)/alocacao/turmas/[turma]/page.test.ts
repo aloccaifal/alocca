@@ -40,6 +40,7 @@ vi.mock("@/lib/turmas/actions", () => ({
   excluirTurmaAction: vi.fn(),
   historicoDaTurmaAction: vi.fn(),
   previaDoAjusteAction: vi.fn(),
+  salasParaAjusteAction: vi.fn(),
 }))
 vi.mock("next/navigation", () => ({ notFound, redirect, unstable_rethrow: vi.fn() }))
 
@@ -105,6 +106,7 @@ describe("rota de detalhe da turma", () => {
       "historicoDaTurma",
       "previaDoAjuste",
       "registrarEstimativa",
+      "salasParaAjuste",
       "salvarAula",
     ])
     for (const acao of Object.values(props.acoes)) expect(typeof acao).toBe("function")

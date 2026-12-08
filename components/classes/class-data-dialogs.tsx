@@ -20,7 +20,9 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -210,10 +212,19 @@ function salaDoAjuste(disciplina: alocacao.DisciplinaDaTurma): { id: number; cod
   return sala ? { id: sala.id, codigo: sala.codigo } : null;
 }
 
+/** "1ª sugestão: livre em todas as faixas · do bloco do curso · cabe 35 em 40 cadeiras" (RF043, RN29, RN30). */
+function porQueNaPosicao(candidata: alocacao.SalaCandidata, posicao: number | null) {
+  if (posicao === null) return `Fora das sugestões: ${candidata.impedimentos.join("; ")}.`;
+  const defeitos = candidata.defeitos.length ? [`${candidata.defeitos.join(", ")} com defeito`] : [];
+  return `${posicao}ª sugestão: ${[...candidata.motivo, ...defeitos].join(" · ")}.`;
+}
+
 /**
  * A sala só desta disciplina (RF041), a partir de uma data (RF086): antes dela, as aulas ficam
- * onde estavam. Com a quantidade acima da capacidade, o serviço recusa com a regra RN25: o
- * diálogo mostra o motivo e pede a confirmação para reenviar.
+ * onde estavam. As salas vêm na ordem das sugestões (RF043): livre em todas as aulas da
+ * disciplina, do bloco do curso e com cadeiras para a quantidade dela (RN29); as que não podem
+ * ser sugeridas vêm à parte, com o impedimento (RN30). Com a quantidade acima da capacidade, o
+ * serviço recusa com a regra RN25: o diálogo mostra o motivo e pede a confirmação para reenviar.
  */
 export function RoomAdjustDialog({
   turma,
@@ -221,15 +232,18 @@ export function RoomAdjustDialog({
   salas,
   ajustar,
   previaDoAjuste,
+  salasParaAjuste,
   onFechar,
 }: {
   turma: alocacao.TurmaDetalhada;
   disciplina: alocacao.DisciplinaDaTurma;
-  /** As salas ativas do cadastro; aqui entram as convencionais. */
+  /** As salas ativas do cadastro; aqui entram as convencionais, enquanto as sugestões não chegam. */
   salas: SalaParaEscolha[];
   ajustar: AcoesDaTurma["ajustarSalaDaDisciplina"];
   /** Sem data, diz a primeira em que o ajuste pode valer: o padrão e o mínimo do campo. */
   previaDoAjuste: AcoesDaTurma["previaDoAjuste"];
+  /** As salas na ordem das sugestões, com o motivo da posição (RF043). */
+  salasParaAjuste: AcoesDaTurma["salasParaAjuste"];
   /** Com a mensagem, se alguma aula ficou sem sala. */
   onFechar: (aviso?: string) => void;
 }) {
@@ -247,10 +261,34 @@ export function RoomAdjustDialog({
   const nome = disciplina.disciplina.nome;
   const referencia = turma.salaReferencia;
 
-  const opcoes = salas.filter(
-    (s) => s.tipo === "convencional" && s.id !== referencia?.id,
-  );
+  // As sugestões contam as aulas a partir da data do ajuste: mudou a data, a ordem pode mudar. A
+  // primeira data possível é a mesma conta que a data em branco.
+  const aPartirDe = data && data !== minimo ? data : "";
+  const [ordem, setOrdem] = useState<{ sugestoes: alocacao.Sugestoes | null; motivo?: string } | null>(null);
+  useEffect(() => {
+    let vale = true;
+    salasParaAjuste({ disciplinaTurmaId: disciplina.id, ...(aPartirDe ? { aPartirDe } : {}) })
+      .then((r) => vale && setOrdem(r.ok ? { sugestoes: r.dados } : { sugestoes: null, motivo: r.motivo }))
+      .catch((erro: unknown) => console.error(erro));
+    return () => {
+      vale = false;
+    };
+  }, [salasParaAjuste, disciplina.id, aPartirDe]);
+  // A sala de referência é a opção de voltar às salas da turma, não uma sala do ajuste.
+  const semReferencia = (c: alocacao.SalaCandidata) => c.sala.id !== referencia?.id;
+  const sugeridas = ordem?.sugestoes?.sugestoes.filter(semReferencia) ?? null;
+  const foraDasSugestoes = ordem?.sugestoes?.foraDasSugestoes.filter(semReferencia) ?? [];
+  const candidatas = sugeridas ? [...sugeridas, ...foraDasSugestoes] : null;
+
+  // Sem as sugestões (ainda lendo, ou a leitura falhou), as convencionais do cadastro, como antes.
+  const opcoes: Pick<SalaParaEscolha, "id" | "codigo" | "capacidade">[] = candidatas
+    ? candidatas.map((c) => c.sala)
+    : salas.filter((s) => s.tipo === "convencional" && s.id !== referencia?.id);
   const escolhida = sala === "referencia" ? null : opcoes.find((s) => String(s.id) === sala);
+  const candidataEscolhida = candidatas?.find((c) => String(c.sala.id) === sala) ?? null;
+  const posicaoEscolhida = candidataEscolhida && sugeridas ? sugeridas.indexOf(candidataEscolhida) + 1 || null : null;
+  const rotulo = (s: Pick<SalaParaEscolha, "codigo" | "capacidade">) =>
+    `${s.codigo} · ${s.capacidade === null ? "capacidade desconhecida" : `${s.capacidade} cadeiras`}`;
   // A sala do ajuste que saiu do cadastro ativo (desativada): sem opção no seletor, ele ficaria
   // vazio e só a recusa do serviço diria o motivo. Aparece como indisponível e exige trocar.
   const ajusteDesativado =
@@ -335,15 +373,38 @@ export function RoomAdjustDialog({
             <SelectTrigger aria-label="Sala" className="bg-background">
               <SelectValue />
             </SelectTrigger>
-            <SelectContent position="popper">
+            <SelectContent position="popper" className="max-h-80">
               <SelectItem value="referencia">
                 Sala de referência{referencia ? ` (${referencia.codigo})` : ""}
               </SelectItem>
-              {opcoes.map((s) => (
-                <SelectItem key={s.id} value={String(s.id)}>
-                  {s.codigo} · {s.capacidade === null ? "capacidade desconhecida" : `${s.capacidade} cadeiras`}
-                </SelectItem>
-              ))}
+              {sugeridas ? (
+                <>
+                  <SelectGroup>
+                    <SelectLabel>Sugestões, na ordem</SelectLabel>
+                    {sugeridas.map((c, i) => (
+                      <SelectItem key={c.sala.id} value={String(c.sala.id)}>
+                        {i + 1}. {rotulo(c.sala)}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                  {foraDasSugestoes.length ? (
+                    <SelectGroup>
+                      <SelectLabel>Fora das sugestões</SelectLabel>
+                      {foraDasSugestoes.map((c) => (
+                        <SelectItem key={c.sala.id} value={String(c.sala.id)}>
+                          {rotulo(c.sala)}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  ) : null}
+                </>
+              ) : (
+                opcoes.map((s) => (
+                  <SelectItem key={s.id} value={String(s.id)}>
+                    {rotulo(s)}
+                  </SelectItem>
+                ))
+              )}
               {ajusteDesativado && atual ? (
                 <SelectItem value={String(atual.id)} disabled>
                   {atual.codigo} · desativada
@@ -351,7 +412,17 @@ export function RoomAdjustDialog({
               ) : null}
             </SelectContent>
           </Select>
+          {candidataEscolhida ? (
+            <span className="text-xs text-foreground">{porQueNaPosicao(candidataEscolhida, posicaoEscolhida)}</span>
+          ) : null}
           <span className="text-xs text-muted-foreground">
+            {sugeridas
+              ? `As salas vêm na ordem das sugestões: livre em todas as faixas, do bloco do curso, com cadeiras para ${
+                  ordem?.sugestoes?.quantidadeConsiderada ?? "a quantidade de"
+                } alunos. `
+              : ordem?.motivo
+                ? `Sem a ordem das sugestões: ${ordem.motivo} `
+                : ""}
             A quantidade de alunos da disciplina muda em Alterar.
           </span>
         </div>

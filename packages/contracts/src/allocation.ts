@@ -378,6 +378,14 @@ export const ajustarSalaDaDisciplina = z.object({
 })
 export type AjustarSalaDaDisciplina = z.input<typeof ajustarSalaDaDisciplina>
 
+/** As salas para o ajuste da disciplina, na ordem das sugestões (RF043, RN29). Não grava nada. */
+export const salasParaAjuste = z.object({
+  disciplinaTurmaId: id,
+  /** As aulas contam a partir desta data, como no ajuste (RN23). */
+  aPartirDe: data.optional(),
+})
+export type SalasParaAjuste = z.input<typeof salasParaAjuste>
+
 /** Uma aula, como a tela a mostra: "segunda-feira, 1ª e 2ª aulas da manhã". */
 export interface AulaResumida {
   id: number
