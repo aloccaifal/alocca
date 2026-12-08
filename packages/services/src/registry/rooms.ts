@@ -3,7 +3,7 @@
  */
 import { capacidadeDasSalas, comAutor, type Executor, schema, usosDaSala } from "@aloca/database"
 import { cadastros as c, type Lista } from "@aloca/contracts"
-import { and, asc, eq, gte, inArray } from "drizzle-orm"
+import { and, asc, eq, gte, inArray, isNull, or } from "drizzle-orm"
 
 import { chaveDoNome, hoje, somarDias } from "../common"
 import { alocarAulasDoLaboratorio } from "../allocation/room-use"
@@ -137,8 +137,81 @@ export const alterarSala = alteracao({
 })
 
 /**
+ * Os usos da sala daqui para a frente, que impedem a desativação (estados da
+ * sala: "desativar [sem usos futuros]"; RN11): nos semestres em preparação e de
+ * trabalho, as aulas com a sala, os usos fixos não letivos e as destinações; e
+ * as reservas, as trocas de sala numa data e os remanejamentos ativos de hoje
+ * em diante. A recusa lista cada um, para o D.A.A mover antes (RF005).
+ */
+async function usosQueImpedemDesativar(db: Executor, salaId: number): Promise<string[]> {
+  const { alocacao, aula, disciplinaTurma, disciplina, turma, semestre, turno, usoFixo, destinacao, curso, reserva, eventualidade } = schema
+  const dia = hoje()
+  const aberto = inArray(semestre.situacao, ["em_preparacao", "de_trabalho"])
+  const [aulas, fixos, destinacoes, reservas, eventualidades] = await Promise.all([
+    db
+      .selectDistinct({ turma: turma.nome, disciplina: disciplina.nome })
+      .from(alocacao)
+      .innerJoin(aula, eq(aula.id, alocacao.aulaId))
+      .innerJoin(disciplinaTurma, eq(disciplinaTurma.id, aula.disciplinaTurmaId))
+      .innerJoin(disciplina, eq(disciplina.id, disciplinaTurma.disciplinaId))
+      .innerJoin(turma, eq(turma.id, disciplinaTurma.turmaId))
+      .innerJoin(semestre, eq(semestre.id, turma.semestreId))
+      .where(
+        and(
+          eq(alocacao.salaId, salaId),
+          aberto,
+          or(isNull(alocacao.vigenteAte), gte(alocacao.vigenteAte, dia)),
+          or(isNull(aula.vigenteAte), gte(aula.vigenteAte, dia)),
+        ),
+      ),
+    db
+      .select({ atividade: usoFixo.atividade, turno: turno.nome, semestre: semestre.codigo })
+      .from(usoFixo)
+      .innerJoin(semestre, eq(semestre.id, usoFixo.semestreId))
+      .innerJoin(turno, eq(turno.id, usoFixo.turnoId))
+      .where(and(eq(usoFixo.salaId, salaId), aberto)),
+    db
+      .select({ curso: curso.nome, turno: turno.nome, semestre: semestre.codigo })
+      .from(destinacao)
+      .innerJoin(semestre, eq(semestre.id, destinacao.semestreId))
+      .innerJoin(turno, eq(turno.id, destinacao.turnoId))
+      .innerJoin(curso, eq(curso.id, destinacao.cursoId))
+      .where(and(eq(destinacao.salaId, salaId), aberto)),
+    db
+      .select({ data: reserva.data, responsavel: reserva.responsavelNome })
+      .from(reserva)
+      .where(and(eq(reserva.salaId, salaId), eq(reserva.situacao, "ativa"), gte(reserva.data, dia)))
+      .orderBy(asc(reserva.data)),
+    db
+      .select({ tipo: eventualidade.tipo, data: eventualidade.data, dataDestino: eventualidade.dataDestino })
+      .from(eventualidade)
+      .where(
+        and(
+          eq(eventualidade.salaDestinoId, salaId),
+          eq(eventualidade.situacao, "ativa"),
+          or(gte(eventualidade.data, dia), gte(eventualidade.dataDestino, dia)),
+        ),
+      )
+      .orderBy(asc(eventualidade.data)),
+  ])
+  const emBr = (data: string) => data.split("-").reverse().join("/")
+  const turnoDe = (nome: string, codigo: string) => `${nome.toLowerCase()}, ${codigo}`
+  return [
+    ...aulas.sort((a, b) => a.turma.localeCompare(b.turma) || a.disciplina.localeCompare(b.disciplina)).map((a) => `aula da ${a.turma} (${a.disciplina})`),
+    ...fixos.map((u) => `uso fixo não letivo ${u.atividade} (${turnoDe(u.turno, u.semestre)})`),
+    ...destinacoes.map((d) => `destinação a ${d.curso} (${turnoDe(d.turno, d.semestre)})`),
+    ...reservas.map((r) => `reserva de ${r.responsavel} em ${emBr(r.data)}`),
+    ...eventualidades.map((e) =>
+      e.tipo === "remanejamento" ? `remanejamento de aula para ${emBr(e.dataDestino ?? e.data)}` : `troca de sala numa data em ${emBr(e.data)}`,
+    ),
+  ]
+}
+
+/**
  * Desativa a sala que deixou de existir ou de ser usada. Ela continua no
- * histórico e nas vistorias. A sala de referência de uma turma não se desativa.
+ * histórico e nas vistorias. A sala de referência de uma turma não se
+ * desativa, nem a sala com outros usos daqui para a frente: a desativação não
+ * deixa uso sem sala e sem aviso (RF005).
  */
 export const desativarSala = alteracao({
   area: "cadastros",
@@ -150,6 +223,13 @@ export const desativarSala = alteracao({
     if (turmas.length) {
       throw new RegraRecusada(
         `A ${sala.codigo} é sala de referência da ${turmas.join(", ")}: troque a sala dessas turmas antes de desativar.`,
+      )
+    }
+    const usos = await usosQueImpedemDesativar(ctx.db, id)
+    if (usos.length) {
+      throw new RegraRecusada(
+        `A ${sala.codigo} tem ${usos.length === 1 ? "um uso" : `${usos.length} usos`} daqui para a frente: ${usos.join("; ")}. Mova ou retire ${usos.length === 1 ? "esse uso" : "esses usos"} antes de desativar.`,
+        { regra: "RN11" },
       )
     }
     await comAutor(ctx.db, ctx.usuario.id, (tx) =>

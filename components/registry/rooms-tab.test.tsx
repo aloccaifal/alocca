@@ -84,13 +84,15 @@ describe("RoomsTab", () => {
     expect(screen.getByRole("button", { name: "Cadastrar sala" })).toBeTruthy()
   })
 
-  it("Desativar chama desativarSala com o id e mostra a recusa", async () => {
+  it("RF005: Desativar chama desativarSala com o id e mostra a recusa com os usos que impedem", async () => {
     const acoes = acoesFalsas()
-    acoes.desativarSala = vi.fn(async () => ({ ok: false as const, motivo: "A turma TADS-01 usa esta sala." }))
+    const motivo =
+      "A BXYZ-1-01 tem 2 usos daqui para a frente: destinação a Letras (noite, 2026.1); reserva de Coordenação de Turismo em 20/05/2026. Mova ou retire esses usos antes de desativar."
+    acoes.desativarSala = vi.fn(async () => ({ ok: false as const, regra: "RN11", motivo }))
     desenhar([sala("BXYZ-1-01", { id: 11 })], acoes)
     fireEvent.click(screen.getByRole("row", { name: /BXYZ-1-01/ }))
     fireEvent.click(screen.getByRole("button", { name: "Desativar" }))
-    expect(await screen.findByText("A turma TADS-01 usa esta sala.")).toBeTruthy()
+    expect(await screen.findByText(motivo)).toBeTruthy()
     expect(acoes.desativarSala).toHaveBeenCalledWith(11)
   })
 
