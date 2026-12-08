@@ -26,25 +26,30 @@ export function comCaixaDoBanco<T extends { disciplina: string; docente: string 
 }
 
 /**
- * As aulas que a faixa vira na importação. Grupos da mesma disciplina são uma aula, com os docentes e
- * os laboratórios juntos (turma dividida em dois laboratórios, RF021). Grupos de disciplinas
- * diferentes são aulas diferentes na mesma faixa (turma dividida em grupos), cada uma com os seus.
+ * As aulas que a faixa vira na importação. Grupos de disciplinas diferentes são aulas diferentes na
+ * mesma faixa (turma dividida em grupos), cada uma com os seus. A mesma disciplina em laboratórios
+ * diferentes também (turma dividida em laboratórios, RF021): cada grupo vai com o seu docente e o
+ * seu laboratório. No mesmo laboratório, ou sem laboratório num dos grupos, é uma aula, com os
+ * docentes juntos.
  */
 export function partsOf(a: ConvertedLesson): { disciplina: string; docente: string; lab: string | null }[] {
-  const byDiscipline = new Map<string, { disciplina: string; docente: string; lab: string | null }>()
+  const byDiscipline = new Map<string, { disciplina: string; docente: string; lab: string | null }[]>()
+  const labKey = (lab: string) => lab.trim().toLowerCase()
   for (const g of a.groups ?? []) {
     const key = normalizarTitulo(g.disciplina)
-    const seen = byDiscipline.get(key)
-    if (!seen) byDiscipline.set(key, { ...g })
+    const parts = byDiscipline.get(key) ?? []
+    const seen = g.lab ? parts.find((p) => !p.lab || labKey(p.lab) === labKey(g.lab!)) : parts[0]
+    if (!seen) parts.push({ ...g })
     else {
       seen.docente = joinNames(seen.docente, g.docente)
-      seen.lab = joinNames(seen.lab ?? "", g.lab ?? "") || null
+      seen.lab ??= g.lab
     }
+    byDiscipline.set(key, parts)
   }
   // Sem grupos (aula montada fora do conversor), vai como está. Com grupos, sempre pelos grupos: a
-  // mesma disciplina escrita com caixa diferente ("CAD APLICADO" e "CAD Aplicado") é uma aula só.
+  // mesma disciplina escrita com caixa diferente ("CAD APLICADO" e "CAD Aplicado") tem o nome de um grupo só.
   if (!byDiscipline.size) return [{ disciplina: a.lesson.disciplina, docente: a.lesson.docente, lab: a.lab }]
-  return [...byDiscipline.values()]
+  return [...byDiscipline.values()].flat()
 }
 
 function joinNames(current: string, fresh: string): string {

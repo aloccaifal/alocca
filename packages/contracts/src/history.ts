@@ -37,6 +37,7 @@ export const ENTIDADES = {
   disciplina_turma_docente: { area: "alocacao", rotulo: "Docente da disciplina" },
   aula: { area: "alocacao", rotulo: "Aula" },
   aula_faixa: { area: "alocacao", rotulo: "Faixa da aula" },
+  aula_docente: { area: "alocacao", rotulo: "Docente da aula" },
   alocacao: { area: "alocacao", rotulo: "Alocação" },
   uso_fixo: { area: "alocacao", rotulo: "Uso fixo" },
   destinacao: { area: "alocacao", rotulo: "Destinação" },

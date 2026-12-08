@@ -100,14 +100,14 @@ describe("paridade com o 03-esquema.sql da modelagem", () => {
     await migrado.cliente.close()
   })
 
-  it("as migrações criam as 39 tabelas do modelo, e só elas além das do Better Auth", async () => {
+  it("as migrações criam as 41 tabelas do modelo, e só elas além das do Better Auth", async () => {
     const { rows } = await migrado.cliente.query<{ tabela: string }>(
       "select tablename as tabela from pg_tables where schemaname = 'public'",
     )
     const doBetterAuth = rows.filter((r) => SO_NO_SCHEMA.has(r.tabela))
     expect(doBetterAuth).toHaveLength(SO_NO_SCHEMA.size)
-    // A parte `colunas` lista tabelas e visões: 40 tabelas e 5 visões no modelo.
-    expect(new Set(doModelo.colunas.map((c) => c.tabela)).size).toBe(40 + 5)
+    // A parte `colunas` lista tabelas e visões: 41 tabelas e 5 visões no modelo.
+    expect(new Set(doModelo.colunas.map((c) => c.tabela)).size).toBe(41 + 5)
   })
 
   it.each(Object.keys(PARTES))("%s iguais", (parte) => {

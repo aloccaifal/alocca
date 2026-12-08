@@ -1,0 +1,217 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "1cc5c055-845f-4e26-a32c-e6fd12ab4ac7",
+  "prevIds": [
+    "3e91b2c3-7a15-4ee9-ba23-c49d1f3bab78"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "aula_docente"
+      ],
+      "writes": [
+        "s|tbl|public.aula_docente",
+        "n|tbl|public.aula_docente",
+        "e|tbl|public.aula_docente",
+        "n|rel|public.aula_docente",
+        "n|type|public.aula_docente",
+        "n|rel|public.aula_docente_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "aula_docente",
+        "aula_docente_docente_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.aula_docente_docente_id_idx",
+        "n|idx|public.aula_docente_docente_id_idx",
+        "e|idx|public.aula_docente_docente_id_idx",
+        "n|rel|public.aula_docente_docente_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.aula_docente",
+        "n|sch|public",
+        "n|col|public.aula_docente.docente_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "aula_docente"
+      ],
+      "writes": [
+        "s|fk|public.aula_docente.aula_docente_aula_id_fkey",
+        "n|fk|public.aula_docente.aula_docente_aula_id_fkey",
+        "e|fk|public.aula_docente.aula_docente_aula_id_fkey",
+        "n|con|public.aula_docente.aula_docente_aula_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.aula_docente",
+        "n|sch|public",
+        "n|tbl|public.aula",
+        "n|sch|public",
+        "n|col|public.aula_docente.aula_id",
+        "n|col|public.aula.id",
+        "e|uniqueness|public.aula.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "aula_docente"
+      ],
+      "writes": [
+        "s|fk|public.aula_docente.aula_docente_docente_id_fkey",
+        "n|fk|public.aula_docente.aula_docente_docente_id_fkey",
+        "e|fk|public.aula_docente.aula_docente_docente_id_fkey",
+        "n|con|public.aula_docente.aula_docente_docente_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.aula_docente",
+        "n|sch|public",
+        "n|tbl|public.docente",
+        "n|sch|public",
+        "n|col|public.aula_docente.docente_id",
+        "n|col|public.docente.id",
+        "e|uniqueness|public.docente.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "aula_docente",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "aula_docente",
+        "name": "aula_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "aula_docente",
+        "name": "docente_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "aula_docente",
+        "name": "aula_docente_docente_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "docente_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "aula_docente",
+        "name": "aula_docente_aula_id_fkey",
+        "nameExplicit": true,
+        "columns": [
+          "aula_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "aula",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "aula_docente",
+        "name": "aula_docente_docente_id_fkey",
+        "nameExplicit": true,
+        "columns": [
+          "docente_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "docente",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "aula_docente",
+        "name": "aula_docente_pkey",
+        "columns": [
+          "aula_id",
+          "docente_id"
+        ],
+        "nameExplicit": true,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

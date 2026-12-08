@@ -240,13 +240,28 @@ export const incluirAula = z.object({
 })
 export type IncluirAula = z.input<typeof incluirAula>
 
-export const alterarAula = z.object({ id, diaSemana: diaDaSemana, faixaIds, confirmarTurmaDividida })
+export const alterarAula = z.object({
+  id,
+  diaSemana: diaDaSemana,
+  faixaIds,
+  /** O laboratório no horário (RF023). Sem ele, a aula fica com o que tem; vazio, sai do laboratório. */
+  laboratorioNoHorario: textoOpcional.optional(),
+  confirmarTurmaDividida,
+})
 export type AlterarAula = z.input<typeof alterarAula>
 
 export const daAula = z.object({ id })
 
 /** A aula passa a ser de outra disciplina da turma, no dia e nas faixas dados (a antiga termina). */
-export const trocarDisciplinaDaAula = z.object({ id, disciplinaTurmaId: id, diaSemana: diaDaSemana, faixaIds, confirmarTurmaDividida })
+export const trocarDisciplinaDaAula = z.object({
+  id,
+  disciplinaTurmaId: id,
+  diaSemana: diaDaSemana,
+  faixaIds,
+  /** O laboratório no horário (RF023), como em `alterarAula`. Sem ele, a aula fica com o que tem. */
+  laboratorioNoHorario: textoOpcional.optional(),
+  confirmarTurmaDividida,
+})
 export type TrocarDisciplinaDaAula = z.input<typeof trocarDisciplinaDaAula>
 
 /** Por que a aula ficou sem sala ao ser gravada (RN24). */

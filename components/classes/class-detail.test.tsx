@@ -391,6 +391,22 @@ describe("DetalheTurma grava pelas ações", () => {
     )
   })
 
+  it("RF023: a aula aberta da grade troca de laboratório e grava como alteração, com o laboratório novo", async () => {
+    // O laboratório novo está ocupado na faixa: a aula fica sem sala, e o aviso diz que é o laboratório.
+    const acoes = acoesFalsas({ salvarAula: vi.fn(async () => ok({ motivoSemSala: "sala_ocupada" as const })) })
+    renderDetalhe(turmaDetalhada(), acoes)
+    fireEvent.click(celula("Segunda-2"))
+    fireEvent.click(within(dialogo()).getByRole("combobox", { name: "Onde ocorre" }))
+    fireEvent.click(screen.getByRole("option", { name: "Laboratório LAB-INF-1 · 30 cadeiras" }))
+    fireEvent.click(within(dialogo()).getByRole("button", { name: "Salvar" }))
+    await waitFor(() =>
+      expect(acoes.salvarAula).toHaveBeenCalledWith(
+        expect.objectContaining({ aulaId: 100, disciplinaTurmaId: 10, diaSemana: 1, laboratorioNoHorario: "Lab. Informática 1" }),
+      ),
+    )
+    expect(await screen.findByText(/ficou sem sala: Laboratório LAB-INF-1 ocupado/)).toBeTruthy()
+  })
+
   it("aula aberta sem mudança não grava: Salvar fica desativado", () => {
     const acoes = acoesFalsas()
     renderDetalhe(turmaDetalhada(), acoes)

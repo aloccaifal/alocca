@@ -97,9 +97,14 @@ function FieldSelect({
   );
 }
 
-/** O aviso da página quando a aula gravada ficou sem sala, com o motivo do serviço (RN24). */
-export function avisoSemSala(disciplina: string, motivo: alocacao.MotivoSemSala): string {
-  return `A aula de ${disciplina} ficou sem sala: ${alocacao.ROTULO_DO_MOTIVO_SEM_SALA[motivo]}. Ela recebe sala em Encaixes.`;
+/**
+ * O aviso da página quando a aula gravada ficou sem sala, com o motivo do serviço (RN24). Na aula de
+ * laboratório, a sala ocupada é o laboratório, e o aviso diz qual (RF023).
+ */
+export function avisoSemSala(disciplina: string, motivo: alocacao.MotivoSemSala, laboratorio?: string | null): string {
+  const porque =
+    motivo === "sala_ocupada" && laboratorio ? `Laboratório ${laboratorio} ocupado` : alocacao.ROTULO_DO_MOTIVO_SEM_SALA[motivo];
+  return `A aula de ${disciplina} ficou sem sala: ${porque}. Ela recebe sala em Encaixes.`;
 }
 
 /**
@@ -137,6 +142,9 @@ export function LessonDialog({
   const existente = aulaId !== undefined;
   const codigo = codigoDaTurma(turma.nome);
   const laboratorios = salas.filter((s) => s.tipo === "laboratorio" && s.nomeNoHorario);
+  // O laboratório que a aula já tem e não é o nome no horário de um laboratório do cadastro continua na lista.
+  const labDaAula =
+    original.local !== "referencia" && !laboratorios.some((s) => s.nomeNoHorario === original.local) ? original.local : null;
   const daTurma = turma.disciplinas.find(
     (d) => chaveDoNome(d.disciplina.nome) === chaveDoNome(proposta.disciplina),
   );
@@ -147,7 +155,8 @@ export function LessonDialog({
     chaveDoNome(proposta.disciplina) !== chaveDoNome(original.disciplina) ||
     proposta.turno !== original.turno ||
     proposta.dia !== original.dia ||
-    proposta.faixas.join(",") !== original.faixas.join(",");
+    proposta.faixas.join(",") !== original.faixas.join(",") ||
+    proposta.local !== original.local;
   const pronta = proposta.disciplina.trim() !== "" && proposta.faixas.length > 0 && mudou;
 
   function mudar<K extends keyof PropostaAula>(campo: K, valor: PropostaAula[K]) {
@@ -164,7 +173,10 @@ export function LessonDialog({
     const resultado = await gravar(() => salvar(p));
     if (!resultado.ok) return;
     const { motivoSemSala } = resultado.dados;
-    onFechar(motivoSemSala ? avisoSemSala(daTurma?.disciplina.nome ?? p.disciplina, motivoSemSala) : undefined);
+    const laboratorio = p.laboratorioNoHorario
+      ? (laboratorios.find((s) => s.nomeNoHorario === p.laboratorioNoHorario)?.codigo ?? p.laboratorioNoHorario)
+      : null;
+    onFechar(motivoSemSala ? avisoSemSala(daTurma?.disciplina.nome ?? p.disciplina, motivoSemSala, laboratorio) : undefined);
   }
 
   async function tirar() {
@@ -249,28 +261,27 @@ export function LessonDialog({
             onChange={(d) => mudar("dia", d as Dia)}
           />
 
-          {/* O lugar só se escolhe na aula nova: alterar a aula muda o dia e as faixas. */}
-          {existente ? null : (
-            <FieldSelect
-              rotulo="Onde ocorre"
-              valor={proposta.local}
-              opcoes={[
-                {
-                  valor: "referencia",
-                  rotulo: `Na sala de referência${
-                    turma.salaReferencia
-                      ? ` (${turma.salaReferencia.codigo})`
-                      : " (a turma ainda não tem)"
-                  }`,
-                },
-                ...laboratorios.map((s) => ({
-                  valor: s.nomeNoHorario as string,
-                  rotulo: `Laboratório ${s.codigo} · ${s.capacidade === null ? "capacidade desconhecida" : `${s.capacidade} cadeiras`}`,
-                })),
-              ]}
-              onChange={(local) => mudar("local", local)}
-            />
-          )}
+          {/* Na aula que já existe, outro laboratório leva a aula para ele (RF023). */}
+          <FieldSelect
+            rotulo="Onde ocorre"
+            valor={proposta.local}
+            opcoes={[
+              {
+                valor: "referencia",
+                rotulo: `Na sala de referência${
+                  turma.salaReferencia
+                    ? ` (${turma.salaReferencia.codigo})`
+                    : " (a turma ainda não tem)"
+                }`,
+              },
+              ...(labDaAula ? [{ valor: labDaAula, rotulo: `${labDaAula} (como está no horário)` }] : []),
+              ...laboratorios.map((s) => ({
+                valor: s.nomeNoHorario as string,
+                rotulo: `Laboratório ${s.codigo} · ${s.capacidade === null ? "capacidade desconhecida" : `${s.capacidade} cadeiras`}`,
+              })),
+            ]}
+            onChange={(local) => mudar("local", local)}
+          />
         </div>
 
         <div>

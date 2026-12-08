@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { ExtractionCancelled } from "@/lib/official-schedule/extractor"
@@ -48,6 +48,8 @@ const reading = vi.hoisted(() => ({
   aborted: false,
   slow: false,
   failure: null as string | null,
+  /** As páginas que a leitura devolve; sem elas, as de PAGES. */
+  pages: null as unknown[] | null,
 }))
 
 vi.mock("@/lib/official-schedule/reading", () => ({
@@ -78,12 +80,13 @@ vi.mock("@/lib/official-schedule/reading", () => ({
       })
       throw new ExtractionCancelled("cancelada")
     }
-    PAGES.forEach((p, i) =>
-      options?.onProgress?.({ pagesRead: i + 1, total: PAGES.length, title: p.title }),
+    const paginas = (reading.pages as typeof PAGES | null) ?? PAGES
+    paginas.forEach((p, i) =>
+      options?.onProgress?.({ pagesRead: i + 1, total: paginas.length, title: p.title }),
     )
     return {
-      totalPages: PAGES.length,
-      paginas: PAGES,
+      totalPages: paginas.length,
+      paginas,
       arquivo: { nome: "HORARIO_2026.pdf", bytes: 1000, sha256: "a".repeat(64) },
     }
   },
@@ -388,5 +391,127 @@ describe("ImportarPdfFluxo: prévia e gravação no banco", () => {
     fireEvent.click(button(/^Importar tudo/))
     expect(await screen.findByText(/Nenhum semestre de trabalho/)).toBeTruthy()
     expect(acoes.previa).not.toHaveBeenCalled()
+  })
+})
+
+describe("ImportarPdfFluxo: células a conferir e correção na prévia", () => {
+  afterEach(() => {
+    cleanup()
+    Object.assign(reading, { calls: 0, aborted: false, slow: false, failure: null, pages: null })
+  })
+
+  it("RF022: dadas 3 células não reconhecidas, quando a leitura termina, elas aparecem listadas, e nada é gravado até confirmar", async () => {
+    reading.pages = [
+      page(1, "QUÍMICA-914C", [
+        cell("Segunda", "Manhã", 1, "07:00", true),
+        cell("Terça", "Manhã", 2, "07:50", true),
+        cell("Quarta", "Manhã", 3, "08:40", true),
+        cell("Quinta"),
+      ]),
+      // Uma página que o leitor não reconhece: sem título de curso.
+      page(2, ""),
+    ]
+    await upToPlan()
+    expect(screen.getByText("3 células a conferir")).toBeTruthy()
+    const linhas = within(screen.getByRole("table", { name: "Células a conferir" }))
+      .getAllByRole("row")
+      .slice(1)
+      .map((r) => [...r.querySelectorAll("td")].slice(0, 4).map((td) => td.textContent))
+    expect(linhas).toEqual([
+      ["1", "914C · Manhã", "Segunda", "1ª"],
+      ["1", "914C · Manhã", "Terça", "2ª"],
+      ["1", "914C · Manhã", "Quarta", "3ª"],
+    ])
+    expect(screen.getByText("1 página não reconhecida")).toBeTruthy()
+    expect(screen.getByRole("table", { name: "Páginas não reconhecidas" }).textContent).toContain("Página sem título de curso.")
+    expect(acoes.previa).not.toHaveBeenCalled()
+    expect(acoes.importar).not.toHaveBeenCalled()
+
+    // Na prévia, a lista continua antes de Confirmar e gravar, e nada foi gravado ainda.
+    fireEvent.click(button(/^Importar tudo/))
+    await screen.findByRole("button", { name: "Confirmar e gravar" })
+    expect(screen.getByText("3 células a conferir")).toBeTruthy()
+    expect(screen.getByRole("table", { name: "Páginas não reconhecidas" })).toBeTruthy()
+    expect(acoes.importar).not.toHaveBeenCalled()
+    await confirmar()
+    expect(acoes.importar).toHaveBeenCalledTimes(1)
+  })
+
+  it("RF023: o docente lido errado, corrigido na prévia, é gravado corrigido na confirmação", async () => {
+    await upToPlan()
+    fireEvent.click(button("Revisar turma por turma"))
+    await waitFor(() => expect(screen.getByText("1 de 6")).toBeTruthy())
+    // 914C, segunda, 1ª aula: o leitor leu INGRID SAMPAIO; o docente é outro.
+    fireEvent.click(button("Corrigir MATEMÁTICA de Segunda, 1ª aula"))
+    fireEvent.change(await screen.findByLabelText("Docente"), { target: { value: "INGRID SAMPAIO ALVES" } })
+    fireEvent.click(button("Aplicar à prévia"))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(screen.getByText("corrigida")).toBeTruthy()
+    expect(screen.getByText("INGRID SAMPAIO ALVES")).toBeTruthy()
+
+    fireEvent.click(button("Voltar ao plano"))
+    fireEvent.click(button(/^Importar tudo/))
+    await confirmar()
+    const gravado = acoes.importar.mock.calls[0][0] as { lessons: { schoolClass: string; docente: string | null }[] }
+    expect(gravado.lessons.filter((l) => l.schoolClass === "914C").map((l) => l.docente)).toEqual(["Ingrid Sampaio Alves"])
+  })
+
+  it("RF023: a célula não reconhecida se corrige na lista, com disciplina, faixa e laboratório, e continua listada como corrigida", async () => {
+    await upToPlan()
+    fireEvent.click(button("Corrigir a célula da 512C, Quinta, 1ª aula"))
+    fireEvent.change(await screen.findByLabelText("Disciplina"), { target: { value: "LÍNGUA PORTUGUESA" } })
+    fireEvent.change(screen.getByLabelText("Faixa de horário"), { target: { value: "2" } })
+    fireEvent.change(screen.getByLabelText("Laboratório"), { target: { value: "LAB. 1-02 (40)" } })
+    fireEvent.click(button("Aplicar à prévia"))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    const linha = within(screen.getByRole("table", { name: "Células a conferir" })).getAllByRole("row")[1]
+    expect(linha.textContent).toContain("LÍNGUA PORTUGUESA")
+    expect(linha.textContent).toContain("2ª")
+    expect(linha.textContent).toContain("corrigida")
+
+    fireEvent.click(button(/^Importar tudo/))
+    await screen.findByRole("button", { name: "Confirmar e gravar" })
+    const enviada = (acoes.previa.mock.calls[0][0] as { lessons: { schoolClass: string; order: number; disciplina: string; lab: string | null }[] }).lessons.filter(
+      (l) => l.schoolClass === "512C",
+    )
+    expect(enviada.map((l) => [l.order, l.disciplina, l.lab])).toEqual([[2, "Língua Portuguesa", "LAB. 1-02 (40)"]])
+  })
+
+  it("RF023: a célula com dois grupos mostra os dois na correção, e o docente corrigido de um vai para a gravação sem perder o outro", async () => {
+    // Como o leitor juntou a 912C na terça: POO em dois laboratórios, a primeira linha marcada para revisar.
+    const grupo = (docente: string, lab: string, review: boolean) => ({
+      ...cell("Terça"),
+      disciplina: "PROGRAMAÇÃO ORIENTADA A OBJETOS",
+      teachers: [docente],
+      lab,
+      originalRows: ["PROGRAMAÇÃO ORIENTADA A OBJETOS", docente, lab],
+      review,
+    })
+    reading.pages = [
+      {
+        pagina: 58,
+        title: "DESENVOLVIMENTO DE SISTEMAS-912C",
+        blocks: [grupo("RICARDO RUBENS", "LAB. 1-02 (40)", true), grupo("TAMER STEFNI", "LAB. 1-08 (20)", false)],
+        pending: [],
+      },
+    ]
+    await upToPlan()
+    fireEvent.click(button("Corrigir a célula da 912C, Terça, 1ª aula"))
+    const dialogo = await screen.findByRole("dialog")
+    const docente = (n: number) => within(within(dialogo).getByRole("group", { name: `Grupo ${n}` })).getByLabelText("Docente") as HTMLInputElement
+    expect([docente(1).value, docente(2).value]).toEqual(["RICARDO RUBENS", "TAMER STEFNI"])
+    fireEvent.change(docente(2), { target: { value: "TAMER STEFANI" } })
+    fireEvent.click(button("Aplicar à prévia"))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+
+    fireEvent.click(button(/^Importar tudo/))
+    await screen.findByRole("button", { name: "Confirmar e gravar" })
+    const enviada = (acoes.previa.mock.calls[0][0] as { lessons: { schoolClass: string; docente: string | null; lab: string | null }[] }).lessons.filter(
+      (l) => l.schoolClass === "912C",
+    )
+    expect(enviada.map((l) => [l.docente, l.lab])).toEqual([
+      ["Ricardo Rubens", "LAB. 1-02 (40)"],
+      ["Tamer Stefani", "LAB. 1-08 (20)"],
+    ])
   })
 })

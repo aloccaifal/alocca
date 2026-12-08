@@ -78,6 +78,7 @@ export const MOTIVOS: Readonly<Record<string, Motivo>> = {
   aula_dia_semana_check: { mensagem: "O dia da semana da aula vai de segunda a sábado." },
   aula_check: { mensagem: "O fim da vigência da aula não pode ser antes do início." },
   aula_faixa_pkey: { mensagem: "A aula já tem essa faixa de horário." },
+  aula_docente_pkey: { mensagem: "A aula já tem esse docente." },
 
   // Campus e vistoria
   bloco_sigla_key: { mensagem: "Já existe um bloco com essa sigla." },
@@ -177,6 +178,7 @@ export const USADO_EM: Readonly<Record<string, string>> = {
   alocacao: "em alocações",
   ano_letivo_tecnico: "num ano letivo do técnico",
   aula: "em aulas",
+  aula_docente: "em aulas",
   aula_faixa: "em aulas",
   conta: "na conta de acesso do usuário",
   curso: "em cursos",

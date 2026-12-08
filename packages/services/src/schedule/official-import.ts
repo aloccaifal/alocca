@@ -11,6 +11,10 @@
  * faixa (RN20); se a sala estiver ocupada, fica sem sala e em conflito (RF027). O laboratório vem
  * do horário novo (RN21).
  *
+ * A turma dividida em laboratórios na mesma faixa (RF021) é uma aula por grupo, cada uma com o seu
+ * laboratório e o seu docente (`aula_docente`). A mesma disciplina duas vezes na faixa só entra em
+ * laboratórios diferentes; no mesmo laboratório, ou sem laboratório numa delas, é choque no PDF.
+ *
  * `previaDaNovaVersao` roda a mesma importação numa transação desfeita (RN43): a prévia mostra
  * exatamente o que a gravação faria, com as mudanças, os conflitos e as aulas que não entram.
  */
@@ -19,6 +23,7 @@ import { disponibilidade, horario } from "@aloca/contracts"
 import { and, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm"
 
 import { travarTurma } from "../allocation/classes"
+import { gravarDocentesDasAulas } from "../allocation/lesson-teachers"
 import { gravarAula } from "../allocation/lessons"
 import { exigirSemestreAberto, inicioDasMudancas, type Semestre } from "../allocation/periods"
 import { juntarLaboratorios, laboratoriosDaAula, type SalaPreferida } from "../allocation/room-use"
@@ -28,7 +33,7 @@ import { eventualidadesSemOcorrencia } from "../availability/eventualities-read"
 import { RegraRecusada } from "../errors"
 import { simular } from "../imports/engine"
 import { alteracao } from "../operation"
-import { groupLessons } from "./grouping"
+import { chaveDoLaboratorio, groupLessons } from "./grouping"
 import {
   classKey,
   className,
@@ -123,8 +128,12 @@ function ligar(entram: AulaQueEntra[], saem: AulaQueSai[], ordemDa: (faixa: numb
   const removidas: AulaQueSai[] = []
   const disciplinas = new Set([...entram.map((e) => e.classSubjectId), ...saem.map((s) => s.classSubjectId)])
   for (const d of disciplinas) {
-    const e = entram.filter((x) => x.classSubjectId === d).sort((a, b) => chave(a.weekday, a.slotIds) - chave(b.weekday, b.slotIds))
-    const s = saem.filter((x) => x.classSubjectId === d).sort((a, b) => chave(a.weekday, a.slots) - chave(b.weekday, b.slots))
+    // Na turma dividida (RF021), os grupos começam na mesma faixa: o laboratório desempata.
+    const porLab = (a: string | null, b: string | null) => chaveDoLaboratorio(a).localeCompare(chaveDoLaboratorio(b), "pt-BR")
+    const e = entram
+      .filter((x) => x.classSubjectId === d)
+      .sort((a, b) => chave(a.weekday, a.slotIds) - chave(b.weekday, b.slotIds) || porLab(a.lab, b.lab))
+    const s = saem.filter((x) => x.classSubjectId === d).sort((a, b) => chave(a.weekday, a.slots) - chave(b.weekday, b.slots) || porLab(a.lab, b.lab))
     e.forEach((x, i) => {
       if (s[i]) ligadas.set(x, s[i])
     })
@@ -252,18 +261,27 @@ async function aplicarVersao(
     }
   }
 
-  // As faixas já tomadas por disciplina da turma e dia, pelas aulas mantidas e pelas que entram. A
-  // turma dividida em grupos tem disciplinas diferentes na mesma faixa, uma em cada grupo, e isso
-  // entra; a mesma disciplina duas vezes na faixa grava só a primeira, e a outra vira pendência.
-  const occupied = new Map<string, Set<number>>()
-  const occupy = (classSubjectId: number, weekday: number, slotIds: number[]) => {
-    const key = `${classSubjectId}|${weekday}`
-    const slots = occupied.get(key) ?? new Set<number>()
-    for (const s of slotIds) slots.add(s)
-    occupied.set(key, slots)
+  // As faixas já tomadas por disciplina da turma e dia, com os laboratórios de cada uma, pelas aulas
+  // mantidas e pelas que entram. A turma dividida em grupos tem disciplinas diferentes na mesma
+  // faixa, ou a mesma disciplina em laboratórios diferentes (RF021), e isso entra; a mesma disciplina
+  // no mesmo laboratório, ou sem laboratório numa delas, grava só a primeira, e a outra vira pendência.
+  const occupied = new Map<string, string[][]>()
+  const labsOf = (lab: string | null) => laboratoriosDaAula(lab).map((l) => l.toLowerCase())
+  const occupy = (classSubjectId: number, weekday: number, slotIds: number[], lab: string | null) => {
+    for (const s of slotIds) {
+      const key = `${classSubjectId}|${weekday}|${s}`
+      occupied.set(key, [...(occupied.get(key) ?? []), labsOf(lab)])
+    }
   }
-  const isTaken = (classSubjectId: number, weekday: number, slotIds: number[]) =>
-    slotIds.some((s) => occupied.get(`${classSubjectId}|${weekday}`)?.has(s))
+  const isTaken = (classSubjectId: number, weekday: number, slotIds: number[], lab: string | null) => {
+    const mine = labsOf(lab)
+    return slotIds.some((s) =>
+      (occupied.get(`${classSubjectId}|${weekday}|${s}`) ?? []).some((other) => !mine.length || !other.length || other.some((l) => mine.includes(l))),
+    )
+  }
+  // Os docentes próprios das aulas do PDF que ficam (RF021): os da turma dividida, ou nenhum.
+  const teacherIds = (names: string[]) => names.flatMap((n) => teachers.get(n) ?? [])
+  const docentesDasAulas = new Map<number, number[]>()
 
   let kept = 0
   const toCreate: AulaQueEntra[] = []
@@ -277,9 +295,10 @@ async function aplicarVersao(
     const ids = slotIds as number[]
     const same = fromPdf.get(lessonKey(classSubjectId, weekday, ids, group.lab))
     if (same?.length) {
-      same.shift()
+      const keptId = same.shift()!
       kept++
-      occupy(classSubjectId, weekday, ids)
+      occupy(classSubjectId, weekday, ids, group.lab)
+      docentesDasAulas.set(keptId, group.dividida ? teacherIds(group.docentes) : [])
     } else {
       toCreate.push({ classId, classSubjectId, weekday, slotIds: ids, lab: group.lab, group })
     }
@@ -302,11 +321,11 @@ async function aplicarVersao(
       pendencias.push({ ...pending, motivo: "aula_manual", aulaManualId: clash.id })
       continue
     }
-    if (isTaken(c.classSubjectId, c.weekday, c.slotIds)) {
+    if (isTaken(c.classSubjectId, c.weekday, c.slotIds, c.lab)) {
       pendencias.push({ ...pending, motivo: "choque_no_pdf", aulaManualId: null })
       continue
     }
-    occupy(c.classSubjectId, c.weekday, c.slotIds)
+    occupy(c.classSubjectId, c.weekday, c.slotIds, c.lab)
     entram.push(c)
   }
 
@@ -349,25 +368,25 @@ async function aplicarVersao(
   for (const c of entram) {
     const turma = locked.get(c.classId) ?? (await travarTurma(tx, c.classId))
     const anterior = ligadas.get(c)
-    gravadas.set(
-      c,
-      await gravarAula(
-        tx,
-        {
-          disciplinaTurmaId: c.classSubjectId,
-          diaSemana: c.weekday,
-          faixaIds: c.slotIds,
-          laboratorioNoHorario: c.lab,
-          vigenteDesde: inicio,
-          versaoHorarioId: version.id,
-        },
-        turma,
-        semestre,
-        usuarioId,
-        anterior && !c.lab ? (preferidas.get(anterior.id) ?? []) : [],
-      ),
+    const gravada = await gravarAula(
+      tx,
+      {
+        disciplinaTurmaId: c.classSubjectId,
+        diaSemana: c.weekday,
+        faixaIds: c.slotIds,
+        laboratorioNoHorario: c.lab,
+        vigenteDesde: inicio,
+        versaoHorarioId: version.id,
+      },
+      turma,
+      semestre,
+      usuarioId,
+      anterior && !c.lab ? (preferidas.get(anterior.id) ?? []) : [],
     )
+    gravadas.set(c, gravada)
+    if (c.group.dividida) docentesDasAulas.set(gravada.id, teacherIds(c.group.docentes))
   }
+  await gravarDocentesDasAulas(tx, docentesDasAulas)
 
   const mudancas = await mudancasDaVersao(tx, { entram, removidas, ligadas, gravadas, ordemDa, turnoDa })
   const eventualidades = (await eventualidadesSemOcorrencia(tx, semestre.id))
