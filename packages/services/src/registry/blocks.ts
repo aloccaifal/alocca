@@ -5,6 +5,7 @@ import { comAutor, type Executor, schema } from "@aloca/database"
 import { cadastros as c, type Lista, nada } from "@aloca/contracts"
 import { asc, count, eq } from "drizzle-orm"
 
+import { listaPorExtenso } from "../availability/common"
 import { chaveDoNome } from "../common"
 import { NaoEncontrado, RegraRecusada } from "../errors"
 import { alteracao, consulta } from "../operation"
@@ -68,10 +69,22 @@ export const renomearBloco = alteracao({
   },
 })
 
+/** "BEDI-1-01 e BEDI-1-02 (desativada)": as salas do bloco, em ordem de código (RF004). */
+async function salasLigadas(db: Executor, blocoId: number) {
+  const { sala } = schema
+  const salas = await db
+    .select({ codigo: sala.codigo, situacao: sala.situacao })
+    .from(sala)
+    .where(eq(sala.blocoId, blocoId))
+    .orderBy(asc(sala.codigo))
+  return listaPorExtenso(salas.map((s) => (s.situacao === "desativada" ? `${s.codigo} (desativada)` : s.codigo)))
+}
+
 /**
- * Exclui o bloco sem salas. Bloco com sala não se exclui (RN08): as salas que
- * deixaram de existir são desativadas, e o bloco continua no histórico. Os
- * cursos que tinham o bloco como referência ficam sem bloco.
+ * Exclui o bloco sem salas. Bloco com sala não se exclui (RN08): a recusa
+ * lista as salas ligadas (RF004), as que deixaram de existir são desativadas, e
+ * o bloco continua no histórico. Os cursos que tinham o bloco como referência
+ * ficam sem bloco.
  */
 export const excluirBloco = alteracao({
   area: "cadastros",
@@ -79,8 +92,9 @@ export const excluirBloco = alteracao({
   async executar(ctx, { id }): Promise<void> {
     const bloco = await lerBloco(ctx.db, id)
     if (bloco.salas > 0) {
+      const umaSo = bloco.salas === 1
       throw new RegraRecusada(
-        `O ${bloco.nome} tem ${bloco.salas} ${bloco.salas === 1 ? "sala" : "salas"}. Desative as salas que deixaram de existir; o bloco continua no histórico.`,
+        `O ${bloco.nome} tem ${bloco.salas} ${umaSo ? "sala ligada" : "salas ligadas"}: ${await salasLigadas(ctx.db, id)}. Desative as salas que deixaram de existir; o bloco continua no histórico.`,
         { regra: "RN08" },
       )
     }

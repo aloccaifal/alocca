@@ -74,12 +74,21 @@ describe("blocos (UC20)", () => {
     })
   })
 
-  it("refuses to delete a block that has rooms (RN08)", async () => {
-    const erro = await emTransacao(async (db) =>
-      recusa(excluirBloco(await contextoDe(db, "joana.prado"), { id: await blocoId(db, "BQUI") }), "regra"),
+  it("RF004: refuses to delete a block that has rooms, listing the linked rooms (RN08)", async () => {
+    const [quimica, principal] = await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "joana.prado")
+      return [
+        await recusa(excluirBloco(ctx, { id: await blocoId(db, "BQUI") }), "regra"),
+        await recusa(excluirBloco(ctx, { id: await blocoId(db, "BPRI") }), "regra"),
+      ]
+    })
+    expect(quimica.message).toBe(
+      "O Bloco de Química tem 3 salas ligadas: BQUI-1-08, BQUI-1-13 e BQUI-2-04. Desative as salas que deixaram de existir; o bloco continua no histórico.",
     )
-    expect(erro.message).toMatch(/^O Bloco de Química tem \d+ salas?\. Desative as salas/)
-    expect(erro.regra).toBe("RN08")
+    expect(quimica.regra).toBe("RN08")
+    // A sala desativada continua ligada ao bloco e aparece marcada.
+    expect(principal.message).toContain("BPRI-1-03, BPRI-1-04,")
+    expect(principal.message).toContain("BPRI-T-01 (desativada) e BPRI-T-05.")
   })
 
   it("is only changed by whoever can change Cadastros", async () => {
