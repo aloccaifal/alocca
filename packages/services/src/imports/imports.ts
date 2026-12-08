@@ -11,6 +11,7 @@ import { importacao as c } from "@aloca/contracts"
 import { importacaoDeUsuarios } from "../administration/users-import"
 import { importacaoDeUsosFixos } from "../allocation/fixed-uses-import"
 import { lerSemestre } from "../allocation/periods"
+import { importacaoDeReservasRecorrentes } from "../availability/bookings-import"
 import type { Contexto } from "../context"
 import { RegraRecusada } from "../errors"
 import { importacaoDeItensVistoria } from "../inspection/catalog-import"
@@ -31,6 +32,7 @@ const IMPORTACOES: { readonly [K in c.CadastroImportavel]: Importacao<unknown> |
   "disciplinas-fora-da-sala": importacaoDeDisciplinasForaDaSala,
   "dias-sem-aula": importacaoDeDiasSemAula,
   "usos-fixos": importacaoDeUsosFixos,
+  "reservas-recorrentes": importacaoDeReservasRecorrentes,
   usuarios: importacaoDeUsuarios,
 }
 

@@ -29,6 +29,13 @@ describe("GET /api/planilhas-modelo/[cadastro]", () => {
     expect(servicos.planilhaModelo).toHaveBeenCalledWith({ eu: 1 }, { cadastro: "dias-sem-aula", semestreId: 2 })
   })
 
+  it("baixa a planilha modelo das reservas recorrentes do semestre (RF088)", async () => {
+    servicos.planilhaModelo.mockResolvedValue({ nome: "modelo_reservas_recorrentes.xlsx", tipo: "x", conteudo: Buffer.from("") })
+    const r = await GET(pedido("/api/planilhas-modelo/reservas-recorrentes?semestre=1"), params("reservas-recorrentes"))
+    expect(servicos.planilhaModelo).toHaveBeenCalledWith({ eu: 1 }, { cadastro: "reservas-recorrentes", semestreId: 1 })
+    expect(r.headers.get("content-disposition")).toBe('attachment; filename="modelo_reservas_recorrentes.xlsx"')
+  })
+
   it("o horário oficial tem a planilha modelo dele, do semestre da tela", async () => {
     servicos.planilhaModeloDoHorario.mockResolvedValue({ nome: "modelo_horario.xlsx", tipo: "x", conteudo: Buffer.from("") })
     const r = await GET(pedido("/api/planilhas-modelo/horario-oficial"), params("horario-oficial"))

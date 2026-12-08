@@ -7,8 +7,10 @@ import { filtrosDaUrl, pedidoDaLista, prefillDaUrl } from "@/components/bookings
 import { BookingsPanel } from "@/components/bookings/bookings-panel"
 import { BookingsTabs } from "@/components/bookings/bookings-tabs"
 import { explicacoesSalas } from "@/components/calendar/calendar-data"
+import type { AcoesDaImportacao } from "@/components/import/service-import-dialog"
 import { InfoNote } from "@/components/shared/info-note"
 import { Notice } from "@/components/shared/notice"
+import { importarAction, previaDaImportacaoAction } from "@/lib/cadastros/actions"
 import {
   alterarReservaAction,
   cancelarReservaAction,
@@ -17,7 +19,7 @@ import {
   previaDaReservaAction,
   registrarReservaAction,
 } from "@/lib/reservas/actions"
-import { lerReserva, lerReservas, lerSalasParaReservar, lerTurnosParaReservar } from "@/lib/reservas/dados"
+import { lerImportacaoDeReservas, lerReserva, lerReservas, lerSalasParaReservar, lerTurnosParaReservar } from "@/lib/reservas/dados"
 import { hoje } from "@/lib/server/hoje"
 import { paraResultado } from "@/lib/server/resultado"
 
@@ -35,6 +37,9 @@ const acoes = {
   cancelar: cancelarReservaAction,
   cancelarSerie: cancelarSerieAction,
 }
+
+/** A importação das reservas recorrentes, pela importação por planilha das outras telas (RF095). */
+const importacao: AcoesDaImportacao = { previa: previaDaImportacaoAction, importar: importarAction }
 
 export default function BookingsPage({ searchParams }: { searchParams: Promise<Busca> }) {
   return (
@@ -71,6 +76,7 @@ async function Reservas({ searchParams }: { searchParams: Promise<Busca> }) {
   let lista: disponibilidade.ListaDeReservas | null = null
   let erro: string | undefined
   let editar: disponibilidade.ReservaDaLista | null = null
+  let paraImportar: { semestreId: number } | null = null
   let turnos: Awaited<ReturnType<typeof lerTurnosParaReservar>>
   let salas: Awaited<ReturnType<typeof lerSalasParaReservar>>
   try {
@@ -85,11 +91,28 @@ async function Reservas({ searchParams }: { searchParams: Promise<Busca> }) {
     )
   }
   try {
-    ;[lista, editar] = await Promise.all([lerReservas(pedidoDaLista(filtros)), reservaPedida === null ? null : lerReserva(reservaPedida)])
+    ;[lista, editar, paraImportar] = await Promise.all([
+      lerReservas(pedidoDaLista(filtros)),
+      reservaPedida === null ? null : lerReserva(reservaPedida),
+      lerImportacaoDeReservas(),
+    ])
   } catch (falha) {
     unstable_rethrow(falha)
     erro = paraResultado(falha).motivo
   }
 
-  return <BookingsPanel lista={lista} erro={erro} filtros={filtros} turnos={turnos} salas={salas} hoje={hoje()} acoes={acoes} prefill={prefill} editar={editar} />
+  return (
+    <BookingsPanel
+      lista={lista}
+      erro={erro}
+      filtros={filtros}
+      turnos={turnos}
+      salas={salas}
+      hoje={hoje()}
+      acoes={acoes}
+      prefill={prefill}
+      editar={editar}
+      importacao={paraImportar ? { semestreId: paraImportar.semestreId, acoes: importacao } : null}
+    />
+  )
 }

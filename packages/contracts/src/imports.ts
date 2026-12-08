@@ -12,6 +12,10 @@
  * formulário impresso: a linha Cadeiras e uma linha por item de vistoria. As
  * linhas da mesma sala formam a vistoria dela no semestre.
  *
+ * A reserva recorrente (RF095) é uma linha por série: a mesma sala, no mesmo
+ * dia da semana e nas mesmas aulas, toda semana entre duas datas do semestre.
+ * As datas em que a sala já tem uso ficam de fora e aparecem na prévia (RF078).
+ *
  * As colunas ficam aqui, e não no serviço: o diálogo de importação as mostra
  * antes do envio, e o serviço lê a planilha por elas.
  */
@@ -29,6 +33,7 @@ export const CADASTROS_IMPORTAVEIS = [
   "disciplinas-fora-da-sala",
   "dias-sem-aula",
   "usos-fixos",
+  "reservas-recorrentes",
   "usuarios",
 ] as const
 export type CadastroImportavel = (typeof CADASTROS_IMPORTAVEIS)[number]
@@ -43,6 +48,7 @@ export const AREA_DO_CADASTRO: Readonly<Record<CadastroImportavel, Area>> = {
   "disciplinas-fora-da-sala": "cadastros",
   "dias-sem-aula": "semestres",
   "usos-fixos": "alocacao",
+  "reservas-recorrentes": "disponibilidade_e_reservas",
   usuarios: "administracao",
 }
 
@@ -54,11 +60,17 @@ export const ROTULO_DO_CADASTRO: Readonly<Record<CadastroImportavel, string>> = 
   "disciplinas-fora-da-sala": "Disciplinas fora da sala",
   "dias-sem-aula": "Dias sem aula",
   "usos-fixos": "Usos fixos e destinações",
+  "reservas-recorrentes": "Reservas recorrentes",
   usuarios: "Usuários",
 }
 
 /** Os cadastros que são de um semestre: a importação pede qual. */
-export const CADASTROS_DO_SEMESTRE: ReadonlySet<CadastroImportavel> = new Set(["vistorias", "dias-sem-aula", "usos-fixos"])
+export const CADASTROS_DO_SEMESTRE: ReadonlySet<CadastroImportavel> = new Set([
+  "vistorias",
+  "dias-sem-aula",
+  "usos-fixos",
+  "reservas-recorrentes",
+])
 
 /** O nome da linha das cadeiras na planilha de vistorias, como no formulário impresso. */
 export const LINHA_DAS_CADEIRAS = "Cadeiras"
@@ -133,6 +145,19 @@ export const COLUNAS_DA_PLANILHA: Readonly<Record<CadastroImportavel, readonly C
     coluna("turno", "Turno", true, "Manhã, Tarde ou Noite.", "Tarde"),
     coluna("atividade", "Atividade", false, "Obrigatória no uso fixo, como Monitoria de Matemática.", "Monitoria de Matemática"),
     coluna("curso", "Curso", false, "Obrigatório na destinação: sigla ou nome do curso."),
+  ],
+  "reservas-recorrentes": [
+    coluna("sala", "Sala", true, "Código da sala ativa.", "BPRI-1-11"),
+    coluna("dia", "Dia da semana", true, "Segunda a Sábado.", "Quarta"),
+    coluna("turno", "Turno", true, "Manhã, Tarde ou Noite.", "Tarde"),
+    coluna("aulas", "Aulas", true, "As faixas de horário do turno, pela ordem: 1, 1-2 ou 1;3.", "1-2"),
+    coluna("de", "De", true, "Primeira data da série, dd/mm/aaaa, de hoje em diante e dentro do semestre.", "07/10/2026"),
+    coluna("ate", "Até", true, "Última data da série, dd/mm/aaaa, dentro do semestre.", "16/12/2026"),
+    coluna("responsavel", "Responsável", true, "A pessoa ou o setor que pediu a reserva.", "Coordenação de Informática"),
+    coluna("vinculo", "Vínculo", true, "Vínculo do responsável, como docente ou setor do campus.", "setor do campus"),
+    coluna("contato", "Contato", false, "Ramal ou e-mail institucional. Vazio: sem contato.", "2130"),
+    coluna("finalidade", "Finalidade", true, "Aula extra, Reposição, Evento ou Outra.", "Evento"),
+    coluna("participantes", "Participantes", true, "Quantidade prevista de participantes: número inteiro maior que zero.", "15"),
   ],
   usuarios: [
     coluna("nome", "Nome", true, "Nome completo.", "Paulo Henrique Lima"),
