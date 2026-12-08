@@ -1,9 +1,11 @@
+import type { alocacao } from "@aloca/contracts"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
 
 import { BacklogPanel } from "./panel"
 import { pendenciasDeExemplo, turmasDeExemplo } from "./pendencias-de-exemplo"
+import { pendenciaDaTela } from "./server-adapter"
 
 afterEach(() => {
   cleanup()
@@ -193,5 +195,24 @@ describe("PainelPendencias", () => {
     expect(screen.getByText("Não deu para ler as pendências.")).toBeTruthy()
     expect(screen.getByText("Sem permissão para alocação.")).toBeTruthy()
     expect(screen.queryByRole("table")).toBeNull()
+  })
+})
+
+describe("acima da capacidade (RF037, RF051)", () => {
+  it("RF051: a turma, a disciplina ajustada e o encaixe confirmados acima da capacidade aparecem nas pendências", () => {
+    const base = { turma: { id: 7, nome: "932C" }, curso: { sigla: "DS", nome: "Desenvolvimento de Sistemas" }, eventualidade: null }
+    const doServico: alocacao.Pendencia[] = [
+      { ...base, tipo: "acima_da_capacidade", turno: "Manhã", aulaId: null, detalhe: "45 alunos para 40 cadeiras na BPRI-1-04" },
+      { ...base, tipo: "acima_da_capacidade", turno: "Manhã", aulaId: 31, detalhe: "Matemática: 45 alunos para 40 cadeiras na BPRI-1-07 (ajuste por disciplina)" },
+      { ...base, tipo: "acima_da_capacidade", turno: "Tarde", aulaId: 32, detalhe: "Física, qui 1ª aula da tarde: 45 alunos para 40 cadeiras na BPRI-1-11 (encaixe)" },
+    ]
+    renderPainel(doServico.map(pendenciaDaTela))
+    fireEvent.click(chip("Acima da capacidade (3)"))
+    // A célula da turma traz o código e, embaixo, o detalhe da pendência.
+    expect(linhas().map((l) => celulas(l).find((c) => c?.includes("cadeiras"))?.replace(/^932C/, ""))).toEqual([
+      "45 alunos para 40 cadeiras na BPRI-1-04",
+      "Matemática: 45 alunos para 40 cadeiras na BPRI-1-07 (ajuste por disciplina)",
+      "Física, qui 1ª aula da tarde: 45 alunos para 40 cadeiras na BPRI-1-11 (encaixe)",
+    ])
   })
 })
