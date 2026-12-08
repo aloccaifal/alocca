@@ -294,6 +294,11 @@ export const salasLivres = z
     faixaIds,
     /** Participantes previstos: a sala menor fica no fim da lista, marcada (RN39). */
     participantes: participantes.optional(),
+    /**
+     * Cadeiras no mínimo (RF070): a sala com menos sai da lista. A de capacidade desconhecida fica, no
+     * fim e marcada, porque desconhecida não é zero (RN10).
+     */
+    cadeiras: participantes.optional(),
     blocoId: id.optional(),
     tipo: tipoDeSala.optional(),
     /** Itens de vistoria que precisam estar funcionando, como "Projetor" (RF070). */
@@ -308,7 +313,7 @@ export type PedidoDeSalasLivres = z.input<typeof salasLivres>
 
 export interface SalaLivre {
   sala: SalaDaAgenda
-  /** Cabem os participantes; `null` quando a capacidade ou os participantes são desconhecidos. */
+  /** Cabem os participantes (ou as cadeiras pedidas); `null` quando a capacidade ou o pedido são desconhecidos. */
   cabe: boolean | null
   /** Por que as faixas estão livres; só na busca por data. */
   motivos: MotivoDaFaixaLivre[]

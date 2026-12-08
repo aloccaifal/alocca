@@ -5,6 +5,9 @@
  * agenda de `uso_da_sala`, com as exceções, as trocas, os remanejamentos, as
  * reservas, a indisponibilidade e os dias sem aula. A sala da turma que está
  * no laboratório, ou fora da sala, fica livre nessas faixas (RF010).
+ *
+ * As cadeiras pedidas (RF070) tiram da lista a sala menor; a sala de
+ * capacidade desconhecida fica, no fim, porque desconhecida não é zero (RN10).
  */
 import { type Executor, usosDaSala } from "@aloca/database"
 import { disponibilidade as c } from "@aloca/contracts"
@@ -70,7 +73,10 @@ export const salasLivres = consulta({
       )
     }
 
-    let candidatas = (await salasDaAgenda(ctx.db, { blocoId: pedido.blocoId, tipo: pedido.tipo })).filter((s) => !s.desativada)
+    const cadeiras = pedido.cadeiras
+    let candidatas = (await salasDaAgenda(ctx.db, { blocoId: pedido.blocoId, tipo: pedido.tipo })).filter(
+      (s) => !s.desativada && (cadeiras === undefined || s.capacidade === null || s.capacidade >= cadeiras),
+    )
     if (pedido.itens.length && candidatas.length) {
       const { porSala } = await itensFuncionando(ctx.db, candidatas.map((s) => s.id))
       const pedidos = pedido.itens.map((i) => i.toLowerCase())
@@ -94,7 +100,7 @@ export const salasLivres = consulta({
     }
 
     const semAula = await diasSemAulaEntre(ctx.db, datas[0], datas.at(-1)!)
-    const participantes = pedido.participantes ?? null
+    const participantes = pedido.participantes ?? cadeiras ?? null
     return {
       datas,
       diasSemAula: datas.filter((d) => semAula.has(d)).map((d) => ({ data: d, motivo: semAula.get(d)! })),

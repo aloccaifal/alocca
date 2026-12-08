@@ -288,6 +288,44 @@ describe("salas livres (UC30; RF010, RF070, RF071)", () => {
     })
   })
 
+  it("RF070: on Mondays, 1st and 2nd morning slots, 30 chairs: only the free rooms with 30 chairs or more (RN10 keeps the unknown capacity, last)", async () => {
+    await emTransacao(async (db) => {
+      const ctx = await contextoDe(db, "joana.prado")
+      const faixaIds = await faixas(db, await idDe(db, "semestre", "2026.1"), 1, [1, 2])
+      const pedido = { de: "2026-02-09", ate: "2026-07-10", diaSemana: 1, faixaIds }
+      const todas = await salasLivres(ctx, pedido)
+      const com30 = await salasLivres(ctx, { ...pedido, cadeiras: 30 })
+      expect(com30.datas.length).toBeGreaterThan(15)
+      expect(com30.datas.every((d) => diaDaSemana(d) === 1)).toBe(true)
+
+      // Só as salas com 30 cadeiras ou mais, da menor para a maior.
+      const conhecidas = com30.salas.filter((s) => s.sala.capacidade !== null)
+      expect(conhecidas.length).toBeGreaterThan(0)
+      expect(conhecidas.every((s) => s.sala.capacidade! >= 30 && s.cabe === true)).toBe(true)
+      expect(conhecidas.map((s) => s.sala.capacidade)).toEqual([...conhecidas.map((s) => s.sala.capacidade!)].sort((a, b) => a - b))
+      const esperadas = todas.salas.filter((s) => s.sala.capacidade === null || s.sala.capacidade >= 30).map((s) => s.sala.codigo)
+      expect(com30.salas.map((s) => s.sala.codigo).sort()).toEqual(esperadas.sort())
+
+      // Na semente, toda sala livre nessas faixas tem 30 cadeiras ou mais: com 40, as menores saem da lista, não ficam marcadas.
+      const com40 = await salasLivres(ctx, { ...pedido, cadeiras: 40 })
+      const menores = todas.salas.filter((s) => s.sala.capacidade !== null && s.sala.capacidade < 40).map((s) => s.sala.codigo)
+      expect(menores.length).toBeGreaterThan(0)
+      expect(com40.salas.map((s) => s.sala.codigo).filter((codigo) => menores.includes(codigo))).toEqual([])
+      expect(com40.salas.every((s) => s.cabe !== false)).toBe(true)
+
+      // Capacidade desconhecida não é zero (RN10): a sala fica, no fim, sem dizer se cabe.
+      const desconhecidas = com30.salas.filter((s) => s.sala.capacidade === null)
+      expect(desconhecidas.length).toBeGreaterThan(0)
+      expect(com30.salas.slice(-desconhecidas.length).every((s) => s.sala.capacidade === null && s.cabe === null)).toBe(true)
+
+      // O tipo de sala também filtra.
+      const laboratorios = await salasLivres(ctx, { ...pedido, cadeiras: 30, tipo: "laboratorio" })
+      expect(laboratorios.salas.length).toBeGreaterThan(0)
+      expect(laboratorios.salas.every((s) => s.sala.tipo === "laboratorio")).toBe(true)
+      expect(laboratorios.salas.length).toBeLessThan(com30.salas.length)
+    })
+  })
+
   it("says which field is wrong", async () => {
     await emTransacao(async (db) => {
       const ctx = await contextoDe(db, "joana.prado")

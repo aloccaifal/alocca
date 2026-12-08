@@ -8,7 +8,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/salas/salas-livres",
 }))
 
-import { FreeRoomsPanel } from "./free-rooms-panel"
+import { FreeRoomsPanel, type BuscaResolvida } from "./free-rooms-panel"
 
 beforeAll(() => {
   HTMLElement.prototype.hasPointerCapture = vi.fn(() => false)
@@ -41,7 +41,7 @@ const resultado = (parcial: Partial<disponibilidade.SalasLivres> = {}): disponib
   ...parcial,
 })
 
-const busca = { data: "2026-04-15", turnoId: 1, faixas: [1, 2], participantes: 30, itens: [] as string[] } as { data: string; turnoId: number; faixas: number[]; participantes?: number; blocoId?: number; itens: string[] }
+const busca: BuscaResolvida = { data: "2026-04-15", diaSemana: 3, de: "2026-04-15", ate: "2026-07-10", turnoId: 1, faixas: [1, 2], cadeiras: 30, itens: [] }
 const opcoes = { blocos: [{ id: 1, sigla: "BPRI", nome: "Bloco Principal" }, { id: 2, sigla: "BINF", nome: "Bloco de Informática" }], itens: ["Projetor", "Ar-condicionado"] }
 
 function desenhar({ r = resultado() as disponibilidade.SalasLivres | null, b = busca, erro = undefined as string | undefined } = {}) {
@@ -52,7 +52,8 @@ describe("FreeRoomsPanel: do banco", () => {
   it("mostra a busca como veio da URL", () => {
     desenhar()
     expect((screen.getByLabelText("Data") as HTMLInputElement).value).toBe("2026-04-15")
-    expect((screen.getByLabelText("Participantes") as HTMLInputElement).value).toBe("30")
+    expect((screen.getByLabelText("Cadeiras (mínimo)") as HTMLInputElement).value).toBe("30")
+    expect(screen.getByRole("button", { name: "Numa data" }).getAttribute("aria-pressed")).toBe("true")
     expect(screen.getByRole("button", { name: /1ª · 07:00/ }).getAttribute("aria-pressed")).toBe("true")
     expect(screen.getByRole("button", { name: /3ª · 08:40/ }).getAttribute("aria-pressed")).toBe("false")
   })
@@ -63,7 +64,7 @@ describe("FreeRoomsPanel: do banco", () => {
     fireEvent.click(screen.getByRole("button", { name: /3ª · 08:40/ }))
     fireEvent.click(screen.getByRole("checkbox", { name: "Projetor" }))
     fireEvent.click(screen.getByRole("button", { name: "Buscar salas" }))
-    expect(replace).toHaveBeenCalledWith("/salas/salas-livres?data=2026-04-16&turno=1&faixas=1%2C2%2C3&participantes=30&item=Projetor&buscar=1", { scroll: false })
+    expect(replace).toHaveBeenCalledWith("/salas/salas-livres?data=2026-04-16&turno=1&faixas=1%2C2%2C3&cadeiras=30&item=Projetor&buscar=1", { scroll: false })
   })
 
   it("trocar o turno limpa as faixas e marca a primeira do turno novo", () => {
@@ -85,12 +86,12 @@ describe("FreeRoomsPanel: do banco", () => {
     expect(within(linha).getByText("Projetor")).toBeTruthy()
   })
 
-  it("a sala menor que os participantes vem marcada, e a de capacidade desconhecida mostra ?", () => {
+  it("a sala de capacidade desconhecida mostra ? e avisa que a capacidade não foi informada (RN10)", () => {
     desenhar()
-    expect(within(screen.getByText("BPRI-1-02").closest("tr") as HTMLElement).getByText("menos que 30")).toBeTruthy()
-    expect(within(screen.getByText("BPRI-1-01").closest("tr") as HTMLElement).queryByText(/menos que/)).toBeNull()
+    expect(within(screen.getByText("BPRI-1-01").closest("tr") as HTMLElement).queryByText("capacidade não informada")).toBeNull()
     const lab = screen.getByText("BINF-1-03").closest("tr") as HTMLElement
     expect(within(lab).getByText("?")).toBeTruthy()
+    expect(within(lab).getByText("capacidade não informada")).toBeTruthy()
     expect(within(lab).getByText("laboratório")).toBeTruthy()
   })
 
@@ -155,9 +156,9 @@ describe("FreeRoomsPanel: do banco", () => {
 
   it("quando a URL traz outra busca, os controles passam a mostrá-la", () => {
     const { rerender } = render(<FreeRoomsPanel turnos={turnos} busca={busca} resultado={resultado()} opcoes={opcoes} />)
-    rerender(<FreeRoomsPanel turnos={turnos} busca={{ ...busca, data: "2026-04-20", participantes: 12 }} resultado={resultado()} opcoes={opcoes} />)
+    rerender(<FreeRoomsPanel turnos={turnos} busca={{ ...busca, data: "2026-04-20", cadeiras: 12 }} resultado={resultado()} opcoes={opcoes} />)
     expect((screen.getByLabelText("Data") as HTMLInputElement).value).toBe("2026-04-20")
-    expect((screen.getByLabelText("Participantes") as HTMLInputElement).value).toBe("12")
+    expect((screen.getByLabelText("Cadeiras (mínimo)") as HTMLInputElement).value).toBe("12")
   })
 
   it("com a mesma busca na URL, o que o usuário digitou e não buscou continua", () => {
@@ -174,5 +175,51 @@ describe("FreeRoomsPanel: do banco", () => {
     fireEvent.click(screen.getByRole("button", { name: "Buscar salas" }))
     expect(replace).toHaveBeenCalledWith(expect.stringContaining("turno=1"), { scroll: false })
     expect(replace.mock.calls[0][0]).not.toContain("NaN")
+  })
+})
+
+describe("FreeRoomsPanel: num dia da semana (RF070)", () => {
+  const segundas = ["2026-04-13", "2026-04-20", "2026-04-27", "2026-05-04"]
+
+  it("RF070: segunda, 1ª e 2ª aulas da manhã e 30 cadeiras vão para a URL como busca na semana, com o tipo de sala", () => {
+    desenhar({ r: null })
+    fireEvent.click(screen.getByRole("button", { name: "Num dia da semana" }))
+    expect(screen.queryByLabelText("Data")).toBeNull()
+    fireEvent.click(screen.getByRole("combobox", { name: "Dia da semana" }))
+    fireEvent.click(screen.getByRole("option", { name: "Segunda" }))
+    fireEvent.change(screen.getByLabelText("De"), { target: { value: "2026-04-13" } })
+    fireEvent.change(screen.getByLabelText("Até"), { target: { value: "2026-05-04" } })
+    fireEvent.click(screen.getByRole("combobox", { name: "Tipo de sala" }))
+    fireEvent.click(screen.getByRole("option", { name: "Sala convencional" }))
+    fireEvent.click(screen.getByRole("button", { name: "Buscar salas" }))
+    expect(replace).toHaveBeenCalledWith(
+      "/salas/salas-livres?modo=semana&dia=1&de=2026-04-13&ate=2026-05-04&turno=1&faixas=1%2C2&cadeiras=30&tipo=convencional&buscar=1",
+      { scroll: false },
+    )
+  })
+
+  it("RF070: a lista mostra só as salas que o serviço achou, com o período e sem o motivo de cada data", () => {
+    const r = resultado({ datas: segundas, salas: [sala(1, "BPRI-1-01", 30, { motivos: [] }), sala(2, "BPRI-1-04", 40, { motivos: [] }), sala(3, "BPRI-1-03", null, { cabe: null, motivos: [] })] })
+    desenhar({ b: { ...busca, modo: "semana", diaSemana: 1, de: "2026-04-13", ate: "2026-05-04" }, r })
+    expect(screen.getByRole("button", { name: "Num dia da semana" }).getAttribute("aria-pressed")).toBe("true")
+    expect(screen.getByText("3 salas livres")).toBeTruthy()
+    expect(screen.getByText("Segundas de 13/04/2026 a 04/05/2026 (4 datas) · 1ª e 2ª aulas da manhã (07:00 às 08:40)")).toBeTruthy()
+    expect(screen.queryByText("Por que está livre")).toBeNull()
+    expect(within(screen.getByText("BPRI-1-03").closest("tr") as HTMLElement).getByText("capacidade não informada")).toBeTruthy()
+    // A reserva parte da primeira data do período.
+    const link = within(screen.getByText("BPRI-1-01").closest("tr") as HTMLElement).getByRole("link", { name: "Reservar" })
+    expect(link.getAttribute("href")).toBe("/salas/reservas?nova=1&sala=BPRI-1-01&data=2026-04-13&turno=Manh%C3%A3&faixas=1%2C2")
+  })
+
+  it("período ao contrário avisa e não deixa buscar", () => {
+    desenhar({ b: { ...busca, modo: "semana", diaSemana: 1, de: "2026-05-04", ate: "2026-04-13" }, r: null })
+    expect(screen.getByText("O período termina antes de começar.")).toBeTruthy()
+    expect((screen.getByRole("button", { name: "Buscar salas" }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it("os dias sem aula do período aparecem com o motivo", () => {
+    desenhar({ b: { ...busca, modo: "semana", diaSemana: 2 }, r: resultado({ datas: ["2026-04-14", "2026-04-21"], diasSemAula: [{ data: "2026-04-21", motivo: "Tiradentes" }] }) })
+    expect(screen.getByText("O período tem dias sem aula.")).toBeTruthy()
+    expect(screen.getByText(/21\/04\/2026 \(Tiradentes\)/)).toBeTruthy()
   })
 })
