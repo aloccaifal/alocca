@@ -9,7 +9,7 @@
  * As cadeiras pedidas (RF070) tiram da lista a sala menor; a sala de
  * capacidade desconhecida fica, no fim, porque desconhecida não é zero (RN10).
  */
-import { type Executor, usosDaSala } from "@aloca/database"
+import { type Executor, usosDasSalas } from "@aloca/database"
 import { disponibilidade as c } from "@aloca/contracts"
 
 import { RegraRecusada } from "../errors"
@@ -46,12 +46,9 @@ export async function salasLivresEm(db: Executor, salas: readonly SalaComSituaca
   const deFaixa = new Set(faixaIds)
   const de = datas.reduce((m, d) => (d < m ? d : m), datas[0])
   const ate = datas.reduce((m, d) => (d > m ? d : m), datas[0])
-  const livres: SalaComSituacao[] = []
-  for (const sala of salas) {
-    const usos = await usosDaSala(db, sala.id, de, ate)
-    if (!usos.some((u) => deData.has(u.data) && deFaixa.has(u.faixaHorarioId))) livres.push(sala)
-  }
-  return livres
+  // Uma consulta para todas as salas, e não uma por sala (RNF017).
+  const usosPorSala = await usosDasSalas(db, salas.map((s) => s.id), de, ate)
+  return salas.filter((sala) => !usosPorSala.get(sala.id)!.some((u) => deData.has(u.data) && deFaixa.has(u.faixaHorarioId)))
 }
 
 /** Salas livres numa data (RF071) ou num período (RF070), com os filtros da busca. */

@@ -31,7 +31,7 @@ const ESTILO_BASE = `
 
 /** O cabeçalho institucional dos documentos do D.A.A. */
 export function cabecalho(titulo: string, subtitulo?: string | null): Html {
-  return html`<header class="instituicao">Instituto Federal de Alagoas · Campus Maceió<br>Departamento de Apoio Acadêmico</header>
+  return html`<header class="instituicao">Instituto Federal de Alagoas · Campus Maceió<br>Diretoria de Apoio Acadêmico</header>
 <div class="titulo-doc"><b>${titulo}</b>${subtitulo ? html`<span>${subtitulo}</span>` : null}</div>`
 }
 

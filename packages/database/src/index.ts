@@ -19,4 +19,5 @@ export {
   type TipoDeUso,
   type UsoDaSala,
   usosDaSala,
+  usosDasSalas,
 } from "./queries"
