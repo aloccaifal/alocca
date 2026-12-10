@@ -250,7 +250,7 @@ export function RoomMapPanel({
           <div className="px-5 py-4">
             <div className="mb-3 text-center text-[12px] tracking-[0.06em] text-muted-foreground uppercase">
               Instituto Federal de Alagoas · Campus Maceió
-              <span className="block">Departamento de Apoio Acadêmico</span>
+              <span className="block">Diretoria de Apoio Acadêmico</span>
               <span className="mt-1 block text-[13px] font-semibold text-foreground normal-case">{mapa.titulo}</span>
               <span className="block text-[11.5px]">{escopo.toUpperCase()}</span>
             </div>
