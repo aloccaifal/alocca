@@ -333,7 +333,7 @@ function FilterChip({
       value={id}
       aria-label={`${rotulo} (${quantidade})`}
       className={cn(
-        "h-auto gap-1.5 rounded-full py-[5px] pr-1.5 pl-3 text-sm font-semibold",
+        "h-auto max-w-full gap-1.5 rounded-full py-[5px] pr-1.5 pl-3 text-left text-sm font-semibold whitespace-normal",
 
         "bg-secondary text-foreground hover:bg-accent",
         "data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary",
@@ -351,7 +351,7 @@ function FilterChip({
       <span>{rotulo}</span>
       <span
         className={cn(
-          "rounded-full px-1.5 text-xs font-semibold tabular-nums",
+          "shrink-0 rounded-full px-1.5 text-xs font-semibold tabular-nums",
 
           ativo ? "bg-white/20 text-white" : "bg-card text-muted-foreground",
         )}

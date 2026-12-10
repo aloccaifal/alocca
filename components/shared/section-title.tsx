@@ -26,7 +26,7 @@ export function SectionTitle({
           <p className="mt-0.5 text-sm text-muted-foreground">{descricao}</p>
         ) : null}
       </div>
-      <div className="flex shrink-0 items-center gap-3">
+      <div className="flex max-w-full flex-wrap items-center gap-3">
         {extra}
         {acao}
       </div>

@@ -181,7 +181,7 @@ export function BookingsPanel({
             descricao="Usos pontuais de salas em datas do semestre."
             info={{ assunto: "reserva", texto: explicacoesSalas.reserva }}
             acao={
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {importacao ? (
                   <Button type="button" variant="outline" onClick={() => setImportando(true)}>
                     <Upload />

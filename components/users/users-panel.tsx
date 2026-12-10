@@ -105,7 +105,7 @@ export function UsersPanel({
       </div>
 
       <Tabs value={aba} onValueChange={(v) => setAba(v as Aba)}>
-        <TabsList>
+        <TabsList className="max-w-full justify-start overflow-x-auto">
           <TabsTrigger value="usuarios">Usuários</TabsTrigger>
           <TabsTrigger value="papeis">Papéis e permissões</TabsTrigger>
           <TabsTrigger value="historico">Histórico de alterações</TabsTrigger>

@@ -70,7 +70,7 @@ export function CatalogTab({
           descricao="Itens conferidos em cada sala. Tirar um item do formulário mantém o histórico das vistorias."
           info={{ assunto: "catálogo", texto: explicacoesCadastro.catalogo }}
           acao={
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button type="button" variant="outline" size="sm" onClick={onImportar}>
                 <Upload />
                 Importar catálogo

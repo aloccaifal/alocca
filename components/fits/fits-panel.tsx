@@ -51,7 +51,7 @@ function ClassRow({
         onClick={onSelecionar}
         aria-current={selecionada ? "true" : undefined}
         className={cn(
-          "flex w-full items-start justify-between gap-3 border-b px-5 py-3 text-left transition-colors last:border-b-0",
+          "flex w-full flex-wrap items-start justify-between gap-x-3 gap-y-1.5 border-b sm:flex-nowrap px-5 py-3 text-left transition-colors last:border-b-0",
           selecionada ? "bg-success-bg/60" : "hover:bg-secondary/60 focus-visible:bg-secondary/60",
         )}
       >
