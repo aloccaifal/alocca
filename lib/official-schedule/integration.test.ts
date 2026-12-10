@@ -56,27 +56,37 @@ describe.skipIf(!has)("ponta a ponta: extrator e conversor no recorte real", () 
     expect(new Set(ofClass.map((a) => a.lesson.turno))).toEqual(new Set(["Manhã", "Tarde"]))
   }, 60_000)
 
-  it("grava laboratorio no local e junta os dois grupos do mesmo slot", async () => {
+  it("RF021: grava laboratorio no local e faz uma aula por grupo da turma dividida", async () => {
     const extraction = await extract()
     const result = convertPages(extraction.paginas, contextoDeExemplo())
-    const inLab = result.lessons.find((a) => a.lesson.local.startsWith("LAB."))
-    expect(inLab?.lesson.disciplina).toBe("DESENHO ARQUITETÔNICO I")
-    // o documento divide a célula em dois grupos: os dois professores têm de sobreviver
-    expect(inLab?.lesson.docente).toBe("SDENISON DE ARAUJO / MARIA REGINA GONÇALVES")
-    expect(inLab?.lesson.local).toBe("LAB. DESENHO 1 / LAB. DESENHO 2")
-    expect(inLab?.status).toBe("revisar")
+    // o documento divide a célula em dois grupos: cada um vira uma aula, com o seu docente e laboratório
+    const inLab = result.lessons.filter(
+      (a) => a.lesson.local.startsWith("LAB.") && a.lesson.dia === "Segunda" && a.lesson.faixa === 1,
+    )
+    expect(inLab.map((a) => [a.lesson.disciplina, a.lesson.docente, a.lesson.local, a.status])).toEqual([
+      ["DESENHO ARQUITETÔNICO I", "SDENISON DE ARAUJO", "LAB. DESENHO 1", "ok"],
+      ["DESENHO ARQUITETÔNICO I", "MARIA REGINA GONÇALVES", "LAB. DESENHO 2", "ok"],
+    ])
+    expect(inLab.every((a) => a.note.includes("turma dividida em laboratórios"))).toBe(true)
 
     const outside = result.lessons.find((a) => a.lesson.disciplina === "ESTUDO DAS ARTES")
     expect(outside?.lesson.local).toBe("fora")
   }, 60_000)
 
-  it("nenhuma chave de slot se repete: o que a conferencia mostra e o que a store guarda", async () => {
+  it("nenhuma aula se repete: o que a conferencia mostra e o que a store guarda", async () => {
     const extraction = await extract()
     const result = convertPages(extraction.paginas, contextoDeExemplo())
-    const keys = result.lessons.map(
-      (a) => `${a.lesson.codigo}|${a.lesson.turno}|${a.lesson.dia}|${a.lesson.faixa}`,
-    )
-    expect(new Set(keys).size).toBe(keys.length)
+    // cada aula tem o seu id, inclusive os grupos da turma dividida no mesmo slot (RF021)
+    const ids = result.lessons.map((a) => a.id)
+    expect(new Set(ids).size).toBe(ids.length)
+
+    // o slot só se repete na turma dividida em laboratórios, e cada grupo num laboratório diferente
+    const bySlot = Map.groupBy(result.lessons, (a) => `${a.lesson.codigo}|${a.lesson.turno}|${a.lesson.dia}|${a.lesson.faixa}`)
+    for (const lessons of bySlot.values()) {
+      if (lessons.length === 1) continue
+      expect(lessons.every((a) => a.note.includes("turma dividida em laboratórios"))).toBe(true)
+      expect(new Set(lessons.map((a) => a.lesson.local)).size).toBe(lessons.length)
+    }
   }, 60_000)
 
   it("so converte as paginas pedidas", async () => {
