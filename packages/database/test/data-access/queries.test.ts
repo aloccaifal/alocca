@@ -8,6 +8,7 @@ import {
   quantidadeConsideradaDasAulas,
   quantidadeConsideradaDasTurmas,
   usosDaSala,
+  usosDasSalas,
 } from "../../src/queries"
 import { incluirReserva, usarBancoDeExemplo } from "../rules/example"
 
@@ -31,6 +32,26 @@ describe("usosDaSala", () => {
 
   it("recusa data fora do formato antes de ir ao banco", async () => {
     await expect(usosDaSala(db.orm, 3, "29/04/2026", "2026-04-29")).rejects.toThrow(TypeError)
+  })
+})
+
+describe("usosDasSalas (RNF017)", () => {
+  it("dá, para cada sala, o mesmo que usosDaSala, numa consulta só", async () => {
+    const reserva = await incluirReserva(db, { sala: 3, data: "2026-04-28", faixas: [3, 1] })
+    const salas = (await db.orm.execute<{ id: number }>("select id from sala order by id")).rows.map((s) => Number(s.id))
+    const juntas = await usosDasSalas(db.orm, salas, "2026-04-27", "2026-05-01")
+    expect([...juntas.keys()]).toEqual(salas)
+    for (const sala of salas) expect(juntas.get(sala)).toEqual(await usosDaSala(db.orm, sala, "2026-04-27", "2026-05-01"))
+    expect(juntas.get(3)).toContainEqual({ data: "2026-04-28", faixaHorarioId: 1, tipo: "reserva", referenciaId: reserva })
+  })
+
+  it("sala sem uso volta com lista vazia, e nenhuma sala não vai ao banco", async () => {
+    expect((await usosDasSalas(db.orm, [3, 999], "2026-04-29", "2026-04-29")).get(999)).toEqual([])
+    expect((await usosDasSalas(db.orm, [], "2026-04-29", "2026-04-29")).size).toBe(0)
+  })
+
+  it("recusa data fora do formato antes de ir ao banco", async () => {
+    await expect(usosDasSalas(db.orm, [3], "2026-04-29", "29/04/2026")).rejects.toThrow(TypeError)
   })
 })
 

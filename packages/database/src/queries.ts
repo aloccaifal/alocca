@@ -54,6 +54,37 @@ export async function usosDaSala(db: Executor, salaId: number, de: Data, ate: Da
 }
 
 /**
+ * Usos de várias salas entre duas datas, numa consulta só, por sala (RNF017).
+ * Dá o mesmo resultado de `usosDaSala` para cada sala, sem uma ida ao banco por
+ * sala: a busca de salas livres e as sugestões avaliam todas as salas do campus.
+ * Toda sala pedida volta no mapa, com lista vazia quando não tem uso.
+ */
+export async function usosDasSalas(db: Executor, salaIds: readonly number[], de: Data, ate: Data): Promise<Map<number, UsoDaSala[]>> {
+  conferirData(de, "de")
+  conferirData(ate, "ate")
+  const porSala = new Map<number, UsoDaSala[]>(salaIds.map((id) => [id, []]))
+  if (salaIds.length === 0) return porSala
+  const ids = sql.join(
+    [...new Set(salaIds)].map((id) => sql`${id}::integer`),
+    sql`, `,
+  )
+  const resultado: { rows: (LinhaDeUso & { sala_id: number })[] } = await db.execute(sql`
+    select s.id as sala_id, u.data::text as data, u.faixa_horario_id, u.tipo, u.referencia_id
+      from unnest(array[${ids}]) as s(id)
+     cross join lateral uso_da_sala(s.id, ${de}::date, ${ate}::date) as u
+     order by s.id, u.data, u.faixa_horario_id, u.tipo, u.referencia_id`)
+  for (const linha of resultado.rows) {
+    porSala.get(Number(linha.sala_id))!.push({
+      data: linha.data,
+      faixaHorarioId: linha.faixa_horario_id,
+      tipo: linha.tipo,
+      referenciaId: linha.referencia_id,
+    })
+  }
+  return porSala
+}
+
+/**
  * Capacidade das salas: cadeiras em condições de uso da vistoria concluída mais
  * recente (RN09). `null` quando a sala não tem vistoria concluída, porque a
  * capacidade é desconhecida, não zero (RN10). Sem `salaIds`, devolve todas.

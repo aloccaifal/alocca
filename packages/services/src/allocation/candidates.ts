@@ -3,7 +3,7 @@
  * capacidade, sobra, destinação, sala anterior, defeitos e impedimentos
  * (RF043 a RF047, RF052, RF053; RN26, RN28 a RN30). Só lê o banco (RN18).
  */
-import { capacidadeDasSalas, defeitosDasSalas, type Executor, schema, type UsoDaSala, usosDaSala } from "@aloca/database"
+import { capacidadeDasSalas, defeitosDasSalas, type Executor, schema, type UsoDaSala, usosDaSala, usosDasSalas } from "@aloca/database"
 import { alocacao as c } from "@aloca/contracts"
 import { and, eq, gt, gte, inArray, lte } from "drizzle-orm"
 
@@ -152,13 +152,22 @@ export async function avaliarSalas(db: Executor, pedido: PedidoDeAvaliacao): Pro
   const quantidade = pedido.quantidade
   const itensPedidos = pedido.filtros.itens.map((i) => i.toLowerCase())
 
+  // Os usos de todas as salas no período das aulas, numa consulta só, e não uma por sala (RNF017).
+  const periodo = pedido.aulas.length
+    ? {
+        de: pedido.aulas.reduce((m, a) => (a.de < m ? a.de : m), pedido.aulas[0].de),
+        ate: pedido.aulas.reduce((m, a) => (a.ate > m ? a.ate : m), pedido.aulas[0].ate),
+      }
+    : null
+  const usosPorSala = periodo && periodo.de <= periodo.ate ? await usosDasSalas(db, ids, periodo.de, periodo.ate) : new Map<number, UsoDaSala[]>()
+
   const candidatas: c.SalaCandidata[] = []
   for (const s of salas) {
     const capacidade = capacidades.find((cap) => cap.salaId === s.id)?.capacidade ?? null
     if (pedido.filtros.capacidadeMinima && (capacidade ?? 0) < pedido.filtros.capacidadeMinima) continue
     if (itensPedidos.some((item) => !itens.get(s.id)?.has(item))) continue
 
-    const usos = await usosParaAsAulas(db, s.id, pedido.aulas)
+    const usos = usosPorSala.get(s.id) ?? []
     const conflitosPorAula = pedido.aulas.map((a) => conflitosDaAula(usos, a))
     // Uma aula pode vir em mais de um trecho, com o mesmo id: ela é livre se for livre em todos.
     const livrePorAula = new Map<number, boolean>()
