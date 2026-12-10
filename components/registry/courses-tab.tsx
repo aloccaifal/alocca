@@ -72,7 +72,7 @@ export function CoursesTab({
           descricao="O bloco de referência pesa na ordem das sugestões de sala."
           info={{ assunto: "cursos", texto: explicacoesCadastro.cursos }}
           acao={
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button type="button" variant="outline" size="sm" onClick={onImportar}>
                 <Upload />
                 Importar cursos

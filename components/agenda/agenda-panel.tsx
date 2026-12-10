@@ -247,7 +247,7 @@ export function SchedulePanel({
               ))}
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <Button size="icon-sm" variant="outline" aria-label="Anterior" onClick={() => ir({ data: diaUtilVizinho(data, -passo) })}>
                 <ChevronLeft />
               </Button>

@@ -80,7 +80,7 @@ export function RegistryPanel({
   return (
     <>
       <Tabs value={aba} onValueChange={(v) => setAba(v as Aba)}>
-        <TabsList>
+        <TabsList className="max-w-full justify-start overflow-x-auto">
           {ABAS.map((a) => (
             <TabsTrigger key={a.valor} value={a.valor}>
               {a.rotulo}

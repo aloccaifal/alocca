@@ -66,7 +66,7 @@ export function BlocksTab({
           descricao="A sigla abre o código de cada sala do bloco."
           info={{ assunto: "blocos", texto: explicacoesCadastro.blocos }}
           acao={
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button type="button" variant="outline" size="sm" disabled={!onImportar} onClick={onImportar}>
                 <Upload />
                 Importar blocos e salas
