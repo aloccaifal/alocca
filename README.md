@@ -1,210 +1,219 @@
-# Alocca
+<div align="center">
 
-Sistema de Salas do D.A.A do IFAL Campus Maceió: mapeamento, alocação e reserva de salas.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="public/brand/logo.svg">
+  <img src="public/brand/logo-light.svg" alt="Alocca" width="360">
+</picture>
 
-Next.js 16 com as telas e o servidor no mesmo app, e o banco no pacote `packages/database` (PostgreSQL 18, Drizzle e Better Auth).
+**Sistema de Salas do D.A.A do IFAL Campus Maceió**
 
-> **Situação:** a entrada no sistema e todas as telas leem e gravam no banco. Para entrar, o banco precisa estar de pé e ter um usuário (seção [Banco de dados](#banco-de-dados), passo a passo da primeira vez). O sistema não envia e-mail: quem esquece a senha recebe uma nova do administrador, em Administração > Usuários e papéis.
+Mapeamento, alocação e reserva de salas em um só lugar.
 
-## Requisitos
+![Next.js 16](https://img.shields.io/badge/Next.js-16-black?logo=next.js)
+![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![PostgreSQL 18](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white)
+![Drizzle ORM](https://img.shields.io/badge/Drizzle-ORM-C5F74F?logo=drizzle&logoColor=black)
+![Node.js 24](https://img.shields.io/badge/Node.js-24-5FA04E?logo=node.js&logoColor=white)
 
-- **Node.js 24** (LTS), a versão do CI.
-- **pnpm 11:**
+[Funcionalidades](#funcionalidades) · [Arquitetura](#arquitetura) · [Início rápido](#início-rápido) · [Banco de dados](#banco-de-dados) · [Testes](#testes) · [Implantação](#implantação)
 
-  ```bash
-  npm install -g pnpm
-  ```
+</div>
 
-- **Docker Desktop**, para o banco local. Os testes do banco não precisam dele.
+---
 
-Depois de clonar:
+O Alocca substitui as planilhas que o Departamento de Apoio Acadêmico usa para distribuir as turmas pelas salas do campus. A equipe importa o horário oficial em PDF, aloca cada turma em uma sala, acompanha as pendências, registra reservas e eventualidades e gera o mapa de salas e as placas das portas em PDF.
+## Funcionalidades
 
-```bash
-pnpm install
+| Área | O que faz |
+|---|---|
+| **Início** | Resumo do semestre, indicadores, passos da preparação e pendências |
+| **Alocação** | Pendências, turmas e suas aulas, encaixes (contraturno, reoferta, conflito de horário) e usos fixos das salas |
+| **Salas** | Agenda acadêmica, busca de salas livres, reservas com anexo e exceções, mapa de salas com versões e placas, uso e aproveitamento |
+| **Preparação** | Importação do horário oficial em PDF, vistoria das salas, cadastros (blocos, salas, cursos, faixas de horário) e preparação do semestre |
+| **Administração** | Usuários, papéis com permissões por área e histórico de alterações com autor. Quem esquece a senha recebe uma nova do administrador, porque o sistema não envia e-mail |
+
+Os cadastros, as reservas e as vistorias também entram por planilha, com modelos para baixar no próprio sistema.
+
+## Arquitetura
+
+O app é um monorepo **pnpm**: o Next.js serve as telas e o servidor, e as regras ficam em pacotes separados.
+
+```
+app/  →  lib/  →  packages/services  →  packages/database
+          ↑              ↑
+   components/    packages/contracts (Zod)      packages/documents (PDF)
 ```
 
-## Rodar o app
+- As páginas e as ações de servidor chamam a camada de **serviços**, que aplica as regras de negócio, as permissões e grava cada alteração com o autor.
+- Os **contratos** (Zod) validam a entrada e a saída de cada serviço e também alimentam os formulários.
+- O banco tem gatilhos que registram o histórico de cada alteração e restrições de exclusão que recusam períodos sobrepostos, como dois usos da mesma sala no mesmo intervalo.
 
-Com o banco de pé (`pnpm db:subir`):
+**Tecnologias:** Next.js 16, React 19, Tailwind CSS 4, shadcn/ui, Better Auth, Drizzle ORM, PostgreSQL 18, Zod, Gotenberg (PDF), Vitest, PGlite e Playwright.
 
-```bash
-pnpm dev
-```
+## Início rápido
 
-Abra http://localhost:3000 e entre com o seu login ou e-mail. Na primeira vez, crie o administrador inicial (passo 4 da primeira vez do banco).
+### Requisitos
 
-## Banco de dados
+- [Node.js 24](https://nodejs.org/) (LTS), a versão do CI
+- [pnpm 11](https://pnpm.io/): `npm install -g pnpm`
+- [Docker](https://www.docker.com/) para o banco local e o gerador de PDF
 
-O banco de desenvolvimento roda no Docker, com a mesma imagem da implantação (`postgres:18`). Ele é descrito em `docker-compose.yml`.
+### Passo a passo
 
-### Primeira vez
+1. Instale as dependências:
 
-1. Com o Docker Desktop aberto, crie o `.env` a partir do exemplo. No PowerShell, use `Copy-Item .env.example .env`.
+   ```bash
+   pnpm install
+   ```
+
+2. Crie o `.env` a partir do exemplo. No PowerShell, use `Copy-Item .env.example .env`.
 
    ```bash
    cp .env.example .env
    ```
 
-   Depois, preencha o `BETTER_AUTH_SECRET` do `.env` com o resultado deste comando. Sem ele, a tela de entrada não funciona:
-
-   ```bash
-   node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
-   ```
-
-2. Suba o banco:
+3. Preencha no `.env`:
+   - `BETTER_AUTH_SECRET` com o resultado de `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`;
+   - `ADMIN_SENHA` com a senha do administrador inicial (pelo menos 8 caracteres).
+4. Suba o banco, aplique as migrações e crie o administrador:
 
    ```bash
    pnpm db:subir
-   ```
-
-3. Aplique as migrações:
-
-   ```bash
    pnpm db:migrar
-   ```
-
-4. Defina a senha do administrador inicial em `ADMIN_SENHA`, no `.env`, e rode a semente de referência:
-
-   ```bash
    pnpm db:seed
    ```
 
-   Ela cria o usuário `admin` (`admin@ifal.edu.br`), os papéis e as faixas de horário padrão. Entre com `admin` e a senha do `.env`, e troque-a no Perfil (menu da conta, no canto de cima).
+   A semente de referência cria o usuário `admin` (`admin@ifal.edu.br`), os papéis e as faixas de horário padrão.
 
-   Depois de entrar, o administrador cadastra o resto da equipe em Administração > Usuários e papéis, que grava no banco. Em desenvolvimento, cada pessoa da equipe cria o próprio administrador no seu banco local.
-
-5. Opcional, só em desenvolvimento: grave os dados de exemplo do protótipo (salas, turmas, aulas, reservas e usuários de exemplo). A senha dos usuários de exemplo aparece uma vez só.
+5. Rode o app:
 
    ```bash
-   pnpm db:semente:demonstracao
+   pnpm dev
    ```
 
-   Para o teste de usabilidade, a semente do teste grava só o que é fixo (campus, semestre 2027.1, cursos do horário de 2026 e os logins do teste), e as turmas entram pela importação do PDF. Ela roda num banco novo, no lugar da demonstração (ver `implantacao/README.md`):
+   Abra http://localhost:3000, entre com `admin` e a senha do `.env` e troque a senha no **Perfil**. Depois, cadastre o resto da equipe em **Administração > Usuários e papéis**.
 
-   ```bash
-   pnpm db:semente:teste
-   ```
+Para gerar os PDFs do mapa, das placas e do formulário de vistoria, suba também o Gotenberg com `pnpm pdf:subir`.
 
-O banco fica em `localhost:5432` (banco, usuário e senha `aloca`), já com as tabelas, as regras, os três turnos e a configuração. Para ver as tabelas e os dados no navegador:
+### Dados de exemplo
+
+Só em desenvolvimento, grave os dados do protótipo: salas, turmas, aulas, reservas e usuários de exemplo. A senha dos usuários de exemplo aparece uma vez só.
 
 ```bash
-pnpm db:estudio
+pnpm db:semente:demonstracao
 ```
 
-### No dia a dia
+Para o teste de usabilidade, use `pnpm db:semente:teste` num banco novo, no lugar da demonstração. Ela grava o campus, o semestre 2027.1, os cursos e os logins do teste, e as turmas entram pela importação do PDF. Os detalhes estão em [`implantacao/README.md`](implantacao/README.md).
+
+## Banco de dados
+
+O banco de desenvolvimento roda no Docker com a mesma imagem da implantação (`postgres:18`), em `localhost:5432`. O banco, o usuário e a senha são `aloca`.
 
 | Comando | O que faz |
 |---|---|
-| `pnpm db:subir` | Sobe o banco (os dados ficam guardados no volume do Docker) |
-| `pnpm db:descer` | Para o banco e o gerador de PDF, sem apagar os dados |
-| `pnpm pdf:subir` | Sobe o Gotenberg, que gera os PDFs do mapa, das placas e do formulário de vistoria (porta 3001) |
+| `pnpm db:subir` | Sobe o banco. Os dados ficam no volume do Docker |
+| `pnpm db:descer` | Para o banco e o gerador de PDF sem apagar os dados |
 | `pnpm db:migrar` | Aplica as migrações novas, por exemplo depois de um `git pull` |
-| `pnpm db:estudio` | Abre o Drizzle Studio |
+| `pnpm db:estudio` | Abre o Drizzle Studio para ver as tabelas no navegador |
+| `pnpm pdf:subir` | Sobe o Gotenberg na porta 3001 |
 
-### Mudar o banco
+<details>
+<summary><strong>Mudar o schema</strong></summary>
 
-O schema do Drizzle é a fonte de verdade. As tabelas ficam em `packages/database/src/schema`, num arquivo por área.
+O schema do Drizzle é a fonte de verdade. As tabelas ficam em `packages/database/src/schema`, um arquivo por área.
 
-1. **Mude o schema** no arquivo da área.
-2. **Gere a migração:**
+1. Mude o schema no arquivo da área.
+2. Gere a migração e confira o SQL na pasta nova de `packages/database/drizzle`:
 
    ```bash
    pnpm db:gerar --name o_que_mudou
    ```
 
-   Confira o SQL gerado na pasta nova de `packages/database/drizzle`. Migração gerada não se edita à mão.
-3. **Aplique no banco local:**
+3. Aplique no banco local com `pnpm db:migrar`.
+4. Atualize o modelo em `packages/database/test/reference/03-esquema.sql` e no `05-banco` do repositório da modelagem. O teste de paridade reprova enquanto os dois não baterem.
+5. Rode `pnpm test:banco` e faça o commit junto com a pasta da migração.
 
-   ```bash
-   pnpm db:migrar
-   ```
-
-4. **Atualize o modelo:**
-   - na cópia `packages/database/test/reference/03-esquema.sql`;
-   - no `05-banco` do repositório da modelagem.
-
-   O teste de paridade reprova enquanto o banco e o modelo não baterem.
-5. **Rode os testes do banco** e faça o commit com a pasta da migração:
-
-   ```bash
-   pnpm test:banco
-   ```
-
-**Quando o Drizzle não descreve a mudança** (gatilho, função, visão ou restrição de exclusão), crie uma migração SQL vazia e escreva o SQL nela:
+Quando o Drizzle não descreve a mudança (gatilho, função, visão ou restrição de exclusão), crie uma migração SQL vazia e escreva o SQL nela:
 
 ```bash
 pnpm db:gerar:sql --name o_que_mudou
 ```
 
-**Migração que já está na `main` não muda mais.** Para corrigir, crie outra migração.
+> [!WARNING]
+> Migração gerada não se edita à mão, e migração que já está na `main` não muda mais. Para corrigir, crie outra migração.
 
-### Recomeçar do zero
+</details>
 
-Apaga o banco local e os dados, e cria tudo de novo:
+<details>
+<summary><strong>Recomeçar do zero</strong></summary>
+
+Apaga o banco local e cria tudo de novo. É preciso fazer isso quando uma migração que você já aplicou foi refeita na branch, porque o `pnpm db:migrar` não desfaz a versão antiga.
 
 ```bash
 docker compose down -v
-```
-```bash
 pnpm db:subir
-```
-```bash
 pnpm db:migrar
 ```
 
-É preciso fazer isso quando uma migração que você já aplicou foi refeita na branch, porque o `pnpm db:migrar` não desfaz a versão antiga.
+</details>
 
-### Se der erro
+<details>
+<summary><strong>Se der erro</strong></summary>
 
-- **`pnpm db:subir` falha:** o Docker Desktop precisa estar aberto.
+- **`pnpm db:subir` falha:** o Docker precisa estar aberto.
 - **Porta 5432 ocupada:** outro PostgreSQL está rodando na máquina. Pare esse outro ou troque a porta em `docker-compose.yml` e em `DATABASE_URL`, no `.env`.
-- **"Alteração em … sem usuário: informe app.usuario_id":** o gatilho de histórico exige o autor de cada gravação. Grave pelo `comAutor` (camada de acesso a dados, em construção) ou, num teste, use `criarAutor` e `definirAutor` de `packages/database/test/support.ts`.
+- **"Alteração em … sem usuário: informe app.usuario_id":** o gatilho de histórico exige o autor de cada gravação. Grave pelo `comAutor` ou, num teste, use `criarAutor` e `definirAutor` de `packages/database/test/support.ts`.
+- **Erro 500 depois de um `git pull`:** rode `pnpm db:migrar` e veja os logs com `docker logs aloca-banco`.
 
-## Implantação
-
-Num servidor com Docker, o `implantacao/docker-compose.yml` sobe o app, o banco, o gerador de PDF e um proxy com HTTPS. O passo a passo, a atualização e a cópia de segurança estão em [`implantacao/README.md`](implantacao/README.md).
-
-## Testes
-
-| Comando | O que roda |
-|---|---|
-| `pnpm test` | Vitest em modo de observação: telas (jsdom), banco, serviços e contratos (Node) |
-| `pnpm exec vitest run` | Os mesmos testes, uma vez |
-| `pnpm test:banco` | Só os testes do banco, inclusive a paridade com o modelo |
-| `pnpm test:banco:postgres` | Testes no PostgreSQL do Docker, como a disputa entre duas gravações na mesma sala. Precisa do `pnpm db:subir`; sem ele, os testes são pulados |
-| `pnpm test:servicos` | Testes dos contratos, dos documentos e dos serviços, no PGlite com a semente de demonstração. O PDF é conferido pelo HTML que iria ao Gotenberg |
-| `pnpm test:pdf` | Os documentos em PDF de verdade, pelo Gotenberg. Precisa do `pnpm pdf:subir`; sem ele, os testes são pulados |
-| `pnpm db:conferir` | Coerência das migrações (`drizzle-kit check`) |
-| `pnpm exec playwright test` | Playwright. Por enquanto, a pasta `tests/` tem só o exemplo que vem com ele |
-
-Os testes do banco rodam no PGlite, um PostgreSQL 18 embutido, sem Docker. Eles criam bancos novos com as migrações reais. Os do `test:banco:postgres` criam um banco temporário no PostgreSQL do Docker e o apagam no fim, sem tocar no banco `aloca`.
+</details>
 
 Como usar o banco no código (ler, gravar com autor, validar e traduzir as recusas): [`packages/database/README.md`](packages/database/README.md#acesso-a-dados).
 
-**No CI**, cada PR para a `main` roda:
-- o Playwright (`.github/workflows/playwright.yml`);
-- os testes do banco (`.github/workflows/database.yml`):
-  - `pnpm db:conferir`;
-  - a conferência de que o schema não tem migração pendente;
-  - `pnpm test:banco`;
-  - `pnpm test:servicos`.
-- a implantação (`.github/workflows/implantacao.yml`): constrói as imagens, sobe o compose e confere o app pelo proxy.
+## Testes
 
-## Onde está cada coisa
+Os testes ficam ao lado do código que testam. Os do banco e dos serviços rodam no **PGlite**, um PostgreSQL 18 embutido, com as migrações reais e sem precisar do Docker.
+
+| Comando | O que roda |
+|---|---|
+| `pnpm test` | Vitest em modo de observação: telas (jsdom), banco, serviços e contratos |
+| `pnpm exec vitest run` | Os mesmos testes, uma vez |
+| `pnpm test:banco` | Só o banco, inclusive a paridade com o modelo |
+| `pnpm test:servicos` | Contratos, documentos e serviços, com a semente de demonstração |
+| `pnpm test:banco:postgres` | Concorrência no PostgreSQL do Docker, como duas gravações na mesma sala. Precisa do `pnpm db:subir` |
+| `pnpm test:pdf` | Os PDFs de verdade, pelo Gotenberg. Precisa do `pnpm pdf:subir` |
+| `pnpm db:conferir` | Coerência das migrações (`drizzle-kit check`) |
+
+Sem o Docker de pé, os testes de `test:banco:postgres` e `test:pdf` são pulados em vez de falhar. Os de PostgreSQL criam um banco temporário e o apagam no fim, sem tocar no banco `aloca`.
+
+### Integração contínua
+
+| Workflow | Quando roda | O que confere |
+|---|---|---|
+| [`database.yml`](.github/workflows/database.yml) | Push e PR na `main` | Migrações coerentes, schema sem migração pendente, `test:banco` e `test:servicos` |
+| [`implantacao.yml`](.github/workflows/implantacao.yml) | Push e PR na `main` e na `dev` | Constrói as imagens, sobe o compose da implantação, confere o app pelo proxy, a semente e a cópia de segurança |
+| [`playwright.yml`](.github/workflows/playwright.yml) | Push e PR na `main` | Testes do Playwright em `tests/`. Por enquanto, a pasta tem só o exemplo que vem com ele |
+
+## Implantação
+
+Num servidor com Docker, o `implantacao/docker-compose.yml` sobe o app, o banco, o gerador de PDF e um proxy Caddy com HTTPS. O banco e o Gotenberg não ficam expostos. O passo a passo, a atualização e a cópia de segurança estão em [`implantacao/README.md`](implantacao/README.md).
+
+## Estrutura do projeto
 
 | Pasta ou arquivo | Conteúdo |
 |---|---|
-| `app/` | Rotas e páginas do Next.js |
-| `components/` | Componentes das telas, um diretório por módulo (`agenda/`, `fits/`, `registry/`…), cada um com a lógica (`*-logic.ts`), os dados de exemplo (`*-data.ts`) e os testes ao lado do componente |
-| `components/shared/` | Controles que vários módulos reaproveitam (`section-card`, `notice`, `pagination`…) |
-| `components/layout/` | Casca do app: sidebar, cabeçalho, modelo de navegação, marca |
-| `components/ui/` | Primitivas do shadcn, geradas por `npx shadcn add` |
-| `packages/database/` | Schema, migrações, relações e testes do banco. Detalhes em [`packages/database/README.md`](packages/database/README.md) |
-| `packages/services/` | Camada de serviços: regras de negócio por área, permissões e gravações com autor. As páginas e as ações de servidor chamam estas funções; as telas não importam o banco (a regra de lint recusa) |
-| `packages/contracts/` | Esquemas Zod de entrada e saída de cada serviço, usados também pelos formulários |
-| `packages/documents/` | HTML do mapa, das placas e do formulário de vistoria, a conversão em PDF pelo Gotenberg e as planilhas do mapa. Detalhes em [`packages/documents/README.md`](packages/documents/README.md) |
-| `arquivos/` | Anexos das reservas em desenvolvimento (`ALOCA_ARQUIVOS` vazia). Fica fora do git |
-| `tests/` | Testes do Playwright |
+| `app/` | Rotas do Next.js: `(public)` para a entrada e `(private)` para as telas, além das rotas de API |
+| `components/` | Telas, uma pasta por módulo, com a lógica (`*-logic.ts`), os tipos e as constantes (`*-data.ts`) e os testes ao lado |
+| `components/shared/` | Controles reaproveitados pelos módulos (`section-card`, `notice`, `pagination`…) |
+| `components/layout/` | Casca do app: sidebar, cabeçalho, navegação e marca |
+| `components/ui/` | Primitivas do shadcn/ui |
+| `lib/` | Leitura dos dados (`dados.ts`) e ações de servidor (`actions.ts`) de cada tela, além da autenticação e da sessão |
+| `lib/official-schedule/` | Leitura do PDF do horário oficial |
+| `packages/services/` | Regras de negócio por área, permissões e gravações com autor |
+| `packages/database/` | Schema, migrações, sementes e testes do banco ([README](packages/database/README.md)) |
+| `packages/contracts/` | Esquemas Zod de entrada e saída dos serviços |
+| `packages/documents/` | HTML e PDF do mapa, das placas e do formulário de vistoria ([README](packages/documents/README.md)) |
+| `implantacao/`, `Dockerfile` | Compose, proxy, imagem e cópia de segurança da produção ([README](implantacao/README.md)) |
 | `docker-compose.yml` | Banco de desenvolvimento e gerador de PDF (Gotenberg) |
-| `Dockerfile`, `implantacao/` | Imagens e compose da implantação, com o passo a passo |
 | `.env.example` | Variáveis de ambiente, com explicação |
+| `arquivos/` | Anexos das reservas em desenvolvimento, quando `ALOCA_ARQUIVOS` está vazia. Fica fora do git |
+| `tests/` | Testes do Playwright |
