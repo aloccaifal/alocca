@@ -7,7 +7,7 @@
 
 **Sistema de Salas do D.A.A do IFAL Campus Maceió**
 
-Mapeamento, alocação e reserva de salas em um só lugar.
+Mapeamento, alocação, reserva e consulta de salas em um só lugar.
 
 ![Next.js 16](https://img.shields.io/badge/Next.js-16-black?logo=next.js)
 ![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
@@ -21,7 +21,7 @@ Mapeamento, alocação e reserva de salas em um só lugar.
 
 ---
 
-O Alocca substitui as planilhas que o Departamento de Apoio ao Aluno usa para distribuir as turmas pelas salas do campus. A equipe importa o horário oficial em PDF, aloca cada turma em uma sala, acompanha as pendências, registra reservas e eventualidades e gera o mapa de salas e as placas das portas em PDF.
+O Alocca substitui as planilhas que o Departamento de Apoio ao Aluno usa para distribuir as turmas pelas salas do campus. A equipe importa o horário oficial em PDF, aloca cada turma em uma sala, acompanha as pendências, registra reservas e eventualidades, consulta as salas livres e gera o mapa de salas e as placas das portas em PDF.
 ## Funcionalidades
 
 | Área | O que faz |
