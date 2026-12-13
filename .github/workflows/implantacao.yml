@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 30
     runs-on: ubuntu-latest
     env:
-      COMPOSE: docker compose -f implantacao/docker-compose.yml --env-file implantacao/.env
+      COMPOSE: docker compose -f implantacao/docker-compose.yml -f implantacao/docker-compose.ci.yml --env-file implantacao/.env
     steps:
     - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
     - name: .env da implantação (rede interna, em HTTP)
@@ -25,6 +25,15 @@ jobs:
           echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)"
           echo "ADMIN_SENHA=$(openssl rand -hex 16)"
         } > implantacao/.env
+    # No CI o teste só usa a porta 80; a 443 às vezes já está ocupada na máquina do GitHub.
+    - name: Proxy só na porta 80
+      run: |
+        cat > implantacao/docker-compose.ci.yml <<'YML'
+        services:
+          proxy:
+            ports: !override
+              - "80:80"
+        YML
     - name: Construir e subir
       run: $COMPOSE up -d --build
     - name: O app responde pelo proxy, com o banco no ar
