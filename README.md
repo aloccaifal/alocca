@@ -21,7 +21,7 @@ Mapeamento, alocação e reserva de salas em um só lugar.
 
 ---
 
-O Alocca substitui as planilhas que o Departamento de Apoio Acadêmico usa para distribuir as turmas pelas salas do campus. A equipe importa o horário oficial em PDF, aloca cada turma em uma sala, acompanha as pendências, registra reservas e eventualidades e gera o mapa de salas e as placas das portas em PDF.
+O Alocca substitui as planilhas que o Departamento de Apoio ao Aluno usa para distribuir as turmas pelas salas do campus. A equipe importa o horário oficial em PDF, aloca cada turma em uma sala, acompanha as pendências, registra reservas e eventualidades e gera o mapa de salas e as placas das portas em PDF.
 ## Funcionalidades
 
 | Área | O que faz |
