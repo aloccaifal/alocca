@@ -1,9 +1,9 @@
 name: Database
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, dev ]
   pull_request:
-    branches: [ main, master ]
+    branches: [ main, dev ]
 jobs:
   database:
     timeout-minutes: 15
@@ -15,21 +15,24 @@ jobs:
         node-version: 24
     - name: Install dependencies
       run: npm install -g pnpm && pnpm install
-    # Snapshots and migration folders are consistent (catches clashes between branches).
+    # Os snapshots e as pastas de migração estão coerentes (pega conflitos entre branches).
     - name: Check migrations (drizzle-kit check)
       run: pnpm db:conferir
-    # Every schema change has its generated migration committed.
+    # Toda mudança no schema tem a migração gerada no commit.
     - name: Check that the schema has no pending migration
       run: |
         pnpm db:gerar
         if [ -n "$(git status --porcelain packages/database/drizzle)" ]; then
-          echo "The schema changed without a migration. Run pnpm db:gerar and commit the new folder."
+          echo "O schema mudou sem migração. Rode pnpm db:gerar e faça o commit da pasta nova."
           git status --porcelain packages/database/drizzle
           exit 1
         fi
-    # PGlite (PostgreSQL 18), including the parity check against the model SQL.
+    # PGlite (PostgreSQL 18), inclusive a paridade com o SQL do modelo.
     - name: Database tests
       run: pnpm test:banco
-    # Contracts and services, against PGlite with the demonstration seed.
+    # Contratos e serviços, no PGlite com a semente de demonstração.
     - name: Services tests
       run: pnpm test:servicos
+    # Telas (jsdom) e código do servidor, como a leitura do PDF e as rotas.
+    - name: Telas e servidor
+      run: pnpm exec vitest run --project telas --project servidor

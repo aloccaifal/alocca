@@ -7,9 +7,6 @@
 !.env.example
 arquivos
 coverage
-playwright-report
-test-results
-tests
 docs
 *.tsbuildinfo
 docker-compose.override.local.yml

@@ -8,24 +8,23 @@ export default defineConfig({
   test: {
     projects: [
       {
-        // The screens: jsdom, co-located *.test.* files.
+        // As telas: jsdom, com os *.test.* ao lado do código.
         extends: true,
         test: {
           name: 'telas',
           environment: 'jsdom',
-          // lets @testing-library/react register its afterEach cleanup
+          // deixa o @testing-library/react registrar a limpeza no afterEach
           globals: true,
-          // Playwright owns tests/*.spec.ts; vitest only runs co-located *.test.*
           include: ['**/*.test.ts', '**/*.test.tsx'],
-          // Each package under packages/ runs as its own project (its own vitest.config.ts).
-          // lib/ and app/ need Node: pdfjs-dist and node:crypto do not exist under jsdom.
-          // The forms under app/ (*.test.tsx) are screens too and stay here.
+          // Cada pacote em packages/ roda como um projeto próprio (com o seu vitest.config.ts).
+          // lib/ e app/ precisam do Node: pdfjs-dist e node:crypto não existem no jsdom.
+          // Os formulários em app/ (*.test.tsx) também são telas e ficam aqui.
           exclude: [...configDefaults.exclude, 'packages/**', 'lib/**', 'app/**/*.test.ts'],
           setupFiles: ['./vitest.setup.ts'],
         },
       },
       {
-        // Server-side code: the PDF extractor and its route handler run in Node.
+        // Código do servidor: o leitor do PDF e as rotas rodam no Node.
         extends: true,
         test: {
           name: 'servidor',
@@ -37,9 +36,9 @@ export default defineConfig({
           include: ['lib/**/*.test.ts', 'app/**/*.test.ts'],
         },
       },
-      // The database package runs in Node, against PGlite (packages/database/vitest.config.ts).
-      // Only the config files: a leftover folder under packages/ (say, node_modules of a renamed
-      // package) would otherwise become a project named after the nearest config and clash.
+      // Os pacotes rodam no Node; o do banco, no PGlite (packages/database/vitest.config.ts).
+      // Só os arquivos de config: uma pasta que sobrou em packages/ (como o node_modules de um
+      // pacote renomeado) viraria um projeto com o nome da config mais próxima e daria conflito.
       'packages/*/vitest.config.ts',
     ],
   },

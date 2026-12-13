@@ -48,7 +48,7 @@ app/  →  lib/  →  packages/services  →  packages/database
 - Os **contratos** (Zod) validam a entrada e a saída de cada serviço e também alimentam os formulários.
 - O banco tem gatilhos que registram o histórico de cada alteração e restrições de exclusão que recusam períodos sobrepostos, como dois usos da mesma sala no mesmo intervalo.
 
-**Tecnologias:** Next.js 16, React 19, Tailwind CSS 4, shadcn/ui, Better Auth, Drizzle ORM, PostgreSQL 18, Zod, Gotenberg (PDF), Vitest, PGlite e Playwright.
+**Tecnologias:** Next.js 16, React 19, Tailwind CSS 4, shadcn/ui, Better Auth, Drizzle ORM, PostgreSQL 18, Zod, Gotenberg (PDF), Vitest e PGlite.
 
 ## Início rápido
 
@@ -189,9 +189,8 @@ Sem o Docker de pé, os testes de `test:banco:postgres` e `test:pdf` são pulado
 
 | Workflow | Quando roda | O que confere |
 |---|---|---|
-| [`database.yml`](.github/workflows/database.yml) | Push e PR na `main` | Migrações coerentes, schema sem migração pendente, `test:banco` e `test:servicos` |
+| [`database.yml`](.github/workflows/database.yml) | Push e PR na `main` e na `dev` | Migrações coerentes, schema sem migração pendente, `test:banco`, `test:servicos` e os testes das telas e do servidor |
 | [`implantacao.yml`](.github/workflows/implantacao.yml) | Push e PR na `main` e na `dev` | Constrói as imagens, sobe o compose da implantação, confere o app pelo proxy, a semente e a cópia de segurança |
-| [`playwright.yml`](.github/workflows/playwright.yml) | Push e PR na `main` | Testes do Playwright em `tests/`. Por enquanto, a pasta tem só o exemplo que vem com ele |
 
 ## Implantação
 
@@ -216,4 +215,3 @@ Num servidor com Docker, o `implantacao/docker-compose.yml` sobe o app, o banco,
 | `docker-compose.yml` | Banco de desenvolvimento e gerador de PDF (Gotenberg) |
 | `.env.example` | Variáveis de ambiente, com explicação |
 | `arquivos/` | Anexos das reservas em desenvolvimento, quando `ALOCA_ARQUIVOS` está vazia. Fica fora do git |
-| `tests/` | Testes do Playwright |

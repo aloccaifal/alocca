@@ -81,7 +81,7 @@ describe("LoginForm", () => {
 
   it("keeps the browser from navigating when the form is submitted", () => {
     render(<LoginForm />)
-    // fireEvent.submit returns false when preventDefault was called
+    // fireEvent.submit devolve false quando o preventDefault foi chamado
     expect(fireEvent.submit(screen.getByRole("form", { name: "Entrar" }))).toBe(
       false,
     )
