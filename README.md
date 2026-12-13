@@ -5,7 +5,7 @@
   <img src="public/brand/logo-light.svg" alt="Alocca" width="360">
 </picture>
 
-**Sistema de Salas do D.A.A do IFAL Campus Maceió**
+**Sistema de Salas do DAA do IFAL Campus Maceió**
 
 Mapeamento, alocação, reserva e consulta de salas em um só lugar.
 
@@ -21,7 +21,8 @@ Mapeamento, alocação, reserva e consulta de salas em um só lugar.
 
 ---
 
-O Alocca substitui as planilhas que o Departamento de Apoio ao Aluno usa para distribuir as turmas pelas salas do campus. A equipe importa o horário oficial em PDF, aloca cada turma em uma sala, acompanha as pendências, registra reservas e eventualidades, consulta as salas livres e gera o mapa de salas e as placas das portas em PDF.
+O Alocca substitui os formulários em papel, as planilhas e os documentos montados a cada semestre pelo Departamento de Apoio ao Aluno (DAA) para distribuir as turmas pelas salas do campus, em que turmas do técnico e do superior dividem as mesmas salas. A equipe importa o horário oficial em PDF, aloca cada turma em uma sala, acompanha as pendências, registra reservas e eventualidades, consulta as salas livres e gera o mapa de salas e as placas das portas em PDF.
+
 ## Funcionalidades
 
 | Área | O que faz |
@@ -30,7 +31,7 @@ O Alocca substitui as planilhas que o Departamento de Apoio ao Aluno usa para di
 | **Alocação** | Pendências, turmas e suas aulas, encaixes (contraturno, reoferta, conflito de horário) e usos fixos das salas |
 | **Salas** | Agenda acadêmica, busca de salas livres, reservas com anexo e exceções, mapa de salas com versões e placas, uso e aproveitamento |
 | **Preparação** | Importação do horário oficial em PDF, vistoria das salas, cadastros (blocos, salas, cursos, faixas de horário) e preparação do semestre |
-| **Administração** | Usuários, papéis com permissões por área e histórico de alterações com autor. Quem esquece a senha recebe uma nova do administrador, porque o sistema não envia e-mail |
+| **Administração** | Usuários, papéis com permissões por área e histórico de alterações com autor. Quem esquece a senha recebe uma nova do administrador, porque o sistema não envia e-mail. O segundo fator de autenticação ainda não foi implementado |
 
 Os cadastros, as reservas e as vistorias também entram por planilha, com modelos para baixar no próprio sistema.
 
@@ -48,7 +49,7 @@ app/  →  lib/  →  packages/services  →  packages/database
 - Os **contratos** (Zod) validam a entrada e a saída de cada serviço e também alimentam os formulários.
 - O banco tem gatilhos que registram o histórico de cada alteração e restrições de exclusão que recusam períodos sobrepostos, como dois usos da mesma sala no mesmo intervalo.
 
-**Tecnologias:** Next.js 16, React 19, Tailwind CSS 4, shadcn/ui, Better Auth, Drizzle ORM, PostgreSQL 18, Zod, Gotenberg (PDF), Vitest e PGlite.
+**Tecnologias:** TypeScript 5, Node.js 24, Next.js 16, React 19, Tailwind CSS 4, shadcn/ui, React Hook Form, Zod, PostgreSQL 18, Drizzle ORM, Better Auth, date-fns, pdf.js (leitura do horário), ExcelJS (planilhas), Gotenberg (PDF), Vitest, PGlite e Docker Compose.
 
 ## Início rápido
 
